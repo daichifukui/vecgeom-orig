@@ -91,6 +91,7 @@ VPlacedVolume* UnplacedBooleanVolume::SpecializedVolume(
 #endif
 }
 
+  VECGEOM_CUDA_HEADER_BOTH
   void TransformedExtent( VPlacedVolume const *pvol, Vector3D<Precision> &aMin, Vector3D<Precision> &aMax ){
       Vector3D<Precision> lower,upper;
       pvol->Extent(lower, upper);
