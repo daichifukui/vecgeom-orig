@@ -1,0 +1,625 @@
+/// @file BoxImplementation_Evolution.h
+/// @author Johannes de Fine Licht (johannes.definelicht@cern.ch), Sandro Wenzel (sandro.wenzel@cern.ch)
+
+/// History notes:
+/// 2013 - 2014: original development (abstracted kernels); Johannes and Sandro
+/// Oct 2015: revision + moving to new backend structure (Sandro Wenzel)
+
+#ifndef VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_EVOLUTION_H_
+#define VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_EVOLUTION_H_
+
+#include "base/Vector3D.h"
+#include "volumes/BoxStruct.h"
+#include "volumes/kernel/GenericKernels.h"
+#include <VecCore/VecCore>
+
+#include <cstdio>
+
+namespace vecgeom {
+namespace evolution {
+//VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(BoxImplementation_Evolution, typename Backend)
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
+
+class PlacedBox;
+template <typename T> struct BoxStruct;
+class UnplacedBox;
+
+//template <typename Backend>
+struct BoxImplementation {
+
+  using PlacedShape_t = PlacedBox;
+  using UnplacedStruct_t = BoxStruct<double>;
+  using UnplacedVolume_t = UnplacedBox;
+
+  // -- no longer exists
+  //// global typedefs for generic types
+  //using Real_v = typename Backend::Real_v;
+  //using Bool_v = typename vecCore::Mask_v<Real_v>;
+
+  VECGEOM_CUDA_HEADER_BOTH
+  static void PrintType() {
+   //  printf("SpecializedBox<%i, %i>", transCodeT, rotCodeT);
+  }
+
+  template <typename Stream>
+  static void PrintType(Stream &st) {
+    //st << "SpecializedBox<" << transCodeT << "," << rotCodeT << ">";
+  }
+
+  template <typename Stream>
+  static void PrintImplementationType(Stream &st) {
+    //st << "BoxImplementation<" << transCodeT << "," << rotCodeT << ">";
+  }
+
+  template <typename Stream>
+  static void PrintUnplacedType(Stream &st) {
+    //TODO: this is wrong
+    //st << "UnplacedBox";
+  }
+
+
+  template<typename Real_v, typename Bool_v>
+  VECGEOM_INLINE
+  VECGEOM_CUDA_HEADER_BOTH
+  static void Contains(UnplacedStruct_t const &box, Vector3D<Real_v> const &point, Bool_v &inside) {
+    Bool_v unused, outside;
+    GenericKernelForContainsAndInside<Real_v, Bool_v, false>(box.fDimensions, point, unused, outside);
+    inside=!outside;
+  }
+
+  // BIG QUESTION: DO WE WANT TO GIVE ALL 3 TEMPLATE PARAMETERS
+  // -- OR -- DO WE WANT TO DEDUCE Bool_v, Index_t from Real_v???
+  template <typename Real_v, typename Inside_t>
+  VECGEOM_INLINE VECGEOM_CUDA_HEADER_BOTH
+  static void Inside(UnplacedStruct_t const &box, Vector3D<Real_v> const &point,
+                                                             Inside_t &inside) {
+    using Bool_v = vecCore::Mask_v<Real_v>;
+    using InsideBool_v = vecCore::Mask_v<Inside_t>;
+    Bool_v completelyinside, completelyoutside;
+    GenericKernelForContainsAndInside<Real_v, Bool_v, true>(box.fDimensions, point, completelyinside,
+                                                            completelyoutside);
+    inside = Inside_t(EInside::kSurface);
+    vecCore::MaskedAssign(inside, (InsideBool_v)completelyoutside, Inside_t(EInside::kOutside));
+    vecCore::MaskedAssign(inside, (InsideBool_v)completelyinside, Inside_t(EInside::kInside));
+  }
+
+  template <typename Real_v, typename Bool_v, bool ForInside>
+  VECGEOM_INLINE VECGEOM_CUDA_HEADER_BOTH static void
+  GenericKernelForContainsAndInside(Vector3D<Precision> const &dimensions, Vector3D<Real_v> const &localPoint,
+                                    Bool_v &completelyinside, Bool_v &completelyoutside) {
+    // here we are explicitely unrolling the loop since  a for statement will likely be a penality
+    // check if second call to Abs is compiled away
+    // and it can anyway not be vectorized
+    /* x */
+    completelyoutside = vecCore::math::Abs(localPoint[0]) > MakePlusTolerant<ForInside>(dimensions[0]);
+    if (ForInside) {
+      completelyinside = vecCore::math::Abs(localPoint[0]) < MakeMinusTolerant<ForInside>(dimensions[0]);
+    }
+    if (/*Backend::early_returns*/true) {
+      if (vecCore::MaskFull(completelyoutside)) {
+        return;
+      }
+    }
+    /* y */
+    completelyoutside |= vecCore::math::Abs(localPoint[1]) > MakePlusTolerant<ForInside>(dimensions[1]);
+    if (ForInside) {
+      completelyinside &= vecCore::math::Abs(localPoint[1]) < MakeMinusTolerant<ForInside>(dimensions[1]);
+    }
+    if (/*Backend::early_returns*/true) {
+      if (vecCore::MaskFull(completelyoutside)) {
+        return;
+      }
+    }
+    /* z */
+    completelyoutside |= vecCore::math::Abs(localPoint[2]) > MakePlusTolerant<ForInside>(dimensions[2]);
+    if (ForInside) {
+      completelyinside &= vecCore::math::Abs(localPoint[2]) < MakeMinusTolerant<ForInside>(dimensions[2]);
+    }
+    return;
+  }
+
+  template<typename Real_v>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static void DistanceToIn(UnplacedStruct_t const &box, Vector3D<Real_v> const &point,
+                           Vector3D<Real_v> const &direction, Real_v const &stepMax, Real_v &distance) {
+
+    Vector3D<Real_v> safety;
+    using Bool_v = vecCore::Mask_v<Real_v>;
+    Bool_v done(false);
+
+#ifdef VECGEOM_NVCC
+#define surfacetolerant true
+#else
+    static const bool surfacetolerant = true;
+#endif
+    safety[0] = vecCore::math::Abs(point[0]) - box.fDimensions[0];
+    safety[1] = vecCore::math::Abs(point[1]) - box.fDimensions[1];
+    safety[2] = vecCore::math::Abs(point[2]) - box.fDimensions[2];
+
+    done |= (safety[0] >= stepMax || safety[1] >= stepMax || safety[2] >= stepMax);
+    if (vecCore::MaskFull(done))
+      return;
+
+    Bool_v inside(false);
+    inside = safety[0] < 0 && safety[1] < 0 && safety[2] < 0;
+    vecCore::MaskedAssign(distance, !done && inside, Real_v(-1.));
+
+    //    template <class T, class Mask>
+    // void MaskedAssign(T& dest, bool mask, const T &src);
+
+    // distance(!done && inside) = -1.;
+    done |= inside;
+    if (vecCore::MaskFull(done))
+      return;
+
+    Real_v next, coord1, coord2;
+    Bool_v hit;
+
+    // x
+    next = safety[0] / vecCore::math::Abs(direction[0] + kMinimum);
+    coord1 = point[1] + next * direction[1];
+    coord2 = point[2] + next * direction[2];
+    hit = safety[0] >= MakeMinusTolerant<surfacetolerant>(0.) && point[0] * direction[0] < 0 &&
+          vecCore::math::Abs(coord1) <= box.fDimensions[1] && vecCore::math::Abs(coord2) <= box.fDimensions[2];
+    vecCore::MaskedAssign(distance, !done && hit, next);
+    //distance(!done && hit) = next;
+    done |= hit;
+    if (vecCore::MaskFull(done))
+      return;
+
+    // y
+    next = safety[1] / vecCore::math::Abs(direction[1] + kMinimum);
+    coord1 = point[0] + next * direction[0];
+    coord2 = point[2] + next * direction[2];
+    hit = safety[1] >= MakeMinusTolerant<surfacetolerant>(0.) && point[1] * direction[1] < 0 &&
+          vecCore::math::Abs(coord1) <= box.fDimensions[0] && vecCore::math::Abs(coord2) <= box.fDimensions[2];
+    //  MaskedAssign(!done && hit, next, &distance);
+    vecCore::MaskedAssign(distance, !done && hit, next);
+    //distance(!done && hit) = next;
+    done |= hit;
+    if (vecCore::MaskFull(done))
+      return;
+
+    // z
+    next = safety[2] / vecCore::math::Abs(direction[2] + kMinimum);
+    coord1 = point[0] + next * direction[0];
+    coord2 = point[1] + next * direction[1];
+    hit = safety[2] >= MakeMinusTolerant<surfacetolerant>(0.) && point[2] * direction[2] < 0 &&
+          vecCore::math::Abs(coord1) <= box.fDimensions[0] && vecCore::math::Abs(coord2) <= box.fDimensions[1];
+    vecCore::MaskedAssign(distance, !done && hit, next);
+     //distance(!done && hit) = next;
+#ifdef VECGEOM_NVCC
+#undef surfacetolerant
+#endif
+}
+
+  template<typename Real_v>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static Real_v DistanceToOut(UnplacedStruct_t const &box, Vector3D<Real_v> const &point,
+                            Vector3D<Real_v> const &direction, Real_v const &stepMax) {
+    Vector3D<Real_v> safety;
+    Real_v distance(kInfinity);
+
+    // safety[0] = vecCore::math::Abs(point[0]) - dimensions[0];
+    // safety[1] = vecCore::math::Abs(point[1]) - dimensions[1];
+    // safety[2] = vecCore::math::Abs(point[2]) - dimensions[2];
+    // inside = safety[0] < stepMax &&
+    //         safety[1] < stepMax &&
+    //         safety[2] < stepMax;
+    // if (inside == Backend::kFalse) return;
+
+    Vector3D<Real_v> inverseDirection = Vector3D<Real_v>(1. / (direction[0] + kMinimum), 1. / (direction[1] + kMinimum),
+                                                         1. / (direction[2] + kMinimum));
+    Vector3D<Real_v> distances = Vector3D<Real_v>((box.fDimensions[0] - point[0]) * inverseDirection[0],
+                                                  (box.fDimensions[1] - point[1]) * inverseDirection[1],
+                                                  (box.fDimensions[2] - point[2]) * inverseDirection[2]);
+
+    // distances[0](direction[0] < 0) = (-box.fDimensions[0] - point[0]) * inverseDirection[0];
+    vecCore::MaskedAssign(distances[0], direction[0] < 0, (-box.fDimensions[0] - point[0]) * inverseDirection[0]); 
+ 
+    //distances[1](direction[1] < 0) = (-box.fDimensions[1] - point[1]) * inverseDirection[1];
+    vecCore::MaskedAssign(distances[1], direction[1] < 0, (-box.fDimensions[1] - point[1]) * inverseDirection[1]); 
+   
+    //distances[2](direction[2] < 0) = (-box.fDimensions[2] - point[2]) * inverseDirection[2];
+    vecCore::MaskedAssign(distances[2], direction[2] < 0, (-box.fDimensions[2] - point[2]) * inverseDirection[2]);
+ 
+    distance = distances[0];
+    distance = vecCore::math::Min(distances[1], distance);
+    distance = vecCore::math::Min(distances[2], distance);
+    return distance;
+  }
+
+  template<typename Real_v>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static void SafetyToIn(UnplacedStruct_t const &box,
+                         Vector3D<Real_v> const &point,
+                         Real_v &safety) {
+    safety = -box.fDimensions[0] + vecCore::math::Abs(point[0]);
+    Real_v safetyY = -box.fDimensions[1] + vecCore::math::Abs(point[1]);
+    Real_v safetyZ = -box.fDimensions[2] + vecCore::math::Abs(point[2]);
+    // safety = Max(safetyY, safety);
+    // safety = Max(safetyZ, safety);
+    safety = vecCore::math::Max(safetyY, safety);
+    safety = vecCore::math::Max(safetyZ, safety);
+  }
+
+  template<typename Real_v>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static void SafetyToOut(UnplacedStruct_t const &box, Vector3D<Real_v> const &point, Real_v &safety) {
+    safety = box.fDimensions[0] - vecCore::math::Abs(point[0]);
+    Real_v safetyY = box.fDimensions[1] - vecCore::math::Abs(point[1]);
+    Real_v safetyZ = box.fDimensions[2] - vecCore::math::Abs(point[2]);
+    safety = vecCore::math::Min(safetyY, safety);
+    safety = vecCore::math::Min(safetyZ, safety);
+  }
+
+ // template <class Backend>
+ // static void Normal( Vector3D<Precision> const &dimensions,
+ //         Vector3D<Real_v> const &point,
+ //        Vector3D<Real_v> &normal,
+ //         Vector3D<Real_v> &valid )
+
+  template<typename Real_v>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static Vector3D<Real_v> NormalKernel(UnplacedStruct_t const &box, Vector3D<Real_v> const &point, typename
+                                       vecCore::Mask_v<Real_v> &valid) {
+    // Computes the normal on a surface and returns it as a unit vector
+    //   In case a point is further than tolerance_normal from a surface, set validNormal=false
+    //   Must return a valid vector. (even if the point is not on the surface.)
+    //
+    //   On an edge or corner, provide an average normal of all facets within tolerance
+    // NOTE: the tolerance value used in here is not yet the global surface
+    //     tolerance - we will have to revise this value - TODO
+    // this version does not yet consider the case when we are not on the surface
+
+    using Bool_v = vecCore::Mask_v<Real_v>;
+
+    Vector3D<Precision> dimensions = box.fDimensions;
+
+    constexpr double delta = 100. * kTolerance;
+    constexpr double kInvSqrt2 = 0.7071067811865475; // = 1. / Sqrt(2.);
+    constexpr double kInvSqrt3 = 0.5773502691896258; // = 1. / Sqrt(3.);
+    Vector3D<Real_v> normal;
+    normal.Set(0.);
+    Real_v nsurf(0.);
+    Real_v safmin(kInfinity);
+
+    // loop here over dimensions
+    for (int dim = 0; dim < 3; ++dim) {
+      Real_v currentsafe = vecCore::math::Abs(vecCore::math::Abs(point[dim]) - dimensions[dim]);
+      safmin = Min(currentsafe, safmin);
+
+      // close to this surface
+      Bool_v closetoplane = currentsafe < delta;
+      if (!vecCore::MaskEmpty(closetoplane)) {
+        Real_v nsurftmp = nsurf + 1.;
+
+        Real_v sign(1.);
+        // better to use copysign instead of masked assigment?
+        sign( point[dim]<0 ) = -1;
+        Real_v tmpnormalcomponent = normal[dim] + sign;
+
+        // masked assignments
+        nsurf( closetoplane ) = nsurftmp;
+        normal[dim]( closetoplane ) = tmpnormalcomponent;
+      }
+    }
+
+    valid=Bool_v(true);
+    valid &= nsurf > 0;
+    // masked normalization ( a bit ugly since we don't have a masked operator on Vector3D )
+    normal[0](nsurf == 3.) = normal[0]*kInvSqrt3;
+    normal[1](nsurf == 3.) = normal[1]*kInvSqrt3;
+    normal[2](nsurf == 3.) = normal[2]*kInvSqrt3;
+    normal[0](nsurf == 2.) = normal[0]*kInvSqrt2;
+    normal[1](nsurf == 2.) = normal[1]*kInvSqrt2;
+    normal[2](nsurf == 2.) = normal[2]*kInvSqrt2;
+
+    // TODO: return normal in case of nonvalid case;
+    // need to keep track of minimum safety direction
+    return normal;
+  }
+
+  // an algorithm to test for intersection ( could be faster than DistanceToIn )
+  // actually this also calculated the distance at the same time ( in tmin )
+  // template <class Backend>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static bool Intersect( Vector3D<Precision> const * corners,
+          Vector3D<Precision> const &point,
+          Vector3D<Precision> const &ray,
+          Precision t0,
+          Precision t1){
+    // intersection algorithm 1 ( Amy Williams )
+    Precision tmin, tmax, tymin, tymax, tzmin, tzmax;
+
+    // IF THERE IS A STEPMAX; COULD ALSO CHECK SAFETIES
+    double inverserayx = 1./ray[0];
+    double inverserayy = 1./ray[1];
+
+    // TODO: we should promote this to handle multiple boxes
+    int sign[3];
+    sign[0] = inverserayx < 0;
+    sign[1] = inverserayy < 0;
+
+    tmin =  (corners[sign[0]].x()   -point.x())*inverserayx;
+    tmax =  (corners[1-sign[0]].x() -point.x())*inverserayx;
+    tymin = (corners[sign[1]].y()   -point.y())*inverserayy;
+    tymax = (corners[1-sign[1]].y() -point.y())*inverserayy;
+
+    if((tmin > tymax) || (tymin > tmax))
+        return false;
+
+    double inverserayz = 1./ray.z();
+    sign[2] = inverserayz < 0;
+
+    if(tymin > tmin)
+        tmin = tymin;
+    if(tymax < tmax)
+        tmax = tymax;
+
+    tzmin = (corners[sign[2]].z()   -point.z())*inverserayz;
+    tzmax = (corners[1-sign[2]].z() -point.z())*inverserayz;
+
+    if((tmin > tzmax) || (tzmin > tmax))
+        return false;
+    if((tzmin > tmin))
+        tmin = tzmin;
+    if(tzmax < tmax)
+        tmax = tzmax;
+    //return ((tmin < t1) && (tmax > t0));
+   // std::cerr << "tmin " << tmin << " tmax " << tmax << "\n";
+    return true;
+  }
+
+
+    // an algorithm to test for intersection ( could be faster than DistanceToIn )
+    // actually this also calculated the distance at the same time ( in tmin )
+    template <int signx, int signy, int signz>
+    VECGEOM_CUDA_HEADER_BOTH
+    VECGEOM_INLINE
+    //__attribute__((noinline))
+    static Precision IntersectCached( Vector3D<Precision> const * corners,
+            Vector3D<Precision> const &point,
+            Vector3D<Precision> const &inverseray,
+            Precision t0,
+            Precision t1 ){
+      // intersection algorithm 1 ( Amy Williams )
+
+      // NOTE THE FASTEST VERSION IS STILL THE ORIGINAL IMPLEMENTATION
+
+      Precision tmin, tmax, tymin, tymax, tzmin, tzmax;
+
+      // TODO: we should promote this to handle multiple boxes
+      // observation: we always compute sign and 1-sign; so we could do the assignment
+      // to tmin and tmax in a masked assignment thereafter
+      tmin =  (corners[signx].x()   -point.x())*inverseray.x();
+      tmax =  (corners[1-signx].x() -point.x())*inverseray.x();
+      tymin = (corners[signy].y()   -point.y())*inverseray.y();
+      tymax = (corners[1-signy].y() -point.y())*inverseray.y();
+      if((tmin > tymax) || (tymin > tmax))
+          return vecgeom::kInfinity;
+
+      if(tymin > tmin)
+          tmin = tymin;
+      if(tymax < tmax)
+          tmax = tymax;
+
+      tzmin = (corners[signz].z()   -point.z())*inverseray.z();
+      tzmax = (corners[1-signz].z() -point.z())*inverseray.z();
+
+      if((tmin > tzmax) || (tzmin > tmax))
+          return vecgeom::kInfinity; // false
+      if((tzmin > tmin))
+          tmin = tzmin;
+      if(tzmax < tmax)
+          tmax = tzmax;
+
+      if( ! ((tmin < t1) && (tmax > t0)) )
+          return vecgeom::kInfinity;
+      return tmin;
+    }
+
+    // an algorithm to test for intersection ( could be faster than DistanceToIn )
+    // actually this also calculated the distance at the same time ( in tmin )
+    template <typename Real_v, int signx, int signy, int signz>
+    VECGEOM_CUDA_HEADER_BOTH VECGEOM_INLINE static Real_v
+    IntersectCachedKernel(Vector3D<Real_v> const *corners, Vector3D<Precision> const &point,
+                          Vector3D<Precision> const &inverseray, Precision t0, Precision t1) {
+
+      typedef Real_v Float_t;
+      using Bool_v = vecCore::Mask_v<Real_v>;
+
+      Float_t tmin = (corners[signx].x() - point.x()) * inverseray.x();
+      Float_t tmax = (corners[1 - signx].x() - point.x()) * inverseray.x();
+      Float_t tymin = (corners[signy].y() - point.y()) * inverseray.y();
+      Float_t tymax = (corners[1 - signy].y() - point.y()) * inverseray.y();
+
+      // do we need this condition ?
+      Bool_v done = (tmin > tymax) || (tymin > tmax);
+      if (vecCore::MaskFull(done))
+        return vecgeom::kInfinity;
+      // if((tmin > tymax) || (tymin > tmax))
+      //     return vecgeom::kInfinity;
+
+      // Not sure if this has to be maskedassignments
+      tmin = Max(tmin, tymin);
+      tmax = Min(tmax, tymax);
+
+      Float_t tzmin = (corners[signz].z() - point.z()) * inverseray.z();
+      Float_t tzmax = (corners[1 - signz].z() - point.z()) * inverseray.z();
+
+      done |= (tmin > tzmax) || (tzmin > tmax);
+      // if((tmin > tzmax) || (tzmin > tmax))
+      //     return vecgeom::kInfinity; // false
+      if (vecCore::MaskFull(done))
+        return vecgeom::kInfinity;
+
+      // not sure if this has to be maskedassignments
+      tmin = Max(tmin, tzmin);
+      tmax = Min(tmax, tzmax);
+
+      done |= !((tmin < t1) && (tmax > t0));
+      // if( ! ((tmin < t1) && (tmax > t0)) )
+      //     return vecgeom::kInfinity;
+      // MaskedAssign(done, vecgeom::kInfinity, &tmin);
+      tmin(done) = vecgeom::kInfinity;
+      return tmin;
+    }
+
+        // an algorithm to test for intersection ( could be faster than DistanceToIn )
+        // actually this also calculated the distance at the same time ( in tmin )
+  template <typename Real_v, typename basep = Precision>
+  VECGEOM_CUDA_HEADER_BOTH
+  VECGEOM_INLINE
+  static Real_v IntersectCachedKernel2(
+          Vector3D<Real_v > const * corners,
+          Vector3D<basep> const &point,
+          Vector3D<basep> const &inverseray,
+          int signx, int signy, int signz,
+          basep t0,
+          basep t1 ){
+
+    typedef Real_v Float_t;
+    using Bool_v = vecCore::Mask_v<Real_v>;
+
+    Float_t tmin  = (corners[signx].x()   - point.x())*inverseray.x();
+    Float_t tymax = (corners[1-signy].y() - point.y())*inverseray.y();
+    Bool_v done = tmin > tymax;
+    if( vecCore::MaskFull(done) ) return (basep) vecgeom::kInfinity;
+
+    Float_t tmax  = (corners[1-signx].x() - point.x())*inverseray.x();
+    Float_t tymin = (corners[signy].y()   - point.y())*inverseray.y();
+
+    // do we need this condition ?
+    done |= (tymin > tmax);
+    if( vecCore::MaskFull(done) ) return (basep) vecgeom::kInfinity;
+
+    // if((tmin > tymax) || (tymin > tmax))
+    //     return vecgeom::kInfinity;
+
+    // Not sure if this has to be maskedassignments
+    tmin = Max(tmin, tymin);
+    tmax = Min(tmax, tymax);
+
+    Float_t tzmin = (corners[signz].z()   - point.z())*inverseray.z();
+    Float_t tzmax = (corners[1-signz].z() - point.z())*inverseray.z();
+
+    done |= (tmin > tzmax) || (tzmin > tmax);
+   // if((tmin > tzmax) || (tzmin > tmax))
+   //     return vecgeom::kInfinity; // false
+   if( vecCore::MaskFull(done) ) return (basep) vecgeom::kInfinity;
+
+    // not sure if this has to be maskedassignments
+    tmin = Max(tmin, tzmin);
+    tmax = Min(tmax, tzmax);
+
+    done |= ! ((tmin < t1) && (tmax > t0));
+   // if( ! ((tmin < t1) && (tmax > t0)) )
+   //     return vecgeom::kInfinity;
+   // MaskedAssign(done, Float_t((basep) vecgeom::kInfinity), &tmin);
+    tmin(done)=Float_t((basep) vecgeom::kInfinity);
+    return tmin;
+  }
+
+
+    // an algorithm to test for intersection against many boxes but just one ray;
+    // in this case, the inverse ray is cached outside and directly given here as input
+    // we could then further specialize this function to the direction of the ray
+    // because also the sign[] variables and hence the branches are predefined
+
+    // one could do: template <class Backend, int sign0, int sign1, int sign2>
+    template<typename Real_v>
+    VECGEOM_CUDA_HEADER_BOTH
+    VECGEOM_INLINE
+    static Precision IntersectMultiple(
+            Vector3D<Real_v> const lowercorners,
+            Vector3D<Real_v> const uppercorners,
+            Vector3D<Precision> const &point,
+            Vector3D<Precision> const &inverseray,
+            Precision t0,
+            Precision t1 ){
+      // intersection algorithm 1 ( Amy Williams )
+
+      typedef Real_v Float_t;
+
+      Float_t tmin, tmax, tymin, tymax, tzmin, tzmax;
+      // IF THERE IS A STEPMAX; COULD ALSO CHECK SAFETIES
+
+      // TODO: we should promote this to handle multiple boxes
+      // we might need to have an Index type
+
+      // int sign[3];
+      Float_t sign[3]; // this also exists
+      sign[0] = inverseray.x() < 0;
+      sign[1] = inverseray.y() < 0;
+
+      // observation: we always compute sign and 1-sign; so we could do the assignment
+      // to tmin and tmax in a masked assignment thereafter
+
+      //tmin =  (corners[(int)sign[0]].x()   -point.x())*inverserayx;
+      //tmax =  (corners[(int)(1-sign[0])].x() -point.x())*inverserayx;
+      //tymin = (corners[(int)(sign[1])].y()   -point.y())*inverserayy;
+      //tymax = (corners[(int)(1-sign[1])].y() -point.y())*inverserayy;
+
+      double x0 = (lowercorners.x() - point.x())*inverseray.x();
+      double x1 = (uppercorners.x() - point.x())*inverseray.x();
+      double y0 = (lowercorners.y() - point.y())*inverseray.y();
+      double y1 = (uppercorners.y() - point.y())*inverseray.y();
+      // could we do this using multiplications?
+  //    tmin =   !sign[0] ?  x0 : x1;
+  //    tmax =   sign[0] ? x0 : x1;
+  //    tymin =  !sign[1] ?  y0 : y1;
+  //    tymax =  sign[1] ? y0 : y1;
+
+      // could completely get rid of this ? because the sign is determined by the outside ray
+
+      tmin =   (1-sign[0])*x0 + sign[0]*x1;
+      tmax =   sign[0]*x0 + (1-sign[0])*x1;
+      tymin =  (1-sign[1])*y0 + sign[1]*y1;
+      tymax =  sign[1]*y0 + (1-sign[1])*y1;
+
+      //tmax =  (corners[(int)(1-sign[0])].x() -point.x())*inverserayx;
+      //tymin = (corners[(int)(sign[1])].y()   -point.y())*inverserayy;
+      //tymax = (corners[(int)(1-sign[1])].y() -point.y())*inverserayy;
+
+      if((tmin > tymax) || (tymin > tmax))
+          return vecgeom::kInfinity;
+
+     //  double inverserayz = 1./ray.z();
+      sign[2] = inverseray.z() < 0;
+
+      if(tymin > tmin)
+          tmin = tymin;
+      if(tymax < tmax)
+          tmax = tymax;
+
+      //
+      //tzmin = (lowercorners[(int) sign[2]].z()   -point.z())*inverseray.z();
+      //tzmax = (uppercorners[(int)(1-sign[2])].z() -point.z())*inverseray.z();
+
+      if((tmin > tzmax) || (tzmin > tmax))
+          return vecgeom::kInfinity; // false
+      if((tzmin > tmin))
+          tmin = tzmin;
+      if(tzmax < tmax)
+          tmax = tzmax;
+
+      if( ! ((tmin < t1) && (tmax > t0)) )
+          return vecgeom::kInfinity;
+     // std::cerr << "tmin " << tmin << " tmax " << tmax << "\n";
+      // return true;
+      return tmin;
+    }
+}; // End struct BoxImplementation_Evolution
+
+} }} // End global namespace
+
+
+#endif // VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_H_
