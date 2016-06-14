@@ -5,12 +5,13 @@
  *      Author: swenzel
  */
 
-#pragma once
+#ifndef VECGEOM_VOLUMES_BOXSTRUCT_H_
+#define VECGEOM_VOLUMES_BOXSTRUCT_H_
 
 namespace vecgeom {
-namespace evolution {
+
 //VECGEOM_DEVICE_FORWARD_DECLARE( struct BoxStruct; )
-//VECGEOM_DEVICE_DECLARE_BoxStruct )
+//VECGEOM_DEVICE_DECLARE_CONV( BoxStruct )
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -27,4 +28,6 @@ template <typename T=double> struct BoxStruct {
 
 };
 
-}}} // end
+}} // end
+
+#endif

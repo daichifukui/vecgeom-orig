@@ -11,7 +11,6 @@
 #endif
 
 namespace vecgeom {
-namespace evolution {
 //VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_3v(CommonSpecializedVolImplHelper,class)
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -421,5 +420,5 @@ static void SafetyToInLoopKernel(
       // DistanceToInMinimizeTemplate(points, directions, daughterindex, output, nextnodeids);
     }
   };  // end Loop Helper
-} } } // End global namespace
+} } // End global namespace
 

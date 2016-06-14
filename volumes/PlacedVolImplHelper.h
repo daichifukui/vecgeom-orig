@@ -66,7 +66,7 @@ public:
   virtual double SurfaceArea() override { return GetUnplacedVolume()->SurfaceArea(); }
 
 #if defined(VECGEOM_USOLIDS)
-  virtual std::string GetEntityType() const override { return GetUnplacedVolume()->GetEntityType(); }
+//  virtual std::string GetEntityType() const override { return GetUnplacedVolume()->GetEntityType(); }
 #endif
 #endif
 
