@@ -2,12 +2,12 @@
 #define VECGEOM_VOLUMES_BOOLEANSTRUCT_H_
 #include "base/Global.h"
 
-enum BooleanOperation { kUnion, kIntersection, kSubtraction };
-
 namespace vecgeom {
-
+  
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
+enum BooleanOperation { kUnion, kIntersection, kSubtraction };
+  
 /**
  * A class representing a simple UNPLACED boolean volume A-B
  * It takes two template arguments:
