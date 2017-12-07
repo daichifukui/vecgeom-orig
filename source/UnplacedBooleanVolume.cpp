@@ -75,8 +75,8 @@ VPlacedVolume *UnplacedBooleanVolume<kIntersection>::Create(LogicalVolume const 
       placement); // TODO: add bounding box?
 }
 
-VECCORE_ATT_DEVICE
 template <>
+VECCORE_ATT_DEVICE
 VPlacedVolume *UnplacedBooleanVolume<kSubtraction>::SpecializedVolume(LogicalVolume const *const volume,
                                                                       Transformation3D const *const transformation,
                                                                       const TranslationCode trans_code,
@@ -103,8 +103,8 @@ VPlacedVolume *UnplacedBooleanVolume<kSubtraction>::SpecializedVolume(LogicalVol
 #endif
 }
 
-VECCORE_ATT_DEVICE
 template <>
+VECCORE_ATT_DEVICE
 VPlacedVolume *UnplacedBooleanVolume<kUnion>::SpecializedVolume(LogicalVolume const *const volume,
                                                                 Transformation3D const *const transformation,
                                                                 const TranslationCode trans_code,
@@ -131,8 +131,8 @@ VPlacedVolume *UnplacedBooleanVolume<kUnion>::SpecializedVolume(LogicalVolume co
 #endif
 }
 
-VECCORE_ATT_DEVICE
 template <>
+VECCORE_ATT_DEVICE
 VPlacedVolume *UnplacedBooleanVolume<kIntersection>::SpecializedVolume(LogicalVolume const *const volume,
                                                                        Transformation3D const *const transformation,
                                                                        const TranslationCode trans_code,
@@ -250,8 +250,8 @@ void UnplacedBooleanVolume<kIntersection>::Extent(Vector3D<Precision> &aMin, Vec
                              Min(maxLeft.z(), maxRight.z()));
 }
 
-VECCORE_ATT_HOST_DEVICE
 template <>
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedBooleanVolume<kSubtraction>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
@@ -260,8 +260,8 @@ bool UnplacedBooleanVolume<kSubtraction>::Normal(Vector3D<Precision> const &poin
   return valid;
 }
 
-VECCORE_ATT_HOST_DEVICE
 template <>
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedBooleanVolume<kUnion>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
@@ -270,8 +270,8 @@ bool UnplacedBooleanVolume<kUnion>::Normal(Vector3D<Precision> const &point, Vec
   return valid;
 }
 
-VECCORE_ATT_HOST_DEVICE
 template <>
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedBooleanVolume<kIntersection>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
