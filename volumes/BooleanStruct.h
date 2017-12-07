@@ -21,6 +21,7 @@ struct BooleanStruct {
   VPlacedVolume const *fRightVolume;
   BooleanOperation const fOp;
  
+VECCORE_ATT_HOST_DEVICE
 BooleanStruct(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right)
     : fLeftVolume(left), fRightVolume(right), fOp(op) {}
 }; // End struct
