@@ -11,15 +11,16 @@
 
 namespace vecgeom {
 
-//@Philippe: FIXME
-// VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, BooleanImplementation, BooleanOperation);
+VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(struct, BooleanImplementation, BooleanOperation, Arg1);
   
+#if 0
   namespace cuda { template <BooleanOperation Op> struct BooleanImplementation; } class __QuietSemi;
   namespace cuda { template <BooleanOperation Op> struct BooleanImplementation; }
   inline namespace cxx { template <BooleanOperation Op> struct BooleanImplementation; }
   template <> struct kCudaType<cxx::BooleanImplementation<kUnion>> { using type_t = cuda::BooleanImplementation<kUnion>; };
   template <> struct kCudaType<cxx::BooleanImplementation<kIntersection>> { using type_t = cuda::BooleanImplementation<kIntersection>; };
   template <> struct kCudaType<cxx::BooleanImplementation<kSubtraction>> { using type_t = cuda::BooleanImplementation<kSubtraction>; };
+#endif
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 

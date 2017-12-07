@@ -17,9 +17,8 @@ class G4VSolid;
 
 namespace vecgeom {
 
-//@PHILIPPE: FIXME
-// VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedBooleanVolume;);
-// VECGEOM_DEVICE_DECLARE_CONV(class, PlacedBooleanVolume);
+VECGEOM_DEVICE_FORWARD_DECLARE(template <BooleanOperation Op> class PlacedBooleanVolume;);
+VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(class, PlacedBooleanVolume, BooleanOperation, Arg1);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 

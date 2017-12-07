@@ -4,10 +4,11 @@
 
 namespace vecgeom {
   
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
+// Declare types shared by cxx and cuda.
 enum BooleanOperation { kUnion, kIntersection, kSubtraction };
   
+inline namespace VECGEOM_IMPL_NAMESPACE {
+
 /**
  * A class representing a simple UNPLACED boolean volume A-B
  * It takes two template arguments:

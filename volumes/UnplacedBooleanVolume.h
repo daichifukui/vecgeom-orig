@@ -12,16 +12,16 @@
 
 namespace vecgeom {
 
-  //@Philippe: FIXME
-  //VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedBooleanVolume;);
-  //VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, UnplacedBooleanVolume, BooleanOperation);
+VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(class, UnplacedBooleanVolume, BooleanOperation, Arg1);
 
+#if 0
   namespace cuda { template<BooleanOperation Op> class UnplacedBooleanVolume; } class __QuietSemi;
   namespace cuda { template<BooleanOperation Op> class UnplacedBooleanVolume; } inline namespace cxx { template<BooleanOperation Op> class UnplacedBooleanVolume; }
   template <> struct kCudaType<cxx::UnplacedBooleanVolume<kUnion>> { using type_t = cuda::UnplacedBooleanVolume<kUnion>; };
   template <> struct kCudaType<cxx::UnplacedBooleanVolume<kIntersection>> { using type_t = cuda::UnplacedBooleanVolume<kIntersection>; };
   template <> struct kCudaType<cxx::UnplacedBooleanVolume<kSubtraction>> { using type_t = cuda::UnplacedBooleanVolume<kSubtraction>; };
-  
+#endif
+
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
