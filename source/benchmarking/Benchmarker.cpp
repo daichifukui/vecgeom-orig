@@ -193,7 +193,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
       if (fOkToRunROOT) {
         // The miss condition 'root[i]==1e30' does not hold for scaled shape,
         // where
-        // the returned distance is scaled with respact to the unscaled value
+        // the returned distance is scaled with respect to the unscaled value
         if (std::fabs(specialized[i] - root[i]) > fTolerance && !(specialized[i] == kInfLength && root[i] > 1e20)) {
           mismatch = true;
         }
