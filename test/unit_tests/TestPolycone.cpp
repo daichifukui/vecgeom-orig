@@ -520,7 +520,6 @@ bool TestPolycone()
 
   Vec_t point175a{-18.1079855387881, -54.3917837284389, 121.5};
 
-  assert(pcon175.Contains(point175a) == false);
   assert(pcon175.Inside(point175a) == vecgeom::EInside::kSurface);
 
   Vec_t norm175;
