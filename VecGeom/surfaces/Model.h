@@ -1,11 +1,13 @@
 #ifndef VECGEOM_SURFACE_MODEL_H_
 #define VECGEOM_SURFACE_MODEL_H_
 
+#include <iostream>
+
+#include <VecGeom/surfaces/CommonTypes.h>
 #include <VecGeom/surfaces/Equations.h>
 #include <VecGeom/navigation/NavStateIndex.h>
 #include <VecGeom/surfaces/SurfaceImpl.h>
 #include <VecGeom/surfaces/FrameMasks.h>
-//#include <VecGeom/base/Vector3D.h>
 
 namespace vgbrep {
 
@@ -23,7 +25,7 @@ using Extent = Frame;
 ///   - Unplaced spheres have the origin as center, normal pointing outwards.
 /// The type does not store the surface data, but only an id to an external storage.
 struct UnplacedSurface {
-  SurfaceType type{kPlanar}; ///< surface type
+  SurfaceType type{SurfaceType::kPlanar}; ///< surface type
   int id{-1};                ///< surface id
 
   UnplacedSurface() = default;
@@ -41,16 +43,16 @@ struct UnplacedSurface {
   bool Inside(Vector3D<Real_t> const &point, SurfData<Real_t> const &surfdata) const
   {
     switch (type) {
-    case kPlanar:
-      return SurfaceHelper<kPlanar, Real_t>().Inside(point);
-    case kCylindrical:
-      return SurfaceHelper<kCylindrical, Real_t>(surfdata.GetCylData(id)).Inside(point);
-    case kConical:
-      return SurfaceHelper<kConical, Real_t>(surfdata.GetConeData(id)).Inside(point);
-    case kSpherical:
-      return SurfaceHelper<kSpherical, Real_t>(surfdata.GetSphData(id)).Inside(point);
-    case kTorus:
-    case kGenSecondOrder:
+    case SurfaceType::kPlanar:
+      return SurfaceHelper<SurfaceType::kPlanar, Real_t>().Inside(point);
+    case SurfaceType::kCylindrical:
+      return SurfaceHelper<SurfaceType::kCylindrical, Real_t>(surfdata.GetCylData(id)).Inside(point);
+    case SurfaceType::kConical:
+      return SurfaceHelper<SurfaceType::kConical, Real_t>(surfdata.GetConeData(id)).Inside(point);
+    case SurfaceType::kSpherical:
+      return SurfaceHelper<SurfaceType::kSpherical, Real_t>(surfdata.GetSphData(id)).Inside(point);
+    case SurfaceType::kTorus:
+    case SurfaceType::kGenSecondOrder:
       // unhandled
       return false;
     };
@@ -70,16 +72,16 @@ struct UnplacedSurface {
                  SurfData<Real_t> const &surfdata, Real_t &distance) const
   {
     switch (type) {
-    case kPlanar:
-      return SurfaceHelper<kPlanar, Real_t>().Intersect(point, dir, flip_exiting, distance);
-    case kCylindrical:
-      return SurfaceHelper<kCylindrical, Real_t>(surfdata.GetCylData(id)).Intersect(point, dir, flip_exiting, distance);
-    case kConical:
-      return SurfaceHelper<kConical, Real_t>(surfdata.GetConeData(id)).Intersect(point, dir, flip_exiting, distance);
-    case kSpherical:
-      return SurfaceHelper<kSpherical, Real_t>(surfdata.GetSphData(id)).Intersect(point, dir, flip_exiting, distance);
-    case kTorus:
-    case kGenSecondOrder:
+    case SurfaceType::kPlanar:
+      return SurfaceHelper<SurfaceType::kPlanar, Real_t>().Intersect(point, dir, flip_exiting, distance);
+    case SurfaceType::kCylindrical:
+      return SurfaceHelper<SurfaceType::kCylindrical, Real_t>(surfdata.GetCylData(id)).Intersect(point, dir, flip_exiting, distance);
+    case SurfaceType::kConical:
+      return SurfaceHelper<SurfaceType::kConical, Real_t>(surfdata.GetConeData(id)).Intersect(point, dir, flip_exiting, distance);
+    case SurfaceType::kSpherical:
+      return SurfaceHelper<SurfaceType::kSpherical, Real_t>(surfdata.GetSphData(id)).Intersect(point, dir, flip_exiting, distance);
+    case SurfaceType::kTorus:
+    case SurfaceType::kGenSecondOrder:
       // unhandled
       return false;
     };
@@ -100,19 +102,19 @@ struct UnplacedSurface {
               bool compute_onsurf, Vector3D<Real_t> &onsurf) const
   {
     switch (type) {
-    case kPlanar:
-      return SurfaceHelper<kPlanar, Real_t>().Safety(point, flip_exiting, distance, compute_onsurf, onsurf);
-    case kCylindrical:
-      return SurfaceHelper<kCylindrical, Real_t>(surfdata.GetCylData(id))
+    case SurfaceType::kPlanar:
+      return SurfaceHelper<SurfaceType::kPlanar, Real_t>().Safety(point, flip_exiting, distance, compute_onsurf, onsurf);
+    case SurfaceType::kCylindrical:
+      return SurfaceHelper<SurfaceType::kCylindrical, Real_t>(surfdata.GetCylData(id))
           .Safety(point, flip_exiting, distance, compute_onsurf, onsurf);
-    case kConical:
-      return SurfaceHelper<kConical, Real_t>(surfdata.GetConeData(id))
+    case SurfaceType::kConical:
+      return SurfaceHelper<SurfaceType::kConical, Real_t>(surfdata.GetConeData(id))
           .Safety(point, flip_exiting, distance, compute_onsurf, onsurf);
-    case kSpherical:
-      return SurfaceHelper<kSpherical, Real_t>(surfdata.GetSphData(id))
+    case SurfaceType::kSpherical:
+      return SurfaceHelper<SurfaceType::kSpherical, Real_t>(surfdata.GetSphData(id))
           .Safety(point, flip_exiting, distance, compute_onsurf, onsurf);
-    case kTorus:
-    case kGenSecondOrder:
+    case SurfaceType::kTorus:
+    case SurfaceType::kGenSecondOrder:
       // unhandled
       return false;
     };
@@ -122,7 +124,7 @@ struct UnplacedSurface {
 
 /// @brief A frame delimiting the real solid surface on an infinite half-space
 struct Frame {
-  FrameType type{kWindow}; ///< frame type
+  FrameType type{FrameType::kWindow}; ///< frame type
   int id{-1};              ///< frame mask id
 
   Frame() = default;
@@ -165,21 +167,21 @@ struct Frame {
   bool Inside(Vector3D<Real_t> const &local, SurfData<Real_t> const &surfdata) const
   {
     switch (type) {
-    case kRing:
+    case FrameType::kRing:
       return surfdata.GetRingMask(id).Inside(local);
-    case kZPhi:
+    case FrameType::kZPhi:
       return surfdata.GetZPhiMask(id).Inside(local);
-    case kWindow:
+    case FrameType::kWindow:
       return surfdata.GetWindowMask(id).Inside(local);
     // TODO: Support these
-    case kTriangle:
+    case FrameType::kTriangle:
       return surfdata.GetTriangleMask(id).Inside(local);
-    case kQuadrilateral:
+    case FrameType::kQuadrilateral:
       return surfdata.GetQuadMask(id).Inside(local);
-    case kRangeZ:
+    case FrameType::kRangeZ:
       /*return (local[2] > vecgeom::MakeMinusTolerant<true>(u[0]) &&
               local[2] < vecgeom::MakePlusTolerant<true>(u[1]));*/
-    case kRangeSph:
+    case FrameType::kRangeSph:
       /*return (rsq > vecgeom::MakeMinusTolerantSquare<true>(u[0]) &&
               rsq < vecgeom::MakePlusTolerantSquare<true>(u[1]));*/
     default:
@@ -194,18 +196,18 @@ struct Frame {
   Real_t Safety(Vector3D<Real_t> const &local, SurfData<Real_t> const &surfdata) const
   {
     switch (type) {
-    case kRing:
+    case FrameType::kRing:
       return surfdata.GetRingMask(id).Safety(local);
-    case kZPhi:
+    case FrameType::kZPhi:
       return surfdata.GetZPhiMask(id).Safety(local);
-    case kWindow:
+    case FrameType::kWindow:
       return surfdata.GetWindowMask(id).Safety(local);
-    case kTriangle:
+    case FrameType::kTriangle:
       return surfdata.GetTriangleMask(id).Safety(local);
-    case kQuadrilateral:
+    case FrameType::kQuadrilateral:
       return surfdata.GetQuadMask(id).Safety(local);
-    case kRangeZ:
-    case kRangeSph:
+    case FrameType::kRangeZ:
+    case FrameType::kRangeSph:
     default:
       // unhandled
       return false;
@@ -350,7 +352,7 @@ struct Side {
 
 /// @brief A common surface made of two sides, having a global transformation.
 struct CommonSurface {
-  SurfaceType fType{kPlanar};  ///< Type of surface
+  SurfaceType fType{SurfaceType::kPlanar};  ///< Type of surface
   int fTrans{-1};              ///< Transformation of the first left frame
   NavIndex_t fDefaultState{0}; ///< The default state for this surface (deepest mother)
   Side fLeftSide;              ///< Left-side portal side id (behind normal)

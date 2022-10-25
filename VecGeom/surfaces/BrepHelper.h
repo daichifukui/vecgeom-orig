@@ -273,7 +273,7 @@ public:
       Real_t xmax{0}, ymax{0}, ymin{0}, xmin{0};
       // Calculating the limits
       switch (frame_type) {
-      case kWindow: {
+      case FrameType::kWindow: {
         WindowMask_t extLocal;
         framed_surf.fFrame.GetMask(extLocal, *fSurfData);
         xmin = extLocal.rangeU[0];
@@ -282,7 +282,7 @@ public:
         ymax = extLocal.rangeV[1];
         break;
       }
-      case kRing: {
+      case FrameType::kRing: {
         // There is probably a more clever way to do this.
         RingMask_t extLocal;
         framed_surf.fFrame.GetMask(extLocal, *fSurfData);
@@ -324,7 +324,7 @@ public:
         axis.Set(0, -Rmean, 0);
         if (ext.Inside(axis)) ymin = -Rmax;
       }
-      case kQuadrilateral: {
+      case FrameType::kQuadrilateral: {
         QuadMask_t extLocal;
         framed_surf.fFrame.GetMask(extLocal, *fSurfData);
         xmax = extLocal.xmax;
@@ -359,7 +359,7 @@ public:
     // Setting initial extent mask
     constexpr Real_t kBig = 1.e30;
     ZPhiMask_t sideext{kBig, -kBig, false};
-    side.fExtent.type = kZPhi;
+    side.fExtent.type = FrameType::kZPhi;
 
     bool first = true;
     for (int i = 0; i < side.fNsurf; ++i) {
@@ -405,10 +405,10 @@ public:
     // Lambda for computing the extent of a single side
     auto computeSingleSideExtent = [&](SurfaceType type, Side &side) {
       switch (type) {
-      case kPlanar:
+      case SurfaceType::kPlanar:
         ComputePlaneExtent(side);
         break;
-      case kCylindrical:
+      case SurfaceType::kCylindrical:
         ComputeCylinderExtent(side);
         break;
       default:
@@ -442,13 +442,13 @@ public:
     const vecgeom::Vector3D<Real_t> lnorm(0, 0, 1);
     auto const &surf = fSurfData->fCommonSurfaces[common_id];
     fSurfData->fGlobalTrans[surf.fTrans].InverseTransformDirection(lnorm, normal);
-    printf("\n== common surface %d: type: %d, default state: ", common_id, surf.fType);
+    printf("\n== common surface %d: type: %d, default state: ", common_id, (int)surf.fType);
     vecgeom::NavStateIndex default_state(surf.fDefaultState);
     default_state.Print();
     printf(" transformation %d: ", surf.fTrans);
     fSurfData->fGlobalTrans[surf.fTrans].Print();
     switch (surf.fType) {
-    case kPlanar: {
+    case SurfaceType::kPlanar: {
       WindowMask_t const &extL = fSurfData->fWindowMasks[surf.fLeftSide.fExtent.id];
       printf("\n   \x1B[34mleft:\x1B[0m %d surfaces, num_parents=%d, extent %d: {{%g, %g}, {%g, %g}}, normal: (%g, %g, "
              "%g)\n",
@@ -456,17 +456,17 @@ public:
              extL.rangeU[1], extL.rangeV[0], extL.rangeV[1], round0(normal[0]), round0(normal[1]), round0(normal[2]));
       break;
     }
-    case kCylindrical: {
+    case SurfaceType::kCylindrical: {
       ZPhiMask_t const &extL = fSurfData->fZPhiMasks[surf.fLeftSide.fExtent.id];
       printf("\n   \x1B[34mleft\x1B[0m: %d surfaces, num_parents=%d, extent %d: {{%g, %g}, {%g, %g}, {%g, %g}}\n",
              surf.fLeftSide.fNsurf, surf.fLeftSide.fNumParents, surf.fLeftSide.fExtent.id, extL.rangeZ[0],
              extL.rangeZ[1], extL.vecSPhi[0], extL.vecSPhi[1], extL.vecEPhi[0], extL.vecEPhi[1]);
       break;
     }
-    case kConical:
-    case kSpherical:
-    case kTorus:
-    case kGenSecondOrder:
+    case SurfaceType::kConical:
+    case SurfaceType::kSpherical:
+    case SurfaceType::kTorus:
+    case SurfaceType::kGenSecondOrder:
     default:
       std::cout << "Case not implemented. " << std::endl;
     }
@@ -480,7 +480,7 @@ public:
       state.Print();
     }
     if (surf.fRightSide.fNsurf > 0) switch (surf.fType) {
-      case kPlanar: {
+      case SurfaceType::kPlanar: {
         WindowMask_t const &extR = fSurfData->fWindowMasks[surf.fRightSide.fExtent.id];
         printf("   \x1B[31mright:\x1B[0m %d surfaces, num_parents=%d, extent %d: {{%g, %g}, {%g, %g}}, normal: (%g, "
                "%g, %g)\n",
@@ -489,17 +489,17 @@ public:
                round0(-normal[2]));
         break;
       }
-      case kCylindrical: {
+      case SurfaceType::kCylindrical: {
         ZPhiMask_t const &extR = fSurfData->fZPhiMasks[surf.fRightSide.fExtent.id];
         printf("   \x1B[31mright:\x1B[0m %d surfaces, num_parents=%d, extent %d: {{%g, %g}, {%g, %g}, {%g, %g}}\n",
                surf.fRightSide.fNsurf, surf.fRightSide.fNumParents, surf.fRightSide.fExtent.id, extR.rangeZ[0],
                extR.rangeZ[1], extR.vecSPhi[0], extR.vecSPhi[1], extR.vecEPhi[0], extR.vecEPhi[1]);
         break;
       }
-      case kConical:
-      case kSpherical:
-      case kTorus:
-      case kGenSecondOrder:
+      case SurfaceType::kConical:
+      case SurfaceType::kSpherical:
+      case SurfaceType::kTorus:
+      case SurfaceType::kGenSecondOrder:
       default:
         std::cout << "Case not implemented. " << std::endl;
       }
@@ -766,17 +766,17 @@ private:
   UnplacedSurface CreateUnplacedSurface(SurfaceType type, Real_t *data = nullptr, bool flip = false)
   {
     switch (type) {
-    case kPlanar:
+    case SurfaceType::kPlanar:
       return UnplacedSurface(type);
-    case kCylindrical:
-    case kSpherical:
+    case SurfaceType::kCylindrical:
+    case SurfaceType::kSpherical:
       fCylSphData.push_back({data[0], flip});
       return UnplacedSurface(type, fCylSphData.size() - 1);
-    case kConical:
+    case SurfaceType::kConical:
       fConeData.push_back({data[0], data[1], flip});
       return UnplacedSurface(type, fConeData.size() - 1);
-    case kTorus:
-    case kGenSecondOrder:
+    case SurfaceType::kTorus:
+    case SurfaceType::kGenSecondOrder:
       std::cout << "kTorus, kGenSecondOrder unhandled\n";
       return UnplacedSurface(type);
     };
@@ -857,7 +857,7 @@ private:
       bool same_tr                    = ApproxEqualVector(tdiff, {0, 0, 0});
       vecgeom::Vector3D<double> ldir;
       switch (s1.fSurface.type) {
-      case kPlanar:
+      case SurfaceType::kPlanar:
         flip = z1.Dot(z2) < 0;
         if (same_tr) break;
         // For planes to match, the connecting vector must be along the planes
@@ -865,7 +865,7 @@ private:
         t1.TransformDirection(tdiff, ldir);
         if (std::abs(ldir[2]) > vecgeom::kTolerance) return false;
         break;
-      case kCylindrical:
+      case SurfaceType::kCylindrical:
         if (std::abs(fCylSphData[s1.fSurface.id].Radius() - fCylSphData[s2.fSurface.id].Radius()) > vecgeom::kTolerance)
           return false;
         if (same_tr) break;
@@ -876,10 +876,10 @@ private:
         // Check if the cylynders are flipped with respect to each other
         flip = fCylSphData[s1.fSurface.id].IsFlipped() ^ fCylSphData[s2.fSurface.id].IsFlipped();
         break;
-      case kConical:
-      case kSpherical:
-      case kTorus:
-      case kGenSecondOrder:
+      case SurfaceType::kConical:
+      case SurfaceType::kSpherical:
+      case SurfaceType::kTorus:
+      case SurfaceType::kGenSecondOrder:
       default:
         printf("CreateCommonSurface: case not implemented\n");
         return false;
@@ -913,30 +913,44 @@ private:
   {
     const bool use_surf_safety = true;
     int isurf;
+    // clang-format off
     // surface at -dx:
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{box.y(), box.z()}),
-                               CreateLocalTransformation({-box.x(), 0, 0, -90, 90, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{box.y(), box.z()}),
+      CreateLocalTransformation({-box.x(), 0, 0, -90, 90, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // surface at +dx:
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{box.y(), box.z()}),
-                               CreateLocalTransformation({box.x(), 0, 0, 90, 90, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{box.y(), box.z()}),
+      CreateLocalTransformation({box.x(), 0, 0, 90, 90, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // surface at -dy:
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{box.x(), box.z()}),
-                               CreateLocalTransformation({0, -box.y(), 0, 0, 90, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{box.x(), box.z()}),
+      CreateLocalTransformation({0, -box.y(), 0, 0, 90, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // surface at +dy:
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{box.x(), box.z()}),
-                               CreateLocalTransformation({0, box.y(), 0, 0, -90, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{box.x(), box.z()}),
+      CreateLocalTransformation({0, box.y(), 0, 0, -90, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // surface at -dz:
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{box.x(), box.y()}),
-                               CreateLocalTransformation({0, 0, -box.z(), 0, 180, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{box.x(), box.y()}),
+      CreateLocalTransformation({0, 0, -box.z(), 0, 180, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // surface at +dz:
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{box.x(), box.y()}),
-                               CreateLocalTransformation({0, 0, box.z(), 0, 0, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{box.x(), box.y()}),
+      CreateLocalTransformation({0, 0, box.z(), 0, 0, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
+    // clang-format on
   }
 
   void CreateTubeSurfaces(vecgeom::UnplacedTube const &tube, int logical_id)
@@ -963,44 +977,52 @@ private:
     auto sphid = vecgeom::kRadToDeg * sphi;
     auto ephid = vecgeom::kRadToDeg * ephi;
 
+    // clang-format off
     // surface at +dz
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar),
-                               CreateFrame(kRing, RingMask_t{tube.rmin(), tube.rmax(), fullCirc, sphi, ephi}),
-                               CreateLocalTransformation({0, 0, tube.z(), 0, 0, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kRing, RingMask_t{tube.rmin(), tube.rmax(), fullCirc, sphi, ephi}),
+      CreateLocalTransformation({0, 0, tube.z(), 0, 0, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // surface at -dz
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar),
-                               CreateFrame(kRing, RingMask_t{tube.rmin(), tube.rmax(), fullCirc, sphi, ephi}),
-                               CreateLocalTransformation({0, 0, -tube.z(), 0, 180, -sphid - ephid}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kRing, RingMask_t{tube.rmin(), tube.rmax(), fullCirc, sphi, ephi}),
+      CreateLocalTransformation({0, 0, -tube.z(), 0, 180, -sphid - ephid}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
     // inner cylinder
     if (tube.rmin() > vecgeom::kTolerance) {
       surfdata[0] = tube.rmin();
-      isurf       = CreateLocalSurface(CreateUnplacedSurface(kCylindrical, surfdata, /*flipped=*/true),
-                                 CreateFrame(kZPhi, ZPhiMask_t{-tube.z(), tube.z(), fullCirc, sphi, ephi}),
-                                 CreateLocalTransformation({0, 0, 0, 0, 0, 0}), use_surf_safety);
+      isurf  = CreateLocalSurface(
+        CreateUnplacedSurface(SurfaceType::kCylindrical, surfdata, /*flipped=*/true),
+        CreateFrame(FrameType::kZPhi, ZPhiMask_t{-tube.z(), tube.z(), fullCirc, sphi, ephi}),
+        CreateLocalTransformation({0, 0, 0, 0, 0, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
     }
     // outer cylinder
     surfdata[0] = tube.rmax();
-    isurf       = CreateLocalSurface(CreateUnplacedSurface(kCylindrical, surfdata),
-                               CreateFrame(kZPhi, ZPhiMask_t{-tube.z(), tube.z(), fullCirc, sphi, ephi}),
-                               CreateLocalTransformation({0, 0, 0, 0, 0, 0}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kCylindrical, surfdata),
+      CreateFrame(FrameType::kZPhi, ZPhiMask_t{-tube.z(), tube.z(), fullCirc, sphi, ephi}),
+      CreateLocalTransformation({0, 0, 0, 0, 0, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
 
     if (ApproxEqual(dphi, vecgeom::kTwoPi)) return;
     // plane cap at Sphi
-    isurf =
-        CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{Rdiff, tube.z()}),
-                           CreateLocalTransformation({Rmean * std::cos(sphi), Rmean * std::sin(sphi), 0, sphid, 90, 0}),
-                           use_surf_safety && smallerPi);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{Rdiff, tube.z()}),
+      CreateLocalTransformation({Rmean * std::cos(sphi), Rmean * std::sin(sphi), 0, sphid, 90, 0}),
+                                use_surf_safety && smallerPi);
     AddSurfaceToShell(logical_id, isurf);
     // plane cap at Sphi+Dphi
     isurf = CreateLocalSurface(
-        CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{Rdiff, tube.z()}),
-        CreateLocalTransformation({Rmean * std::cos(ephi), Rmean * std::sin(ephi), 0, ephid, -90, 0}),
-        use_surf_safety && smallerPi);
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{Rdiff, tube.z()}),
+      CreateLocalTransformation({Rmean * std::cos(ephi), Rmean * std::sin(ephi), 0, ephid, -90, 0}),
+                                use_surf_safety && smallerPi);
     AddSurfaceToShell(logical_id, isurf);
+    // clang-format on
   }
 
   void CreateTrdSurfaces(vecgeom::UnplacedTrd const &trd, int logical_id)
@@ -1020,67 +1042,85 @@ private:
     auto movex = (trd.dx1() + trd.dx2()) * 0.5;
 
     // Bottom face
-    int isurf =
-        CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{trd.dx1(), trd.dy1()}),
-                           CreateLocalTransformation({0, 0, -trd.dz(), 0, 180, 0}), use_surf_safety);
+    int isurf;
+    // clang-format off
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{trd.dx1(), trd.dy1()}),
+      CreateLocalTransformation({0, 0, -trd.dz(), 0, 180, 0}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
 
     // Top face
-    isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{trd.dx2(), trd.dy2()}),
-                               CreateLocalTransformation({0, 0, trd.dz()}), use_surf_safety);
+    isurf = CreateLocalSurface(
+      CreateUnplacedSurface(SurfaceType::kPlanar),
+      CreateFrame(FrameType::kWindow, WindowMask_t{trd.dx2(), trd.dy2()}),
+      CreateLocalTransformation({0, 0, trd.dz()}), use_surf_safety);
     AddSurfaceToShell(logical_id, isurf);
 
     // Sides parallel to x axis
     if (vecgeom::Abs(dx) > vecgeom::kTolerance) {
       // At -dy
       isurf = CreateLocalSurface(
-          CreateUnplacedSurface(kPlanar),
-          CreateFrame(kQuadrilateral, QuadMask_t{-trd.dx1(), -dzx, trd.dx1(), -dzx, trd.dx2(), dzx, -trd.dx2(), dzx}),
-          CreateLocalTransformation({0, -movey, 0, 0, phix, 0}), use_surf_safety);
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kQuadrilateral, QuadMask_t{-trd.dx1(), -dzx, trd.dx1(), -dzx,
+                                                          trd.dx2(), dzx, -trd.dx2(), dzx}),
+        CreateLocalTransformation({0, -movey, 0, 0, phix, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
 
       // At +dy
       isurf = CreateLocalSurface(
-          CreateUnplacedSurface(kPlanar),
-          CreateFrame(kQuadrilateral, QuadMask_t{-trd.dx1(), -dzx, trd.dx1(), -dzx, trd.dx2(), dzx, -trd.dx2(), dzx}),
-          CreateLocalTransformation({0, movey, 0, 180, phix, 0}), use_surf_safety);
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kQuadrilateral, QuadMask_t{-trd.dx1(), -dzx, trd.dx1(), -dzx,
+                                                          trd.dx2(), dzx, -trd.dx2(), dzx}),
+        CreateLocalTransformation({0, movey, 0, 180, phix, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
     } else { // We have rectangles.
-      isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{trd.dx1(), dzx}),
-                                 CreateLocalTransformation({0, -movey, 0, 0, phix, 0}), use_surf_safety);
+      isurf = CreateLocalSurface(
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kWindow, WindowMask_t{trd.dx1(), dzx}),
+        CreateLocalTransformation({0, -movey, 0, 0, phix, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
 
       // At +dy
-      isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{trd.dx1(), dzx}),
-                                 CreateLocalTransformation({0, movey, 0, 180, phix, 0}), use_surf_safety);
+      isurf = CreateLocalSurface(
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kWindow, WindowMask_t{trd.dx1(), dzx}),
+        CreateLocalTransformation({0, movey, 0, 180, phix, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
     }
     // Sides parallel to y axis
     if (vecgeom::Abs(dy) > vecgeom::kTolerance) {
       // At -dx
       isurf = CreateLocalSurface(
-          CreateUnplacedSurface(kPlanar),
-          CreateFrame(kQuadrilateral, QuadMask_t{-trd.dy1(), -dzy, trd.dy1(), -dzy, trd.dy2(), dzy, -trd.dy2(), dzy}),
-          CreateLocalTransformation({-movex, 0, 0, -90, phiy, 0}), use_surf_safety);
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kQuadrilateral, QuadMask_t{-trd.dy1(), -dzy, trd.dy1(), -dzy,
+                                                          trd.dy2(), dzy, -trd.dy2(), dzy}),
+        CreateLocalTransformation({-movex, 0, 0, -90, phiy, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
 
       // At +dx
       isurf = CreateLocalSurface(
-          CreateUnplacedSurface(kPlanar),
-          CreateFrame(kQuadrilateral, QuadMask_t{-trd.dy1(), -dzy, trd.dy1(), -dzy, trd.dy2(), dzy, -trd.dy2(), dzy}),
-          CreateLocalTransformation({movex, 0, 0, 90, phiy, 0}), use_surf_safety);
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kQuadrilateral, QuadMask_t{-trd.dy1(), -dzy, trd.dy1(), -dzy,
+                                                          trd.dy2(), dzy, -trd.dy2(), dzy}),
+        CreateLocalTransformation({movex, 0, 0, 90, phiy, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
     } else { // We have rectangles.
       // At -dx
-      isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{trd.dy1(), dzy}),
-                                 CreateLocalTransformation({-movex, 0, 0, -90, phiy, 0}), use_surf_safety);
+      isurf = CreateLocalSurface(
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kWindow, WindowMask_t{trd.dy1(), dzy}),
+        CreateLocalTransformation({-movex, 0, 0, -90, phiy, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
 
       // At +dx
-      isurf = CreateLocalSurface(CreateUnplacedSurface(kPlanar), CreateFrame(kWindow, WindowMask_t{trd.dy1(), dzy}),
-                                 CreateLocalTransformation({movex, 0, 0, 90, phiy, 0}), use_surf_safety);
+      isurf = CreateLocalSurface(
+        CreateUnplacedSurface(SurfaceType::kPlanar),
+        CreateFrame(FrameType::kWindow, WindowMask_t{trd.dy1(), dzy}),
+        CreateLocalTransformation({movex, 0, 0, 90, phiy, 0}), use_surf_safety);
       AddSurfaceToShell(logical_id, isurf);
     }
+    // clang-format on
   }
 
   ///< This function evaluates if the frames of two placed surfaces on the same side
@@ -1101,9 +1141,9 @@ private:
 
     // Different treatment of different frame types
     switch (s1.fFrame.type) {
-    case kRangeZ:
+    case FrameType::kRangeZ:
       break;
-    case kRing: {
+    case FrameType::kRing: {
       auto mask1 = fRingMasks[s1.fFrame.id];
       auto mask2 = fRingMasks[s2.fFrame.id];
 
@@ -1122,7 +1162,7 @@ private:
       if (ApproxEqualVector(phimin1, phimin2) && ApproxEqualVector(phimax1, phimax2)) return true;
       break;
     }
-    case kZPhi: {
+    case FrameType::kZPhi: {
       auto mask1 = fZPhiMasks[s1.fFrame.id];
       auto mask2 = fZPhiMasks[s2.fFrame.id];
 
@@ -1141,10 +1181,10 @@ private:
       if (ApproxEqualVector(phimin1, phimin2) && ApproxEqualVector(phimax1, phimax2)) return true;
       break;
     }
-    case kRangeSph:
+    case FrameType::kRangeSph:
       // if (ApproxEqualVector(v1, v2)) return true; //Must be changed.
       break;
-    case kWindow: {
+    case FrameType::kWindow: {
       auto frameData1 = fWindowMasks[s1.fFrame.id];
       auto frameData2 = fWindowMasks[s2.fFrame.id];
 
@@ -1164,10 +1204,10 @@ private:
 
       return ApproxEqualVector(diag1.Abs(), diag2.Abs());
     }
-    case kTriangle:
+    case FrameType::kTriangle:
       // to be implemented
       break;
-    case kQuadrilateral: {
+    case FrameType::kQuadrilateral: {
       auto mask1 = fQuadMasks[s1.fFrame.id];
       auto mask2 = fQuadMasks[s2.fFrame.id];
       // I don't see a quicker way to do this. -DC

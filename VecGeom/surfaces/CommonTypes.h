@@ -6,6 +6,10 @@
 
 namespace vgbrep {
 
+//.< Integer type for volume CSG tree representation
+using logic_int = unsigned short int;
+
+
 ///< VecGeom type aliases
 template <typename Real_t>
 using Vector3D = vecgeom::Vector3D<Real_t>;
@@ -13,7 +17,15 @@ using Vector3D = vecgeom::Vector3D<Real_t>;
 using Transformation = vecgeom::Transformation3D;
 
 ///< Supported surface types
-enum SurfaceType { kPlanar, kCylindrical, kConical, kSpherical, kTorus, kGenSecondOrder };
+enum class SurfaceType : unsigned char
+{
+  kPlanar,
+  kCylindrical,
+  kConical,
+  kSpherical,
+  kTorus,
+  kGenSecondOrder
+};
 
 ///< Supported frame types
 ///> kRangeZ      <- range along z-axis
@@ -22,7 +34,34 @@ enum SurfaceType { kPlanar, kCylindrical, kConical, kSpherical, kTorus, kGenSeco
 ///> kRangeSph    <- theta and phi range on a sphere
 ///> kWindow      <- rectangular range in xy-plane
 ///> kTriangle    <- triangular range in xy-plane
-enum FrameType { kRangeZ, kRing, kZPhi, kRangeSph, kWindow, kTriangle, kQuadrilateral };
+enum class FrameType : unsigned char
+{
+  kRangeZ,
+  kRing,
+  kZPhi,
+  kRangeSph,
+  kWindow,
+  kTriangle,
+  kQuadrilateral
+};
+
+//---------------------------------------------------------------------------//
+/*!
+ * Orange sense type. Whether a position is logically "inside" or "outside" a surface.
+ *
+ * For a plane, "outside" (true) is the "positive" sense and equivalent to
+ * \f[
+   \vec x \cdot \vec n >= 0
+ * \f]
+ * and "inside" is to the left of the plane's normal. Likewise, for a
+ * sphere, "inside" is where the dot product of the position and outward normal
+ * is negative.
+ */
+enum class Sense : bool
+{
+    inside,  //!< Quadric expression is less than zero
+    outside, //!< Expression is greater than zero
+};
 
 /// @brief Vector in 2D plane.
 /// @tparam Real_t Floating point type.
