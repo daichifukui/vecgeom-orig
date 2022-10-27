@@ -78,7 +78,6 @@ class BrepHelper {
 private:
   int fVerbose{0};                   ///< verbosity level
   SurfData_t *fSurfData{nullptr};    ///< Surface data
-  SurfData_t *fSurfDataGPU{nullptr}; ///< Surface data on device
 
   std::vector<WindowMask_t> fWindowMasks;     ///< rectangular masks
   std::vector<RingMask_t> fRingMasks;         ///< ring masks
@@ -141,8 +140,6 @@ public:
 
     delete fSurfData;
     fSurfData = nullptr;
-    // cudaDelete(fSurfDataGPU);
-    fSurfDataGPU = nullptr;
   }
 
   ~BrepHelper() { delete fSurfData; }
