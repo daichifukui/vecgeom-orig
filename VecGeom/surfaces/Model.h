@@ -437,12 +437,17 @@ struct SurfData {
   using TriangleMask_t      = TriangleMask<Real_t>;
   using QuadrilateralMask_t = QuadrilateralMask<Real_t>;
 
+  int fNlocalTrans{0};
   int fNglobalTrans{0};
   int fNlocalSurf{0};
   int fNglobalSurf{0};
   int fNcommonSurf{0};
+  int fNsides{0};
+  int fNcandidates{0};
+  int fNcandList{0};
   int fNcylsph{0};
   int fNcone{0};
+  int fNshells{0};
   int fNrange{0};
   int fNwindows{0};
   int fNrings{0};
