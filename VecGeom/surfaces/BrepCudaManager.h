@@ -64,6 +64,8 @@ public:
     return instance;
   }
 
+  const SurfData_t *GetDevicePtr() const { return fSurfData; }
+
   void TransferSurfData(const SurfData_t &surfData)
   {
     size_t sizeInBytes;
