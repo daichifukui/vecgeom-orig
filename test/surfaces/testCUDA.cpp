@@ -1,4 +1,6 @@
 #include <VecGeom/management/GeoManager.h>
+#include <VecGeom/navigation/NewSimpleNavigator.h>
+#include <VecGeom/navigation/SimpleSafetyEstimator.h>
 #include <VecGeom/surfaces/BrepHelper.h>
 #include <VecGeom/surfaces/Model.h>
 #include <VecGeom/surfaces/Navigator.h>
@@ -47,6 +49,35 @@ static void CreateVecGeomWorld()
   GeoManager::Instance().SetWorldAndClose(worldPlaced);
 }
 
+NavStateIndex Locate(Precision x, Precision y, Precision z)
+{
+  Vector3D<Precision> pos(x, y, z);
+  NavStateIndex state;
+  vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pos, state, BrepHelper::Instance().GetSurfData(), true);
+  return state;
+}
+
+static void TestHost(const SurfData &surfData)
+{
+  Vector3D<Precision> pos(0, 0, 0);
+  Vector3D<Precision> dir(1, 1, 1);
+  dir.Normalize();
+
+  NavStateIndex state = Locate(pos.x(), pos.y(), pos.z());
+  NavStateIndex out;
+
+  auto *nav = NewSimpleNavigator<>::Instance();
+  vecgeom::Precision distance, safety;
+  nav->FindNextBoundaryAndStep(pos, dir, state, out, kInfLength, distance);
+  safety = SimpleSafetyEstimator::Instance()->ComputeSafety(pos, state);
+  printf("VecGeom: distance = %f, safety = %f\n", distance, safety);
+
+  int exit = 0;
+  distance = vgbrep::protonav::ComputeStepAndHit(pos, dir, state, out, surfData, exit);
+  safety = vgbrep::protonav::ComputeSafety(pos, state, surfData, exit);
+  printf("HOST: distance = %f, safety = %f\n", distance, safety);
+}
+
 // In testCUDA.cu
 void TestCUDA(const SurfData &surfData);
 
@@ -59,6 +90,12 @@ int main(int argc, char *argv[])
 
   const SurfData &surfData = BrepHelper::Instance().GetSurfData();
 
+  // Transfer geometry, needed to get the NavStateIndices...
+  auto &cudaManager = vecgeom::CudaManager::Instance();
+  cudaManager.LoadGeometry(GeoManager::Instance().GetWorld());
+  cudaManager.Synchronize();
+
+  TestHost(surfData);
   TestCUDA(surfData);
 
   BrepHelper::Instance().ClearData();
