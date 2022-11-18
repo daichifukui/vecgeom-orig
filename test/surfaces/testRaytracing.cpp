@@ -9,7 +9,9 @@
 #include <VecGeom/base/RNG.h>
 #include <VecGeom/navigation/GlobalLocator.h>
 #include <VecGeom/navigation/NewSimpleNavigator.h>
+#include <VecGeom/navigation/BVHNavigator.h>
 #include <VecGeom/navigation/SimpleSafetyEstimator.h>
+#include <VecGeom/navigation/BVHSafetyEstimator.h>
 #include <VecGeom/volumes/utilities/VolumeUtilities.h>
 #include <VecGeom/navigation/NavStatePool.h>
 #include <VecGeom/base/Stopwatch.h>
@@ -130,7 +132,8 @@ int main(int argc, char *argv[])
   for (auto i = 0; i < nrays; ++i) {
     Vector3D<Precision> const &pos = points[i];
     // Compute safety using the solid-based model
-    refSafeties[i] = SimpleSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
+    //refSafeties[i] = SimpleSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
+    refSafeties[i] = BVHSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
   }
   auto time_safety_solids = timer.Stop();
 
@@ -260,7 +263,8 @@ double PropagateRay(Vector3D<Precision> const &point, Vector3D<Precision> const 
 double PropagateRay(Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
                     NavStateIndex const &in_state, bool debug)
 {
-  auto *nav                 = NewSimpleNavigator<>::Instance();
+  //auto *nav                 = NewSimpleNavigator<>::Instance();
+  auto *nav                 = BVHNavigator<>::Instance();
   NavStateIndex start_state = in_state;
   NavStateIndex out_state;
   int num_cross   = 0;
