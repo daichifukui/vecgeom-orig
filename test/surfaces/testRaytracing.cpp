@@ -28,7 +28,7 @@ using namespace vecgeom;
 // Forwards
 int LoadGDML(const char *name);
 bool CheckSafety(Vector3D<Precision> const &, NavStateIndex const &, double, int);
-double PropagateRay(Vector3D<Precision> const &, Vector3D<Precision> const &, NavStateIndex const &, bool);
+double PropagateRay(Vector3D<Precision> const &, Vector3D<Precision> const &, NavStateIndex const &, bool, bool);
 double PropagateRay(Vector3D<Precision> const &, Vector3D<Precision> const &, NavStateIndex const &,
                     vgbrep::SurfData<Precision> const &, bool);
 
@@ -45,7 +45,7 @@ int main(int argc, char *argv[])
   // Load the geometry
   timer.Start();
   bool load = LoadGDML(gdml_name.c_str());
-  if (load > 0 ) return load;
+  if (load > 0) return load;
   auto time_load = timer.Stop();
   std::cout << "Geometry loading: " << time_load << " [s]\n";
 
@@ -86,11 +86,13 @@ int main(int argc, char *argv[])
   Precision *refLength_over_crossings = new Precision[nrays];
   memset(refLength_over_crossings, 0, sizeof(Precision) * nrays);
 
-  int num_errors        = 0;
-  int num_errors_safe   = 0;
-  int num_errors_dist   = 0;
-  int num_better_safety = 0;
-  int num_worse_safety  = 0;
+  int num_errors          = 0;
+  int num_errors_bvh      = 0;
+  int num_errors_safe     = 0;
+  int num_errors_dist     = 0;
+  int num_errors_dist_bvh = 0;
+  int num_better_safety   = 0;
+  int num_worse_safety    = 0;
 
   // Locating the global points
   timer.Start();
@@ -107,6 +109,7 @@ int main(int argc, char *argv[])
     // Locate with surface-based model
     NavStateIndex locate_state;
     vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pos, locate_state, surfdata, true);
+    // errors
     if (locate_state.GetNavIndex() != origStates[i]->GetNavIndex()) {
       num_errors++;
       if (debug) {
@@ -132,10 +135,17 @@ int main(int argc, char *argv[])
   for (auto i = 0; i < nrays; ++i) {
     Vector3D<Precision> const &pos = points[i];
     // Compute safety using the solid-based model
-    //refSafeties[i] = SimpleSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
-    refSafeties[i] = BVHSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
+    refSafeties[i] = SimpleSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
   }
   auto time_safety_solids = timer.Stop();
+
+  timer.Start();
+  for (auto i = 0; i < nrays; ++i) {
+    Vector3D<Precision> const &pos = points[i];
+    // Compute safety using the solid-based model
+    refSafeties[i] = BVHSafetyEstimator::Instance()->ComputeSafety(pos, *origStates[i]);
+  }
+  auto time_safety_solids_bvh = timer.Stop();
 
   timer.Start();
   for (auto i = 0; i < nrays; ++i) {
@@ -158,8 +168,8 @@ int main(int argc, char *argv[])
   auto time_safety_surf = timer.Stop();
   num_errors += num_errors_safe;
   if (!debug) {
-    std::cout << "safety_solids: " << time_safety_solids << "  safety_surf: " << time_safety_surf
-              << "  num_errors = " << num_errors_safe << "\n";
+    std::cout << "safety_solids: " << time_safety_solids << "safety_solids_BVH: " << time_safety_solids_bvh
+              << "  safety_surf: " << time_safety_surf << "  num_errors = " << num_errors_safe << "\n";
     if (num_better_safety > 0) printf("    Number of better safety values: %d\n", num_better_safety);
     if (num_worse_safety > 0) printf("    Number of worse safety values: %d\n", num_worse_safety);
   }
@@ -171,9 +181,21 @@ int main(int argc, char *argv[])
     Vector3D<Precision> const &dir = dirs[i];
 
     // Traverse solid model till exit
-    refLength_over_crossings[i] = PropagateRay(pos, dir, *origStates[i], false);
+    refLength_over_crossings[i] = PropagateRay(pos, dir, *origStates[i], false, false);
   }
   auto time_traverse_solids = timer.Stop();
+
+  timer.Start();
+  for (auto i = 0; i < nrays; ++i) {
+    Vector3D<Precision> const &pos = points[i];
+    Vector3D<Precision> const &dir = dirs[i];
+
+    // Traverse solid model till exit
+    auto length_over_crossings_bvh = PropagateRay(pos, dir, *origStates[i], true, false);
+    bool error_dist_bvh            = Abs(length_over_crossings_bvh - refLength_over_crossings[i]) > kTolerance;
+    num_errors_dist_bvh += error_dist_bvh;
+  }
+  auto time_traverse_solids_bvh = timer.Stop();
 
   timer.Start();
   for (auto i = 0; i < nrays; ++i) {
@@ -187,15 +209,17 @@ int main(int argc, char *argv[])
     if (debug && error_dist) {
       // replay
       printf("point %d: dist_ref = %g  dist = %g\n", i, refLength_over_crossings[i], length_over_crossings);
-      PropagateRay(pos, dir, *origStates[i], true);
+      PropagateRay(pos, dir, *origStates[i], false, true);
       PropagateRay(pos, dir, *origStates[i], surfdata, true);
     }
   }
   auto time_traverse_surf = timer.Stop();
   num_errors += num_errors_dist;
+  if (num_errors_bvh > 0) std::cout << "traverse errors BVH: " << num_errors_bvh << "\n";
+  if (num_errors_dist > 0) std::cout << "traverse errors surf: " << num_errors_dist << "\n";
   if (!debug) {
-    std::cout << "traverse_solids: " << time_traverse_solids << "  traverse_surf: " << time_traverse_surf
-              << "  num_errors = " << num_errors_dist << "\n";
+    std::cout << "traverse_solids: " << time_traverse_solids << " traverse_solids_bvh: " << time_traverse_solids_bvh
+              << "  traverse_surf: " << time_traverse_surf << "  num_errors = " << num_errors_dist << "\n";
   }
 
   printf("=== testRaytracing: num_erros = %d / %d\n", num_errors, nrays);
@@ -261,10 +285,10 @@ double PropagateRay(Vector3D<Precision> const &point, Vector3D<Precision> const 
 }
 
 double PropagateRay(Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
-                    NavStateIndex const &in_state, bool debug)
+                    NavStateIndex const &in_state, bool bvh, bool debug)
 {
-  //auto *nav                 = NewSimpleNavigator<>::Instance();
-  auto *nav                 = BVHNavigator<>::Instance();
+  auto *nav                 = NewSimpleNavigator<>::Instance();
+  auto *navbvh              = BVHNavigator<>::Instance();
   NavStateIndex start_state = in_state;
   NavStateIndex out_state;
   int num_cross   = 0;
@@ -276,7 +300,10 @@ double PropagateRay(Vector3D<Precision> const &point, Vector3D<Precision> const 
   }
   do {
     double distance;
-    nav->FindNextBoundaryAndStep(pt, direction, start_state, out_state, kInfLength, distance);
+    if (bvh)
+      navbvh->FindNextBoundaryAndStep(pt, direction, start_state, out_state, kInfLength, distance);
+    else
+      nav->FindNextBoundaryAndStep(pt, direction, start_state, out_state, kInfLength, distance);
     distance += kTolerance; // compensate for the push
     if (debug) {
       std::cout << "  " << num_cross << ": dist = " << distance << " -> ";
