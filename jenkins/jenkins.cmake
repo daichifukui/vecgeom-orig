@@ -1,0 +1,189 @@
+cmake_minimum_required(VERSION 3.16)
+
+set(ENV{LANG} "C")
+
+if(NOT DEFINED CTEST_SITE)
+  site_name(CTEST_SITE)
+  if(EXISTS "/etc/os-release")
+    file(STRINGS "/etc/os-release" OSPN REGEX "^PRETTY_NAME=.*$")
+    string(REGEX REPLACE "PRETTY_NAME=\"(.*)\"$" "\\1" DISTRO "${OSPN}")
+    string(APPEND CTEST_SITE " (${DISTRO} ${CMAKE_SYSTEM_PROCESSOR})")
+  else()
+    cmake_host_system_information(RESULT OS_NAME QUERY OS_NAME)
+    cmake_host_system_information(RESULT OS_VERSION QUERY OS_VERSION)
+    string(APPEND CTEST_SITE " (${OS_NAME} ${OS_VERSION} ${CMAKE_SYSTEM_PROCESSOR})")
+  endif()
+  if(NOT DEFINED ENV{CI})
+    string(APPEND CTEST_SITE " (Manual Submission)")
+  endif()
+endif()
+
+cmake_host_system_information(RESULT
+  NCORES QUERY NUMBER_OF_PHYSICAL_CORES)
+cmake_host_system_information(RESULT
+  NTHREADS QUERY NUMBER_OF_LOGICAL_CORES)
+
+if(NOT DEFINED ENV{CMAKE_BUILD_PARALLEL_LEVEL})
+  set(ENV{CMAKE_BUILD_PARALLEL_LEVEL} ${NTHREADS})
+endif()
+
+if(DEFINED ENV{CTEST_PARALLEL_LEVEL})
+  set(NCORES $ENV{CTEST_PARALLEL_LEVEL})
+endif()
+
+if(DEFINED ENV{CMAKE_GENERATOR})
+  set(CTEST_CMAKE_GENERATOR $ENV{CMAKE_GENERATOR})
+else()
+  execute_process(COMMAND ${CMAKE_COMMAND} --system-information
+    OUTPUT_VARIABLE CMAKE_SYSTEM_INFORMATION ERROR_VARIABLE ERROR)
+  if(ERROR)
+    message(FATAL_ERROR "Could not detect default CMake generator")
+  endif()
+  string(REGEX REPLACE ".+CMAKE_GENERATOR \"([-0-9A-Za-z ]+)\".*$" "\\1"
+    CTEST_CMAKE_GENERATOR "${CMAKE_SYSTEM_INFORMATION}")
+endif()
+
+if(NOT DEFINED CTEST_CONFIGURATION_TYPE)
+  if(DEFINED ENV{CMAKE_BUILD_TYPE})
+    set(CTEST_CONFIGURATION_TYPE $ENV{CMAKE_BUILD_TYPE})
+  else()
+    set(CTEST_CONFIGURATION_TYPE RelWithDebInfo)
+  endif()
+endif()
+
+set(CTEST_BUILD_NAME "${CMAKE_SYSTEM_NAME}")
+
+execute_process(COMMAND ${CMAKE_COMMAND} --system-information
+  OUTPUT_VARIABLE CMAKE_SYSTEM_INFORMATION ERROR_VARIABLE ERROR)
+
+if(ERROR)
+  message(FATAL_ERROR "Cannot detect system information")
+endif()
+
+string(REGEX REPLACE ".+CMAKE_CXX_COMPILER_ID \"([-0-9A-Za-z ]+)\".*$" "\\1"
+  COMPILER_ID "${CMAKE_SYSTEM_INFORMATION}")
+string(REPLACE "GNU" "GCC" COMPILER_ID "${COMPILER_ID}")
+
+string(REGEX REPLACE ".+CMAKE_CXX_COMPILER_VERSION \"([^\"]+)\".*$" "\\1"
+  COMPILER_VERSION "${CMAKE_SYSTEM_INFORMATION}")
+
+string(APPEND CTEST_BUILD_NAME " ${COMPILER_ID} ${COMPILER_VERSION}")
+string(APPEND CTEST_BUILD_NAME " ${CTEST_CONFIGURATION_TYPE}")
+
+if(DEFINED ENV{CUDA} OR CUDA)
+  set(CUDA ON)
+  string(APPEND CTEST_BUILD_NAME " CUDA")
+  if(DEFINED ENV{CXX} AND NOT DEFINED ENV{CUDAHOSTCXX})
+    set(ENV{CUDAHOSTCXX} $ENV{CXX})
+  endif()
+else()
+  set(CUDA OFF)
+endif()
+
+if(NOT DEFINED BACKEND)
+  if(DEFINED ENV{BACKEND})
+    set(BACKEND $ENV{BACKEND})
+  else()
+    set(BACKEND Scalar)
+  endif()
+endif()
+
+string(APPEND CTEST_BUILD_NAME " ${BACKEND}")
+
+if(NOT DEFINED ISA)
+  if(DEFINED ENV{ISA})
+    set(ISA $ENV{ISA})
+  else()
+    set(ISA "Native")
+  endif()
+endif()
+
+string(APPEND CTEST_BUILD_NAME " ARCH=${ISA}")
+
+set(CMAKE_ARGS
+  -DBACKEND=${BACKEND}
+  -DVECGEOM_VECTOR=${ISA}
+  -DVECGEOM_ENABLE_CUDA=${CUDA}
+  $ENV{CMAKE_ARGS}
+)
+
+if(DEFINED ENV{CI})
+  set(CDASH ON)
+  if(DEFINED ENV{CHANGE_ID})
+    set(MODEL Experimental)
+    set(CTEST_CHANGE_ID $ENV{CHANGE_ID})
+  elseif(NOT DEFINED CTEST_SCRIPT_ARG)
+    set(MODEL Continuous)
+  endif()
+  if(DEFINED ENV{CHANGE_AUTHOR})
+    string(PREPEND CTEST_BUILD_NAME "$ENV{CHANGE_AUTHOR} ")
+  endif()
+  string(PREPEND CTEST_BUILD_NAME "$ENV{BRANCH_NAME} ")
+  string(APPEND CTEST_BUILD_NAME " $ENV{BUILD_DISPLAY_NAME}")
+endif()
+
+if(NOT DEFINED CTEST_SOURCE_DIRECTORY)
+  get_filename_component(CTEST_SOURCE_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.." REALPATH)
+endif()
+
+if(NOT DEFINED CTEST_BINARY_DIRECTORY)
+  get_filename_component(CTEST_BINARY_DIRECTORY "$ENV{PWD}/build" REALPATH)
+endif()
+
+find_program(CTEST_GIT_COMMAND NAMES git)
+
+if(EXISTS ${CTEST_GIT_COMMAND})
+  if(DEFINED ENV{GIT_PREVIOUS_COMMIT} AND DEFINED ENV{GIT_COMMIT}) 
+    set(CTEST_CHECKOUT_COMMAND
+      "${CTEST_GIT_COMMAND} -C ${CTEST_SOURCE_DIRECTORY} checkout -f $ENV{GIT_PREVIOUS_COMMIT}")
+    set(CTEST_GIT_UPDATE_CUSTOM
+      ${CTEST_GIT_COMMAND} -C ${CTEST_SOURCE_DIRECTORY} checkout -f $ENV{GIT_COMMIT})
+  elseif(DEFINED ENV{GIT_COMMIT})
+    set(CTEST_CHECKOUT_COMMAND
+      "${CTEST_GIT_COMMAND} -C ${CTEST_SOURCE_DIRECTORY} checkout -f $ENV{GIT_COMMIT}")
+    set(CTEST_GIT_UPDATE_CUSTOM
+      ${CTEST_GIT_COMMAND} -C ${CTEST_SOURCE_DIRECTORY} checkout -f $ENV{GIT_COMMIT})
+  endif()
+endif()
+
+if(MEMCHECK)
+  find_program(CTEST_MEMORYCHECK_COMMAND NAMES valgrind)
+endif()
+
+if(NOT DEFINED MODEL)
+  if(DEFINED CTEST_SCRIPT_ARG)
+    set(MODEL ${CTEST_SCRIPT_ARG})
+  else()
+    set(MODEL Experimental)
+  endif()
+endif()
+
+if(EXISTS "${CTEST_BINARY_DIRECTORY}")
+  ctest_empty_binary_directory("${CTEST_BINARY_DIRECTORY}")
+endif()
+
+ctest_read_custom_files("${CTEST_SOURCE_DIRECTORY}")
+
+ctest_start(${MODEL})
+ctest_update()
+
+if(EXISTS "${CTEST_SOURCE_DIRECTORY}/config.cmake")
+  list(PREPEND CMAKE_ARGS -C ${CTEST_SOURCE_DIRECTORY}/config.cmake)
+  list(APPEND CTEST_NOTES_FILES ${CTEST_SOURCE_DIRECTORY}/config.cmake)
+endif()
+
+ctest_configure(OPTIONS "${CMAKE_ARGS}")
+
+ctest_read_custom_files("${CTEST_BINARY_DIRECTORY}")
+list(APPEND CTEST_NOTES_FILES ${CTEST_BINARY_DIRECTORY}/CMakeCache.txt)
+
+ctest_build()
+ctest_test(PARALLEL_LEVEL ${NCORES})
+
+if(DEFINED CTEST_MEMORYCHECK_COMMAND)
+  ctest_memcheck()
+endif()
+
+if(CDASH OR NOT ${MODEL} STREQUAL "Experimental")
+  ctest_submit()
+endif()

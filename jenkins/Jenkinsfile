@@ -1,0 +1,226 @@
+// vim:syntax=groovy ts=4 sts=4 sw=4 et:
+
+pipeline {
+    agent none
+
+    options {
+        ansiColor('xterm')
+        buildDiscarder(
+            logRotator( daysToKeepStr: '7' )
+        )
+        gitLabConnection(
+            gitLabConnection: 'https://gitlab.cern.ch',
+            useAlternativeCredential: true,
+            jobCredentialId: 'jenkins'
+        )
+        checkoutToSubdirectory('VecGeom')
+        timeout(time: 1, unit: 'HOURS')
+        timestamps()
+    }
+
+    parameters {
+        choice(name: 'CMAKE_BUILD_TYPE',
+            description: 'CMake build type',
+            choices: [ 'RelWithDebInfo', 'Release', 'Debug', 'MinSizeRel' ]
+        )
+        string(name: 'CMAKE_ARGS',
+            description: 'Extra arguments to pass to CMake',
+            defaultValue: ''
+        )
+        string(name: 'CTEST_ARGS',
+            description: 'Extra arguments to pass to CTest',
+            defaultValue: '-V --no-compress-output --output-on-failure'
+        )
+    }
+
+    stages {
+        stage('CentOS') {
+            failFast false
+            parallel {
+                stage('CentOS 7 - CVMFS') {
+                    when {
+                        branch 'jenkins-pipeline'
+                        beforeAgent true
+                    }
+                    agent {
+                        docker {
+                            image 'sft/docker/centos7'
+                            registryUrl 'https://gitlab-registry.cern.ch'
+                            args '-v /cvmfs:/cvmfs:rshared --network=host'
+                        }
+                    }
+                    steps {
+                        sh '''
+                            printenv
+                            rm -rf ${WORKSPACE}/build*
+                            source /cvmfs/sft.cern.ch/lcg/views/dev4/latest/x86_64-centos7-gcc11-opt/setup.sh
+                            cp VecGeom/jenkins/centos7/config.cmake VecGeom/
+                            ctest -DCTEST_BINARY_DIRECTORY=build-cvmfs ${CTEST_ARGS} -S VecGeom/jenkins/jenkins.cmake
+                        '''
+                    }
+                    post {
+                        always {
+                            post_build_actions()
+                        }
+                    }
+                }
+
+                stage('CentOS 7 - CUDA') {
+                    when {
+                        branch 'jenkins-pipeline'
+                        beforeAgent true
+                    }
+                    agent {
+                        label 'cuda'
+                    }
+                    steps {
+                        sh '''
+                            rm -rf ${WORKSPACE}/build*
+                            source /cvmfs/sft.cern.ch/lcg/views/dev4cuda/latest/x86_64-centos7-gcc11-opt/setup.sh
+                            cp VecGeom/jenkins/centos7/config.cmake VecGeom/
+                            ctest -DCUDA=ON -DCTEST_BINARY_DIRECTORY=build-cuda ${CTEST_ARGS} -S VecGeom/jenkins/jenkins.cmake
+                        '''
+                    }
+                    post {
+                        always {
+                            post_build_actions()
+                        }
+                    }
+                }
+
+                stage('CentOS Stream 8') {
+                    when {
+                        branch 'jenkins-pipeline'
+                        beforeAgent true
+                    }
+                    agent {
+                        dockerfile {
+                            dir 'VecGeom/jenkins/centos8'
+                            args '--network=host'
+                            additionalBuildArgs '--network=host -t vecgeom-centos8'
+                        }
+                    }
+                    steps {
+                        sh '''
+                            rm -rf ${WORKSPACE}/build*
+                            cp VecGeom/jenkins/centos8/config.cmake VecGeom/
+                            ctest -DCTEST_BINARY_DIRECTORY=build-cs8 ${CTEST_ARGS} -S VecGeom/jenkins/jenkins.cmake
+                        '''
+                    }
+                    post {
+                        always {
+                            post_build_actions()
+                        }
+                    }
+                }
+
+                stage('CentOS Stream 9') {
+                    when {
+                        branch 'jenkins-pipeline'
+                        beforeAgent true
+                    }
+                    agent {
+                        dockerfile {
+                            dir 'VecGeom/jenkins/centos9'
+                            args '--network=host'
+                            additionalBuildArgs '--network=host -t vecgeom-centos9'
+                        }
+                    }
+                    steps {
+                        withChecks('Jenskins') {
+                            sh '''
+                                rm -rf ${WORKSPACE}/build*
+                                cp VecGeom/jenkins/centos9/config.cmake VecGeom/
+                                ctest -DCTEST_BINARY_DIRECTORY=build-cs9 ${CTEST_ARGS} -S VecGeom/jenkins/jenkins.cmake
+                            '''
+                        }
+                    }
+                    post {
+                        always {
+                            post_build_actions()
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Ubuntu 22.04') {
+            when {
+                branch 'jenkins-pipeline'
+                beforeAgent true
+            }
+            matrix {
+                agent {
+                    dockerfile {
+                        dir 'VecGeom/jenkins/ubuntu22'
+                        args '-v /cvmfs:/cvmfs:rshared --network=host'
+                        additionalBuildArgs '--network=host -t vecgeom-ubuntu22'
+                    }
+                }
+                axes {
+                    axis {
+                        name 'CC'
+                        values 'gcc', 'clang'
+                        // Ubuntu image also supports using these:
+                        // 'gcc-9', 'gcc-10', 'gcc-11', 'gcc-12',
+                        // 'clang-11', 'clang-12', 'clang-13', 'clang-14'
+                    }
+                    axis {
+                        name 'BACKEND'
+                        values 'Scalar', 'Vc'
+                    }
+                    axis {
+                        name 'ISA'
+                        values 'AVX2' // 'Empty', 'SSE4.1', 'AVX2', 'Native'
+                    }
+                }
+                stages {
+                    stage('Build & Test') {
+                        steps {
+                            sh '''
+                                case ${CC} in
+                                      gcc*) CXX=${CC/gcc/g++}       ;;
+                                    clang*) CXX=${CC/clang/clang++} ;;
+                                         *) exit 1                  ;;
+                                esac
+                                rm -rf ${WORKSPACE}/build*
+                                cp VecGeom/jenkins/ubuntu22/config.cmake VecGeom/
+                                export BUILD_DIR=build-${CC,,}-${BACKEND,,}-${ISA,,}
+                                ctest -DCTEST_BINARY_DIRECTORY=${BUILD_DIR} ${CTEST_ARGS} -S VecGeom/jenkins/jenkins.cmake
+                            '''
+                        }
+                    }
+                }
+                post {
+                    always {
+                        post_build_actions()
+                    }
+                }
+            }
+        }
+    }
+}
+
+def post_build_actions() {
+    archiveArtifacts artifacts: '**/Testing/**/*.log'
+
+    xunit(
+        checksName: 'CTest',
+        tools: [ CTest(stopProcessingIfError: true, pattern: '**/Testing/**/Test.xml') ]
+    )
+
+    recordIssues(
+        aggregatingResults: true,
+        enabledForFailure: true,
+        failOnError: true,
+        publishAllIssues: true,
+        sourceDirectories: [[ path: 'VecGeom' ]],
+        tools: [
+            [$class: 'Cmake', pattern: '**/Testing/**/Last*.log'],
+            gcc(pattern: '**/Testing/**/Last*.log'),
+            clang(pattern: '**/Testing/**/Last*.log')
+        ]
+    )
+
+    cleanWs()
+}
