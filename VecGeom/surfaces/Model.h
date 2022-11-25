@@ -387,6 +387,7 @@ struct VolumeShell {
   /// @param point Point in the local volume coordinates
   /// @return Inside volume
   template <typename Real_t>
+  VECCORE_ATT_HOST_DEVICE
   bool Inside(Vector3D<Real_t> const &point, SurfData<Real_t> const &surfdata)
   {
     /*** IMPORTANT ***/
