@@ -11,9 +11,7 @@ macro(build_executables EXECUTABLES)
     add_executable(${TARGET_NAME} ${EXECUTABLE})
     target_link_libraries(${TARGET_NAME} PUBLIC
       $<IF:$<BOOL:${VECGEOM_ENABLE_CUDA}>,vecgeomcuda_static,vecgeom>
-      VecGeomTest
-      $<$<BOOL:${VECGEOM_TEST_BENCHMARK}>:VecGeomBenchmark>
-      $<$<BOOL:${VECGEOM_ROOT}>:VecGeomUtilities>)
+      VecGeomTest)
   endforeach()
 endmacro()
 
@@ -128,7 +126,7 @@ if (VECGEOM_USE_NAVINDEX)
     add_test(NAME testCUDA COMMAND testCUDA)
 
     if (VECGEOM_GDML)
-      add_executable(testRaytracing surfaces/testRaytracing.cpp)
+      add_executable(testRaytracing surfaces/testRaytracing.cpp surfaces/testRaytracing.cu)
       target_link_libraries(testRaytracing PUBLIC vecgeomcuda_static vgdml)
       add_test(NAME testRaytracing COMMAND testRaytracing -gdml_name ${PROJECT_SOURCE_DIR}/persistency/gdml/gdmls/trackML.gdml)
     endif()
