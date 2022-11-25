@@ -733,7 +733,7 @@ public:
     constexpr int megabyte = 1024 * 1024;
     float total = 0, size = 0;
     ;
-    std::cout << "=================================================================================\n";
+    std::cout << "___________________________________________________________________________________\n";
     std::cout << " Surface model info:  " << vecgeom::GeoManager::Instance().GetTotalNodeCount() + 1 << " touchables\n";
     size = float(fSurfData->fNshells * sizeof(VolumeShell) + fSurfData->fNlocalSurf * sizeof(int)) / megabyte;
     total += size;
@@ -775,7 +775,7 @@ public:
     total += size;
     std::cout << "    quad masks             = " << fSurfData->fNquads << " [" << size << " MB]\n";
     std::cout << " Total: " << total << "[MB]\n";
-    std::cout << "=================================================================================\n";
+    std::cout << "___________________________________________________________________________________\n";
   }
 
 private:
