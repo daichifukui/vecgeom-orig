@@ -86,6 +86,7 @@ function(enum_option _var)
 
   if(NOT DEFINED ${_var})
     set(${_var} ${_default} CACHE ${_ENUMOP_TYPE} "${_ENUMOP_DOC} (${_ENUMOP_VALUES})")
+
   else()
     set(_var_tmp ${${_var}})
     if(_ENUMOP_CASE_INSENSITIVE)
@@ -102,4 +103,5 @@ function(enum_option _var)
       endif()
     endif()
   endif()
+  set_property(CACHE ${_var} PROPERTY STRINGS ${_ENUMOP_VALUES})
 endfunction()

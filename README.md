@@ -23,7 +23,7 @@ better maintainable piece of software within the EU-AIDA program. As such it is 
     - Clang >= 10
 - [VecCore](https://github.com/root-project/veccore) version 0.8.0 or newer
   - VecGeom can build/install its own copy of VecCore by setting the CMake variable `VECGEOM_BUILTIN_VECCORE` to `ON`
-- _Optional_ 
+- _Optional_
   - [Vc](https://github.com/VcDevel/Vc) 1.3.3 or newer for SIMD support
   - [Xerces-C](https://xerces.apache.org/xerces-c/) for GDML support
   - [CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit) 11.0 or newer for CUDA support
@@ -60,7 +60,7 @@ The table below shows the available CMake options for VecGeom that may be used t
 |VECGEOM_USE_CACHED_TRANSFORMATIONS|OFF|Use cached transformations in navigation states|
 |VECGEOM_USE_INDEXEDNAVSTATES|ON|Use indices rather than volume pointers in NavigationState objects|
 |VECGEOM_USE_NAVINDEX|OFF|Use navigation index table and states|
-|VECGEOM_VECTOR|sse2|Vector instruction set to be used|
+|VECGEOM_VECTOR|sse2|ISA/CPU instruction set to be compiled for|
 
 The following options are available for enabling, building, and running tests:
 
@@ -113,5 +113,5 @@ It is strongly recommended to use the first option unless you must use shared li
 It is also the developer's responsibility to handle any further device-linking of `vecgeomcuda`
 using libraries that may be required if these libraries expose device/kernel interfaces.
 
-## Bug Reports 
+## Bug Reports
 Please report all issues on our [JIRA Issue tracking system](http://sft.its.cern.ch/jira/projects/VECGEOM)

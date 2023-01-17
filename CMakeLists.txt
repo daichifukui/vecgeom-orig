@@ -15,6 +15,7 @@ project(VecGeom
 # - Core/Custom modules
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR}/cmake/modules)
 include(MacroUtilities)
+include(CheckCXXCompilerFlag)
 include(CMakeDependentOption)
 include(IntelCompileFeatures)
 
@@ -87,13 +88,18 @@ endif()
 
 ################################################################################
 # Configuration options
-# - ISA
+# - ISA/CPU
 set(VECGEOM_ISAS empty)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "(i686|x86_64)")
-  set(VECGEOM_ISAS sse2 sse3 ssse3 sse4.1 sse4.2 avx avx2 native empty)
+  # Distinguished CPU list so we can add march=<CPU> or m<ISA> cleanly
+  # CPU/ISA lists can be extended arbitrarily as we check the compiler supports the needed
+  # flag later, failing if not available. Note that it's possible to select a CPU/ISA that
+  # results in built binaries that don't run on the host platform, and this is not checked yet.
+  set(VECGEOM_CPUS nehalem sandybridge haswell skylake-avx512)
+  set(VECGEOM_ISAS sse2 sse3 ssse3 sse4.1 sse4.2 avx avx2 native ${VECGEOM_CPUS} ${VECGEOM_ISAS})
 endif()
 
-enum_option(VECGEOM_VECTOR DOC "Vector instruction set to be used"
+enum_option(VECGEOM_VECTOR DOC "ISA/CPU instruction set to compile for"
   TYPE STRING
   VALUES ${VECGEOM_ISAS}
   CASE_INSENSITIVE)
@@ -191,7 +197,7 @@ if(VECGEOM_TEST_STATIC_ANALYSIS)
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
 
-# Thought to now be obsolete 
+# Thought to now be obsolete
 cmake_dependent_option(VECGEOM_TEST_VTUNE "Enable use of Intel Vtune for profiling tests" OFF "BUILD_TESTING" OFF)
 
 # TODO: not completely set up. Will build VG+tests with correct flags/links, but no report gen.
@@ -301,22 +307,37 @@ if(VECGEOM_TEST_COVERAGE)
   endif()
 endif()
 
-# - ISA-specific flags
+# - ISA-specific flags with compiler support check
 string(TOLOWER ${VECGEOM_VECTOR} _arch_lo)
 string(TOUPPER ${VECGEOM_VECTOR} _arch_up)
 
+set(__vecgeom_arch_flag_test )
 if(${_arch_lo} MATCHES native)
   if(Intel OR IntelLLVM)
-    string(APPEND VECGEOM_COMPILATION_FLAGS " -march=native")
+    set(__vecgeom_arch_flag_test "-march=native")
   elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)64le")
-    string(APPEND VECGEOM_COMPILATION_FLAGS " -mcpu=${_arch_lo} -mtune=${_arch_lo}")
+    # TO CHECK: Not sure this ever triggers, as ISA only available on i686/x86?
+    set(__vecgeom_arch_flag_test "-mcpu=${_arch_lo} -mtune=${_arch_lo}")
   else()
-    string(APPEND VECGEOM_COMPILATION_FLAGS " -march=${_arch_lo}")
+    set(__vecgeom_arch_flag_test "-march=native")
   endif()
 elseif(NOT ${_arch_lo} MATCHES empty)
-  string(APPEND VECGEOM_COMPILATION_FLAGS " -m${_arch_lo}")
+  if(${_arch_lo} IN_LIST VECGEOM_CPUS)
+    set(__vecgeom_arch_flag_test "-march=${_arch_lo}")
+  else()
+    set(__vecgeom_arch_flag_test "-m${_arch_lo}")
+  endif()
 endif()
-message(STATUS "Compiling for ${_arch_up} SIMD architecture")
+
+if(__vecgeom_arch_flag_test)
+  check_cxx_compiler_flag("${__vecgeom_arch_flag_test}" VECGEOM_COMPILER_SUPPORTS_${_arch_up})
+  if(NOT VECGEOM_COMPILER_SUPPORTS_${_arch_up})
+    message(FATAL_ERROR "C++ Compiler '${CMAKE_CXX_COMPILER_ID}(${CMAKE_CXX_COMPILER_VERSION})' does not support flag '${__vecgeom_arch_flag_test}' required by VECGEOM_VECTOR='${VECGEOM_VECTOR}'")
+  else()
+    string(APPEND VECGEOM_COMPILATION_FLAGS " ${__vecgeom_arch_flag_test}")
+    message(STATUS "Compiling for '${_arch_lo}' ISA/architecture")
+  endif()
+endif()
 
 # Combine/finalize flags.
 # TODO: Rationalize this or use add_compile_options as appropriate
@@ -345,7 +366,7 @@ if(VECGEOM_ENABLE_CUDA)
 
   string(APPEND CMAKE_CUDA_FLAGS_DEBUG " -G")
   string(APPEND CMAKE_CUDA_FLAGS_RELWITHDEBINFO " -line-info")
-  
+
   # Pre CMake 3.18, we have to manually manage architecture flags, and can only
   # really support Nvidia compiler. Don't handle any other case
   if(CMAKE_VERSION VERSION_LESS "3.18" AND CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
@@ -353,7 +374,7 @@ if(VECGEOM_ENABLE_CUDA)
     find_package(CUDA 11 REQUIRED)
     cuda_select_nvcc_arch_flags(_DEFAULT_CUDA_ARCH_FLAGS Auto)
     string(REGEX MATCH "[0-9][0-9]" _DEFAULT_CUDA_ARCH ${_DEFAULT_CUDA_ARCH_FLAGS})
-    
+
     # Duplicate as far as possible CMake >= 3.18 behaviour
     # NB: does *not* support -real or -virtual extensions
     set(CMAKE_CUDA_ARCHITECTURES ${_DEFAULT_CUDA_ARCH} CACHE STRING "List of CUDA Architectures")
@@ -628,7 +649,7 @@ target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 #    CUDA library links to the C++ version. Thus its compile options are used by
 #    nvcc and may be unknown to it. CUDA 11 supports the -forward-unknown-to-host-compiler
 #    argument which CMake will apply automatically from CMake 3.17. To support
-#    CMake 3.16, explicitly forward flags using -Xcompiler=. 
+#    CMake 3.16, explicitly forward flags using -Xcompiler=.
 string(STRIP "${VECGEOM_COMPILATION_FLAGS}" __VECGEOM_COMPILE_OPTIONS)
 separate_arguments(__VECGEOM_COMPILE_OPTIONS)
 target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:CXX>:${__VECGEOM_COMPILE_OPTIONS}>)
@@ -706,7 +727,7 @@ if(VECGEOM_ENABLE_CUDA)
     endif()
 
     # - Suppress stack size warnings from a couple of functions
-    # NB: currently identified as needed at device link step, but this only works on 
+    # NB: currently identified as needed at device link step, but this only works on
     # CMake 3.18 and newer (for DEVICE_LINK)
     # TODO: find workaround for earlier versions
     # TODO: Check at CUDA compilation step
