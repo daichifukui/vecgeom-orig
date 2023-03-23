@@ -135,14 +135,6 @@ bool ApproxEqualVector(Vector3D<Real_t> const &v1, Vector3D<Real_t> const &v2)
   return ApproxEqual(v1[0], v2[0]) && ApproxEqual(v1[1], v2[1]) && ApproxEqual(v1[2], v2[2]);
 }
 
-bool ApproxEqualTransformation(Transformation const &t1, Transformation const &t2)
-{
-  if (!ApproxEqualVector(t1.Translation(), t2.Translation())) return false;
-  for (int i = 0; i < 9; ++i)
-    if (!ApproxEqual(t1.Rotation(i), t2.Rotation(i))) return false;
-  return true;
-}
-
 } // namespace vgbrep
 
 #endif
