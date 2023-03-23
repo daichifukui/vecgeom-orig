@@ -187,6 +187,7 @@ if((NOT VECGEOM_USE_NAVINDEX) AND VECGEOM_ENABLE_CUDA)
   set(VECGEOM_USE_NAVINDEX ON CACHE BOOL "Use navigation index table and states" FORCE)
 endif()
 
+option(VECGEOM_USE_SURF "Enable surface model navigation on GPU" ON)
 option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" OFF)
 option(VECGEOM_GDMLDEBUG "Enable additional debug information in GDML module" OFF)
 
