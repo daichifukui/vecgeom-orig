@@ -39,7 +39,7 @@ private:
   CPUsurfData_t fCPUdata;         ///< Transient CPU surface data used during conversion
   SolidConverter<Real_t> fConv;   ///< Solid to surfaces conversion utility
 
-  BrepHelper() : fSurfData(new SurfData_t()), fConv(fCPUdata) {}
+  BrepHelper() : fSurfData(&SurfData_t::Instance()), fConv(fCPUdata) {}
 
 public:
   /// Returns the singleton instance (CPU only)
@@ -90,13 +90,21 @@ public:
     fSurfData->fSurfShellList = nullptr;
     delete[] fSurfData->fLogicList;
     fSurfData->fLogicList = nullptr;
-    delete fSurfData;
+    // delete fSurfData;
     fSurfData = nullptr;
   }
 
   ~BrepHelper()
   {
     if (fSurfData) ClearData();
+  }
+
+  bool ApproxEqualTransformation(Transformation const &t1, Transformation const &t2)
+  {
+    if (!ApproxEqualVector(t1.Translation(), t2.Translation())) return false;
+    for (int i = 0; i < 9; ++i)
+      if (!ApproxEqual(t1.Rotation(i), t2.Rotation(i))) return false;
+    return true;
   }
 
   void SetVerbosity(int verbose) { fVerbose = verbose; }
