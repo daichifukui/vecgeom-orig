@@ -130,9 +130,8 @@ public:
    * Helper "trampoline" to dispatch to DistanceToOutVec if type is not scalar.
    */
   template <typename T>
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  T DistanceToOut(Vector3D<T> const &p, Vector3D<T> const &d, T const &step_max) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T DistanceToOut(Vector3D<T> const &p, Vector3D<T> const &d,
+                                                               T const &step_max) const
   {
     return DistanceToOutVec(p, d, step_max);
   }
@@ -165,9 +164,7 @@ public:
    * Helper trampoline to dispatch to SafetyToOutVec if type is not scalar.
    */
   template <typename T>
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  T SafetyToOut(Vector3D<T> const &p) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T SafetyToOut(Vector3D<T> const &p) const
   {
     return SafetyToOutVec(p);
   }
@@ -205,9 +202,8 @@ public:
    * The T = Precision this template will not instantiate as the compiler finds another matching function
    */
   template <typename T>
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  T DistanceToIn(Vector3D<T> const &p, Vector3D<T> const &d, T const &step_max) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T DistanceToIn(Vector3D<T> const &p, Vector3D<T> const &d,
+                                                              T const &step_max) const
   {
     return DistanceToInVec(p, d, step_max);
   }
@@ -233,9 +229,7 @@ public:
    *  Helper trampoline to dispatch to SafetyToInVec if type is not scalar.
    */
   template <typename T>
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  T SafetyToIn(Vector3D<T> const &p) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T SafetyToIn(Vector3D<T> const &p) const
   {
     return SafetyToInVec(p);
   }
@@ -273,11 +267,9 @@ public:
   VECCORE_ATT_HOST_DEVICE
   Precision ApproachSolid(Vector3D<Precision> const &point, Vector3D<Precision> const &invDir) const
   {
-    return BoxImplementation::IntersectCachedKernel2<Precision, Precision>(fBBox, point, invDir,
-                                                                           invDir.x() < 0,
-                                                                           invDir.y() < 0,
-                                                                           invDir.z() < 0,
-                                                                           0, kInfLength);
+    Precision distance = BoxImplementation::IntersectCachedKernel2<Precision, Precision>(
+        fBBox, point, invDir, invDir.x() < 0, invDir.y() < 0, invDir.z() < 0, 0, kInfLength);
+    return vecCore::math::Max(distance, Precision(0));
   }
 
   /*!
