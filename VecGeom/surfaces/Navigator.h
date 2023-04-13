@@ -369,10 +369,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
     auto const &surf     = surfdata.fCommonSurfaces[isurf];
     auto const &topframe = surfdata.fFramedSurf[surf.fLeftSide.fSurfaces[0]];
     // Skip already checked logic surfaces.
-    if (topframe.fLogicId) {
-      int logic_volid = vecgeom::NavStateIndex::TopImpl(topframe.fState)->GetLogicalVolume()->id();
-      if (logic_volid == last_logic_volid) continue;
-    }
+    if (topframe.fLogicId && last_logic_volid == topframe.VolumeId()) continue;
 
     bool exiting = surf.fDefaultState != in_navind;
     // left_side is the side which defines the exit normal
