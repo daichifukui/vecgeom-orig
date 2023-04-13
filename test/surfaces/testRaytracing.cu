@@ -1,4 +1,4 @@
-#include <VecGeom/surfaces/BrepCudaManager.h>
+#include <VecGeom/surfaces/cuda/BrepCudaManager.h>
 #include <VecGeom/surfaces/Model.h>
 #include <VecGeom/surfaces/Navigator.h>
 #include <VecGeom/navigation/GlobalLocator.h>
