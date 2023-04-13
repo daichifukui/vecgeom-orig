@@ -94,6 +94,8 @@ int ValidateLocate(int nrays, Vector3D<Precision> const *points, NavStateIndex c
         out_states[i].Print();
         out_states[i].Clear();
         // This just replays the failing locate query for debugging
+        GlobalLocator::LocateGlobalPoint(GeoManager::Instance().GetWorld(), points[i], out_states[i], true);
+        out_states[i].Clear();
         vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), points[i], out_states[i], true);
       }
     }
