@@ -1,9 +1,11 @@
 #ifndef VECGEOM_SURFACE_COMMONTYPES_H
 #define VECGEOM_SURFACE_COMMONTYPES_H
 
+#include <cassert>
 #include <VecGeom/base/Transformation3D.h>
 #include <VecGeom/base/Vector2D.h>
 #include <VecGeom/base/Vector3D.h>
+#include <VecGeom/volumes/kernel/GenericKernels.h>
 
 namespace vgbrep {
 
@@ -47,13 +49,14 @@ struct LogicExpression {
 enum SurfaceType { kPlanar, kCylindrical, kConical, kSpherical, kTorus, kGenSecondOrder };
 
 ///< Supported frame types
-///> kRangeZ      <- range along z-axis
-///> kRing        <- a "ring" range on a plane
-///> kZPhi        <- z and phi range on a cylinder
-///> kRangeSph    <- theta and phi range on a sphere
-///> kWindow      <- rectangular range in xy-plane
-///> kTriangle    <- triangular range in xy-plane
-enum FrameType { kRangeZ, kRing, kZPhi, kRangeSph, kWindow, kTriangle, kQuadrilateral };
+///< kNoFrame     <- no frame, used for Inside only
+///< kRangeZ      <- range along z-axis
+///< kRing        <- a "ring" range on a plane
+///< kZPhi        <- z and phi range on a cylinder
+///< kRangeSph    <- theta and phi range on a sphere
+///< kWindow      <- rectangular range in xy-plane
+///< kTriangle    <- triangular range in xy-plane
+enum FrameType { kNoFrame, kRangeZ, kRing, kZPhi, kRangeSph, kWindow, kTriangle, kQuadrilateral };
 
 // Aliases for different usages of Vec2D.
 template <typename Real_t>
