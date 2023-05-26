@@ -146,7 +146,9 @@ public:
   //                   int *const output) const;
 
   void set_verbose(const int verbose) { verbose_ = verbose; }
-
+  void set_stack_limit(int limit) const {
+      CudaAssertError( CudaDeviceSetStackLimit(limit) );
+  }
   template <typename Type>
   GpuAddress Lookup(Type const *const key) const;
 

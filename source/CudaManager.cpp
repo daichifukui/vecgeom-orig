@@ -41,8 +41,7 @@ CudaManager::CudaManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
   verbose_       = 0;
   total_volumes_ = 0;
 
-  auto res = CudaDeviceSetStackLimit(8704);
-  CudaAssertError(res);
+  set_stack_limit(8192);
 }
 
 VPlacedVolume const *CudaManager::world() const

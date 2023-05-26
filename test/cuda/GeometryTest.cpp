@@ -23,6 +23,7 @@
 #endif
 
 #include <err.h>
+#include <cstring>
 
 using namespace vecgeom;
 
@@ -73,12 +74,18 @@ int main(int argc, char **argv)
   if (argc == 1) errx(ENOENT, "No input GDML file. Usage: ./GeometryTest <gdml> [-verbosity N]");
 
   const char *filename = argv[1];
-
   if (!filename || !vgdml::Frontend::Load(filename, validate, mm_unit, verbosity > 0))
     errx(EBADF, "Cannot open file '%s'", filename);
 
   auto &geoManager  = GeoManager::Instance();
   auto &cudaManager = CudaManager::Instance();
+
+  // larger CUDA stack size needed for cms-run3
+  if (std::strstr(filename, "cms-run3.gdml") || std::strstr(filename, "cms2018.gdml"))
+  {
+      printf("Resetting stack size to 8704\n");
+      CudaManager::Instance().set_stack_limit(8704);
+  }
 
   if (!geoManager.IsClosed()) errx(1, "Geometry not closed");
 
@@ -99,8 +106,6 @@ int main(int argc, char **argv)
   std::size_t volumeCounter = 0;
   compareGeometries(geoManager.GetWorld(), volumeCounter, deviceGeometry, 0);
   printf("%zu volumes. Done.\n", volumeCounter);
-#else
-  printf("GeometryTest requires a build with VECGEOM_GDML=ON.\n");
 #endif
   return EXIT_SUCCESS;
 }
