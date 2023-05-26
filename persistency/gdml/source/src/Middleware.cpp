@@ -494,7 +494,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
     }
   }
   if (!secondSolid || !firstSolid) {
-    std::cout << "Middleware::processBoolean: one of the requested soilds not found" << std::endl;
+    std::cout << "Middleware::processBoolean: one of the requested solids not found" << std::endl;
     return nullptr;
   }
   auto const r              = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
@@ -1558,9 +1558,9 @@ bool Middleware::processWorld(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
   if (debug) {
     std::cout << "Middleware::processWorld: processing: " << Helper::GetNodeInformation(aDOMNode) << std::endl;
   }
+  using vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager;
   auto const logicalVolumeName = GetAttribute("ref", aDOMNode->getAttributes());
-  auto logicalVolume =
-      vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::Instance().FindLogicalVolume(logicalVolumeName.c_str());
+  auto logicalVolume = GeoManager::Instance().FindLogicalVolume(logicalVolumeName.c_str());
 
   if (!logicalVolume) {
     std::cout << "Middleware::processWorld: could not find world volume " << logicalVolumeName << std::endl;
@@ -1570,8 +1570,8 @@ bool Middleware::processWorld(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
     std::string PVname(logicalVolumeName);
     PVname.append("_PV");
     auto placedWorld = logicalVolume->Place(PVname.c_str()); // TODO use the setup name
-    vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::Instance().RegisterPlacedVolume(placedWorld); // FIXME is it needed?
-    vecgeom::VECGEOM_IMPL_NAMESPACE::GeoManager::Instance().SetWorldAndClose(placedWorld);
+    GeoManager::Instance().RegisterPlacedVolume(placedWorld); // FIXME is it needed?
+    GeoManager::Instance().SetWorldAndClose(placedWorld);
   }
   return true;
 }

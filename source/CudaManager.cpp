@@ -41,7 +41,7 @@ CudaManager::CudaManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
   verbose_       = 0;
   total_volumes_ = 0;
 
-  auto res = CudaDeviceSetStackLimit(8192);
+  auto res = CudaDeviceSetStackLimit(8704);
   CudaAssertError(res);
 }
 
@@ -344,7 +344,10 @@ bool CudaManager::AllocateNavIndexOnCoproc()
   // Copy the table
   CopyToGpu((char *)table, gpu_address.GetPtr(), table_size);
 
-  if (verbose_ > 2) std::cout << " OK\n";
+  if (verbose_ > 2)
+      std::cout << " OK: #elems in alloc_mem=" << allocated_memory_.size()
+                << ", in mem_map=" << memory_map_.size() <<"\n";
+
   return true;
 }
 
@@ -391,7 +394,10 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
     gpu_address += ptr->DeviceSizeOf();
   }
 
-  if (verbose_ > 2) std::cout << " OK\n";
+  if (verbose_ > 2)
+      std::cout << " OK: #elems in alloc_mem=" << allocated_memory_.size()
+                << ", in mem_map=" << memory_map_.size()
+                <<" fGPUtoCPUmap4PV.size="<< fGPUtoCPUmapForPlacedVolumes_.size() <<"\n";
 
   return true;
 }
@@ -418,7 +424,10 @@ void CudaManager::AllocateGeometry()
       ++gpu_array;
     }
 
-    if (verbose_ > 2) std::cout << " OK\n";
+    if (verbose_ > 2) {
+        std::cout << " OK: #elems in alloc_mem=" << allocated_memory_.size()
+                  << ", in mem_map=" << memory_map_.size() << "\n";
+    }
   }
 
   AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_);
@@ -443,10 +452,12 @@ void CudaManager::AllocateGeometry()
     DevicePtr<cuda::Vector<CudaDaughter_t>> daughter_gpu_array;
     daughter_gpu_array.Allocate(daughters_.size());
     allocated_memory_.push_back(GpuAddress(daughter_gpu_array));
+    CudaAssertError();
 
     DevicePtr<CudaDaughter_t> daughter_gpu_c_array;
     daughter_gpu_c_array.Allocate(total_volumes_);
     allocated_memory_.push_back(GpuAddress(daughter_gpu_c_array));
+    CudaAssertError();
 
     for (std::set<Vector<Daughter> *>::const_iterator i = daughters_.begin(); i != daughters_.end(); ++i) {
 
@@ -456,20 +467,20 @@ void CudaManager::AllocateGeometry()
       ++daughter_gpu_array;
       daughter_gpu_c_array += (*i)->size();
     }
-
-    if (verbose_ > 2) std::cout << " OK\n";
   }
 
-  CudaAssertError();
-
   if (verbose_ > 2) {
-    std::cout << " geometry OK: #elems in alloc_mem=" << allocated_memory_.size() << ", mem_map=" << memory_map_.size()
-              << ", dau_gpu_c_array=" << gpu_memory_map_.size() << "\n";
+    std::cout << " geometry OK: #elems in alloc_mem=" << allocated_memory_.size()
+              << ", in mem_map=" << memory_map_.size()
+              << ", in dau_gpu_c_array=" << gpu_memory_map_.size() << "\n";
   }
 
   if (verbose_ > 0) {
-    std::cout << "NUMBER OF PLACED VOLUMES: " << placed_volumes_.size() << '\n';
-    std::cout << "NUMBER OF UNPLACED VOLUMES: " << unplaced_volumes_.size() << '\n';
+    printf("CudaManager: # Unplaced volumes: %ld\n", unplaced_volumes_.size());
+    printf("CudaManager: # Logical volumes: %ld\n", logical_volumes_.size());
+    printf("CudaManager: # Placed volumes: %ld\n", placed_volumes_.size());
+    printf("* Note: CUDA volume counting is done differently than in GeoManager,\n");
+    printf("        hence it is ok if volume numbers are different in host and device.\n");
   }
 }
 

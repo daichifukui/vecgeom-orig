@@ -16,6 +16,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/CudaManager.h"
+#include "test/benchmark/ArgParser.h"
 
 #ifdef VECGEOM_GDML
 #include "Frontend.h" // VecGeom/gdml/Frontend.h
@@ -65,15 +66,15 @@ void compareGeometries(const cxx::VPlacedVolume *hostVolume, std::size_t &volume
 int main(int argc, char **argv)
 {
 #ifdef VECGEOM_GDML
-  bool verbose   = true;
+  OPTION_INT(verbosity, 0);
   bool validate  = true;
   double mm_unit = 0.1;
 
-  if (argc == 1) errx(ENOENT, "No input GDML file. Usage: ./GeometryTest <gdml>");
+  if (argc == 1) errx(ENOENT, "No input GDML file. Usage: ./GeometryTest <gdml> [-verbosity N]");
 
   const char *filename = argv[1];
 
-  if (!filename || !vgdml::Frontend::Load(filename, validate, mm_unit, verbose))
+  if (!filename || !vgdml::Frontend::Load(filename, validate, mm_unit, verbosity > 0))
     errx(EBADF, "Cannot open file '%s'", filename);
 
   auto &geoManager  = GeoManager::Instance();
@@ -81,6 +82,12 @@ int main(int argc, char **argv)
 
   if (!geoManager.IsClosed()) errx(1, "Geometry not closed");
 
+  if (verbosity > 0) {
+      printf("#PV known to GeoManager: %li\n", geoManager.GetPlacedVolumesCount());
+      printf("#LV known to GeoManager: %li\n", geoManager.GetRegisteredVolumesCount());
+      printf("# unique navig states: %li\n", geoManager.GetTotalNodeCount());
+      cudaManager.set_verbose(verbosity);
+  }
   cudaManager.LoadGeometry(geoManager.GetWorld());
   cudaManager.Synchronize();
 
@@ -92,6 +99,8 @@ int main(int argc, char **argv)
   std::size_t volumeCounter = 0;
   compareGeometries(geoManager.GetWorld(), volumeCounter, deviceGeometry, 0);
   printf("%zu volumes. Done.\n", volumeCounter);
+#else
+  printf("GeometryTest requires a build with VECGEOM_GDML=ON.\n");
 #endif
   return EXIT_SUCCESS;
 }
