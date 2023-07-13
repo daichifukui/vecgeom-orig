@@ -598,8 +598,7 @@ public:
     // Set transformation of first surface on left to identity
     fCPUdata.fFramedSurf[surf.fLeftSide.fSurfaces[0]].fTrans = 0;
 
-    Transformation tsurfinv;
-    fCPUdata.fGlobalTrans[surf.fTrans].Inverse(tsurfinv);
+    Transformation tsurfinv = fCPUdata.fGlobalTrans[surf.fTrans].Inverse();
 
     // Skip first surface on left side
     for (int i = 1; i < surf.fLeftSide.fNsurf; ++i) {
