@@ -1,3 +1,18 @@
+Version 1.2.4            17th Jul 2023
+======================================
+Overview:
+- Added cmake git version support.
+- Fix in VGDML module.
+
+Configuration:
+- Added cmake git version support.
+
+Persistency:
+- Fix for the rotation used in VGDML for Boolean components.
+  The rotation matrices have different layouts in VecGeom compared to Geant4,
+  row versus column major, so the constructor based on rotation elements need
+  to use transposed elements.
+
 Version 1.2.3            15th Jun 2023
 ======================================
 Overview:
