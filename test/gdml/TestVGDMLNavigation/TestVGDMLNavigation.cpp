@@ -89,16 +89,20 @@ bool navigate(Vector3D<Precision> p, Vector3D<Precision> dir, bool verbose = tru
     Precision ref_step = ref_navigator.ComputeStepAndPropagatedState(p, dir, kInfLength, *curr, *next);
     Precision step     = curr_volume->GetNavigator()->ComputeStepAndPropagatedState(p, dir, kInfLength, *curr, *next);
 
-    if (!nearly_equal(step, ref_step)) return false;
+    if (verbose)
+      printf("%6zu [ % 14.8f, % 14.8f, % 14.8f ] % 14.8f % 14.8f %s\n", ++steps, p.x(), p.y(), p.z(), step, ref_step,
+             curr_volume->GetLabel().c_str());
+
+    if (!nearly_equal(step, ref_step)) {
+      if (verbose)
+        printf("FAILED: step / ref_step - 1 = %14.8f\n", step / ref_step - 1);
+      return false;
+    }
     step = vecCore::math::Max(step, kTolerance);
 
     p = p + step * dir;
 
     std::swap(curr, next);
-
-    if (verbose)
-      printf("%6zu [ % 14.8f, % 14.8f, % 14.8f ] % 14.8f % 14.8f %s\n", ++steps, p.x(), p.y(), p.z(), step, ref_step,
-             curr_volume->GetLabel().c_str());
   }
 
   if (verbose) printf("\n");
