@@ -1,3 +1,20 @@
+Version 1.2.5            2nd Aug 2023
+======================================
+Overview:
+- Fix for Jenkins builds
+- Fix for Extent of Booleans
+
+Build:
+- jenkins: explicitly target the PLATFORM instead of relying on links
+
+Shapes:
+- Fix for a major bug introduced by the commit 7894c5ee that changed the
+semantic of VPlacedVolume::Extent to compute the extent of the displaced
+volume rather than delegate to the unplaced extent calculation. The
+implementations of UnplacedBooleanVolume<op>::Extent were converting the
+extents of the Boolean components to the UnplacedBooleanVolume frame,
+so after the change this conversion was done twice.
+
 Version 1.2.4            17th Jul 2023
 ======================================
 Overview:
