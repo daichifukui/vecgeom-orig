@@ -7,6 +7,7 @@
 #include <VecGeom/surfaces/conv/TubeConverter.h>
 #include <VecGeom/surfaces/conv/ParallelepipedConverter.h>
 #include <VecGeom/surfaces/conv/ConeConverter.h>
+#include <VecGeom/surfaces/conv/PolyconeConverter.h>
 #include <VecGeom/surfaces/conv/TrdConverter.h>
 #include <VecGeom/surfaces/conv/PolyhedronConverter.h>
 #include <VecGeom/surfaces/conv/BooleanConverter.h>
@@ -40,6 +41,9 @@ bool CreateSolidSurfaces(vecgeom::VUnplacedVolume const *solid, int volId, Trans
 
     auto cone = dynamic_cast<vecgeom::UnplacedCone const *>(solid);
     if (cone) return conv::CreateConeSurfaces<Real_t>(*cone, volId);
+
+    auto polycone = dynamic_cast<vecgeom::UnplacedPolycone const *>(solid);
+    if (polycone) return conv::CreatePolyconeSurfaces<Real_t>(*polycone, volId);
 
     auto trd = dynamic_cast<vecgeom::UnplacedTrd const *>(solid);
     if (trd) return conv::CreateTrdSurfaces<Real_t>(*trd, volId);
