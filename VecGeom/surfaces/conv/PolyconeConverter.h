@@ -147,24 +147,23 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
         if (i != nz - 2)
           logic.push_back(land);
     } else {
-        int sign_min = [rmin1, rmin2]{
-                if((rmin2 - rmin1) > 0){
-                    return 1;
-                }else if((rmin2 - rmin1) < 0){
-                    return -1;
-                }else{
-                    return 0;
-                }
-            };
-        int sign_max = [rmax1, rmax2]{
-                if((rmax2 - rmax1) > 0){
-                    return -1;
-                }else if((rmax2 - rmax1) < 0){
-                    return 1;
-                }else{
-                    return 0;
-                }
-            };
+        int sign_min;
+        if((rmin2 - rmin1) > 0){
+            sign_min = 1;
+        }else if((rmin2 - rmin1) < 0){
+            sign_min = -1;
+        }else{
+            sign_min = 0;
+        }
+
+        int sign_max;
+        if((rmax2 - rmax1) > 0){
+            sign_max = -1;
+        }else if((rmax2 - rmax1) < 0){
+            sign_max = 1;
+        }else{
+            sign_max = 0;
+        }
 
         if(sign_min != 0){
             isurf = builder::CreateLocalSurface<Real_t>(
@@ -188,7 +187,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
     }
 
   }
-
+  return true;
 }
 
 } // namespace conv
