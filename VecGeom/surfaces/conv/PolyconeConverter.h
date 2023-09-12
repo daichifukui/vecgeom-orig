@@ -25,37 +25,35 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
   LogicExpressionCPU
       logic; // top & bottom & [rmin] & rmax & (dphi < 180) ? sphi * ephi : sphi | ephi  auto rmin1 = cone.GetRmin1();
   
-  auto Nz    = polycone.GetNz();
-  auto sphi  = polycone.GetStartPhi();
-  auto dphi  = polycone.GetDeltaPhi();
-  auto ephi  = polycone.GetEndPhi();
+  auto nz        = polycone.GetNz();
+  auto nsections = polycone.GetNSections();
+  auto sphi      = polycone.GetStartPhi();
+  auto dphi      = polycone.GetDeltaPhi();
+  auto ephi      = polycone.GetEndPhi();
   
-  
-  
-  
-  auto rmin1 = cone.GetRmin1();
-  auto rmax1 = cone.GetRmax1();
-  auto rmin2 = cone.GetRmin2();
-  auto rmax2 = cone.GetRmax2();
-  auto dz    = cone.GetDz();
-  auto sphi  = cone.GetSPhi();
-  auto dphi  = cone.GetDPhi();
-  auto ephi  = dphi + sphi;
-
-  assert(dphi > vecgeom::kTolerance);
-  assert(rmax1 - rmin1 > -vecgeom::kTolerance);
-  assert(rmax2 - rmin2 > -vecgeom::kTolerance);
-
   bool fullCirc        = ApproxEqual(dphi, vecgeom::kTwoPi);
   bool smallerPi       = dphi < (vecgeom::kPi - vecgeom::kTolerance);
   bool use_surf_safety = true;
-
-  int isurf;
-  Real_t surfdata[2];
+  assert(dphi > vecgeom::kTolerance);
 
   // We need angles in degrees for transformations
   auto sphid = vecgeom::kRadToDeg * sphi;
   auto ephid = vecgeom::kRadToDeg * ephi;
+
+//   assert(rmax1 - rmin1 > -vecgeom::kTolerance);
+//   assert(rmax2 - rmin2 > -vecgeom::kTolerance);
+
+  int isurf;
+  Real_t surfdata[2];
+
+  Real_t last_z = polycone.GetZAtPlane(0);
+
+
+  for ( int i=0; i < nz; i++){
+
+
+
+  }
 
   // surface at +Dz
   isurf = builder::CreateLocalSurface<Real_t>(
