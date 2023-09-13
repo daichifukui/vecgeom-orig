@@ -25,16 +25,10 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
   LogicExpressionCPU
       logic; // top & bottom & [rmin] & rmax & (dphi < 180) ? sphi * ephi : sphi | ephi  auto rmin1 = cone.GetRmin1();
   
-  auto nz        = polycone.GetNz();
-  auto sphi      = polycone.GetStartPhi();
-  auto dphi      = polycone.GetDeltaPhi();
-  auto ephi      = polycone.GetEndPhi();
-  Real_t z1;
-  Real_t z2;
-  Real_t rmin1;
-  Real_t rmax1;
-  Real_t rmin2;
-  Real_t rmax2;
+  auto nz   = polycone.GetNz();
+  auto sphi = polycone.GetStartPhi();
+  auto dphi = polycone.GetDeltaPhi();
+  auto ephi = polycone.GetEndPhi();
   
   bool fullCirc        = ApproxEqual(dphi, vecgeom::kTwoPi);
   bool smallerPi       = dphi < (vecgeom::kPi - vecgeom::kTolerance);
@@ -56,18 +50,18 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
   Real_t surfdata[2];
 
 
-  for ( unsigned i=0; i < nz - 1; i++){
-    z1 = polycone.GetZAtPlane(i);
-    z2 = polycone.GetZAtPlane(i+1);
-    rmin1 = polycone.GetRminAtPlane(i);
-    rmax1 = polycone.GetRmaxAtPlane(i);
-    rmin2 = polycone.GetRminAtPlane(i+1);
-    rmax2 = polycone.GetRmaxAtPlane(i+1);
+  for (unsigned i=0; i < nz - 1; i++){
+    auto z1    = polycone.GetZAtPlane(i);
+    auto z2    = polycone.GetZAtPlane(i+1);
+    auto rmin1 = polycone.GetRminAtPlane(i);
+    auto rmax1 = polycone.GetRmaxAtPlane(i);
+    auto rmin2 = polycone.GetRminAtPlane(i+1);
+    auto rmax2 = polycone.GetRmaxAtPlane(i+1);
 
     assert(rmax1 - rmin1 > -vecgeom::kTolerance);
     assert(rmax2 - rmin2 > -vecgeom::kTolerance);
 
-    if (std::abs(z2 - z1) > vecgeom::kTolerance){
+    if (std::abs(z2 - z1) > -vecgeom::kTolerance){
         // surface at z2
         isurf = builder::CreateLocalSurface<Real_t>(
             builder::CreateUnplacedSurface<Real_t>(kPlanar),
@@ -146,25 +140,29 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
         builder::AddLogicToShell<Real_t>(logical_id, logic);
         if (i != nz - 2)
           logic.push_back(land);
+
     } else {
+        // check where the normal to the inner ring surface will point
         int sign_min;
-        if((rmin2 - rmin1) > 0){
+        if((rmin2 - rmin1) > -vecgeom::kTolerance){
             sign_min = 1;
-        }else if((rmin2 - rmin1) < 0){
+        }else if((rmin2 - rmin1) < vecgeom::kTolerance){
             sign_min = -1;
         }else{
             sign_min = 0;
         }
 
+        // check where the normal to the outer ring surface will point
         int sign_max;
-        if((rmax2 - rmax1) > 0){
+        if((rmax2 - rmax1) > -vecgeom::kTolerance){
             sign_max = -1;
-        }else if((rmax2 - rmax1) < 0){
+        }else if((rmax2 - rmax1) < vecgeom::kTolerance){
             sign_max = 1;
         }else{
             sign_max = 0;
         }
 
+        // inner ring surface
         if(sign_min != 0){
             isurf = builder::CreateLocalSurface<Real_t>(
                 builder::CreateUnplacedSurface<Real_t>(kPlanar),
@@ -175,6 +173,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
             logic.push_back(land);
         }
 
+        // outer ring surface
         if(sign_max != 0){
             isurf = builder::CreateLocalSurface<Real_t>(
                 builder::CreateUnplacedSurface<Real_t>(kPlanar),
