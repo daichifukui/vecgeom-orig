@@ -66,6 +66,8 @@ set(VECGEOM_INCLUDE_DIRS ${VECGEOM_INCLUDE_DIR})
 # Full version string
 set(VecGeom_VERSION_STRING "@VecGeom_VERSION_STRING@")
 
+@VECGEOM_EXPORT_VARIABLES@
+
 # C++ Standard used in build
 set(VecGeom_CXX_STANDARD "@CMAKE_CXX_STANDARD@")
 
