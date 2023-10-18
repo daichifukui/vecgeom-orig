@@ -80,7 +80,7 @@ if(VecGeom_vc_FOUND)
 endif()
 
 # Take default, but clear if it's "empty" as this is an internal "no flag supplied" case
-set(VecGeom_VECTOR_ISA "@VECGEOM_VECTOR@")
+set(VecGeom_VECTOR_ISA ${VecGeom_VECTOR})
 if(VecGeom_VECTOR_ISA STREQUAL "empty")
   unset(VecGeom_VECTOR_ISA)
 endif()
@@ -89,16 +89,15 @@ endif()
 include(CMakeFindDependencyMacro)
 
 # Always VecCore
-set(VecGeom_BUILTIN_VECCORE @VECGEOM_BUILTIN_VECCORE@)
 if(VecGeom_BUILTIN_VECCORE)
   # Must find our builtin where we expect
-  find_dependency(VecCore @VecCore_VERSION@ NO_DEFAULT_PATH PATHS "@PACKAGE_VECCORE_PREFIX@" COMPONENTS @VecCore_COMPONENTS@ )
+  find_dependency(VecCore @VecCore_VERSION@ NO_DEFAULT_PATH COMPONENTS @VecCore_COMPONENTS@ )
 else()
   find_dependency(VecCore @VecCore_VERSION@ COMPONENTS @VecCore_COMPONENTS@)
 endif()
 
 # CUDA, if built
-set(VecGeom_CUDA_FOUND @VECGEOM_ENABLE_CUDA@)
+set(VecGeom_CUDA_FOUND ${VecGeom_ENABLE_CUDA})
 if(VecGeom_CUDA_FOUND)
   set(VecGeom_CUDA_STANDARD "@CMAKE_CUDA_STANDARD@")
   set(VecGeom_CUDA_ARCHITECTURES "@CMAKE_CUDA_ARCHITECTURES@")
@@ -106,19 +105,19 @@ if(VecGeom_CUDA_FOUND)
 endif()
 
 # GDML (Xerces-C), if built
-set(VecGeom_GDML_FOUND @VECGEOM_GDML@)
+set(VecGeom_GDML_FOUND ${VecGeom_GDML})
 if(VecGeom_GDML_FOUND)
   find_dependency(XercesC)
 endif()
 
 # DEPRECATED - ROOT only used for testing/benchmarking
-set(VecGeom_ROOT_FOUND @VECGEOM_ROOT@)
+set(VecGeom_ROOT_FOUND ${VecGeom_ROOT})
 if(VecGeom_ROOT_FOUND)
   find_dependency(ROOT)
 endif()
 
 # DEPRECATED - Geant4 only used for testing/benchmarking
-set(VecGeom_Geant4_FOUND @VECGEOM_GEANT4@)
+set(VecGeom_Geant4_FOUND ${VecGeom_GEANT4})
 if(VecGeom_Geant4_FOUND)
   find_dependency(Geant4 @Geant4_VERSION@)
 endif()
