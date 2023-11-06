@@ -42,6 +42,7 @@
 
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
+#include "VecGeom/management/Logger.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/management/GeoManager.h"
 
@@ -1227,12 +1228,18 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processExtru
         DECLAREANDGETLENGTVAR(xOffset)
         DECLAREANDGETLENGTVAR(yOffset)
         DECLAREANDGETINTVAR(zOrder)
-        if (debug) {
-          if (!(scalingFactor == 1 && xOffset == 0 && yOffset == 0) || !(zOrder == 0 || zOrder == 1))
-            std::cerr << "Middleware::processExtruded: WARNING: invalid section attributes ignored: " << theChildNodeName << std::endl;
+        if (!(zOrder == 0 || zOrder == 1)) {
+          VECGEOM_LOG(warning) << "Ignoring unsupported xtru section attribute zOrder=" << zOrder;
         }
-        assert(scalingFactor == 1 && xOffset == 0 && yOffset == 0);
-        assert(zOrder == 0 || zOrder == 1);
+        if (scalingFactor != 1.0) {
+          VECGEOM_LOG(warning) << "Ignoring unsupported xtru section attribute scalingFactor=" << scalingFactor;
+        }
+        if (xOffset != 0.0) {
+          VECGEOM_LOG(warning) << "Ignoring unsupported xtru section attribute xOffset=" << xOffset;
+        }
+        if (yOffset != 0.0) {
+          VECGEOM_LOG(warning) << "Ignoring unsupported xtru section attribute yOffset=" << yOffset;
+        }
         auto const z = lengthMultiplier * GetDoubleAttribute("zPosition", childAttributes);
         zs.push_back(z);
       }
