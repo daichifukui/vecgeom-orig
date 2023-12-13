@@ -983,7 +983,7 @@ private:
       return true;
     };
 
-    auto surfHash = [&](int idglobal, double tolerance=10*vecgeom::kTolerance) {
+    auto surfHash = [&](int idglobal, double tolerance=100*vecgeom::kTolerance) {
       // Compute hash for the surface rotation and translation
       FramedSurface const &surf   = fCPUdata.fFramedSurf[idglobal];
       Transformation const &trans = fCPUdata.fGlobalTrans[surf.fTrans];
@@ -995,14 +995,14 @@ private:
 
       // use normal vector scaled by the distance to the origin for hashing 
       const vecgeom::Vector3D<Real_t> scaled_norm_vector = trans.Translation().Dot(normal) * normal;
-      std::size_t hash = 0;
+      long hash = 0;
       // helper function to generate hash from integer numbers
-      auto hash_combine = [](std::size_t seed, const int value) {
-        return seed ^ (std::hash<int>{}(value) + 0x9e3779b9 + (seed << 6) + (seed >> 2));
+      auto hash_combine = [](long seed, const long value) {
+        return seed ^ (std::hash<long>{}(value) + 0x9e3779b9 + (seed << 6) + (seed >> 2));
       };
       for (int i=0; i<3; i++) {
         // use tolerance to generate int with the desired precision from a real number for hashing
-        hash = hash_combine(hash, std::round(scaled_norm_vector[i] / tolerance));
+        hash = hash_combine(hash,std::roundl(scaled_norm_vector[i] / tolerance));
       }
 
       return hash;
@@ -1010,7 +1010,7 @@ private:
 
     FramedSurface const &surf = fCPUdata.fFramedSurf[idglob];
     bool is_scene_surf        = (scene_id > 0) && (surf.fState == 0);
-    auto hash                 = surfHash(idglob, 10 * vecgeom::kTolerance);
+    auto hash                 = surfHash(idglob, 100*vecgeom::kTolerance);
     // Get the compatible surfaces
     auto range          = fCPUdata.fSurfHash[scene_id].equal_range(hash);
     bool found_dup_surf = false;
