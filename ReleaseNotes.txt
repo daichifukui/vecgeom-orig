@@ -1,3 +1,9 @@
+Version 1.2.7            19th Dec 2023
+======================================
+Shapes:
+- Reverted change in UnplacedTrap for theta() and phi() methods introduced
+  in release 1.2.2, causing failures in Geant4 co-planarity checks.
+
 Version 1.2.6            6th Nov 2023
 ======================================
 Overview:
@@ -151,10 +157,12 @@ Navigation:
   Implemented VNavigator::Relocate() interface and related auxiliary helper
   methods; working on both host/device.
 
+Shapes:
+- Make Trap theta,phi recalculation transient, moving from construction
+  to accessor. Fixed sign conventions for Trap angles as in Geant4.
+
 Persistency:
 - Improvements to VGDML parser:
-  * Make Trap theta,phi recalculation transient, moving from construction
-    to accessor. Fixed sign conventions for Trap angles as in Geant4.
   * Fixed EllipticalCone shape parsing.
   * Fixed memory leak.
   * Fixed construction arguments for full compatibility with Geant4
