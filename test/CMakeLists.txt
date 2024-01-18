@@ -93,7 +93,6 @@ set(TEST_EXECUTABLES_CORE
   core/ThetaConeTest.cpp
   core/TestConvexity.cpp
   core/BooleanConvexityTest.cpp
-  unit_tests/TestEstimateSurfaceArea.cpp
   unit_tests/TestVecGeomPolycone.cpp
   unit_tests/TestNavStateIndex.cpp
   core/TestSExtru.cpp
@@ -106,19 +105,38 @@ set(TEST_EXECUTABLES_CORE
   core/TestVector.cpp
   core/TestHybridBVH.cpp
   core/TestEarlyReturns.cpp
-  core/CreateTessels.cpp
   core/CreateExtruded.cpp
   core/TestGeoManager.cpp
+  #.. Some tests disabled in Debug mode, can be re-enabled by uncommenting here.
+  #.. They are still enabled in Release mode, see further below.
+  #unit_tests/TestEstimateSurfaceArea.cpp
+  #core/CreateTessels.cpp
   )
+
+if(CMAKE_BUILD_TYPE MATCHES Release)
+  # some tests are too slow for Debug mode
+  list(APPEND TEST_EXECUTABLES_CORE
+    #.. testing times below are for Debug mode on a MacBook Pro (for reference)
+    unit_tests/TestEstimateSurfaceArea.cpp # 90sec+
+    core/CreateTessels.cpp # 12sec+
+  )
+endif()
 
 if(VECGEOM_USE_INDEXEDNAVSTATES)
   list(APPEND TEST_EXECUTABLES_CORE core/TestNavigationState.cpp)
 endif()
 
 if (VECGEOM_USE_NAVINDEX OR VECGEOM_USE_NAVTUPLE)
-  list(APPEND TEST_EXECUTABLES_CORE surfaces/testEM3.cpp)
+  #list(APPEND TEST_EXECUTABLES_CORE surfaces/testEM3.cpp)
   list(APPEND TEST_EXECUTABLES_CORE surfaces/testTubeSurfaces.cpp)
   list(APPEND TEST_EXECUTABLES_CORE surfaces/testTrdSurfaces.cpp)
+
+  if(CMAKE_BUILD_TYPE MATCHES Release)
+    # some tests are too slow for Debug mode
+    list(APPEND TEST_EXECUTABLES_CORE
+      surfaces/testEM3.cpp # 38sec+
+    )
+  endif()
 
   if (VECGEOM_GDML)
     if (VECGEOM_ENABLE_CUDA)
@@ -242,7 +260,6 @@ set(TEST_EXECUTABLES_SHAPES
   unit_tests/TestHype.cpp
   unit_tests/TestTrd.cpp
   unit_tests/TestTrap.cpp
-  unit_tests/TestParallelepiped.cpp
   unit_tests/TestPolycone.cpp
   unit_tests/TestPolyhedra.cpp
   unit_tests/TestTet.cpp
@@ -253,7 +270,19 @@ set(TEST_EXECUTABLES_SHAPES
   unit_tests/TestReducedPolycone.cpp
   unit_tests/TestUtils3D.cpp
   unit_tests/TestMarchingCubes.cpp
-  unit_tests/TestVECGEOM-601.cpp)
+  unit_tests/TestVECGEOM-601.cpp
+  #.. some tests are too slow for debug mode, enabled later for Release mode only
+  #.. if desired in debug mode, just uncomment here temporarily
+  #unit_tests/TestParallelepiped.cpp # slow, enabled in Release mode only
+  )
+
+#.. enable some slow tests in release mode only
+if(CMAKE_BUILD_TYPE MATCHES Release)
+  list(APPEND TEST_EXECUTABLES_SHAPES
+    unit_tests/TestParallelepiped.cpp # ~11sec
+  )
+  add_test(NAME TestParallelepiped COMMAND TestParallelepiped)
+endif()
 
 if(NOT VECGEOM_ENABLE_CUDA)
   list(APPEND TEST_EXECUTABLES_SHAPES
@@ -270,7 +299,6 @@ add_test(NAME TestHype COMMAND TestHype)
 add_test(NAME TestOrb COMMAND TestOrb)
 add_test(NAME TestPolycone COMMAND TestPolycone)
 add_test(NAME TestPolyhedra COMMAND TestPolyhedra)
-add_test(NAME TestParallelepiped COMMAND TestParallelepiped)
 add_test(NAME TestParaboloid COMMAND TestParaboloid)
 add_test(NAME TestSphere COMMAND TestSphere)
 add_test(NAME TestTet COMMAND TestTet)
