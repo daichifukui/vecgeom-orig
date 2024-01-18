@@ -429,7 +429,7 @@ void BuildNavIndexVisitor::NodeReduction(int min_per_scene)
         // Recompute the number of repetitions for this daughter
         int nrep_daughter_old = nrep[idaughter];
         nrep[idaughter]       = 0;
-        int nrep_ref          = 0;
+        [[maybe_unused]] int nrep_ref          = 0;
         auto &vec_parents     = nrep_parent[idaughter];
         for (auto &reps : vec_parents) {
           int iparent = reps.first;

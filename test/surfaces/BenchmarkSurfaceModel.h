@@ -74,8 +74,8 @@ bool ValidateNavigation(int npoints, double worldX, double worldY, double worldZ
   constexpr double tolerance = 10 * vecgeom::kTolerance;
 
   int num_errors        = 0;
-  int num_better_safety = 0;
-  int num_worse_safety  = 0;
+  [[maybe_unused]] int num_better_safety = 0;
+  [[maybe_unused]] int num_worse_safety  = 0;
   SOA3D<Precision> points(npoints);
   SOA3D<Precision> dirs(npoints);
 
