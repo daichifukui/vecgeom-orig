@@ -64,7 +64,7 @@ bool string_to_logic(std::string s, LogicExpressionCPU &logic)
     }
   }
   if (num_lplus != num_lminus) {
-    std::cout << "logic paranthesis mismatch\n";
+    std::cout << "logic parantheses mismatch\n";
     return false;
   }
   return true;
@@ -149,7 +149,7 @@ void remove_range(LogicExpressionCPU &logic, size_t istart, size_t iend)
     logic.pop_back();
 }
 
-void remove_paranthesys(LogicExpressionCPU &logic, size_t start, size_t end)
+void remove_parentheses(LogicExpressionCPU &logic, size_t start, size_t end)
 {
   assert(logic[start] == lplus && logic[end] == lminus);
   for (size_t i = start + 1; i < end; ++i)
@@ -180,7 +180,7 @@ void insert_jumps(LogicExpressionCPU &logic)
       auto d = depth;
       auto j = i + 1;
       assert(j + 1 < logic.size() && "cannot end expression with an operator");
-      // scan for next operator at the same depth or end paranthesys
+      // scan for next operator at the same depth or end parenthesis
       while (++j < logic.size()) {
         if (logic[j] == lplus) {
           d++;
@@ -287,12 +287,12 @@ void negate_closure(LogicExpressionCPU &logic, size_t start)
     if (logic[i] == lminus) ldepth--;
     if (ldepth == 0) break;
   }
-  assert(ldepth == 0 && "paranthesys closure not found");
+  assert(ldepth == 0 && "parenthesis closure not found");
   int inserts = 0;
   negate_logic(logic, start + 1, i - 1, inserts);
 }
 
-size_t find_matching_paranthesys(LogicExpressionCPU &logic, size_t start)
+size_t find_matching_parenthesis(LogicExpressionCPU &logic, size_t start)
 {
   // logic[start] must be lplus
   assert(logic[start] == lplus);
@@ -315,7 +315,7 @@ size_t find_matching_paranthesys(LogicExpressionCPU &logic, size_t start)
 size_t find_closure_and_op(LogicExpressionCPU &logic, size_t start, logic_int &op, int &complexity)
 {
   // Returns the paranthesis closure index matching to the one opened at `start`
-  // Fills the operation done at the same paranthesis depth, and complexity (number of ops)
+  // Fills the operation done at the same parantheses depth, and complexity (number of ops)
   int ldepth = 1;
   complexity = 0;
   op         = 0;
@@ -364,6 +364,45 @@ struct LogicExpressionConstruct {
       fOperands.push_back({current_operand});
     };
 
+    auto throw_error = [&](const char *what, size_t index) {
+      Print();
+      VECGEOM_LOG(critical) << what << " at index " << index;
+      throw std::runtime_error(what);
+    };
+
+    // Perform some basic checks
+    logic_int previous = -1;
+    for (size_t i = 0; i < fLogic.size(); ++i) {
+      auto item        = fLogic[i];
+      bool is_operator = (item == land) || (item == lor);
+      if (i == 0) {
+        if (is_operator || item == lminus) throw_error("illegal first item", i);
+        previous = item;
+        continue;
+      }
+      bool last_operator = (previous == land) || (previous == lor);
+      bool last_operand  = !LogicExpression::is_operator_token(previous);
+      if (i == fLogic.size() - 1) {
+        if (is_operator || item == lnot || item == lplus) throw_error("illegal last item", i);
+      }
+
+      switch (item) {
+      case lminus:
+        // cannot come after a lplus, operator, or lnot
+        if (previous == lplus || previous == lnot || last_operator) throw_error("illegal follow-up item ", i);
+        break;
+      case land:
+      case lor:
+        // cannot come after an operator an lplus or a lnot
+        if (previous == lplus || previous == lnot || last_operator) throw_error("illegal follow-up item ", i);
+        break;
+      default:
+        // cannot come after lminus or operand
+        if (previous == lminus || last_operand) throw_error("illegal follow-up item ", i);
+      }
+      previous = item;
+    }
+
     // Determine the expression complexity
     for (auto item : fLogic) {
       if (item == land || item == lor) {
@@ -397,7 +436,7 @@ struct LogicExpressionConstruct {
       }
 
       if (noperands == 1) {
-        // If there is a single operand, extract negation and/or paranthesys
+        // If there is a single operand, extract negation and/or parentheses
 
         simplified = false;
         while (fLogic[0] == lnot) {
@@ -405,9 +444,9 @@ struct LogicExpressionConstruct {
           simplified = true;
           remove_range(fLogic, 0, 0);
         }
-        // Remove external paranthesys if any left
-        while (*fLogic.begin() == lplus && find_matching_paranthesys(fLogic, 0) == fLogic.size() - 1) {
-          remove_paranthesys(fLogic, 0, fLogic.size() - 1);
+        // Remove external parentheses if any left
+        while (*fLogic.begin() == lplus && find_matching_parenthesis(fLogic, 0) == fLogic.size() - 1) {
+          remove_parentheses(fLogic, 0, fLogic.size() - 1);
           simplified = true;
           fHasScope  = true;
         }
@@ -427,8 +466,8 @@ struct LogicExpressionConstruct {
       case lminus:
         ldepth--;
         if (ldepth < 0) {
-          VECGEOM_LOG(error) << "LogicExpressionConstruct: paranthesys mismatch at index " << i;
-          throw std::runtime_error("paranthesys mismatch");
+          VECGEOM_LOG(critical) << "LogicExpressionConstruct: parentheses mismatch at index " << i;
+          throw std::runtime_error("parentheses mismatch");
         }
         break;
       case lplus:
@@ -448,14 +487,14 @@ struct LogicExpressionConstruct {
       };
     }
     if (ldepth != 0) {
-      throw std::runtime_error("paranthesys mismatch");
+      throw std::runtime_error("parentheses mismatch");
     }
     if (fComplexity > 0 && start_operand < fLogic.size()) {
       end_operand = fLogic.size() - 1;
       add_operand();
     }
   } catch (const std::exception &e) {
-    VECGEOM_LOG(error) << "exception " << e.what();
+    VECGEOM_LOG(critical) << "exception " << e.what();
   }
 
   LogicExpressionConstruct &operator&=(LogicExpressionConstruct const &other)
@@ -604,7 +643,7 @@ struct LogicExpressionConstruct {
       std::rotate(fOperands.begin(), fOperands.begin() + 1, fOperands.end());
     }
 
-    // Add paranthesys to AND groups if they are not at the beginning
+    // Add parentheses to AND groups if they are not at the beginning
     // find position of first AND after an OR
     size_t ior  = std::distance(fOperators.begin(), std::find(fOperators.begin(), fOperators.end(), lor));
     size_t iand = std::distance(fOperators.begin(), std::find(fOperators.begin() + ior + 1, fOperators.end(), land));
