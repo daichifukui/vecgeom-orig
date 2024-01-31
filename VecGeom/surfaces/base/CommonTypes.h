@@ -214,6 +214,9 @@ struct TorusData {
   Real_s RadiusZ() const { return std::abs(Real_s(rZ)); }
   VECCORE_ATT_HOST_DEVICE
   bool IsFlipped() const { return rZ < 0; }
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  CylData<Real_t, Real_t> const &GetCylData() const { return cycl_data; }
 };
 
 } // namespace vgbrep

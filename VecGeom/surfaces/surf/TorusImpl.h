@@ -22,6 +22,9 @@ struct SurfaceHelper<kTorus, Real_t> {
   bool Inside(Vector3D<Real_t> const &point)
   {
     if (!fTorusData->InsidePhi(point)) return false;
+
+    if (!SurfaceHelper<kCylindrical, Real_t>(fTorusData->GetCylData()).Inside(point)) return false;
+
     int flipped = fTorusData->IsFlipped() ? 1 : 0;
     Real_t rho = Sqrt(point.x()*point.x() + point.y()*point.y());
     Real_t rTor = fTorusData->Radius();
