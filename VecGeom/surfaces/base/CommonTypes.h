@@ -182,9 +182,10 @@ VECCORE_ATT_HOST_DEVICE Real_t RoundingError(Real_t x, Real_t tolerance = Tolera
 template <typename Real_t, typename Real_s = Real_t>
 struct TorusData {
   Real_t rTor{0}; ///< radius to the center the torus.
-  Real_t rZ{0};   ///< radius of the torus around the center, if negative, the torus is flipped
+  Real_t rZ{0};   ///< radius of the tube around the torus center, if negative, the torus is flipped
   AngleVector<Real_t> vecSPhi{vecgeom::kInfLength, vecgeom::kInfLength}; ///< Cartesian coordinates of vectors that represents the start of the phi-cut.
   AngleVector<Real_t> vecEPhi{vecgeom::kInfLength, vecgeom::kInfLength}; ///< Cartesian coordinates of vectors that represents the end of the phi-cut.
+  CylData<Real_t, Real_t> cycl_data; 
 
   /// @brief Check if local point is in the phi range
   /// @param local Point in local coordinates
@@ -202,12 +203,11 @@ struct TorusData {
   }
 
   TorusData() = default;
-  TorusData(Real_s rad, Real_s rad_z, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : rTor(rad), rZ(flip ? -rad_z : rad_z) {
-    // If there is no Phi cut, we needn't worry about phi vectors.
-    if (ApproxEqual(ephi - sphi, vecgeom::kTwoPi)) return;
-    vecSPhi.Set(vecgeom::Cos(sphi), vecgeom::Sin(sphi));
-    vecEPhi.Set(vecgeom::Cos(ephi), vecgeom::Sin(ephi));
-  };
+  TorusData(Real_s rad, Real_s rad_z, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : 
+          rZ(flip ? -rad_z : rad_z),
+        vecSPhi(vecgeom::Cos(sphi), vecgeom::Sin(sphi)),
+        vecEPhi(vecgeom::Cos(ephi), vecgeom::Sin(ephi)),
+        cycl_data(rad + rad_z, flip) {};
   VECCORE_ATT_HOST_DEVICE
   Real_s Radius() const { return std::abs(Real_s(rTor)); }
   VECCORE_ATT_HOST_DEVICE
