@@ -204,10 +204,10 @@ struct TorusData {
 
   TorusData() = default;
   TorusData(Real_s rad, Real_s rad_z, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : 
-          rZ(flip ? -rad_z : rad_z),
+        rTor(rad), rZ(flip ? -rad_z : rad_z),
         vecSPhi(vecgeom::Cos(sphi), vecgeom::Sin(sphi)),
         vecEPhi(vecgeom::Cos(ephi), vecgeom::Sin(ephi)),
-        cycl_data(rad + rad_z, flip) {};
+        cycl_data(flip ? rad - rad_z : rad + rad_z, flip) {};
   VECCORE_ATT_HOST_DEVICE
   Real_s Radius() const { return std::abs(Real_s(rTor)); }
   VECCORE_ATT_HOST_DEVICE
