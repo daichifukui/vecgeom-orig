@@ -92,6 +92,7 @@ struct SurfaceHelper<kTorus, Real_t> {
       // bounding tube not hit, cannot hit torus either, return
       if (tubeDistance < -vecgeom::kTolerance) return false;
 
+      // transform to hit point on bounding tube
       localpoint = point + tubeDistance * dir;  
     }
 
@@ -136,31 +137,7 @@ struct SurfaceHelper<kTorus, Real_t> {
     // QuadraticSolver(coef, roots, numroots);
     for (auto i = 0; i < numroots; ++i) {
       distance                = roots[i];
-      s = roots[i];
-      // refine solution with Newton iterations
-      Real_t eps   = vecgeom::kInfLength;
-      Real_t delta = s * s * s * s + coef.a * s * s * s + coef.b * s * s + coef.c * s + coef.d;
-      Real_t eps0  = -delta / (4. * s * s * s + 3. * coef.a * s * s + 2. * coef.b * s + coef.c);
-      int ntry     = 0;
-      while (Abs(eps) > vecgeom::kTolerance) {
-        if (Abs(eps0) > 100) break;
-        s += eps0;
-        if (Abs(s + eps0) < vecgeom::kTolerance) break;
-        delta = s * s * s * s + coef.a * s * s * s + coef.b * s * s + coef.c * s + coef.d;
-        eps   = -delta / (4. * s * s * s + 3. * coef.a * s * s + 2. * coef.b * s + coef.c);
-        if (Abs(eps) >= Abs(eps0)) break;
-        ntry++;
-        // Avoid infinite recursion
-        if (ntry > 100) break;
-        eps0 = eps;
-      }
-      // discard this solution
-      if (s < -tol) continue;
-      // use more accurate solution
-      distance = Max(Real_t(0.), s); // used to be return
-
-      distance += tubeDistance; // add distance to bounding tube (0 if inside)
-
+   
       if (distance < -vecgeom::kTolerance) continue; // discard incorrect solutions. FIXME use -10 instead of kTolerance when refining algorithm is added
 
       Vector3D<Real_t> onsurf = point + distance * dir;
@@ -177,9 +154,35 @@ struct SurfaceHelper<kTorus, Real_t> {
       bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
       // First solution giving a valid hit wins
       if (hit) {
+
+        // refine solution with Newton iterations
+        s = roots[i];
+        Real_t eps   = vecgeom::kInfLength;
+        Real_t delta = s * s * s * s + coef.a * s * s * s + coef.b * s * s + coef.c * s + coef.d;
+        Real_t eps0  = -delta / (4. * s * s * s + 3. * coef.a * s * s + 2. * coef.b * s + coef.c);
+        int ntry     = 0;
+        while (Abs(eps) > vecgeom::kTolerance) {
+          if (Abs(eps0) > 100) break;
+          s += eps0;
+          if (Abs(s + eps0) < vecgeom::kTolerance) break;
+          delta = s * s * s * s + coef.a * s * s * s + coef.b * s * s + coef.c * s + coef.d;
+          eps   = -delta / (4. * s * s * s + 3. * coef.a * s * s + 2. * coef.b * s + coef.c);
+          if (Abs(eps) >= Abs(eps0)) break;
+          ntry++;
+          // Avoid infinite recursion
+          if (ntry > 100) break;
+          eps0 = eps;
+        }
+        // discard this solution
+        if (s < -tol) continue;
+        // use more accurate solution
+        distance = Max(Real_t(0.), s);
+
+        distance += tubeDistance; // add distance to bounding tube (0 if inside)
+
         return true;
       } else {
-        if (distance < vecgeom::kTolerance) continue; // don't break if first point is closer than tolerance as it could be considered falsely inside.
+        if (distance + tubeDistance < vecgeom::kTolerance) continue; // don't break if first point is closer than tolerance as it could be considered falsely inside.
         break; // if the first hit comes from the wrong side, the other one won't be legal either.
       }
     }

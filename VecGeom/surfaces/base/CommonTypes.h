@@ -203,7 +203,7 @@ struct TorusData {
   }
 
   TorusData() = default;
-  TorusData(Real_s rad, Real_s rad_tube, Real_s rad_other_tube, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : 
+  TorusData(Real_s rad, Real_s rad_tube, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : 
         rTor(rad), rTube(flip ? -rad_tube : rad_tube),
         vecSPhi(vecgeom::Cos(sphi), vecgeom::Sin(sphi)),
         vecEPhi(vecgeom::Cos(ephi), vecgeom::Sin(ephi)),
