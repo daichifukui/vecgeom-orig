@@ -138,9 +138,9 @@ struct SurfaceHelper<kTorus, Real_t> {
     for (auto i = 0; i < numroots; ++i) {
       distance                = roots[i];
    
-      if (distance < -vecgeom::kTolerance) continue; // discard incorrect solutions. FIXME use -10 instead of kTolerance when refining algorithm is added
+      if (distance < -10) continue; // discard incorrect solutions. Without Newton refinement, solutions can be quite wrong, therefore a macroscopic -10
 
-      Vector3D<Real_t> onsurf = point + distance * dir;
+      Vector3D<Real_t> onsurf = localpoint + distance * dir;
 
       if (!fTorusData->InsidePhi(onsurf)) continue;
 
@@ -182,8 +182,9 @@ struct SurfaceHelper<kTorus, Real_t> {
 
         return true;
       } else {
-        if (distance + tubeDistance < vecgeom::kTolerance) continue; // don't break if first point is closer than tolerance as it could be considered falsely inside.
-        break; // if the first hit comes from the wrong side, the other one won't be legal either.
+        continue;
+        // if (distance + tubeDistance < vecgeom::kTolerance) continue; // don't break if first point is closer than tolerance as it could be considered falsely inside.
+        // break; // if the first hit comes from the wrong side, the other one won't be legal either.
       }
     }
     return false;
