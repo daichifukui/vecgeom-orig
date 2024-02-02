@@ -87,7 +87,8 @@ int CreateLocalTransformation(Transformation const &trans)
 }
 
 template <typename Real_t>
-int CreateLocalSurface(UnplacedSurface const &unplaced, Frame const &frame, int trans, bool use_surf_safety, bool never_check = false)
+int CreateLocalSurface(UnplacedSurface const &unplaced, Frame const &frame, int trans, bool use_surf_safety,
+                       bool never_check = false)
 {
   auto &cpudata = CPUsurfData<Real_t>::Instance();
   int id        = cpudata.fLocalSurfaces.size();

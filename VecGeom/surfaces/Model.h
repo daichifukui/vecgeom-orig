@@ -52,7 +52,7 @@ struct UnplacedSurface {
     case kSpherical:
       return SurfaceHelper<kSpherical, Real_t>(surfdata.GetSphData(id)).Inside(point);
     case kTorus:
-        return SurfaceHelper<kTorus, Real_t>(surfdata.GetTorusData(id)).Inside(point);
+      return SurfaceHelper<kTorus, Real_t>(surfdata.GetTorusData(id)).Inside(point);
     case kGenSecondOrder:
       // unhandled
       return false;
@@ -239,8 +239,10 @@ struct FramedSurface {
   bool fNeverCheck{false};    ///< This frames should never be checked
 
   FramedSurface() = default;
-  FramedSurface(UnplacedSurface const &unplaced, Frame const &frame, int trans, bool surfsafety, NavIndex_t index = 0, const bool never_check = 0)
-      : fSurface(unplaced), fFrame(frame), fTrans(trans), fState(index), fUseSurfSafety(surfsafety), fNeverCheck(never_check)
+  FramedSurface(UnplacedSurface const &unplaced, Frame const &frame, int trans, bool surfsafety, NavIndex_t index = 0,
+                const bool never_check = 0)
+      : fSurface(unplaced), fFrame(frame), fTrans(trans), fState(index), fUseSurfSafety(surfsafety),
+        fNeverCheck(never_check)
   {
   }
 
@@ -345,8 +347,7 @@ struct Side {
     return fNsurf - 1;
   }
 
-  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE
-  bool HasExtent() const { return fExtent.id >= 0; }
+  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool HasExtent() const { return fExtent.id >= 0; }
 
   template <typename Real_t>
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE FramedSurface const &GetSurface(int index,
@@ -543,31 +544,58 @@ struct SurfData {
   /// Surface data accessors by component id
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  CylData_t const &GetCylData(int id) const { return fCylSphData[id]; }
+  CylData_t const &GetCylData(int id) const
+  {
+    return fCylSphData[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  SphData_t const &GetSphData(int id) const { return fCylSphData[id]; }
+  SphData_t const &GetSphData(int id) const
+  {
+    return fCylSphData[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  ConeData_t const &GetConeData(int id) const { return fConeData[id]; }
+  ConeData_t const &GetConeData(int id) const
+  {
+    return fConeData[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  TorusData_t const &GetTorusData(int id) const { return fTorusData[id]; }
+  TorusData_t const &GetTorusData(int id) const
+  {
+    return fTorusData[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  WindowMask_t const &GetWindowMask(int id) const { return fWindowMasks[id]; }
+  WindowMask_t const &GetWindowMask(int id) const
+  {
+    return fWindowMasks[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  RingMask_t const &GetRingMask(int id) const { return fRingMasks[id]; }
+  RingMask_t const &GetRingMask(int id) const
+  {
+    return fRingMasks[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  ZPhiMask_t const &GetZPhiMask(int id) const { return fZPhiMasks[id]; }
+  ZPhiMask_t const &GetZPhiMask(int id) const
+  {
+    return fZPhiMasks[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  TriangleMask_t const &GetTriangleMask(int id) const { return fTriangleMasks[id]; }
+  TriangleMask_t const &GetTriangleMask(int id) const
+  {
+    return fTriangleMasks[id];
+  }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  QuadMask_t const &GetQuadMask(int id) const { return fQuadMasks[id]; }
+  QuadMask_t const &GetQuadMask(int id) const
+  {
+    return fQuadMasks[id];
+  }
 
   // Accessors by common surface id
   VECCORE_ATT_HOST_DEVICE

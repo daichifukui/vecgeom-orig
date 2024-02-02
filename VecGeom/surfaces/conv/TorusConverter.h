@@ -17,16 +17,15 @@ namespace conv {
 template <typename Real_t>
 bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
 {
-  using RingMask_t      = RingMask<Real_t>;
+  using RingMask_t = RingMask<Real_t>;
 
-  LogicExpressionCPU
-      logic; // top & bottom & [rmin] & rmax & (dphi < 180) ? sphi * ephi : sphi | ephi
-  auto rmin  = torus.rmin();
-  auto rmax  = torus.rmax();
-  auto rtor  = torus.rtor();
-  auto sphi  = torus.sphi();
-  auto dphi  = torus.dphi();
-  auto ephi  = dphi + sphi;
+  LogicExpressionCPU logic; // top & bottom & [rmin] & rmax & (dphi < 180) ? sphi * ephi : sphi | ephi
+  auto rmin = torus.rmin();
+  auto rmax = torus.rmax();
+  auto rtor = torus.rtor();
+  auto sphi = torus.sphi();
+  auto dphi = torus.dphi();
+  auto ephi = dphi + sphi;
 
   assert(rtor - rmin > -vecgeom::kTolerance);
 
@@ -42,28 +41,28 @@ bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
   auto ephid = vecgeom::kRadToDeg * ephi;
 
   // inner torus
-  // Note that the torus surface needs to be fully checked already in the surface check. 
+  // Note that the torus surface needs to be fully checked already in the surface check.
   // Therefore, it does not need a frame and the frames should not be checked, hence the `never_check` flag.
   surfdata[0] = rtor;
   surfdata[1] = rmin;
   surfdata[2] = sphi;
   surfdata[3] = ephi;
   isurf       = builder::CreateLocalSurface<Real_t>(
-    builder::CreateUnplacedSurface<Real_t>(kTorus, surfdata, /*flipped=*/true),
-    builder::CreateFrame<Real_t>(kRing, RingMask_t{rtor - rmin, rtor + rmin, fullCirc, sphi, ephi}),
-    builder::CreateLocalTransformation<Real_t>({0, 0, 0, 0, 0, 0}), use_surf_safety, /*never_check=*/true);
+      builder::CreateUnplacedSurface<Real_t>(kTorus, surfdata, /*flipped=*/true),
+      builder::CreateFrame<Real_t>(kRing, RingMask_t{rtor - rmin, rtor + rmin, fullCirc, sphi, ephi}),
+      builder::CreateLocalTransformation<Real_t>({0, 0, 0, 0, 0, 0}), use_surf_safety, /*never_check=*/true);
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(isurf);
-  
+
   // outer torus
   surfdata[0] = rtor;
   surfdata[1] = rmax;
   surfdata[2] = sphi;
   surfdata[3] = ephi;
   isurf       = builder::CreateLocalSurface<Real_t>(
-    builder::CreateUnplacedSurface<Real_t>(kTorus, surfdata),
-    builder::CreateFrame<Real_t>(kRing, RingMask_t{rtor - rmax, rtor + rmax, fullCirc, sphi, ephi}),
-    builder::CreateLocalTransformation<Real_t>({0, 0, 0, 0, 0, 0}), use_surf_safety, /*never_check=*/true);
+      builder::CreateUnplacedSurface<Real_t>(kTorus, surfdata),
+      builder::CreateFrame<Real_t>(kRing, RingMask_t{rtor - rmax, rtor + rmax, fullCirc, sphi, ephi}),
+      builder::CreateLocalTransformation<Real_t>({0, 0, 0, 0, 0, 0}), use_surf_safety, /*never_check=*/true);
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(land);
   logic.push_back(isurf);
@@ -77,8 +76,7 @@ bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(kPlanar),
       builder::CreateFrame<Real_t>(kRing, RingMask_t{rmin, rmax, /*fullcircle=*/true, 0, 360}),
-      builder::CreateLocalTransformation<Real_t>(
-          {rtor * std::cos(sphi), rtor * std::sin(sphi), 0, sphid, 90, 0}),
+      builder::CreateLocalTransformation<Real_t>({rtor * std::cos(sphi), rtor * std::sin(sphi), 0, sphid, 90, 0}),
       use_surf_safety && smallerPi);
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(land);
@@ -89,8 +87,7 @@ bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(kPlanar),
       builder::CreateFrame<Real_t>(kRing, RingMask_t{rmin, rmax, /*fullcircle=*/true, 0, 360}),
-      builder::CreateLocalTransformation<Real_t>(
-          {rtor * std::cos(ephi), rtor * std::sin(ephi), 0, ephid, -90, 0}),
+      builder::CreateLocalTransformation<Real_t>({rtor * std::cos(ephi), rtor * std::sin(ephi), 0, ephid, -90, 0}),
       use_surf_safety && smallerPi);
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(smallerPi ? land : lor);
@@ -98,7 +95,6 @@ bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
   logic.push_back(lminus); // ')'
   builder::AddLogicToShell<Real_t>(logical_id, logic);
   return true;
-
 }
 
 } // namespace conv

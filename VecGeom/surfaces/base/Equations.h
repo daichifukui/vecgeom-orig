@@ -81,8 +81,8 @@ VECCORE_ATT_HOST_DEVICE void SphereEq(Vector3D<Real_t> const &point, Vector3D<Re
 }
 
 template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE void TorusEq(Vector3D<Real_t> const &pt, Vector3D<Real_t> const &dir,
-                                     const Real_t radius_tor, const Real_t radius_tube, QuarticCoef<Real_t> &coef)
+VECCORE_ATT_HOST_DEVICE void TorusEq(Vector3D<Real_t> const &pt, Vector3D<Real_t> const &dir, const Real_t radius_tor,
+                                     const Real_t radius_tube, QuarticCoef<Real_t> &coef)
 {
   // to be taken from ROOT
   // Returns distance to the surface or the torus from a point, along
@@ -90,17 +90,17 @@ VECCORE_ATT_HOST_DEVICE void TorusEq(Vector3D<Real_t> const &pt, Vector3D<Real_t
   // to the torus is decreasing while moving along the given direction.
 
   // Compute coeficients of the quartic
-  Real_t radius_tor2 = radius_tor * radius_tor; // these could be precalculated
+  Real_t radius_tor2  = radius_tor * radius_tor; // these could be precalculated
   Real_t radius_tube2 = radius_tube * radius_tube;
 
-  Real_t r0sq              = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
-  Real_t rdotn             = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
-  Real_t rsumsq            = radius_tor2 + radius_tube2;
-  coef.a                 = 4. * rdotn;
-  coef.b                 = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * radius_tor2 * dir[2] * dir[2]);
-  coef.c                 = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * radius_tor2 * pt[2] * dir[2]);
-  coef.d                 = r0sq * r0sq - 2. * r0sq * rsumsq + 4. * radius_tor2 * pt[2] * pt[2] +
-                           (radius_tor2 - radius_tube2) * (radius_tor2 - radius_tube2);
+  Real_t r0sq   = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
+  Real_t rdotn  = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
+  Real_t rsumsq = radius_tor2 + radius_tube2;
+  coef.a        = 4. * rdotn;
+  coef.b        = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * radius_tor2 * dir[2] * dir[2]);
+  coef.c        = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * radius_tor2 * pt[2] * dir[2]);
+  coef.d        = r0sq * r0sq - 2. * r0sq * rsumsq + 4. * radius_tor2 * pt[2] * pt[2] +
+           (radius_tor2 - radius_tube2) * (radius_tor2 - radius_tube2);
 };
 
 /// @brief Solver for quadratic equations
@@ -130,13 +130,13 @@ VECCORE_ATT_HOST_DEVICE unsigned int SolveCubic(Real_t a, Real_t b, Real_t c, Re
   // Input: a,b,c
   // Output: x[3] real solutions
   // Returns number of real solutions (1 or 3)
-  const Real_t ott        = 1. / 3.;
-  const Real_t sq3        = Sqrt(3.);
-  const Real_t inv6sq3    = 1. / (6. * sq3);
-  unsigned int ireal = 1;
-  Real_t p                = b - a * a * ott;
-  Real_t q                = c - a * b * ott + 2. * a * a * a * ott * ott * ott;
-  Real_t delta            = 4 * p * p * p + 27. * q * q;
+  const Real_t ott     = 1. / 3.;
+  const Real_t sq3     = Sqrt(3.);
+  const Real_t inv6sq3 = 1. / (6. * sq3);
+  unsigned int ireal   = 1;
+  Real_t p             = b - a * a * ott;
+  Real_t q             = c - a * b * ott + 2. * a * a * a * ott * ott * ott;
+  Real_t delta         = 4 * p * p * p + 27. * q * q;
   Real_t t, u;
 
   if (delta >= 0) {
@@ -196,14 +196,15 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
 {
   // Find real solutions of the quartic equation : x^4 + a*x^3 + b*x^2 + c*x + d = 0
   // Input: coefficients a,b,c,d
-  // Output: roots[4] - real solutions 
+  // Output: roots[4] - real solutions
   //         numroots number of real solutions (0 to 3)
-  Real_t e     = coef.b - 3. * coef.a * coef.a / 8.;
-  Real_t f     = coef.c + coef.a * coef.a * coef.a / 8. - 0.5 * coef.a * coef.b;
-  Real_t g     = coef.d - 3. * coef.a * coef.a * coef.a * coef.a / 256. + coef.a * coef.a * coef.b / 16. - coef.a * coef.c / 4.;
+  Real_t e = coef.b - 3. * coef.a * coef.a / 8.;
+  Real_t f = coef.c + coef.a * coef.a * coef.a / 8. - 0.5 * coef.a * coef.b;
+  Real_t g =
+      coef.d - 3. * coef.a * coef.a * coef.a * coef.a / 256. + coef.a * coef.a * coef.b / 16. - coef.a * coef.c / 4.;
   Real_t xx[4] = {vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength};
   Real_t delta;
-  Real_t h           = 0.;
+  Real_t h = 0.;
   numroots = 0;
 
   // special case when f is zero
@@ -213,13 +214,13 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
     delta = Sqrt(delta);
     h     = 0.5 * (-e - delta);
     if (h >= 0) {
-      h          = Sqrt(h);
+      h                 = Sqrt(h);
       roots[numroots++] = -h - 0.25 * coef.a;
       roots[numroots++] = h - 0.25 * coef.a;
     }
     h = 0.5 * (-e + delta);
     if (h >= 0) {
-      h          = Sqrt(h);
+      h                 = Sqrt(h);
       roots[numroots++] = -h - 0.25 * coef.a;
       roots[numroots++] = h - 0.25 * coef.a;
     }
@@ -252,24 +253,23 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
     if (h <= 0) return;
     h = Sqrt(h);
   }
-  Real_t j   = 0.5 * (e + h * h - f / h);
+  Real_t j = 0.5 * (e + h * h - f / h);
   numroots = 0;
-  delta = h * h - 4. * j;
+  delta    = h * h - 4. * j;
   if (delta >= 0) {
-    delta      = Sqrt(delta);
+    delta             = Sqrt(delta);
     roots[numroots++] = 0.5 * (-h - delta) - 0.25 * coef.a;
     roots[numroots++] = 0.5 * (-h + delta) - 0.25 * coef.a;
   }
   delta = h * h - 4. * g / j;
   if (delta >= 0) {
-    delta      = Sqrt(delta);
+    delta             = Sqrt(delta);
     roots[numroots++] = 0.5 * (h - delta) - 0.25 * coef.a;
     roots[numroots++] = 0.5 * (h + delta) - 0.25 * coef.a;
   }
   Sort4(roots);
   return;
 }
-
 
 } // namespace vgbrep
 #endif

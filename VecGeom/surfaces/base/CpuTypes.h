@@ -40,7 +40,7 @@ struct CPUsurfData {
   std::vector<QuadMask_t> fQuadMasks;         ///< quadrilateral masks
   std::vector<CylData_t> fCylSphData;         ///< data for cyl surfaces
   std::vector<ConeData_t> fConeData;          ///< data for conical surfaces
-  std::vector<TorusData_t> fTorusData;          ///< data for conical surfaces
+  std::vector<TorusData_t> fTorusData;        ///< data for conical surfaces
   std::vector<Transformation> fLocalTrans;    ///< local transformations
   std::vector<Transformation> fGlobalTrans;   ///< global transformations for surfaces in the scene
   std::vector<FramedSurface> fLocalSurfaces;  ///< local surfaces per logical volume
