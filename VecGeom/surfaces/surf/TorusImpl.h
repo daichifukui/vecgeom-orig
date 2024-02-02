@@ -23,16 +23,14 @@ struct SurfaceHelper<kTorus, Real_t> {
   {
     if (!fTorusData->InsidePhi(point)) return false;
 
-    if (!SurfaceHelper<kCylindrical, Real_t>(fTorusData->GetCylData()).Inside(point)) return false;
-
-    int flipped = fTorusData->IsFlipped() ? 1 : 0;
+    bool flipped = fTorusData->IsFlipped() ? 1 : 0;
     Real_t rho = Sqrt(point.x()*point.x() + point.y()*point.y());
     Real_t rTor = fTorusData->Radius();
-    Real_t rZ = fTorusData->RadiusZ();
+    Real_t rTube = fTorusData->RadiusTube();
 
-    bool check1 = (rho - (rTor - rZ)) > - vecgeom::kTolerance;
-    bool check2 = (rho - (rTor + rZ)) < vecgeom::kTolerance;
-    bool check3 = Sqrt(point.z() * point.z() + (rho - rTor)*(rho - rTor)) - rZ < vecgeom::kTolerance;
+    bool check1 = (rho - (rTor - rTube)) > - vecgeom::kTolerance;
+    bool check2 = (rho - (rTor + rTube)) < vecgeom::kTolerance;
+    bool check3 = Sqrt(point.z() * point.z() + (rho - rTor)*(rho - rTor)) - rTube < vecgeom::kTolerance;
 
     if (!flipped) {
       return check1 && check2 && check3;
@@ -51,6 +49,52 @@ struct SurfaceHelper<kTorus, Real_t> {
   /// @return Validity of the intersection
   bool Intersect(Vector3D<Real_t> const &point, Vector3D<Real_t> const &dir, bool left_side, Real_t &distance)
   {
+
+    Vector3D<Real_t> localpoint = point; 
+
+    Real_t tubeDistance = 0;
+
+    // if point is outside bounding tube of the torus, propagate to the bounding tube.
+    if (!SurfaceHelper<kCylindrical, Real_t>(fTorusData->GetCylData()).Inside(point) 
+        && (point[2] > fTorusData->RadiusTube() || point[2] < -fTorusData->RadiusTube() )) {
+      
+      bool tubehit = false;
+      localpoint[2] -= fTorusData->RadiusTube(); // -tubeR in z to emulate translation
+
+      // check upper plane
+      tubehit |= SurfaceHelper<kPlanar, Real_t>().Intersect(localpoint, dir, left_side, tubeDistance);
+      
+      // emulate transformation of flipped lower surface
+      localpoint[2] = -point[2] - fTorusData->RadiusTube();
+      Vector3D<Real_t> localdir = {dir[0], dir[1], -dir[2]};
+
+      // check lower plane
+      Real_t tmp = vecgeom::kInfLength;
+      tubehit |= SurfaceHelper<kPlanar, Real_t>().Intersect(localpoint, localdir, left_side, tmp);
+      if (tmp > -vecgeom::kTolerance) {
+        if (tubeDistance > -vecgeom::kTolerance) {
+          tubeDistance = Min(tubeDistance, tmp);
+        } else {
+          tubeDistance = tmp;
+        }
+      }
+
+      // check cylinder
+      tubehit |= SurfaceHelper<kCylindrical, Real_t>(fTorusData->GetCylData()).Intersect(point, dir, left_side, tmp);
+      if (tmp > -vecgeom::kTolerance) {
+        if (tubeDistance > -vecgeom::kTolerance) {
+          tubeDistance = Min(tubeDistance, tmp);
+        } else {
+          tubeDistance = tmp;
+        }
+      }
+      
+      // bounding tube not hit, cannot hit torus either, return
+      if (tubeDistance < -vecgeom::kTolerance) return false;
+
+      localpoint = point + tubeDistance * dir;  
+    }
+
     QuarticCoef<Real_t> coef;
     Real_t roots[4] = {vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength};
     int numroots      = 0;
@@ -59,16 +103,14 @@ struct SurfaceHelper<kTorus, Real_t> {
 
 
     bool flip_exiting = left_side ^ fTorusData->IsFlipped();
-    TorusEq<Real_t>(point, dir, fTorusData->Radius(), fTorusData->RadiusZ(), coef);
-
-    // MISSING: handlung of special case, see ToBoundary() in TorusImplementation2.h
+    TorusEq<Real_t>(localpoint, dir, fTorusData->Radius(), fTorusData->RadiusTube(), coef);
 
     // special condition
-    if (Abs(dir[2]) < 1E-3 && Abs(point[2]) < 0.1 * fTorusData->RadiusZ()) {
-      Real_t r0        = fTorusData->Radius() - Sqrt((fTorusData->RadiusZ() - point[2]) * (fTorusData->RadiusZ() + point[2]));
+    if (Abs(dir[2]) < 1E-3 && Abs(localpoint[2]) < 0.1 * fTorusData->RadiusTube()) {
+      Real_t r0        = fTorusData->Radius() - Sqrt((fTorusData->RadiusTube() - localpoint[2]) * (fTorusData->RadiusTube() + localpoint[2]));
       Real_t invdirxy2 = 1. / (1 - dir.z() * dir.z());
-      Real_t b0        = (point[0] * dir[0] + point[1] * dir[1]) * invdirxy2;
-      Real_t c0        = (point[0] * point[0] + (point[1] - r0) * (point[1] + r0)) * invdirxy2;
+      Real_t b0        = (localpoint[0] * dir[0] + localpoint[1] * dir[1]) * invdirxy2;
+      Real_t c0        = (localpoint[0] * localpoint[0] + (localpoint[1] - r0) * (localpoint[1] + r0)) * invdirxy2;
       Real_t delta     = b0 * b0 - c0;
       if (delta > 0) {
         roots[numroots] = -b0 - Sqrt(delta);
@@ -76,8 +118,8 @@ struct SurfaceHelper<kTorus, Real_t> {
         roots[numroots] = -b0 + Sqrt(delta);
         if (roots[numroots] > -tol) numroots++;
       }
-      r0    = fTorusData->Radius() + Sqrt((fTorusData->RadiusZ() - point[2]) * (fTorusData->RadiusZ() + point[2]));
-      c0    = (point[0] * point[0] + (point[1] - r0) * (point[1] + r0)) * invdirxy2;
+      r0    = fTorusData->Radius() + Sqrt((fTorusData->RadiusTube() - localpoint[2]) * (fTorusData->RadiusTube() + localpoint[2]));
+      c0    = (localpoint[0] * localpoint[0] + (localpoint[1] - r0) * (localpoint[1] + r0)) * invdirxy2;
       delta = b0 * b0 - c0;
       if (delta > 0) {
         roots[numroots] = -b0 - Sqrt(delta);
@@ -117,6 +159,8 @@ struct SurfaceHelper<kTorus, Real_t> {
       // use more accurate solution
       distance = Max(Real_t(0.), s); // used to be return
 
+      distance += tubeDistance; // add distance to bounding tube (0 if inside)
+
       if (distance < -vecgeom::kTolerance) continue; // discard incorrect solutions. FIXME use -10 instead of kTolerance when refining algorithm is added
 
       Vector3D<Real_t> onsurf = point + distance * dir;
@@ -129,8 +173,6 @@ struct SurfaceHelper<kTorus, Real_t> {
       onsurf.Normalize();
       onsurf *= fTorusData->Radius();
       normal -= onsurf;
-
-      // MISSING: handlung of wedge, refining with Newton iterations
 
       bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
       // First solution giving a valid hit wins
@@ -158,10 +200,10 @@ struct SurfaceHelper<kTorus, Real_t> {
   {
     Real_t rho = Sqrt(point.x()*point.x() + point.y()*point.y());
     Real_t rTor = fTorusData->Radius();
-    Real_t rZ = fTorusData->RadiusZ();
+    Real_t rTube = fTorusData->RadiusTube();
 
-    distance = left_side ? rZ - Sqrt(point.z() * point.z() + (rho - rTor)*(rho - rTor))
-                           : Sqrt(point.z() * point.z() + (rho - rTor)*(rho - rTor)) - rZ;
+    distance = left_side ? rTube - Sqrt(point.z() * point.z() + (rho - rTor)*(rho - rTor))
+                           : Sqrt(point.z() * point.z() + (rho - rTor)*(rho - rTor)) - rTube;
 
     // Todo: take care of phi cut, this can be an underestimation
 

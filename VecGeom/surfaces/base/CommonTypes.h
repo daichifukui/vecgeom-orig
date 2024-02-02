@@ -182,7 +182,7 @@ VECCORE_ATT_HOST_DEVICE Real_t RoundingError(Real_t x, Real_t tolerance = Tolera
 template <typename Real_t, typename Real_s = Real_t>
 struct TorusData {
   Real_t rTor{0}; ///< radius to the center the torus.
-  Real_t rZ{0};   ///< radius of the tube around the torus center, if negative, the torus is flipped
+  Real_t rTube{0};   ///< radius of the tube around the torus center, if negative, the torus is flipped
   AngleVector<Real_t> vecSPhi{vecgeom::kInfLength, vecgeom::kInfLength}; ///< Cartesian coordinates of vectors that represents the start of the phi-cut.
   AngleVector<Real_t> vecEPhi{vecgeom::kInfLength, vecgeom::kInfLength}; ///< Cartesian coordinates of vectors that represents the end of the phi-cut.
   CylData<Real_t, Real_t> cycl_data; 
@@ -203,17 +203,18 @@ struct TorusData {
   }
 
   TorusData() = default;
-  TorusData(Real_s rad, Real_s rad_z, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : 
-        rTor(rad), rZ(flip ? -rad_z : rad_z),
+  TorusData(Real_s rad, Real_s rad_tube, Real_s rad_other_tube, Real_s sphi = Real_s{0}, Real_s ephi = Real_s{0}, bool flip = false) : 
+        rTor(rad), rTube(flip ? -rad_tube : rad_tube),
         vecSPhi(vecgeom::Cos(sphi), vecgeom::Sin(sphi)),
         vecEPhi(vecgeom::Cos(ephi), vecgeom::Sin(ephi)),
-        cycl_data(flip ? rad - rad_z : rad + rad_z, flip) {};
+        cycl_data(rad + rad_tube, false) {};
   VECCORE_ATT_HOST_DEVICE
   Real_s Radius() const { return std::abs(Real_s(rTor)); }
   VECCORE_ATT_HOST_DEVICE
-  Real_s RadiusZ() const { return std::abs(Real_s(rZ)); }
+  Real_s RadiusTube() const { return std::abs(Real_s(rTube)); }
   VECCORE_ATT_HOST_DEVICE
-  bool IsFlipped() const { return rZ < 0; }
+  VECCORE_ATT_HOST_DEVICE
+  bool IsFlipped() const { return rTube < 0; }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   CylData<Real_t, Real_t> const &GetCylData() const { return cycl_data; }
