@@ -134,17 +134,22 @@ struct SurfaceHelper<kTorus, Real_t> {
     } else {
       QuarticSolver(coef, roots, numroots);
     }
-    // QuadraticSolver(coef, roots, numroots);
+
+    // iterate over possible solutions to find the first valid one
     for (auto i = 0; i < numroots; ++i) {
       distance                = roots[i];
    
-      if (distance < -10) continue; // discard incorrect solutions. Without Newton refinement, solutions can be quite wrong, therefore a macroscopic -10
+      // discard obviously incorrect solutions. 
+      // Before Newton refinement is applied a macroscopic number of -10 is used
+      if (distance < -10) continue; 
 
       Vector3D<Real_t> onsurf = localpoint + distance * dir;
 
+      // apply phi cut
       if (!fTorusData->InsidePhi(onsurf)) continue;
 
       // calculate normal
+      // note: using the normal before the Newton refinement could be dangerous but has proven safe so far.
       Vector3D<Real_t> normal = onsurf;
       onsurf.z() = 0.;
       onsurf.Normalize();
@@ -183,8 +188,6 @@ struct SurfaceHelper<kTorus, Real_t> {
         return true;
       } else {
         continue;
-        // if (distance + tubeDistance < vecgeom::kTolerance) continue; // don't break if first point is closer than tolerance as it could be considered falsely inside.
-        // break; // if the first hit comes from the wrong side, the other one won't be legal either.
       }
     }
     return false;
