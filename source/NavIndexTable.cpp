@@ -437,7 +437,7 @@ void BuildNavIndexVisitor::NodeReduction(int min_per_scene)
           if (iparent == ivol) {
             // Avoid integer overflow
             double newvalue = double(reps.second) * nrep[ivol] / nrep_old;
-            assert(std::floor(newvalue == newvalue));
+            assert(std::floor(newvalue) == newvalue);
             reps.second = int(newvalue);
             // reps.second = reps.second * nrep[ivol] / nrep_old;
           }
