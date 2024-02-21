@@ -33,9 +33,7 @@ with_ROOT:
    before_script:
      - yum install environment-modules -y
      - yum install -y unzip autoconf automake make gcc git
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv CMake::v3.18.2-1)"
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-04-9)"
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv Vc::1.4.1-6)"
+     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv CMake::v3.18.2-1,ROOT::v6-28-04-9,Vc::1.4.1-62)"
    script:
      - mkdir build && cd build
      - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVc_DIR=${VC_ROOT}/lib/cmake -DVECGEOM_ROOT=ON -DVECGEOM_GDML=OFF
@@ -51,9 +49,7 @@ with_NAVINDEX_GDML_ROOT:
    before_script:
      - yum install environment-modules -y
      - yum install -y unzip autoconf automake make gcc git xerces-c-devel
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv CMake::v3.18.2-1)"
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-04-9)"
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv Vc::1.4.1-6)"
+     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv CMake::v3.18.2-1,ROOT::v6-28-04-9,Vc::1.4.1-62)"
    script:
      - mkdir build && cd build
      - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVc_DIR=${VC_ROOT}/lib/cmake -DVECGEOM_USE_NAVINDEX=ON -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON
@@ -69,9 +65,7 @@ with_GDML_ROOT:
    before_script:
      - yum install environment-modules -y
      - yum install -y unzip autoconf automake make gcc git xerces-c-devel
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv CMake::v3.18.2-1)"
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-04-9)"
-     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv Vc::1.4.1-6)"
+     - eval "$(/cvmfs/alice.cern.ch/bin/alienv printenv CMake::v3.18.2-1,ROOT::v6-28-04-9,Vc::1.4.1-62)"
    script:
      - mkdir build && cd build
      - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVc_DIR=${VC_ROOT}/lib/cmake -DVECGEOM_USE_NAVINDEX=OFF -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON
