@@ -515,6 +515,9 @@ public:
     // TODO: Implement a VUnplacedVolume::CreateSurfaces interface for surface creation
     // create a placeholder for surface data
     for (auto volume : volumes) {
+      if (volume->id() == 8) {
+        int dummy = 0;
+      }
       vecgeom::VUnplacedVolume const *solid = volume->GetUnplacedVolume();
       bool result                           = conv::CreateSolidSurfaces<Real_t>(solid, volume->id());
       if (!result) {
@@ -608,8 +611,11 @@ public:
       int nd                  = daughters.size();
       NavIndex_t nav_ind      = state.GetNavIndex();
       unsigned short scene_id = 0, newscene_id = 0;
-      bool is_scene   = state.GetSceneId(scene_id, newscene_id);
-      auto state_id   = state.GetId();
+      bool is_scene = state.GetSceneId(scene_id, newscene_id);
+      auto state_id = state.GetId();
+      if (state_id == 12) {
+        int dummy = 1;
+      }
       auto &nperscene = fCPUdata.fSceneTouchables;
       nphysical++;
       nperscene[scene_id]++;
@@ -697,6 +703,59 @@ public:
       state.Pop();
     };
 
+    auto checkExitingCandidates = [&](unsigned short scene_id, int state_id, size_t nsurf) {
+      auto &candidatesExiting = fCPUdata.GetCandidatesExiting(scene_id, state_id);
+      int ivol                = state.GetLogicalId();
+      auto &shell             = fCPUdata.fShells[ivol];
+      for (size_t isurf = 0; isurf < nsurf; ++isurf) {
+        auto surf = fCPUdata.fLocalSurfaces[shell.fSurfaces[isurf]];
+        if ((surf.fFrame.type == FrameType::kNoFrame && candidatesExiting[isurf] > 0) ||
+            (surf.fFrame.type != FrameType::kNoFrame && candidatesExiting[isurf] == 0)) {
+          std::cout << "=== Wrong candidates for state:\n";
+          state.Print();
+          printf("   candExiting:   ");
+          int j = 0;
+          for (auto candidate : candidatesExiting)
+            printf("  %d: %d ", j++, candidate);
+          printf("\n");
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // recursive geometry visitor lambda validating exiting candidates
+    typedef std::function<void(vecgeom::VPlacedVolume const *)> funcValidate_t;
+    funcValidate_t validateExitingCandidates = [&](vecgeom::VPlacedVolume const *pvol) {
+      state.Push(pvol);
+      const auto vol = pvol->GetLogicalVolume();
+      auto ivol      = vol->id();
+      auto daughters = vol->GetDaughters();
+      int nd         = daughters.size();
+      // NavIndex_t nav_ind      = state.GetNavIndex();
+      unsigned short scene_id = 0, newscene_id = 0;
+      bool is_scene = state.GetSceneId(scene_id, newscene_id);
+      auto state_id = state.GetId();
+      // auto &nperscene             = fCPUdata.fSceneTouchables;
+      VolumeShellCPU const &shell = fCPUdata.fShells[ivol];
+      auto nsurf_local            = shell.fSurfaces.size();
+
+      if (!checkExitingCandidates(scene_id, state_id, nsurf_local)) return false;
+      if (is_scene && !visited[ivol]) {
+        if (!checkExitingCandidates(newscene_id, 0, nsurf_local)) return false;
+      }
+
+      bool do_daughters = is_scene ? (!visited[ivol]) : true;
+      if (do_daughters) {
+        for (int id = 0; id < nd; ++id) {
+          validateExitingCandidates(daughters[id]);
+        }
+      }
+      visited[ivol] = is_scene;
+      state.Pop();
+      return true;
+    };
+
     // add identity first in the list of global transformations
     Transformation identity;
     fCPUdata.fGlobalTrans.push_back(identity);
@@ -738,6 +797,11 @@ public:
 
     // Create the full surface candidate list for each navigation state
     CreateCandidateLists();
+
+    // Validate exiting candidates
+    std::fill(visited.begin(), visited.end(), false);
+    state.Clear();
+    validateExitingCandidates(world);
 
     // Now update the surface data structure used for navigation
     UpdateSurfData();
@@ -1168,7 +1232,10 @@ private:
           }
           // Add the global surface to the appropriate side
           iframe = crt_side.AddSurface(idglob);
-          iside  = flip ? kRside : kLside;
+          if (id == 53375 && iframe == 4 && flip) {
+            int dummy = 0;
+          }
+          iside = flip ? kRside : kLside;
           break;
         }
       }

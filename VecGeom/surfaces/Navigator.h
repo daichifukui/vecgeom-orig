@@ -342,8 +342,11 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       out_state.PopScene();
       unsigned short parent_scene_id = 0, dummy_id = 0;
       out_state.GetSceneId(parent_scene_id, dummy_id);
-      auto parent_state_id    = out_state.GetId();
-      auto const &cand_scene  = surfdata.GetCandidates(parent_scene_id, parent_state_id);
+      auto parent_state_id   = out_state.GetId();
+      auto const &cand_scene = surfdata.GetCandidates(parent_scene_id, parent_state_id);
+      if (parent_scene_id == 50 && parent_state_id == 5) {
+        int dummy = 0;
+      }
       isurfcross              = cand_scene[surf_index];
       char sides_scene        = cand_scene.fSides[surf_index];
       relocated_left_side     = (sides_scene & kLside) == 0;
