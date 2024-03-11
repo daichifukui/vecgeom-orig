@@ -59,10 +59,6 @@ struct TetStruct {
   TetStruct(const Vector3D<T> p0, const Vector3D<T> p1, const Vector3D<T> p2, const Vector3D<T> p3)
       : fCubicVolume(0.), fSurfaceArea(0.)
   {
-    fVertex[0] = p0;
-    fVertex[1] = p1;
-    fVertex[2] = p2;
-    fVertex[3] = p3;
     CalculateCached(p0, p1, p2, p3);
   }
 
