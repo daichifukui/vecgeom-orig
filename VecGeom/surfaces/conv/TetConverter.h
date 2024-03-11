@@ -17,7 +17,6 @@ namespace conv {
 template <typename Real_t>
 bool CreateTetSurfaces(vecgeom::UnplacedTet const &tet, int logical_id)
 {
-  using Triangle_t = TriangleMask<Real_t>;
   using Vector3D   = vecgeom::Vector3D<Real_t>;
 
   const auto &tetstr = tet.GetStruct();
@@ -29,51 +28,34 @@ bool CreateTetSurfaces(vecgeom::UnplacedTet const &tet, int logical_id)
 
   // corners represented as vectors
   auto const *corners = tetstr.fVertex;
+  auto assertFace     = [](int isurf) {
+    assert(isurf >= 0 && CPUsurfData<Real_t>::Instance().fLocalSurfaces[isurf].fFrame.type == FrameType::kTriangle);
+  };
 
   // surface 1:
   vert   = {corners[0], corners[1], corners[2]};
-  transf = builder::TransformationFromPlanarPoints<Real_t>(vert);
-  isurf  = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
-      builder::CreateFrame<Real_t>(FrameType::kTriangle, Triangle_t{vert[0].x(), vert[0].y(),
-         vert[1].x(), vert[1].y(), vert[2].x(), vert[2].y()}),
-      builder::CreateLocalTransformation<Real_t>(transf), use_surf_safety);
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+  isurf = builder::CreateLocalSurfaceFromVertices<Real_t>(vert, logical_id, use_surf_safety);
+  assertFace(isurf);
   logic.push_back(isurf);
 
   // surface 2:
   vert   = {corners[0], corners[2], corners[3]};
-  transf = builder::TransformationFromPlanarPoints<Real_t>(vert);
-  isurf  = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
-      builder::CreateFrame<Real_t>(FrameType::kTriangle, Triangle_t{vert[0].x(), vert[0].y(),
-         vert[1].x(), vert[1].y(), vert[2].x(), vert[2].y()}),
-      builder::CreateLocalTransformation<Real_t>(transf), use_surf_safety);
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+  isurf = builder::CreateLocalSurfaceFromVertices<Real_t>(vert, logical_id, use_surf_safety);
+  assertFace(isurf);
   logic.push_back(land);
   logic.push_back(isurf);
 
   // surface 3:
   vert   = {corners[0], corners[3], corners[1]};
-  transf = builder::TransformationFromPlanarPoints<Real_t>(vert);
-  isurf  = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
-      builder::CreateFrame<Real_t>(FrameType::kTriangle, Triangle_t{vert[0].x(), vert[0].y(),
-         vert[1].x(), vert[1].y(), vert[2].x(), vert[2].y()}),
-      builder::CreateLocalTransformation<Real_t>(transf), use_surf_safety);
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+  isurf = builder::CreateLocalSurfaceFromVertices<Real_t>(vert, logical_id, use_surf_safety);
+  assertFace(isurf);
   logic.push_back(land);
   logic.push_back(isurf);
 
   // surface 4:
   vert   = {corners[1], corners[3], corners[2]};
-  transf = builder::TransformationFromPlanarPoints<Real_t>(vert);
-  isurf  = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
-      builder::CreateFrame<Real_t>(FrameType::kTriangle, Triangle_t{vert[0].x(), vert[0].y(),
-         vert[1].x(), vert[1].y(), vert[2].x(), vert[2].y()}),
-      builder::CreateLocalTransformation<Real_t>(transf), use_surf_safety);
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+  isurf = builder::CreateLocalSurfaceFromVertices<Real_t>(vert, logical_id, use_surf_safety);
+  assertFace(isurf);
   logic.push_back(land);
   logic.push_back(isurf);
 
