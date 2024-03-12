@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <VecGeom/surfaces/Model.h>
+#include <VecGeom/surfaces/BrepChecker.h>
 #include <VecGeom/surfaces/base/CpuTypes.h>
 #include <VecGeom/surfaces/conv/SolidConverter.h>
 #include <VecGeom/management/Logger.h>
@@ -19,28 +20,6 @@
 #include <VecGeom/management/GeoManager.h>
 
 namespace vgbrep {
-
-template <typename T>
-char const *to_cstring(T type)
-{
-  return nullptr;
-}
-
-template <>
-char const *to_cstring<SurfaceType>(SurfaceType type)
-{
-  static const char *const data[] = {"planar", "cylindrical", "conical", "spherical", "torus", "arb4"};
-  assert(size_t(type) * sizeof(const char *) < sizeof(data));
-  return data[static_cast<int>(type)];
-}
-
-template <>
-char const *to_cstring<FrameType>(FrameType type)
-{
-  static const char *const data[] = {"no_frame", "rangeZ", "ring", "z_phi", "rangeSph", "window", "triangle", "quad"};
-  assert(size_t(type) * sizeof(const char *) < sizeof(data));
-  return data[static_cast<int>(type)];
-}
 
 template <typename Real_t>
 class BrepHelper {
@@ -591,6 +570,18 @@ public:
     };
 
     auto allocateExitingCandidates = [&](unsigned short scene_id, int state_id, size_t nsurf) {
+      if (scene_id == 50 && state_id == 5) {
+        printf("=== Allocating %ld candidates for scene 50, state_id 5\n", nsurf);
+        int ivol = state.GetLogicalId();
+        state.Top()->GetLogicalVolume()->GetUnplacedVolume()->Print();
+        printf("\n");
+        auto const &shell = fCPUdata.fShells[ivol];
+        int isurf         = 0;
+        for (int lsurf_id : shell.fSurfaces) {
+          FramedSurface const &lsurf = fCPUdata.fLocalSurfaces[lsurf_id];
+          printf(" local surf %d : %s surf_index{%d}\n", isurf++, to_cstring(lsurf.fFrame.type), lsurf.fSurfIndex);
+        }
+      }
       auto &candidatesExiting = fCPUdata.GetCandidatesExiting(scene_id, state_id);
       auto &frameIndExiting   = fCPUdata.GetFrameIndExiting(scene_id, state_id);
       auto &sidesExiting      = fCPUdata.GetSidesExiting(scene_id, state_id);
@@ -667,6 +658,9 @@ public:
             fCPUdata.fFramedSurf.back().fLogicId   = lsurf.fLogicId;
             fCPUdata.fFramedSurf.back().fSurfIndex = lsurf.fSurfIndex;
             auto isurf_scene                       = CreateCommonSurface(id_surf_new, ivol, newscene_id, iframe, iside);
+            if (isurf_scene == 53375) {
+              printf("common surf 53375:");
+            }
 
             // This assert was to ensure that the first surface of a new volume must be on the left side
             // For booleans, this is not strictly true, so we remove this as a consequence of !1075
@@ -707,6 +701,14 @@ public:
       auto &candidatesExiting = fCPUdata.GetCandidatesExiting(scene_id, state_id);
       int ivol                = state.GetLogicalId();
       auto &shell             = fCPUdata.fShells[ivol];
+      if (scene_id == 50 && state_id == 5) {
+        std::cout << "=== Exiting candidates for scene 50, state_id 5:\n";
+        state.Print();
+        int j = 0;
+        for (auto candidate : candidatesExiting)
+          printf("  %d: %d ", j++, candidate);
+        printf("\n");
+      }
       for (size_t isurf = 0; isurf < nsurf; ++isurf) {
         auto surf = fCPUdata.fLocalSurfaces[shell.fSurfaces[isurf]];
         if ((surf.fFrame.type == FrameType::kNoFrame && candidatesExiting[isurf] > 0) ||
@@ -808,7 +810,7 @@ public:
 
     // Compute extents for all sides of common surfaces
     ComputeExtents();
-
+    PrintCommonSurface(53375);
     if (fVerbose > 0) {
       for (size_t isurf = 1; isurf < fCPUdata.fCommonSurfaces.size(); ++isurf)
         PrintCommonSurface(isurf);

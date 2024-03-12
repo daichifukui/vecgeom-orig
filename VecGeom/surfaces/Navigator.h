@@ -6,6 +6,7 @@
 #include <VecGeom/surfaces/LogicEvaluator.h>
 #include <VecGeom/navigation/NavigationState.h>
 #include <VecGeom/base/Algorithms.h>
+#include <VecGeom/surfaces/BrepChecker.h>
 
 #include <iomanip>
 
@@ -284,16 +285,24 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     // corresponding frames. Loop all frames coming from the same touchable
     bool inframe   = false;
     int surf_index = 0;
+    printf("in_state: =================\n");
+    in_state.Print();
+    printf("finding exiting surface index for common surface %d, left/right = %d/%d\n", isurf, left_side, right_side);
     for (int ind = frameind_start; ind < exit_side.fNsurf; ++ind) {
       auto const &framedsurf = exit_side.GetSurface(ind, surfdata);
       if (framedsurf.fState != in_navind) continue;
       inframe = framedsurf.fNeverCheck ? true : framedsurf.InsideFrame(onsurf_crt, surfdata);
       if (inframe) {
+        printf("exiting %d-th frame on the exit side:\n", ind);
+        vgbrep::PrintFramedSurface<Real_t>(framedsurf, surfdata);
         // Find the appropriate surface index
-        surf_index       = framedsurf.fSurfIndex;
+        surf_index = framedsurf.fSurfIndex;
+        printf("found surf_index = %d\n", surf_index);
         int parent_frame = framedsurf.fParent;
         while (parent_frame > 0) {
-          surf_index   = exit_side.GetSurface(parent_frame, surfdata).fSurfIndex;
+          surf_index = exit_side.GetSurface(parent_frame, surfdata).fSurfIndex;
+          printf("found parent frame %d changing surfindex = %d\n", parent_frame, surf_index);
+          vgbrep::PrintFramedSurface<Real_t>(exit_side.GetSurface(parent_frame, surfdata), surfdata);
           parent_frame = exit_side.GetSurface(parent_frame, surfdata).fParent;
         }
         if (framedsurf.fLogicId) {
@@ -339,10 +348,15 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       // exiting a scene volume, we need to find the matching surface in the parent scene
       // this is the surface among the parent state exiting candidates at surf_index
       // Move to parent scene reference frame
+      printf("exiting scene %d from state ", scene_id);
+      out_state.Print();
       out_state.PopScene();
+      out_state.Top()->GetLogicalVolume()->GetUnplacedVolume()->Print();
       unsigned short parent_scene_id = 0, dummy_id = 0;
       out_state.GetSceneId(parent_scene_id, dummy_id);
-      auto parent_state_id   = out_state.GetId();
+      auto parent_state_id = out_state.GetId();
+      printf("  parent_scene %d new state ", parent_scene_id);
+      out_state.Print();
       auto const &cand_scene = surfdata.GetCandidates(parent_scene_id, parent_state_id);
       if (parent_scene_id == 50 && parent_state_id == 5) {
         int dummy = 0;
