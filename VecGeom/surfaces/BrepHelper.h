@@ -989,10 +989,9 @@ private:
   {
     constexpr char kLside = 0x01;
     constexpr char kRside = 0x02;
-    bool flip{false}, flip_bool{false};
+    bool flip{false};
     auto approxEqual = [&](int idglob1, int idglob2) {
       flip                    = false;
-      flip_bool               = false;
       FramedSurface const &s1 = fCPUdata.fFramedSurf[idglob1];
       FramedSurface const &s2 = fCPUdata.fFramedSurf[idglob2];
       // Surfaces may be in future "compatible" even if they are not the same, for now enforce equality
@@ -1006,13 +1005,6 @@ private:
           warning_printed = true;
         }
         return false;
-      }
-
-      // Check if the surfaces may be flipped because of Boolean negation
-      if (s1.fLogicId * s2.fLogicId == 0) {
-        flip_bool = (s1.fLogicId < 0) || (s2.fLogicId < 0);
-      } else {
-        flip_bool = s1.fLogicId * s2.fLogicId < 0;
       }
 
       // Check if the 2 surfaces are parallel
@@ -1147,7 +1139,6 @@ private:
         const auto &other_id = fCPUdata.fCommonSurfaces[it->second].fLeftSide.fSurfaces[0];
 
         if (approxEqual(other_id, idglob)) {
-          flip ^= flip_bool;
           // Do not allow surfaces of the same volume on different sides of the same common surface, otherwise the
           // surface will be missed when coming from the entering side. if (flip && othersurf.VolumeId() == volId)
           // continue;
