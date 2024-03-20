@@ -6,6 +6,7 @@
 #include <VecGeom/surfaces/surf/SurfaceImpl.h>
 #include <VecGeom/surfaces/mask/FrameMasks.h>
 #include <VecGeom/surfaces/cuda/DeviceStorage.h>
+#include <VecGeom/base/BVH.h>
 
 // #include <VecGeom/base/Vector3D.h>
 
@@ -203,6 +204,39 @@ struct Frame {
       valid = false;
     };
     return Real_t(0);
+  }
+
+  template <typename Real_t>
+  VECCORE_ATT_HOST_DEVICE void Extent3D(Vector3D<Real_t> &aMin, Vector3D<Real_t> &aMax,
+                                        SurfData<Real_t> const &surfdata) const
+  {
+    switch (type) {
+    case FrameType::kRing:
+      // printf("Frame type: Ring. ");
+      surfdata.GetRingMask(id).Extent3D(aMin, aMax);
+      break;
+    case FrameType::kZPhi:
+      // printf("Frame type: ZPhi. ");
+      surfdata.GetZPhiMask(id).Extent3D(aMin, aMax);
+      break;
+    case FrameType::kWindow:
+      // printf("Frame type: Window. ");
+      surfdata.GetWindowMask(id).Extent3D(aMin, aMax);
+      break;
+    case FrameType::kTriangle:
+      // printf("Frame type: Triangle. ");
+      surfdata.GetTriangleMask(id).Extent3D(aMin, aMax);
+      break;
+    case FrameType::kQuadrilateral:
+      // printf("Frame type: Quadrilateral. ");
+      surfdata.GetQuadMask(id).Extent3D(aMin, aMax);
+      break;
+    case FrameType::kRangeZ:;
+    case FrameType::kRangeSph:;
+    default:
+      // unhandled
+      return;
+    };
   }
 };
 
@@ -452,9 +486,13 @@ struct CommonSurface {
 
 /// @brief A volume shell holding indices for all placed surfaces belonging to a volume.
 struct VolumeShell {
-  int fNsurf{0};           ///< Number of local surfaces
-  int *fSurfaces{nullptr}; ///< Local surface id's
-  LogicExpression fLogic;  ///< Logic expression for local surfaces
+  int fNsurf{0};                  ///< Number of local surfaces
+  int *fSurfaces{nullptr};        ///< Local surface id's
+  LogicExpression fLogic;         ///< Logic expression for local surfaces
+  int fNVisibleSurfaces{0};       ///< Number of visible entering surfaces
+  int *fVisibleSurfaces{nullptr}; ///< List of visible entering surfaces
+  int *fVisibleSurfacesPvol{nullptr}; ///< Pvol id per visible surface
+  int fBVH{0};                        ///< The BVH for this logical volume
 
   /// @brief Check if a point is inside the volume defined by surfaces
   /// @tparam Real_t Floating-point precision type
@@ -513,6 +551,9 @@ struct SurfData {
 
   int fNscenes{0};
   int fNlocalTrans{0};
+
+  int fNvolumeTrans{0};
+
   int fNglobalTrans{0};
   int fNlocalSurf{0};
   int fNglobalSurf{0};
@@ -556,17 +597,22 @@ struct SurfData {
   Arb4Data_t *fArb4Data{nullptr};   ///< Arb4 data
 
   // Frame data
-  WindowMask_t *fWindowMasks{nullptr};     ///< rectangular masks
-  RingMask_t *fRingMasks{nullptr};         ///< ring masks
-  ZPhiMask_t *fZPhiMasks{nullptr};         ///< cylindrical masks
-  TriangleMask_t *fTriangleMasks{nullptr}; ///< triangular masks
-  QuadMask_t *fQuadMasks{nullptr};         ///< quadrilateral masks
-  CommonSurface *fCommonSurfaces{nullptr}; ///< common surfaces
-  Candidates *fCandidates;                 ///< candidate surfaces per navigation state
-  int *fSides{nullptr};                    ///< side surface indices
-  int *fSurfShellList{nullptr};            ///< indices of local surfaces used in shells
-  logic_int *fLogicList{nullptr};          ///< list of logic expressions per volume
-  int *fCandList{nullptr};                 ///< global list of candidate indices
+  WindowMask_t *fWindowMasks{nullptr};         ///< rectangular masks
+  RingMask_t *fRingMasks{nullptr};             ///< ring masks
+  ZPhiMask_t *fZPhiMasks{nullptr};             ///< cylindrical masks
+  TriangleMask_t *fTriangleMasks{nullptr};     ///< triangular masks
+  QuadMask_t *fQuadMasks{nullptr};             ///< quadrilateral masks
+  CommonSurface *fCommonSurfaces{nullptr};     ///< common surfaces
+  Candidates *fCandidates;                     ///< candidate surfaces per navigation state
+  int *fSides{nullptr};                        ///< side surface indices
+  int *fSurfShellList{nullptr};                ///< indices of local surfaces used in shells
+  logic_int *fLogicList{nullptr};              ///< list of logic expressions per volume
+  int *fCandList{nullptr};                     ///< global list of candidate indices
+  int *fShellVisibleSurfaceList{nullptr};      ///< List of surfaces of the daughters of a volume
+  int *fShellVisibleSurfaceTransList{nullptr}; ///< List of surface transformations of the daughters of a volume (From
+                                               ///< surface reference frame to the mother volume reference frame)
+  int *fShellVisibleSurfacePvolList{nullptr};  ///< Id of the PlacedVolume each visible surface belongs to
+  vecgeom::BVH *fBVH;                          ///< BVH per volume shell
 
   SurfData() = default;
 

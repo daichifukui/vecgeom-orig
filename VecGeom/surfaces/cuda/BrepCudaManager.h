@@ -6,25 +6,46 @@
 #ifdef __CUDACC__
 
 #include <VecGeom/surfaces/Model.h>
+#include "VecGeom/base/AABB.h"
 
 namespace vgbrep {
+
+__global__ void FinishBVHCopy(vecgeom::BVH *dBVH, int *dPrimId, int *dOffset, int *dNChild, 
+                            vecgeom::AABB *dAABBs, vecgeom::AABB *dNodes)
+{
+  dBVH->SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes);
+  // dBVH->fPrimId = dPrimId;
+  // dBVH->fOffset = dOffset;
+  // dBVH->fNChild = dNChild;
+  // dBVH->fAABBs = dAABBs;
+  // dBVH->fNodes = dNodes;
+}
 
 // This function sets the correct pointers on device memory in the data structures that were copied
 template <typename Real_t>
 static __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
 {
-  int *current;
+  int *current, *current_visible_surface, *current_visible_surface_pvol;
+  vecgeom::BVH *current_bvh;
   logic_int *current_logic;
   globaldevicesurfdata::gSurfDataDevice<Real_t> = surfData;
 
-  // Write pointers into fShells[i].fSurfaces and fShells[i].fLogic
-  current       = surfData->fSurfShellList;
-  current_logic = surfData->fLogicList;
+  // Write pointers into fShells[i].fSurfaces, fShells[i].fLogic, fShells[i].fShellVisibleSurfaceList,
+  // fShells[i].fShellVisibleSurfaceTransList, fShells[i].fShellVisibleSurfacePvolList
+  current                       = surfData->fSurfShellList;
+  current_logic                 = surfData->fLogicList;
+  current_visible_surface       = surfData->fShellVisibleSurfaceList;
+  current_visible_surface_pvol  = surfData->fShellVisibleSurfacePvolList;
+  current_bvh                   = surfData->fBVH;
   for (int i = 0; i < surfData->fNshells; i++) {
     surfData->fShells[i].fSurfaces = current;
     current += surfData->fShells[i].fNsurf;
     surfData->fShells[i].fLogic.data_ = current_logic;
     current_logic += surfData->fShells[i].fLogic.size();
+    surfData->fShells[i].fVisibleSurfaces = current_visible_surface;
+    current_visible_surface += surfData->fShells[i].fNsurf;
+    surfData->fShells[i].fVisibleSurfacesPvol = current_visible_surface_pvol;
+    current_visible_surface_pvol += surfData->fShells[i].fNsurf;
   }
 
   // Write pointers into fCommonSurfaces[i].f{Left,Right}Side.fSurfaces
@@ -89,7 +110,7 @@ public:
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fLocalTrans, sizeInBytes));
     BREP_CUDA_CHECK(
         cudaMemcpy(fSurfDataStaging.fLocalTrans, surfData.fLocalTrans, sizeInBytes, cudaMemcpyHostToDevice));
-
+        
     fSurfDataStaging.fNglobalTrans = surfData.fNglobalTrans;
     sizeInBytes                    = sizeof(surfData.fGlobalTrans[0]) * surfData.fNglobalTrans;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fGlobalTrans, sizeInBytes));
@@ -141,6 +162,76 @@ public:
     sizeInBytes = sizeof(logic_int) * surfData.fNlogic;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fLogicList, sizeInBytes));
     BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fLogicList, surfData.fLogicList, sizeInBytes, cudaMemcpyHostToDevice));
+
+    // Nota bene: fShells[i].fShellVisibleSurfaceList are backed by the following array
+    // and set via BrepCudaManagerFinishTransfer.
+    sizeInBytes = sizeof(surfData.fShellVisibleSurfaceList[0]) * surfData.fNlocalSurf;
+    BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfaceList, sizeInBytes));
+    BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfaceList, surfData.fShellVisibleSurfaceList,
+                               sizeInBytes, cudaMemcpyHostToDevice));
+
+    // Nota bene: fShells[i].fShellVisibleSurfaceTransList are backed by the following array
+    // and set via BrepCudaManagerFinishTransfer.
+    sizeInBytes = sizeof(surfData.fShellVisibleSurfaceTransList[0]) * surfData.fNlocalSurf;
+    BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfaceTransList, sizeInBytes));
+    BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfaceTransList, surfData.fShellVisibleSurfaceTransList,
+                               sizeInBytes, cudaMemcpyHostToDevice));
+
+    // Nota bene: fShells[i].fShellVisibleSurfacePvolList are backed by the following array
+    // and set via BrepCudaManagerFinishTransfer.
+    sizeInBytes = sizeof(surfData.fShellVisibleSurfacePvolList[0]) * surfData.fNlocalSurf;
+    BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfacePvolList, sizeInBytes));
+    BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfacePvolList, surfData.fShellVisibleSurfacePvolList,
+                               sizeInBytes, cudaMemcpyHostToDevice));
+
+    // Allocate space for the BVHs
+    sizeInBytes = sizeof(surfData.fBVH[0]) * surfData.fNlocalSurf;
+    BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fBVH, sizeInBytes));
+    // The copy is done at BrepCudaManagerFinishTransfer
+    
+    // Copy the shell's BVH to the GPU
+    for (int i = 0; i < surfData.fNshells; i++) {
+      auto BVHid = surfData.fShells[i].fBVH;
+      auto hBVH = &(surfData.fBVH[BVHid]);
+      // auto &hBVH = surfData.fBVH[BVHid];
+      auto dBVH = &(fSurfDataStaging.fBVH[BVHid]);
+
+      // hBVH.CopyToGPU(dBVH);
+
+      // Copy the host instance as-is to the GPU
+      BREP_CUDA_CHECK(cudaMemcpy((void *)dBVH, (void *)hBVH, sizeof(vecgeom::BVH), cudaMemcpyHostToDevice));
+
+      // Allocate and copy arrays
+      int *dPrimId{nullptr};
+      int *dOffset{nullptr};
+      int *dNChild{nullptr};
+      vecgeom::AABB *dAABBs{nullptr};
+      vecgeom::AABB *dNodes{nullptr};
+
+      if (!dBVH) throw std::logic_error("Cannot copy BVH into a null pointer!");
+
+      if(surfData.fShells[i].fNsurf > 0)
+      {
+        BREP_CUDA_CHECK(cudaMalloc((void **)&dPrimId, hBVH->GetRootNChild() * sizeof(int)));
+        BREP_CUDA_CHECK(cudaMalloc((void **)&dAABBs, hBVH->GetRootNChild() * sizeof(vecgeom::AABB)));
+
+        BREP_CUDA_CHECK(cudaMemcpy((void *)dPrimId, (void *)hBVH->GetPrimId(), hBVH->GetRootNChild() * sizeof(int), cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(cudaMemcpy((void *)dAABBs, (void *)hBVH->GetAABBs(), hBVH->GetRootNChild() * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
+
+        int nodes = (2 << hBVH->GetDepth()) - 1;
+
+        BREP_CUDA_CHECK(cudaMalloc((void **)&dOffset, nodes * sizeof(int)));
+        BREP_CUDA_CHECK(cudaMalloc((void **)&dNChild, nodes * sizeof(int)));
+        BREP_CUDA_CHECK(cudaMalloc((void **)&dNodes, nodes * sizeof(vecgeom::AABB)));
+
+        BREP_CUDA_CHECK(cudaMemcpy((void *)dOffset, (void *)hBVH->GetOffset(), nodes * sizeof(int), cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(cudaMemcpy((void *)dNChild, (void *)hBVH->GetNChild(), nodes * sizeof(int), cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(cudaMemcpy((void *)dNodes, (void *)hBVH->GetNodes(), nodes * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
+      }
+
+      // Adjust pointers in the GPU instance
+      FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);
+    }
 
     // Allocate and copy surfaces
     fSurfDataStaging.fNlocalSurf = surfData.fNlocalSurf;

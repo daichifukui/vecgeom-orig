@@ -43,8 +43,13 @@ using LogicExpressionCPU = std::vector<logic_int>;
 // the flattening process, depending on the scene on which the parent volume will be flattened
 struct VolumeShellCPU {
   std::vector<int> fSurfaces; ///< Local surface id's for this volume
+  
+  std::vector<int> fVisibleSurfaces;
+  std::vector<int> fVisibleSurfacesPvol;
+  
   LogicExpressionCPU fLogic;  ///< Logic expression for the solid
   bool fSimplified{false};    ///< The logic was simplified
+  int fBVH{0};
 };
 
 // Surface data used only on CPU during the conversion process
@@ -70,19 +75,19 @@ struct CPUsurfData {
   std::vector<RingMask_t> fRingMasks;     ///< ring masks
   std::vector<ZPhiMask_t> fZPhiMasks;     ///< cylindrical masks
   std::vector<TriangleMask_t> fTriangleMasks;
-  std::vector<QuadMask_t> fQuadMasks;                 ///< quadrilateral masks
-  std::vector<CylData_t> fCylSphData;                 ///< data for cyl surfaces
-  std::vector<ConeData_t> fConeData;                  ///< data for conical surfaces
-  std::vector<EllipData_t> fEllipData;                ///< data for elliptical surfaces
-  std::vector<TorusData_t> fTorusData;                ///< data for torus surfaces
-  std::vector<Arb4Data_t> fArb4Data;                  ///< data for Arb4 surfaces
-  std::vector<TransformationMP<Real_t>> fLocalTrans;  ///< local transformations
-  std::vector<TransformationMP<Real_t>> fGlobalTrans; ///< global transformations for surfaces in the scene
-  std::vector<FramedSurface> fLocalSurfaces;          ///< local surfaces per logical volume
-  std::vector<FramedSurface> fFramedSurf;             ///< global surfaces
-  std::vector<CommonSurface> fCommonSurfaces;         ///< common surfaces
-  std::vector<VolumeShellCPU> fShells;                ///< vector of local volume surfaces
-  std::vector<VolumeShellCPU> fSceneShells;           ///< vector of scene volume surfaces
+  std::vector<QuadMask_t> fQuadMasks;         ///< quadrilateral masks
+  std::vector<CylData_t> fCylSphData;         ///< data for cyl surfaces
+  std::vector<ConeData_t> fConeData;          ///< data for conical surfaces
+  std::vector<EllipData_t> fEllipData;        ///< data for elliptical surfaces
+  std::vector<TorusData_t> fTorusData;        ///< data for torus surfaces
+  std::vector<Arb4Data_t> fArb4Data;          ///< data for Arb4 surfaces
+  std::vector<TransformationMP<Real_t>> fLocalTrans;    ///< local transformations
+  std::vector<TransformationMP<Real_t>> fGlobalTrans;   ///< global transformations for surfaces in the scene
+  std::vector<FramedSurface> fLocalSurfaces;  ///< local surfaces per logical volume
+  std::vector<FramedSurface> fFramedSurf;     ///< global surfaces
+  std::vector<CommonSurface> fCommonSurfaces; ///< common surfaces
+  std::vector<VolumeShellCPU> fShells;        ///< vector of local volume surfaces
+  std::vector<VolumeShellCPU> fSceneShells;   ///< vector of scene volume surfaces
 
   VecInt_t fSceneStartIndex;            ///< Start indices for data indexed by state id (per scene)
   VecInt_t fSceneTouchables;            ///< Number of touchables (per scene)

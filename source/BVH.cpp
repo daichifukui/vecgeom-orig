@@ -4,6 +4,7 @@
 #include "VecGeom/base/BVH.h"
 
 #include "VecGeom/management/ABBoxManager.h"
+#include "VecGeom/surfaces/Model.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,14 +47,24 @@ enum class BVH::ConstructionAlgorithm : unsigned int {
  * the original child number (i.e. the id stored in fPrimId, not by a node id of the tree itself).
  */
 
-BVH::BVH(LogicalVolume const &volume, int depth) : fRootId(volume.id()), fRootNChild(volume.GetDaughters().size())
+BVH::BVH(LogicalVolume const &volume, bool surfacesBVH, vgbrep::SurfData<Precision> const *surfData, int depth) : fRootId(volume.id())
 {
   int n;
+  Vector3D<Precision> *ptr;
 
   /* ptr is a pointer to ndaughters times (min, max) corner vectors of each AABB */
-  Vector3D<Precision> *ptr = ABBoxManager::Instance().GetABBoxes(&volume, n);
+  if(surfacesBVH)
+  {
+    ptr = ABBoxManager::Instance().GetSurfaceABBoxes(&volume, n, *surfData);
+  }
+  else
+  {
+    ptr = ABBoxManager::Instance().GetABBoxes(&volume, n);
+  }
 
   if (n <= 0) throw std::logic_error("Cannot construct BVH for volume with no children!");
+
+  fRootNChild = n;
 
   fAABBs = new AABB[n];
   for (int i = 0; i < n; ++i)
@@ -160,6 +171,40 @@ DevicePtr<cuda::BVH> BVH::CopyToGpu(void *addr) const
   return dBVH;
 }
 #endif
+
+// void BVH::CopyToGpu(BVH *dBVH) const
+// {
+//   // Copy the host instance as-is to the GPU
+//   cudaMemcpy((void *)dBVH, (void *)this, sizeof(vecgeom::BVH), cudaMemcpyHostToDevice);
+
+//   // Allocate and copy arrays
+//   int *dPrimId{nullptr};
+//   int *dOffset{nullptr};
+//   int *dNChild{nullptr};
+//   AABB *dAABBs{nullptr};
+//   AABB *dNodes{nullptr};
+
+//   if (!dBVH) throw std::logic_error("Cannot copy BVH into a null pointer!");
+
+//   cudaMalloc((void **)&dPrimId, fRootNChild * sizeof(int));
+//   cudaMalloc((void **)&dAABBs, fRootNChild * sizeof(AABB));
+  
+//   if(fPrimId != nullptr) cudaMemcpy((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int), cudaMemcpyHostToDevice);
+//   if(fAABBs != nullptr) cudaMemcpy((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB), cudaMemcpyHostToDevice);
+
+//   int nodes = (2 << fDepth) - 1;
+
+//   cudaMalloc((void **)&dOffset, nodes * sizeof(int));
+//   cudaMalloc((void **)&dNChild, nodes * sizeof(int));
+//   cudaMalloc((void **)&dNodes, nodes * sizeof(AABB));
+
+//   if(fOffset != nullptr) cudaMemcpy((void *)dOffset, (void *)fOffset, nodes * sizeof(int), cudaMemcpyHostToDevice);
+//   if(fNChild != nullptr) cudaMemcpy((void *)dNChild, (void *)fNChild, nodes * sizeof(int), cudaMemcpyHostToDevice);
+//   if(fNodes != nullptr) cudaMemcpy((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB), cudaMemcpyHostToDevice);
+
+//   // Adjust pointers in the GPU instance
+//   // FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);
+// }
 
 BVH::~BVH()
 {

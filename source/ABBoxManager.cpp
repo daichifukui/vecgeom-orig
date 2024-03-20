@@ -106,22 +106,17 @@ void ABBoxManager::ComputeSplittedABBox(VPlacedVolume const *pvol, std::vector<A
   }
 }
 
-void ABBoxManager::ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBox_s *upperc)
+template<typename Transformation>
+void ABBoxManager::TransformBoundingBox(ABBox_s &lower, ABBox_s &upper, Transformation const &transf)
 {
-  // idea: take the 8 corners of the bounding box in the reference frame of pvol
-  // transform those corners and keep track of minimum and maximum extent
-  // TODO: could make this code shorter with a more complex Vector3D class
-  Vector3D<Precision> lower, upper;
-  pvol->GetUnplacedVolume()->Extent(lower, upper);
   Vector3D<Precision> delta = upper - lower;
   Precision minx, miny, minz, maxx, maxy, maxz;
-  minx                           = kInfLength;
-  miny                           = kInfLength;
-  minz                           = kInfLength;
-  maxx                           = -kInfLength;
-  maxy                           = -kInfLength;
-  maxz                           = -kInfLength;
-  Transformation3D const *transf = pvol->GetTransformation();
+  minx = kInfLength;
+  miny = kInfLength;
+  minz = kInfLength;
+  maxx = -kInfLength;
+  maxy = -kInfLength;
+  maxz = -kInfLength;
   for (int x = 0; x <= 1; ++x)
     for (int y = 0; y <= 1; ++y)
       for (int z = 0; z <= 1; ++z) {
@@ -129,7 +124,7 @@ void ABBoxManager::ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBo
         corner.x()                            = lower.x() + x * delta.x();
         corner.y()                            = lower.y() + y * delta.y();
         corner.z()                            = lower.z() + z * delta.z();
-        Vector3D<Precision> transformedcorner = transf->InverseTransform(corner);
+        Vector3D<Precision> transformedcorner = transf.InverseTransform(corner);
         minx                                  = std::min(minx, transformedcorner.x());
         miny                                  = std::min(miny, transformedcorner.y());
         minz                                  = std::min(minz, transformedcorner.z());
@@ -137,9 +132,22 @@ void ABBoxManager::ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBo
         maxy                                  = std::max(maxy, transformedcorner.y());
         maxz                                  = std::max(maxz, transformedcorner.z());
       }
-  // put some margin around these boxes
-  *lowerc = Vector3D<Precision>(minx - 1E-3, miny - 1E-3, minz - 1E-3);
-  *upperc = Vector3D<Precision>(maxx + 1E-3, maxy + 1E-3, maxz + 1E-3);
+  lower.Set(minx, miny, minz);
+  upper.Set(maxx, maxy, maxz);
+}
+
+void ABBoxManager::ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBox_s *upperc)
+{
+  // idea: take the 8 corners of the bounding box in the reference frame of pvol
+  // transform those corners and keep track of minimum and maximum extent
+  // TODO: could make this code shorter with a more complex Vector3D class
+  Vector3D<Precision> lower, upper;
+  pvol->GetUnplacedVolume()->Extent(lower, upper);
+
+  auto transformation = pvol->GetTransformation();
+  TransformBoundingBox<Transformation3D>(lower, upper, *transformation);
+  *lowerc = Vector3D<Precision>(lower.x() - 1E-3, lower.y() - 1E-3, lower.z() - 1E-3);
+  *upperc = Vector3D<Precision>(upper.x() + 1E-3, upper.y() + 1E-3, upper.z() + 1E-3);
 
 #ifdef CHECK
   // do some tests on this stuff
@@ -165,6 +173,110 @@ void ABBoxManager::ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBo
   }
   std::cerr << "## wrong points " << contains << "\n";
 #endif
+}
+
+// void ABBoxManager::TransformBoundingBox(ABBox_s &lower, ABBox_s &upper, Transformation3DMP<Precision> const &transf)
+// {
+//   Vector3D<Precision> delta = upper - lower;
+//   Precision minx, miny, minz, maxx, maxy, maxz;
+//   minx = kInfLength;
+//   miny = kInfLength;
+//   minz = kInfLength;
+//   maxx = -kInfLength;
+//   maxy = -kInfLength;
+//   maxz = -kInfLength;
+//   for (int x = 0; x <= 1; ++x)
+//     for (int y = 0; y <= 1; ++y)
+//       for (int z = 0; z <= 1; ++z) {
+//         Vector3D<Precision> corner;
+//         corner.x()                            = lower.x() + x * delta.x();
+//         corner.y()                            = lower.y() + y * delta.y();
+//         corner.z()                            = lower.z() + z * delta.z();
+//         Vector3D<Precision> transformedcorner = transf.InverseTransform(corner);
+//         minx                                  = std::min(minx, transformedcorner.x());
+//         miny                                  = std::min(miny, transformedcorner.y());
+//         minz                                  = std::min(minz, transformedcorner.z());
+//         maxx                                  = std::max(maxx, transformedcorner.x());
+//         maxy                                  = std::max(maxy, transformedcorner.y());
+//         maxz                                  = std::max(maxz, transformedcorner.z());
+//       }
+//   lower.Set(minx, miny, minz);
+//   upper.Set(maxx, maxy, maxz);
+// }
+
+void ABBoxManager::ComputeSurfaceABBox(vgbrep::FramedSurface const &framedSurface,
+                                       Transformation3DMP<Precision> const &surfaceTransform,
+                                       Transformation3D const &volumeTransform, 
+                                       ABBox_s &lowerc, 
+                                       ABBox_s &upperc,
+                                       vgbrep::SurfData<Precision> const &surfData)
+{
+  Vector3D<Precision> lower, upper;
+
+  // Get the frame bounding box
+  framedSurface.fFrame.Extent3D(lower, upper, surfData);
+
+  // Apply the local transformation
+  TransformBoundingBox<Transformation3DMP<Precision>>(lower, upper, surfaceTransform);
+
+  // Apply the transformation with respect to the mother LV
+  TransformBoundingBox<Transformation3D>(lower, upper, volumeTransform);
+
+  // lowerc.Set(lower.x() - 1E-3, lower.y() - 1E-3, lower.z() - 1E-3);
+  // upperc.Set(upper.x() + 1E-3, upper.y() + 1E-3, upper.z() + 1E-3);
+
+  lowerc.Set(lower.x(), lower.y(), lower.z());
+  upperc.Set(upper.x(), upper.y(), upper.z());
+}
+
+void ABBoxManager::InitSurfaceABBoxes(LogicalVolume const *lvol, vgbrep::SurfData<Precision> &surfData)
+{
+  if (fVolToSurfaceABBoxesMap[lvol->id()] != nullptr) {
+    // remove old boxes first
+    RemoveSurfaceABBoxes(lvol);
+  }
+
+  // Get the shell of the root LV
+  auto &rootShell = surfData.fShells[lvol->id()];
+
+  // Allocate space for the AABBs (2 corners per surface)
+  ABBox_s *boxes                      = new ABBox_s[2 * rootShell.fNsurf + 2 * rootShell.fNVisibleSurfaces];
+  fVolToSurfaceABBoxesMap[lvol->id()] = boxes;
+
+  auto const identityTransform = new Transformation3D();
+
+  // Create AABBs for the Exiting surfaces of this volume
+  for(int motherSurfIndex=0; motherSurfIndex<rootShell.fNsurf; motherSurfIndex++)
+  {
+    // Get the surface
+    auto const localSurface = surfData.fLocalSurf[rootShell.fSurfaces[motherSurfIndex]];
+
+    // Local transformation of this surface
+    auto const &surfaceTransform = surfData.fLocalTrans[localSurface.fTrans];
+
+    ComputeSurfaceABBox(localSurface, surfaceTransform, *identityTransform, boxes[2 * motherSurfIndex],
+                          boxes[2 * motherSurfIndex + 1], surfData);
+  }
+
+  // Now, iterate again over the daughters, and fill the array of AABBs
+  // We need to go over the daughters since we need to know their transformation
+  // Also initialize the local visible surfaces list in surfData
+  int localSurfIndex = 0;
+  for (auto pvol : lvol->GetDaughters()) {
+    // Get the shell
+    auto shell = surfData.fShells[pvol->GetLogicalVolume()->id()];
+    // Iterate over the local surfaces in this shell
+    for (int i = 0; i < shell.fNsurf; i++) {
+      auto const &localSurface = surfData.fLocalSurf[shell.fSurfaces[i]];
+      // Local transformation of the surface within this daughter volume
+      auto const &surfaceTransform = surfData.fLocalTrans[localSurface.fTrans];
+      // Transformation of this daughter volume with respect to its mother
+      auto daughterTransform = pvol->GetTransformation();
+      ComputeSurfaceABBox(localSurface, surfaceTransform, *daughterTransform, boxes[2 * (localSurfIndex + rootShell.fNsurf)],
+                          boxes[2 * (localSurfIndex + rootShell.fNsurf) + 1], surfData);
+      localSurfIndex++;
+    }
+  }
 }
 
 void ABBoxManager::InitABBoxes(LogicalVolume const *lvol)
@@ -241,12 +353,18 @@ void ABBoxManager::InitABBoxes(LogicalVolume const *lvol)
   }
   assert(index == size);
   assert(assignedscalarvectors == 2 * ndaughters);
-  (void) assignedscalarvectors; // silence compiler warnings
+  (void)assignedscalarvectors; // silence compiler warnings
 }
 
 void ABBoxManager::RemoveABBoxes(LogicalVolume const *lvol)
 {
   if (fVolToABBoxesMap[lvol->id()] != nullptr) delete[] fVolToABBoxesMap[lvol->id()];
 }
+
+void ABBoxManager::RemoveSurfaceABBoxes(LogicalVolume const *lvol)
+{
+  if (fVolToSurfaceABBoxesMap[lvol->id()] != nullptr) delete[] fVolToSurfaceABBoxesMap[lvol->id()];
 }
-}
+
+} // namespace cxx
+} // namespace vecgeom

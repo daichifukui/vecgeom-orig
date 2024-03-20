@@ -11,8 +11,16 @@
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
+//#include "VecGeom/surfaces/Model.h"
 
 #include <vector>
+
+// Forward-declare SurfData
+namespace vgbrep
+{
+template <typename Real_t>
+struct SurfData;
+}
 
 namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(class BVH;);
@@ -26,7 +34,6 @@ class VPlacedVolume;
  * @brief Bounding Volume Hierarchy class to represent an axis-aligned bounding volume hierarchy.
  * @details BVH instances can be associated with logical volumes to accelerate queries to their child volumes.
  */
-
 class BVH {
 public:
   /** Maximum depth. */
@@ -35,11 +42,13 @@ public:
   /**
    * Constructor.
    * @param volume Pointer to logical volume for which the BVH will be created.
+   * @param surfacesBVH Whether to build this BVH from AABBs created for solids or surfaces
    * @param depth Depth of the BVH binary tree. Defaults to zero, in which case
    * the actual depth will be chosen dynamically based on the number of child volumes.
    * When a fixed depth is chosen, it cannot be larger than @p BVH_MAX_DEPTH.
    */
-  BVH(LogicalVolume const &volume, int depth = 0);
+  BVH(LogicalVolume const &volume, bool surfacesBVH = false, vgbrep::SurfData<Precision> const *surfData = nullptr, int depth = 0);
+
 
   /** Destructor. */
   ~BVH();
@@ -57,12 +66,32 @@ public:
    */
   VECCORE_ATT_DEVICE
   BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB *dAABBs, int *dOffset, int *NChild, AABB *dNodes);
+
+  /**
+   * Setter for all member arrays. Used to update the pointers after a copy from host to device
+   * @param dPrimId Device buffer with child volume ids
+   * @param dAABBs  Device buffer with AABBs of child volumes
+   * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
+   * @param dNChild Device buffer with number of children for each BVH node
+   * @param dNodes AABBs of BVH nodes
+  */
+  VECCORE_ATT_DEVICE
+  void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABB *dAABBs, AABB *dNodes)
+  {
+    fPrimId = dPrimId;
+    fOffset = dOffset;
+    fNChild = dNChild;
+    fAABBs = dAABBs;
+    fNodes = dNodes;
+  }
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
   /** Copy and construct an instance of this BVH on the device, at the device address @p addr. */
   DevicePtr<cuda::BVH> CopyToGpu(void *addr) const;
 #endif
+
+  // void CopyToGpu(BVH *dBVH) const; 
 
   /** Print a summary of BVH contents */
   VECCORE_ATT_HOST_DEVICE
@@ -94,7 +123,8 @@ public:
    * sum of children in the left+right child nodes will be less than for the current node.
    */
   template <typename Navigator>
-  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Precision> &localpoint, const Vector3D<Precision> &localdir,
+  // VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
                                                           Precision &step, long const last_exited_id,
                                                           long &hitcandidate_index) const
   {
@@ -114,10 +144,11 @@ public:
           /* Check AABB first, then the element itself if needed */
           if (fAABBs[prim].IntersectInvDir(localpoint, invdir, step)) {
             const auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint, localdir, step);
-
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step && !(dist <= kTolerance && Navigator::SkipItem(fRootId, prim, last_exited_id)))
+            {
               step = dist, hitcandidate_index = prim;
+            }
           }
         }
       } else {
@@ -305,6 +336,14 @@ public:
     } while (ptr > stack);
   }
 
+  int GetRootNChild() { return fRootNChild; };
+  int GetDepth() { return fDepth; };
+  const int *GetPrimId() { return fPrimId; };
+  const int *GetOffset() { return fOffset; };
+  const int *GetNChild() { return fNChild; };
+  const AABB *GetAABBs() { return fAABBs; };
+  const AABB *GetNodes() { return fNodes; };
+
 private:
   enum class ConstructionAlgorithm : unsigned int;
   /**
@@ -324,7 +363,7 @@ private:
   void ComputeNodes(unsigned int id, int *first, int *last, unsigned int nodes, ConstructionAlgorithm);
 
   uint const fRootId;       ///< Id of the root element this BVH was constructed for
-  int const fRootNChild;    ///< Number of children of the root element
+  int fRootNChild;    ///< Number of children of the root element
   int *fPrimId;             ///< Child volume ids for each BVH node
   int *fOffset;             ///< Offset in @c fPrimId for first child of each BVH node
   int *fNChild;             ///< Number of children for each BVH node

@@ -17,6 +17,7 @@
 #include <VecGeom/volumes/Tube.h>
 #include <VecGeom/volumes/BooleanVolume.h>
 #include <VecGeom/management/GeoManager.h>
+#include <VecGeom/management/BVHManager.h>
 
 namespace vgbrep {
 
@@ -100,6 +101,15 @@ public:
     fSurfData->fSurfShellList = nullptr;
     delete[] fSurfData->fLogicList;
     fSurfData->fLogicList = nullptr;
+    delete[] fSurfData->fShellVisibleSurfaceList;
+    fSurfData->fShellVisibleSurfaceList = nullptr;
+    delete[] fSurfData->fShellVisibleSurfaceTransList;
+    fSurfData->fShellVisibleSurfaceTransList = nullptr;
+    delete[] fSurfData->fShellVisibleSurfacePvolList;
+    fSurfData->fShellVisibleSurfacePvolList = nullptr;
+    delete[] fSurfData->fBVH;
+    fSurfData->fBVH = nullptr;
+
     // delete fSurfData;
     fSurfData = nullptr;
   }
@@ -647,6 +657,7 @@ public:
     // recursive geometry visitor lambda creating the common surfaces for the current placed volume
     typedef std::function<void(vecgeom::VPlacedVolume const *)> func_t;
     func_t createCommonSurfaces = [&](vecgeom::VPlacedVolume const *pvol) {
+      // TODO: In this funcstion, store the product of pvol.trans * surface.trans
       state.Push(pvol);
       const auto vol          = pvol->GetLogicalVolume();
       auto ivol               = vol->id();
@@ -667,17 +678,21 @@ public:
       auto nsurf_local = shell.fSurfaces.size();
       allocateExitingCandidates(scene_id, state_id, nsurf_local);
       if (is_scene && !visited[ivol]) allocateExitingCandidates(newscene_id, 0, nsurf_local);
+
       for (int lsurf_id : shell.fSurfaces) {
-        FramedSurface const &lsurf = fCPUdata.fLocalSurfaces[lsurf_id];
+        FramedSurface &lsurf = fCPUdata.fLocalSurfaces[lsurf_id];
+
         // Ignore 'inside' helper surfaces having no frame
         if (lsurf.fFrame.type == FrameType::kNoFrame) continue;
         TransformationMP<Real_t> surftrans(fCPUdata.fLocalTrans[lsurf.fTrans]);
         surftrans *= trans;
         int trans_id = fCPUdata.fGlobalTrans.size();
         fCPUdata.fGlobalTrans.push_back(surftrans);
+
         // Create the surface in the current scene using the local navigation index in the scene
         int id_surf = fCPUdata.fFramedSurf.size();
-        fCPUdata.fFramedSurf.push_back({lsurf.fSurface, lsurf.fFrame, trans_id, nav_ind, lsurf.fNeverCheck});
+        fCPUdata.fFramedSurf.push_back(
+            {lsurf.fSurface, lsurf.fFrame, trans_id, nav_ind, lsurf.fNeverCheck});
         auto &framed_surf      = fCPUdata.fFramedSurf[id_surf];
         framed_surf.fLogicId   = lsurf.fLogicId;
         framed_surf.fSurfIndex = lsurf.fSurfIndex;
@@ -867,8 +882,30 @@ public:
     state.Clear();
     validateExitingCandidates(world);
 
+    // Init the information needed to contruct and use the BVH
+    InitBVHData();
+
     // Now update the surface data structure used for navigation
     UpdateSurfData();
+
+    ////////////////////////// BVH /////////////////////////////
+
+    // Now that we have all necessary info in the surface data structure, use it to initialize
+    // the bounding boxes of surfaces
+
+    vecgeom::ABBoxManager::Instance().InitABBoxesForSurfaces(*fSurfData);
+
+    // Then initialize the BVH for each Logical Volume
+    std::vector<vecgeom::LogicalVolume const *> lvols;
+    vecgeom::GeoManager::Instance().GetAllLogicalVolumes(lvols);
+    for (auto logical_volume : lvols) {
+      // Get the address allocated for this shell's BVH
+      vecgeom::BVH* BVHaddr = &(fSurfData->fBVH[fSurfData->fShells[logical_volume->id()].fBVH]);
+      // Initialize the BVH
+      new(BVHaddr) vecgeom::BVH(*logical_volume, true, fSurfData);
+    }
+
+    ////////////////////////////////////////////////////////////
 
     // Compute extents for all sides of common surfaces
     ComputeExtents();
@@ -1053,6 +1090,38 @@ public:
       // Add surface to side states as exiting candidate
       addSurfToSideStates(isurf, kLside);
       addSurfToSideStates(isurf, kRside);
+    }
+  }
+
+  /// @brief Iterates over all logical volumes and initializes the data needed for BVH construction and navigation
+  void InitBVHData()
+  {
+    std::vector<vecgeom::LogicalVolume const *> lvols;
+    vecgeom::GeoManager::Instance().GetAllLogicalVolumes(lvols);
+
+    for (auto lvol : lvols) {
+      // Get the shell of the LV
+      auto &rootShell = fCPUdata.fShells[lvol->id()];
+
+      // Assign a BVH slot
+      rootShell.fBVH = lvol->id();
+
+      int localSurfIndex = 0;
+      int localPvolIndex = 0;
+      for (auto pvol : lvol->GetDaughters()) {
+        // Get the shell
+        auto shell = fCPUdata.fShells[pvol->GetLogicalVolume()->id()];
+        // Iterate over the local surfaces in this shell
+        for (uint i = 0; i < shell.fSurfaces.size(); i++) {
+          // Add the index of the surface to the list of visible surfaces for the LV
+          rootShell.fVisibleSurfaces.push_back(shell.fSurfaces[i]);
+          // Add the id of the Pvol to which this surface belongs
+          rootShell.fVisibleSurfacesPvol.push_back(pvol->id());
+
+          localSurfIndex++;
+        }
+        localPvolIndex++;
+      }
     }
   }
 
@@ -1698,18 +1767,33 @@ private:
     }
 
     // Copy volume shells
-    auto numShells            = fCPUdata.fShells.size();
-    fSurfData->fNshells       = numShells;
-    fSurfData->fShells        = new VolumeShell[numShells];
+    auto numShells      = fCPUdata.fShells.size();
+    fSurfData->fNshells = numShells;
+    fSurfData->fShells  = new VolumeShell[numShells];
+
     fSurfData->fSurfShellList = new int[numLocalSurf];
     int *current_surf         = fSurfData->fSurfShellList;
-    size_t sizeLogic          = 0;
+
+    size_t sizeLogic = 0;
     for (size_t i = 0; i < numShells; ++i) {
       sizeLogic += fCPUdata.fShells[i].fLogic.size();
     }
     fSurfData->fLogicList    = new logic_int[sizeLogic];
     fSurfData->fNlogic       = sizeLogic;
     logic_int *current_logic = fSurfData->fLogicList;
+
+    // Compute the sum of visible surfaces for all Lvols
+    long visibleSurfacesSum{0};
+    for (auto shell : fCPUdata.fShells) {
+      visibleSurfacesSum += shell.fVisibleSurfaces.size();
+    }
+
+    fSurfData->fShellVisibleSurfaceList      = new int[visibleSurfacesSum];
+    fSurfData->fShellVisibleSurfaceTransList = new int[visibleSurfacesSum];
+    fSurfData->fShellVisibleSurfacePvolList  = new int[visibleSurfacesSum];
+
+    int *currentVisibleSurface      = fSurfData->fShellVisibleSurfaceList;
+    int *currentVisibleSurfacePvol  = fSurfData->fShellVisibleSurfacePvolList;
 
     for (size_t i = 0; i < numShells; ++i) {
       auto const &surfaces         = fCPUdata.fShells[i].fSurfaces;
@@ -1726,7 +1810,30 @@ private:
       for (auto item : fCPUdata.fShells[i].fLogic)
         fSurfData->fShells[i].fLogic.data_[iitem++] = item;
       current_logic += nlogic;
+
+      auto const &visibleSurfaces      = fCPUdata.fShells[i].fVisibleSurfaces;
+      auto const &visibleSurfacesPvol  = fCPUdata.fShells[i].fVisibleSurfacesPvol;
+      auto nVisibleSurf                = visibleSurfaces.size();
+      // Init number of visible surfaces in shell
+      fSurfData->fShells[i].fNVisibleSurfaces = nVisibleSurf;
+      // Copy indices corresponding to this shell to surfData
+      for (size_t isurf = 0; isurf < nVisibleSurf; isurf++) {
+        currentVisibleSurface[isurf]      = visibleSurfaces[isurf];
+        currentVisibleSurfacePvol[isurf]  = visibleSurfacesPvol[isurf];
+      }
+      // Set the members of this shell to point to the newly copied data
+      fSurfData->fShells[i].fVisibleSurfaces      = currentVisibleSurface;
+      fSurfData->fShells[i].fVisibleSurfacesPvol  = currentVisibleSurfacePvol;
+      // Move the pointers in surfData for the next shell
+      currentVisibleSurface += nVisibleSurf;
+      currentVisibleSurfacePvol += nVisibleSurf;
+
+      fSurfData->fShells[i].fBVH = fCPUdata.fShells[i].fBVH;
     }
+
+    // Allocate space for the BVHs
+    fSurfData->fBVH = (vecgeom::BVH*)malloc(fSurfData->fNshells * sizeof(vecgeom::BVH));
+    // fSurfData->fBVH = new vecgeom::BVH[fSurfData->fNshells];
   }
 };
 
