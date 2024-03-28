@@ -240,10 +240,11 @@ void PropagateRaysSolid(int nrays, Vector3D<Precision> const *points, Vector3D<P
 }
 //==================================================================================
 void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
-                       NavigationState const *in_states, CrossingSeq *crossings, int idebug = -1)
+                       NavigationState const *in_states, CrossingSeq *crossings, int idebug = -1, bool detect_overlaps = false)
 {
   int ilast  = nrays;
   int istart = 0;
+  int num_overlaps = 0;
   if (idebug >= 0) {
     std::cout << "PropagateRaysSurf debug ray " << idebug << "\n   start : ";
     in_states[idebug].Print();
@@ -260,6 +261,28 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
     do {
       exit_surf     = 0; // need to reset because the same inner tube surface can be crossed twice in a row
       auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exit_surf);
+      if (detect_overlaps) {
+        NavigationState true_state;
+        // push pt by 1e-9 to ensure the surface has been exited.
+        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + 1e-9*dir, true_state, true);
+
+        if (start_state.GetState() != true_state.GetState()) {
+          num_overlaps++;
+          std::cout << " start_state.Print() " <<  std::endl; 
+          start_state.Print(); 
+          std::cout <<  " true_state.Print() " <<  std::endl;
+          true_state.Print();
+
+          // replay to get correct overlapping exit_surf
+          NavigationState garbage_state;
+          int real_exit_surf = 0;
+          auto distance2 = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, garbage_state, real_exit_surf);
+
+          VECGEOM_LOG(warning) << std::setprecision(16) << num_overlaps << " overlap detected for ray " << i
+                              << " at num_cross = " << num_cross << "\n   starting point "
+                              << points[i] << " and direction " << dirs[i] << "\n   Overlapping surface:  " << real_exit_surf;
+        }
+      }
       if (exit_surf == -1) {
         // Most likely extruding overlap detected, relocating to correct state
 
@@ -320,7 +343,7 @@ int ValidateCrossing(int nrays, Vector3D<Precision> const *points, Vector3D<Prec
 }
 //==================================================================================
 int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precision> *dirs, bool debug,
-                       Precision safety_tolerance)
+                       Precision safety_tolerance, bool detect_overlaps = false)
 {
   // allocate storage
   NavigationState *origStates   = new NavigationState[nrays];
@@ -407,7 +430,7 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
 
   // Distance computation + relocation for surface model
   timer.Start();
-  PropagateRaysSurf(nrays, points, dirs, origStates, crossings, idebug);
+  PropagateRaysSurf(nrays, points, dirs, origStates, crossings, idebug, detect_overlaps);
   auto time_traverse_surf = timer.Stop();
 
   // Corectness for traversal
@@ -444,6 +467,7 @@ int main(int argc, char *argv[])
   OPTION_INT(verbosity, 0);
   OPTION_INT(min_per_scene, 1000);
   OPTION_INT(ongpu, 1);
+  OPTION_BOOL(detect_overlaps, 0);
   OPTION_DOUBLE(mmunit, 1);
   OPTION_DOUBLE(safety_ratio, 0);
   std::vector<double> default_point = {vecgeom::InfinityLength<Precision>(), vecgeom::InfinityLength<Precision>(),
@@ -525,7 +549,7 @@ int main(int argc, char *argv[])
     }
   }
 
-  int errHost = testRaytracingHost(nrays, points, dirs, debug, safety_ratio);
+  int errHost = testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps);
   int errCUDA = 0;
 #ifdef VECGEOM_CUDA_INTERFACE
   // Copy geometry to GPU
