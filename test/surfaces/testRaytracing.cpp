@@ -263,13 +263,13 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
       auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exit_surf);
       if (detect_overlaps) {
         NavigationState true_state;
-        // push pt by 1e-9 to ensure the surface has been exited.
-        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + 1e-9*dir, true_state, true);
+        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt, true_state, true, start_state.GetLastExited());
 
         if (start_state.GetState() != true_state.GetState()) {
           num_overlaps++;
+          std::cout<< " Overlap detected! " << std::endl;
           std::cout << " start_state.Print() " <<  std::endl; 
-          start_state.Print(); 
+          start_state.Print();
           std::cout <<  " true_state.Print() " <<  std::endl;
           true_state.Print();
 
@@ -293,7 +293,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
 
         // Find true location for the crossing point
         NavigationState true_state;
-        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt, true_state, true, start_state.Top());
+        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt, true_state, true, start_state.Top()); // wondering whether this should also be GetLastExited instead of Top()
         std::cout << "   crossing point : " << pt << " was located in : ";
         true_state.Print();
 
