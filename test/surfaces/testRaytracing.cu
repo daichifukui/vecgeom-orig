@@ -136,14 +136,14 @@ __device__ void PropagateRaySurf(int i, Vector3D<Precision> const *points, Vecto
   NavigationState start_state = in_states[i];
   NavigationState out_state;
   int num_cross   = 0;
-  int exit_surf   = 0;
+  ExitSurfState exit_surf;
   double dist_tot = 0;
   auto pt         = points[i];
   auto const &dir = dirs[i];
   do {
-    exit_surf     = 0; // need to reset because the same inner tube surface can be crossed twice in a row
+    exit_surf.common_id = 0; // need to reset because the same inner tube surface can be crossed twice in a row
     auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exit_surf);
-    if (exit_surf == -1) {
+    if (exit_surf.common_id == -1) {
         // Extruding overlap detected, relocating to correct starting state
         // Find true location for the crossing point
         NavigationState true_state;
@@ -154,7 +154,7 @@ __device__ void PropagateRaySurf(int i, Vector3D<Precision> const *points, Vecto
         assert(distance != 0 && distance != vecgeom::InfinityLength<Precision>() && "Distance after relocation shouldn't be 0 or infinity");
     }
     if (debug) {
-      printf("     dist = %.16f  surf = %d\n", distance, exit_surf);
+      printf("     dist = %.16f  surf = %d\n", distance, exit_surf.common_id);
       printf("   ");
       out_state.Print();
     }

@@ -184,6 +184,107 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *LocatePointIn(vecgeom::VPl
   return currentvolume;
 }
 
+/// @brief Locate a point in a volume sub-hierarchy
+/// @tparam Real_t Floating point type
+/// @param vol Volume to start checking from
+/// @param point Point in local volume coordinates
+/// @param path Path pointing to the top volume to check
+/// @param surfdata Surface data storage
+/// @param top The top volume must be checked also
+/// @param exclude Placed volume to exclude from checking
+/// @return Placed volume pointer containing the point
+template <typename Real_t>
+VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::NavigationState &starting_path,
+                                                                      vecgeom::Vector3D<Real_t> const &point,
+                                                                      vecgeom::NavigationState &path, bool top,
+                                                                      vecgeom::VPlacedVolume const *exclude = nullptr)
+{
+  using VPlacedVolumePtr_t = vecgeom::VPlacedVolume const *;
+  auto const &surfdata     = SurfData<Real_t>::Instance();
+
+  // fix inside top for new approach
+  // if (top) {
+  //   assert(vol != nullptr);
+  //   auto inside = LogicInsideLocal(point, vol->GetLogicalVolume()->id(), surfdata);
+  //   if (!inside) return nullptr;
+  // }
+
+  if (path.GetId() == 0) return nullptr;
+
+  // store initial output path
+  auto initial_out_path = path;
+  // set path to be starting path to check for daughters
+  path = starting_path;
+  // if (path.GetId() != 1) path.Pop();
+  VPlacedVolumePtr_t currentvolume = starting_path.Top();
+  //path.Push(currentvolume);
+
+  // start from current path -> get volume of that path
+  // check all daughters in that path, if point is within daughters, be fine,
+  // if not, pop and ignore that nav index
+
+  // first, check daughter volumes of the current path
+  bool godeeper;
+  bool inside_daughter = false;
+  do {
+    godeeper = false;
+    for (auto *daughter : currentvolume->GetDaughters()) {
+      // if (daughter == exclude) {
+      //   continue;
+      // }
+      path.Push(daughter);
+      inside_daughter = LogicInside(point, path, surfdata);
+
+      if (inside_daughter) {
+        currentvolume = daughter;
+        godeeper      = true;
+        break;
+      } else {
+        path.Pop();
+      }
+    }
+
+    // Only exclude the placed volume once since we could enter it again via a
+    // different volume history.
+    exclude = nullptr;
+  } while (godeeper);
+
+  // if point was located in daughter and this is not the previous starting path, return
+  if (inside_daughter && !path.HasSamePathAsOther(starting_path)) return currentvolume;
+
+  // else, reset to initial output path
+  path = initial_out_path;
+  VPlacedVolumePtr_t prev_volume = path.GetLastExited();
+  if (path.GetId() != 1) path.Pop(); // go one level higher, unless we are in the top volume
+  currentvolume = path.Top();
+
+  // redo scan for higher level, now excluding the 
+  do {
+    godeeper = false;
+    for (auto *daughter : currentvolume->GetDaughters()) {
+      if (daughter == prev_volume) {
+        continue;
+      }
+      path.Push(daughter);
+      auto inside = LogicInside(point, path, surfdata);
+
+      if (inside) {
+        currentvolume = daughter;
+        godeeper      = true;
+        break;
+      } else {
+        path.Pop();
+      }
+    }
+
+    // Only exclude the placed volume once since we could enter it again via a
+    // different volume history.
+    // exclude = nullptr;
+  } while (godeeper);
+
+  return currentvolume;
+}
+
 /// @brief Method computing the distance to the next surface and state after crossing it
 /// @tparam Real_t Floating point type for the interface and data storage
 /// @param point Global point
@@ -194,12 +295,13 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *LocatePointIn(vecgeom::VPl
 /// @param exit_surf Input: surface to be skipped, output: crossed surface index.
 ///                  If zero, there is no surface crossing closer than stepmax
 ///                  If negative, there is a geometry error
+/// @param stepmax maximum step
 /// @return Distance to next surface.
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const &point,
                                                  vecgeom::Vector3D<Real_t> const &direction,
                                                  vecgeom::NavigationState const &in_state,
-                                                 vecgeom::NavigationState &out_state, int &exit_surf,
+                                                 vecgeom::NavigationState &out_state, vecgeom::ExitSurfState &exit_surf,
                                                  Real_t stepmax = vecgeom::InfinityLength<Real_t>())
 {
   constexpr char kLside         = 1;
@@ -229,8 +331,8 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   Vector3D<Real_t> onsurf;
   out_state = in_state;
   out_state.SetBoundaryState(false);
-  auto skip_surf = exit_surf;
-  exit_surf      = 0;
+  auto skip_surf = exit_surf.common_id;
+  exit_surf.common_id      = 0;
 
   // Convert the point and direction to the scene coordinate system
   vecgeom::Transformation3D scene_trans;
@@ -306,6 +408,9 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
           // For a real exiting, the post-crossing point must be outside the Boolean
           if (inside) inframe = false;
         }
+        exit_surf.frame_id = ind;
+        exit_surf.left_side = left_side ? 1 : 0;
+        if (framedsurf.fOverlapping) exit_surf.overlap = 1;
         break;
       }
     }
@@ -367,7 +472,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   }
   // If there is no physics step limitation, an exiting surface must be found
   if (!found && stepmax == vecgeom::InfinityLength<Real_t>()) {
-    exit_surf = -1;
+    exit_surf.common_id = -1;
     // This can happen if the exit point is outside the mother volume (extrusion)
     // To recover, one can return the mother state as output and a zero distance
     return stepmax;
@@ -480,12 +585,15 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
           recompute_onsurf = true;
         }
       }
+      exit_surf.frame_id = iframe;
+      exit_surf.left_side = left_side ? 1 : 0;
+      if (framedsurf.fOverlapping) exit_surf.overlap = 1;
       continue; // check next
     }
   }
 
   if (found) {
-    exit_surf = isurfcross;
+    exit_surf.common_id = isurfcross;
     if (!relocated) {
       // do the relocation on the entering side
       auto const &surf_check = surfdata.fCommonSurfaces[isurfcross];
@@ -511,8 +619,9 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
         if (exiting) {
           if ((top_ind == 0) && (surf_check.GetSceneId() > 0))
             out_state.PopScene();
-          else
+          else {
             out_state.SetNavIndex(top_ind);
+          }
         }
       }
 
@@ -521,10 +630,13 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
         auto const &surf       = surfdata.fCommonSurfaces[isurfcross];
         auto const &entry_side = relocated_left_side ? surf.fLeftSide : surf.fRightSide;
         auto const &framedsurf = entry_side.GetSurface(iframe, surfdata);
+        if (framedsurf.fOverlapping) exit_surf.overlap = 1; // mark for overlap
         if (surf.IsSceneSurface())
           out_state.PushScene(framedsurf.fState);
-        else
+        else {
           out_state.SetNavIndex(framedsurf.fState);
+        }
+        // We may have entered a new scene, so we need to search the scene surface
         relocated = true;
         if (framedsurf.fSceneCS > 0) {
           // We have entered a new scene, first get to the TOP_SCENE frame

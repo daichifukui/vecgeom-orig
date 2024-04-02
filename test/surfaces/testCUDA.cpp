@@ -107,9 +107,9 @@ static void TestHost(Vector3D<Precision> pos, Vector3D<Precision> dir)
   safety = SimpleSafetyEstimator::Instance()->ComputeSafety(pos, state);
   printf("VecGeom (NewSimp, LoopNav): dists = %f %f, safety = %f\n", distance, dist1, safety);
 
-  int exit = 0;
+  ExitSurfState exit;
   distance = vgbrep::protonav::ComputeStepAndHit(pos, dir, state, out, exit);
-  safety   = vgbrep::protonav::ComputeSafety(pos, state, exit);
+  safety   = vgbrep::protonav::ComputeSafety(pos, state, exit.common_id);
   printf("surf@HOST: distance = %f, safety = %f\n", distance, safety);
 }
 

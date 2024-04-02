@@ -246,6 +246,7 @@ struct FramedSurface {
   NavIndex_t fState{0};     ///< sub-path navigation state id in the parent scene
   bool fNeverCheck{false};  ///< The frame should never be checked
   bool fEmbedding{true};    ///< The frame always embeds daughter state frames in on the same CS
+  bool fOverlapping{false}; ///< The frame is overlapping another frame and requires a relocation after crossing
 
   FramedSurface() = default;
   FramedSurface(UnplacedSurface const &unplaced, Frame const &frame, int trans, NavIndex_t index = 0,
@@ -364,8 +365,8 @@ struct Side {
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool HasExtent() const { return fExtent.id >= 0; }
 
   template <typename Real_t>
-  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE FramedSurface const &GetSurface(int index,
-                                                                               SurfData<Real_t> const &surfdata) const
+  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE FramedSurface &GetSurface(int index,
+                                                                         SurfData<Real_t> const &surfdata) const
   {
     return surfdata.fFramedSurf[fSurfaces[index]];
   }

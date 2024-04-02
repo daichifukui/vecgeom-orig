@@ -254,36 +254,70 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
   for (auto i = istart; i < ilast; ++i) {
     NavigationState start_state = in_states[i];
     NavigationState out_state;
-    int exit_surf   = 0;
+    ExitSurfState exit_surf;
     auto pt         = points[i];
     auto const &dir = dirs[i];
     crossings[i].Init(pt[0], pt[1], pt[2], dir[0], dir[1], dir[2]);
     do {
-      exit_surf     = 0; // need to reset because the same inner tube surface can be crossed twice in a row
+      exit_surf.common_id     = 0; // need to reset because the same inner tube surface can be crossed twice in a row
       auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exit_surf);
-      if (detect_overlaps) {
+      if (detect_overlaps && !exit_surf.overlap) {
         NavigationState true_state;
-        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt, true_state, true, start_state.GetLastExited());
+        if (exit_surf.common_id != -1) {
 
-        if (start_state.GetState() != true_state.GetState()) {
+          true_state = out_state;
+          vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, true_state, false);
+
+          // vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + distance * dir, true_state, true, out_state.GetLastExited());
+        }
+
+        // overlap if the output state and the true state disagree (and the outstate is not outside) or if extruding overlap, which is handled separately
+        if ((out_state.GetState() != 0 && out_state.GetState() != true_state.GetState()) || exit_surf.common_id == -1) {
+          exit_surf.overlap = 1;
           num_overlaps++;
-          std::cout<< " Overlap detected! " << std::endl;
-          std::cout << " start_state.Print() " <<  std::endl; 
-          start_state.Print();
-          std::cout <<  " true_state.Print() " <<  std::endl;
-          true_state.Print();
+
+          // get framed surface data to mark surface as overlapping
+          auto const &surfdata    = BrepHelper::Instance().GetSurfData();;
+          auto const &surf = surfdata.fCommonSurfaces[exit_surf.common_id];
+          auto const &exit_side = exit_surf.left_side ? surf.fLeftSide : surf.fRightSide;
+          auto &framedsurf = exit_side.GetSurface(exit_surf.frame_id, surfdata);
+          int surf_index       = framedsurf.fSurfIndex;
+          framedsurf.fOverlapping = true;
+
+          // loop over all parents and mark them as overlapping as well.
+          int parent_frame = framedsurf.fParent;
+          while (parent_frame > 0) {
+            framedsurf   = exit_side.GetSurface(parent_frame, surfdata);
+            framedsurf.fOverlapping = true;
+            parent_frame = exit_side.GetSurface(parent_frame, surfdata).fParent;
+          }
+          // auto &cpudata = vgbrep::CPUsurfData<Precision>::Instance();
+          // This is the problematic surface : cpudata.fLocalSurfaces[surf_index]
 
           // replay to get correct overlapping exit_surf
           NavigationState garbage_state;
-          int real_exit_surf = 0;
+          ExitSurfState real_exit_surf;
           auto distance2 = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, garbage_state, real_exit_surf);
 
           VECGEOM_LOG(warning) << std::setprecision(16) << num_overlaps << " overlap detected for ray " << i
-                              << " at num_cross = " << num_cross << "\n   starting point "
-                              << points[i] << " and direction " << dirs[i] << "\n   Overlapping surface:  " << real_exit_surf;
+                              << " at num_cross = " << crossings[i].GetNsteps() << "\n   starting point "
+                              << points[i] << " and direction " << dirs[i] << "\n   Overlapping surface:  " << real_exit_surf.common_id 
+                              << " side " << real_exit_surf.left_side << " frameid " << real_exit_surf.frame_id <<
+                              " local problem side: " << surf_index;
+          std::cout << " out_state.Print() " <<  std::endl; 
+          out_state.Print();
+          std::cout <<  " true_state.Print() " <<  std::endl;
+          true_state.Print();
         }
       }
-      if (exit_surf == -1) {
+      // exiting framed surface marked as overlapping, need to relocate
+      if (exit_surf.overlap && exit_surf.common_id != -1) {
+          NavigationState true_state;
+          vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + distance * dir, true_state, true, out_state.GetLastExited());
+          out_state = true_state;
+          exit_surf.overlap = 0;
+      }
+      if (exit_surf.common_id == -1) {
         // Most likely extruding overlap detected, relocating to correct state
 
         VECGEOM_LOG(warning) << std::setprecision(16) << "No exiting surface for ray " << i
@@ -299,15 +333,23 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
 
         // Now replay to get correct distance
         distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, exit_surf);
+        // if corrected distance is still incorrect, abort
         if (distance == 0 || distance == vecgeom::InfinityLength<Precision>()) {
           VECGEOM_LOG(critical) << std::setprecision(16) << "After relocation, still no exiting surface for ray " << i
                                 << " at num_cross = " << crossings[i].GetNsteps() << "\n Terminating raytracing!";
           return;
         }
+        // exiting framed surface marked as overlapping, need to relocate
+        if (exit_surf.overlap) {
+            NavigationState true_state;
+            vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + distance * dir, true_state, true, out_state.GetLastExited());
+            out_state = true_state;
+            exit_surf.overlap = 0;
+        }
       }
       auto num_cross = crossings[i].SetNextCrossing(distance, out_state);
       if (idebug >= 0) {
-        std::cout << std::setprecision(16) << "     dist = " << distance << "  surf = " << exit_surf << "\n   "
+        std::cout << std::setprecision(16) << "     dist = " << distance << "  surf = " << exit_surf.common_id << "\n   "
                   << num_cross << " : ";
         out_state.Print();
       }
