@@ -306,10 +306,16 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
   // check whether the point is in the parent volume, otherwise go higher until it is found
   bool gohigher = false;
 
+  bool inside;
   do {
     gohigher = false;
-    auto inside = LogicInside(point, path, surfdata);
-
+    auto same_cs = VolumeHasCommonSurface<Real_t>(path, exit_surf);
+    if (same_cs) {
+      inside = false;
+    } else {
+      inside = LogicInside(point, path, surfdata);
+    }
+    
     if (inside == false) {
       prev_volume = currentvolume;
       path.Pop();
@@ -318,7 +324,7 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
     }
   } while (gohigher);
 
-  bool inside;
+
   do {
     godeeper = false;
     for (auto *daughter : currentvolume->GetDaughters()) {
