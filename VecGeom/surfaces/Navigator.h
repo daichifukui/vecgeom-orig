@@ -162,6 +162,9 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *LocatePointIn(vecgeom::VPl
     godeeper = false;
     for (auto *daughter : currentvolume->GetDaughters()) {
       if (daughter == exclude) {
+        // Only exclude the placed volume once since we could enter it again via a
+        // different volume history.
+        exclude = nullptr;
         continue;
       }
       path.Push(daughter);
@@ -176,13 +179,51 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *LocatePointIn(vecgeom::VPl
       }
     }
 
-    // Only exclude the placed volume once since we could enter it again via a
-    // different volume history.
-    exclude = nullptr;
   } while (godeeper);
 
   return currentvolume;
 }
+
+/// @brief Check whether 
+/// @tparam Real_t Floating point type
+/// @param path Path pointing to the top volume to check
+/// @param exit_surf data structure holding the information of the last exited surface
+/// @return Placed volume pointer containing the point
+template <typename Real_t>
+VECCORE_ATT_HOST_DEVICE bool VolumeHasCommonSurface(vecgeom::NavigationState &path, vecgeom::ExitSurfState exit_surf)
+{
+
+  // always included in outside
+  if (path.GetId() == 0) return false;
+
+  using VPlacedVolumePtr_t = vecgeom::VPlacedVolume const *;
+  auto const &surfdata     = SurfData<Real_t>::Instance();
+
+  auto const &surf = surfdata.fCommonSurfaces[exit_surf.common_id];
+  auto const &exit_side = exit_surf.left_side ? surf.fLeftSide : surf.fRightSide;
+
+  // auto nav_state = path.GetNavIndex();
+  auto state_id = path.GetNavIndex();
+  
+  for (int isurf = 0; isurf < exit_side.fNsurf; isurf++) {
+    // if (surfdata.fFramedSurf[exit_side.fSurfaces[isurf]].fState == ) return true;
+    // auto local_index = surfdata.fFramedSurf[exit_side.fSurfaces[isurf]].fState;
+    if (surfdata.fFramedSurf[exit_side.fSurfaces[isurf]].fState == state_id) return true;
+
+
+    // VPlacedVolumePtr_t volume = path.Top();
+    // int volid = volume->GetLogicalVolume()->id();
+
+    // auto shell = surfdata.fShells[volid];
+    // for (int isurf_shell = 0; isurf_shell < shell.fNsurf; isurf_shell++) {
+    //   // int local_index_shell = surfdata.fLocalSurf[shell.fSurfaces[isurf_shell]].fSurfIndex;
+    //   int local_index_shell = shell.fSurfaces[isurf_shell];
+    //   if (local_index == local_index_shell) return true;
+    // }
+  }
+  return false;
+}
+
 
 /// @brief Locate a point in a volume sub-hierarchy
 /// @tparam Real_t Floating point type
@@ -196,18 +237,14 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *LocatePointIn(vecgeom::VPl
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::NavigationState &starting_path,
                                                                       vecgeom::Vector3D<Real_t> const &point,
-                                                                      vecgeom::NavigationState &path, bool top,
-                                                                      vecgeom::VPlacedVolume const *exclude = nullptr)
+                                                                      vecgeom::NavigationState &path,
+                                                                      vecgeom::ExitSurfState exit_surf)
 {
   using VPlacedVolumePtr_t = vecgeom::VPlacedVolume const *;
   auto const &surfdata     = SurfData<Real_t>::Instance();
 
-  // fix inside top for new approach
-  // if (top) {
-  //   assert(vol != nullptr);
-  //   auto inside = LogicInsideLocal(point, vol->GetLogicalVolume()->id(), surfdata);
-  //   if (!inside) return nullptr;
-  // }
+  // function with input: side, state framedsurf.fState 
+  // 
 
   if (path.GetId() == 0) return nullptr;
 
@@ -215,27 +252,23 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
   auto initial_out_path = path;
   // set path to be starting path to check for daughters
   path = starting_path;
-  // if (path.GetId() != 1) path.Pop();
   VPlacedVolumePtr_t currentvolume = starting_path.Top();
-  //path.Push(currentvolume);
 
   // start from current path -> get volume of that path
   // check all daughters in that path, if point is within daughters, be fine,
-  // if not, pop and ignore that nav index
+  // if not, pop and ignore the current volume
 
-  // first, check daughter volumes of the current path
+  // first, check daughter volumes of the current path to find if the point lies within any of the daughters
   bool godeeper;
   bool inside_daughter = false;
   do {
     godeeper = false;
     for (auto *daughter : currentvolume->GetDaughters()) {
-      // if (daughter == exclude) {
-      //   continue;
-      // }
       path.Push(daughter);
-      inside_daughter = LogicInside(point, path, surfdata);
+      bool inside = LogicInside(point, path, surfdata);
 
-      if (inside_daughter) {
+      if (inside) {
+        inside_daughter = true;
         currentvolume = daughter;
         godeeper      = true;
         break;
@@ -243,10 +276,6 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
         path.Pop();
       }
     }
-
-    // Only exclude the placed volume once since we could enter it again via a
-    // different volume history.
-    exclude = nullptr;
   } while (godeeper);
 
   // if point was located in daughter and this is not the previous starting path, return
@@ -254,20 +283,58 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
 
   // else, reset to initial output path
   path = initial_out_path;
+  // if there is an common exit surface, navigate to the highest parent of the exited framed surface
+  if (exit_surf.common_id != -1) {
+    auto const &surf = surfdata.fCommonSurfaces[exit_surf.common_id];
+    auto const &exit_side = exit_surf.left_side ? surf.fLeftSide : surf.fRightSide;
+    int frame_id = exit_surf.frame_id;
+
+    while (surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent >= 0 ) {
+      frame_id = surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent;
+    }
+    // set navigation index to highest parent of exited framed surface
+    path.SetNavIndex(vecgeom::NavigationState(surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fState).GetNavIndex());
+  }
+  // exclude volume of the highest parent of the exited framed surface
+  path.SetLastExited();
   VPlacedVolumePtr_t prev_volume = path.GetLastExited();
+
+  // navigate one level higher to search for inside
   if (path.GetId() != 1) path.Pop(); // go one level higher, unless we are in the top volume
   currentvolume = path.Top();
 
-  // redo scan for higher level, now excluding the 
+  // check whether the point is in the parent volume, otherwise go higher until it is found
+  bool gohigher = false;
+
+  do {
+    gohigher = false;
+    auto inside = LogicInside(point, path, surfdata);
+
+    if (inside == false) {
+      prev_volume = currentvolume;
+      path.Pop();
+      currentvolume = path.Top();
+      gohigher = true;
+    }
+  } while (gohigher);
+
+  bool inside;
   do {
     godeeper = false;
     for (auto *daughter : currentvolume->GetDaughters()) {
       if (daughter == prev_volume) {
+        // Only exclude the placed volume once since we could enter it again via a
+        // different volume history.
+        prev_volume = nullptr;
         continue;
       }
       path.Push(daughter);
-      auto inside = LogicInside(point, path, surfdata);
-
+      auto same_cs = VolumeHasCommonSurface<Real_t>(path, exit_surf);
+      if (same_cs) {
+        inside = false;
+      } else {
+        inside = LogicInside(point, path, surfdata);
+      }
       if (inside) {
         currentvolume = daughter;
         godeeper      = true;
@@ -276,11 +343,7 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
         path.Pop();
       }
     }
-
-    // Only exclude the placed volume once since we could enter it again via a
-    // different volume history.
-    // exclude = nullptr;
-  } while (godeeper);
+   } while (godeeper);
 
   return currentvolume;
 }
@@ -410,7 +473,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
         }
         exit_surf.frame_id = ind;
         exit_surf.left_side = left_side ? 1 : 0;
-        if (framedsurf.fOverlapping) exit_surf.overlap = 1;
+        exit_surf.overlap = framedsurf.fOverlapping ? 1 : 0;
         break;
       }
     }
@@ -587,7 +650,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       }
       exit_surf.frame_id = iframe;
       exit_surf.left_side = left_side ? 1 : 0;
-      if (framedsurf.fOverlapping) exit_surf.overlap = 1;
+      exit_surf.overlap = framedsurf.fOverlapping ? 1 : 0;
       continue; // check next
     }
   }

@@ -261,19 +261,16 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
     do {
       exit_surf.common_id     = 0; // need to reset because the same inner tube surface can be crossed twice in a row
       auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exit_surf);
-      if (detect_overlaps && !exit_surf.overlap) {
+      if (detect_overlaps && !exit_surf.overlap && out_state.GetState() != 0) {
         NavigationState true_state;
         if (exit_surf.common_id != -1) {
 
           true_state = out_state;
-          vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, true_state, false);
-
-          // vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + distance * dir, true_state, true, out_state.GetLastExited());
+          vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, true_state, exit_surf);
         }
 
         // overlap if the output state and the true state disagree (and the outstate is not outside) or if extruding overlap, which is handled separately
-        if ((out_state.GetState() != 0 && out_state.GetState() != true_state.GetState()) || exit_surf.common_id == -1) {
-          exit_surf.overlap = 1;
+        if ((out_state.GetState() != true_state.GetState()) || exit_surf.common_id == -1) {
           num_overlaps++;
 
           // get framed surface data to mark surface as overlapping
@@ -291,31 +288,24 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
             framedsurf.fOverlapping = true;
             parent_frame = exit_side.GetSurface(parent_frame, surfdata).fParent;
           }
-          // auto &cpudata = vgbrep::CPUsurfData<Precision>::Instance();
-          // This is the problematic surface : cpudata.fLocalSurfaces[surf_index]
-
-          // replay to get correct overlapping exit_surf
-          NavigationState garbage_state;
-          ExitSurfState real_exit_surf;
-          auto distance2 = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, garbage_state, real_exit_surf);
 
           VECGEOM_LOG(warning) << std::setprecision(16) << num_overlaps << " overlap detected for ray " << i
                               << " at num_cross = " << crossings[i].GetNsteps() << "\n   starting point "
-                              << points[i] << " and direction " << dirs[i] << "\n   Overlapping surface:  " << real_exit_surf.common_id 
-                              << " side " << real_exit_surf.left_side << " frameid " << real_exit_surf.frame_id <<
+                              << points[i] << " and direction " << dirs[i] << "\n   Overlapping surface:  " << exit_surf.common_id 
+                              << " side " << exit_surf.left_side << " frameid " << exit_surf.frame_id <<
                               " local problem side: " << surf_index;
           std::cout << " out_state.Print() " <<  std::endl; 
           out_state.Print();
           std::cout <<  " true_state.Print() " <<  std::endl;
           true_state.Print();
+          // set out state to true state after printing
+          out_state = true_state;
         }
       }
       // exiting framed surface marked as overlapping, need to relocate
       if (exit_surf.overlap && exit_surf.common_id != -1) {
-          NavigationState true_state;
-          vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + distance * dir, true_state, true, out_state.GetLastExited());
-          out_state = true_state;
-          exit_surf.overlap = 0;
+        vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, out_state, exit_surf);
+        exit_surf.overlap = 0;
       }
       if (exit_surf.common_id == -1) {
         // Most likely extruding overlap detected, relocating to correct state
@@ -327,7 +317,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
 
         // Find true location for the crossing point
         NavigationState true_state;
-        vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt, true_state, true, start_state.Top()); // wondering whether this should also be GetLastExited instead of Top()
+        vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, true_state, exit_surf);
         std::cout << "   crossing point : " << pt << " was located in : ";
         true_state.Print();
 
@@ -341,9 +331,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
         }
         // exiting framed surface marked as overlapping, need to relocate
         if (exit_surf.overlap) {
-            NavigationState true_state;
-            vgbrep::protonav::LocatePointIn(GeoManager::Instance().GetWorld(), pt + distance * dir, true_state, true, out_state.GetLastExited());
-            out_state = true_state;
+            vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, out_state, exit_surf);
             exit_surf.overlap = 0;
         }
       }
