@@ -84,7 +84,7 @@ bool CreateTubeSurfaces(vecgeom::UnplacedCutTube const &tube, int logical_id)
   logic.push_back(land);
 
   // surface at -dz
-  assert(std::abs(std::cos(vecgeom::kPi - bottom_normal.Theta()) > vecgeom::kTolerance)); // assert before division
+  assert(std::abs(std::cos(vecgeom::kPi - bottom_normal.Theta())) > vecgeom::kTolerance); // assert before division
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
       builder::CreateFrame<Real_t>(FrameType::kWindow,
