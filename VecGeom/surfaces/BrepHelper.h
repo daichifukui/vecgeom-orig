@@ -143,27 +143,11 @@ public:
 
   void SortSides(int common_id)
   {
-    // lambda to remove a surface from a side
-    /*
-    auto removeSurface = [&](Side &side, int ind) {
-      for (int i = ind + 1; i < side.fNsurf; ++i)
-        side.fSurfaces[i - 1] = side.fSurfaces[i];
-      if (ind < side.fNsurf) side.fNsurf--;
-    };
-    */
-
     // lambda to detect surfaces on a side that have identical frame
-    auto sortAndRemoveCommonFrames = [&](Side &side) {
+    auto sortFrames = [&](Side &side) {
       if (!side.fNsurf) return;
       std::sort(side.fSurfaces, side.fSurfaces + side.fNsurf,
                 [&](int i, int j) { return fCPUdata.fFramedSurf[i] < fCPUdata.fFramedSurf[j]; });
-      /*
-      for (int i = 0; i < side.fNsurf - 1; ++i) {
-        for (int j = side.fNsurf - 1; j > i; --j) {
-          if (EqualFrames(side, i, j)) removeSurface(side, j);
-        }
-      }
-      */
     };
 
     // lambda to find all parent frames on one side
@@ -175,10 +159,13 @@ public:
       for (auto parent_ind = top_parent; parent_ind >= 0; --parent_ind) {
         auto &parent_frame = fCPUdata.fFramedSurf[side.fSurfaces[parent_ind]];
         if (parent_frame.fParent < 0) num_parents++;
-        // Non-embedding frames cannot be considered parents
-        if (!parent_frame.fEmbedding) continue;
+        // Non-embedding frames may be several on the side
         auto parent_navind = parent_frame.fState;
-        // loop remaining frames
+        if (!parent_frame.fEmbedding) {
+          // Check if the frame before has the same state
+          if (parent_ind > 0 && fCPUdata.fFramedSurf[side.fSurfaces[parent_ind - 1]].fState == parent_navind) continue;
+        }
+        // re-parent frames before if they have descendent states
         for (int i = 0; i < parent_ind; ++i) {
           auto &child_frame = fCPUdata.fFramedSurf[side.fSurfaces[i]];
           auto navind       = child_frame.fState;
@@ -189,8 +176,8 @@ public:
       assert(num_parents > 0);
     };
 
-    sortAndRemoveCommonFrames(fCPUdata.fCommonSurfaces[common_id].fLeftSide);
-    sortAndRemoveCommonFrames(fCPUdata.fCommonSurfaces[common_id].fRightSide);
+    sortFrames(fCPUdata.fCommonSurfaces[common_id].fLeftSide);
+    sortFrames(fCPUdata.fCommonSurfaces[common_id].fRightSide);
     findParentFramedSurf(fCPUdata.fCommonSurfaces[common_id].fLeftSide);
     findParentFramedSurf(fCPUdata.fCommonSurfaces[common_id].fRightSide);
   }
@@ -453,8 +440,7 @@ public:
         printf("  frame %d: {u{%g, %g}, v{%g, %g}}", placed.fFrame.id, mask.rangeU[0], mask.rangeU[1], mask.rangeV[0],
                mask.rangeV[1]);
       }
-      vecgeom::NavigationState state(placed.fState);
-      state.Print();
+      placed.PrintState();
     }
     if (surf.fRightSide.fNsurf > 0) {
       switch (surf.fType) {
@@ -505,8 +491,7 @@ public:
         printf("  frame %d: {u{%g, %g}, v{%g, %g}}", placed.fFrame.id, mask.rangeU[0], mask.rangeU[1], mask.rangeV[0],
                mask.rangeV[1]);
       }
-      vecgeom::NavigationState state(placed.fState);
-      state.Print();
+      placed.PrintState();
     }
   }
 
@@ -681,6 +666,8 @@ public:
             fCPUdata.fGlobalTrans.push_back(fCPUdata.fLocalTrans[lsurf.fTrans]);
             fCPUdata.fFramedSurf.push_back(
                 {lsurf.fSurface, lsurf.fFrame, trans_id, 0 /*top in scene*/, lsurf.fNeverCheck});
+            // Watchout: evil bug: cannot use the framed_surf reference after this point, because after
+            // inserting a new frame the array may be re-allocated internally by the vector
             fCPUdata.fFramedSurf[id_surf_scene].fLogicId   = lsurf.fLogicId;
             fCPUdata.fFramedSurf[id_surf_scene].fSurfIndex = lsurf.fSurfIndex;
             fCPUdata.fFramedSurf[id_surf_scene].fEmbedding = (lsurf.fLogicId == 0) ? lsurf.fEmbedding : false;
@@ -692,16 +679,15 @@ public:
             // assert(iside == kLside);
 
             // Add the CS pointer to the frame in the parent scene. So if a track enters the frame it is relocated in
-            // this frame, it checs the info on the scene CS
-            framed_surf.fSceneCS = isurf_scene;
+            // this frame, it checks the info on the scene CS
+            fCPUdata.fFramedSurf[id_surf].fSceneCS = isurf_scene;
             // Frames on sides are sorted after, so store the global surface index for now
             // After sorting we change this index the the index of the frame on the side
-            framed_surf.fSceneCSind = (iside == kLside) ? id_surf_scene : -id_surf_scene;
+            fCPUdata.fFramedSurf[id_surf].fSceneCSind = (iside == kLside) ? id_surf_scene : -id_surf_scene;
             fCPUdata.fSceneShells[ivol].fSurfaces[framed_surf.fSurfIndex] = id_surf;
             if (fVerbose > 0) {
               VECGEOM_LOG(info) << "scene " << newscene_id << ": top framed surface " << id_surf_scene << " on CS "
                                 << isurf_scene;
-              //std::cout << fCPUdata.fLocalTrans[lsurf.fTrans] << "\n";
               VECGEOM_LOG(info) << "  linked to CS " << isurf << " surf_index=" << lsurf.fSurfIndex;
             }
           } else {
