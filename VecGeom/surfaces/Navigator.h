@@ -247,8 +247,6 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
 
   if (path.GetNavIndex() == 0) return nullptr;
 
-  // store initial output path
-  auto initial_out_path = path;
   // set path to be starting path to check for daughters
   path = starting_path;
   VPlacedVolumePtr_t currentvolume = starting_path.Top();
