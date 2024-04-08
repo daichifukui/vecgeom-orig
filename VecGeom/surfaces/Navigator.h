@@ -331,9 +331,11 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
         prev_volume = nullptr;
         continue;
       }
+      unsigned short scene_id = 0, newscene_id = 0;
+      bool is_scene     = path.GetSceneId(scene_id, newscene_id);
       path.Push(daughter);
       auto same_cs = VolumeHasCommonSurface<Real_t>(path, exit_surf);
-      if (same_cs) {
+      if (same_cs && !is_scene) {
         inside = false;
       } else {
         inside = LogicInside(point, path, surfdata);
@@ -474,9 +476,11 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
           // For a real exiting, the post-crossing point must be outside the Boolean
           if (inside) inframe = false;
         }
+        // safe exit surf information for exiting surfaces of the lowest frame exited
         exit_surf.frame_id = ind;
         exit_surf.left_side = left_side ? 1 : 0;
         exit_surf.overlap = framedsurf.fOverlapping ? 1 : 0;
+        exit_surf.common_id = isurf;
         break;
       }
     }
@@ -617,6 +621,12 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
 #endif
     if (iframe >= 0) {
       auto const &framedsurf = entry_side.GetSurface(iframe, surfdata);
+      // safe exit surf information for entering surfaces of the lowest frame exited
+      exit_surf.frame_id = iframe;
+      exit_surf.left_side = left_side ? 1 : 0;
+      exit_surf.overlap = framedsurf.fOverlapping ? 1 : 0;
+      exit_surf.common_id = isurf;
+
       // This surface is certainly hit because the parent frame is hit
       found               = true;
       exiting             = false;
@@ -651,15 +661,13 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
           recompute_onsurf = true;
         }
       }
-      exit_surf.frame_id = iframe;
-      exit_surf.left_side = left_side ? 1 : 0;
-      exit_surf.overlap = framedsurf.fOverlapping ? 1 : 0;
       continue; // check next
     }
   }
 
   if (found) {
-    exit_surf.common_id = isurfcross;
+    // THIS CHANGE BREAKS SIMPLE_BOX4!
+    // exit_surf.common_id = isurfcross;
     if (!relocated) {
       // do the relocation on the entering side
       auto const &surf_check = surfdata.fCommonSurfaces[isurfcross];
