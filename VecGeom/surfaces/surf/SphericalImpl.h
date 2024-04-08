@@ -19,9 +19,9 @@ struct SurfaceHelper<SurfaceType::kSpherical, Real_t> {
   /// @brief Inside half-space function
   /// @param point Point in local surface coordinates
   /// @return True if the point is behind the normal within kTolerance (surface is included)
-  bool Inside(Vector3D<Real_t> const &point)
+  bool Inside(Vector3D<Real_t> const &point, bool flip)
   {
-    int flipsign = fSphData->IsFlipped() ? -1 : 1;
+    int flipsign = (fSphData->IsFlipped() ^ flip) ? -1 : 1;
     Real_t sphR  = fSphData->Radius();
     Real_t rho   = point.Mag();
     return flipsign * (rho - sphR) < vecgeom::kTolerance;

@@ -194,9 +194,8 @@ VECCORE_ATT_HOST_DEVICE bool VolumeHasCommonSurface(vecgeom::NavigationState &pa
 {
 
   // always included in outside
-  if (path.GetId() == 0) return false;
+  if (path.GetNavIndex() == 0) return false;
 
-  using VPlacedVolumePtr_t = vecgeom::VPlacedVolume const *;
   auto const &surfdata     = SurfData<Real_t>::Instance();
 
   auto const &surf = surfdata.fCommonSurfaces[exit_surf.common_id];
@@ -246,7 +245,7 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
   // function with input: side, state framedsurf.fState 
   // 
 
-  if (path.GetId() == 0) return nullptr;
+  if (path.GetNavIndex() == 0) return nullptr;
 
   // store initial output path
   auto initial_out_path = path;
@@ -282,25 +281,25 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
   if (inside_daughter && !path.HasSamePathAsOther(starting_path)) return currentvolume;
 
   // else, reset to initial output path
-  path = initial_out_path;
+  path = starting_path;
   // if there is an common exit surface, navigate to the highest parent of the exited framed surface
   if (exit_surf.common_id != -1) {
     auto const &surf = surfdata.fCommonSurfaces[exit_surf.common_id];
     auto const &exit_side = exit_surf.left_side ? surf.fLeftSide : surf.fRightSide;
     int frame_id = exit_surf.frame_id;
 
+    // navigate to highest parent frame
     while (surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent >= 0 ) {
       frame_id = surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent;
+      path.Pop();
     }
-    // set navigation index to highest parent of exited framed surface
-    path.SetNavIndex(vecgeom::NavigationState(surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fState).GetNavIndex());
   }
   // exclude volume of the highest parent of the exited framed surface
   path.SetLastExited();
   VPlacedVolumePtr_t prev_volume = path.GetLastExited();
 
   // navigate one level higher to search for inside
-  if (path.GetId() != 1) path.Pop(); // go one level higher, unless we are in the top volume
+  if (path.GetNavIndex() > 1) path.Pop(); // go one level higher, unless we are in the top volume
   currentvolume = path.Top();
 
   // check whether the point is in the parent volume, otherwise go higher until it is found
