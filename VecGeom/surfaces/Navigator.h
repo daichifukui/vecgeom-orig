@@ -280,20 +280,54 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
 
   // else, reset to initial output path
   path = starting_path;
+
+  int surf_index;
   // if there is an common exit surface, navigate to the highest parent of the exited framed surface
   if (exit_surf.common_id != -1) {
     auto const &surf = surfdata.fCommonSurfaces[exit_surf.common_id];
     auto const &exit_side = exit_surf.left_side ? surf.fLeftSide : surf.fRightSide;
     int frame_id = exit_surf.frame_id;
 
-    // navigate to highest parent frame
-    while (surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent >= 0 ) {
-      frame_id = surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent;
+    // // navigate to highest parent frame
+    // while (surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent >= 0 ) {
+    //   frame_id = surfdata.fFramedSurf[exit_side.fSurfaces[frame_id]].fParent;
+    //   path.Pop();
+    // }
+    auto const &framedsurf = exit_side.GetSurface(frame_id, surfdata);
+    // Find the appropriate surface index
+    surf_index       = framedsurf.fSurfIndex;
+    int parent_frame = framedsurf.fParent;
+    while (parent_frame > 0) {
+      surf_index   = exit_side.GetSurface(parent_frame, surfdata).fSurfIndex;
+      parent_frame = exit_side.GetSurface(parent_frame, surfdata).fParent;
       path.Pop();
+      path.SetLastExited();
+    }
+
+    // if we are in a scene surface, we need to further pop until we reach the highest frame after popping all scenes
+    bool is_scene_surface = surf.IsSceneSurface();
+    while (is_scene_surface) {
+      // exiting a scene volume, we need to find the matching surface in the parent scene
+      // this is the surface among the parent state exiting candidates at surf_index
+      //
+      // Move to parent scene state
+      path.Pop();
+      unsigned short parent_scene_id = 0, dummy_id = 0;
+      // Get parent scene and state id's
+      path.GetSceneId(parent_scene_id, dummy_id);
+      auto parent_state_id = path.GetId();
+      // Get crossed parent scene common surface and side from exiting candidates
+      auto const &cand_scene  = surfdata.GetCandidates(parent_scene_id, parent_state_id);
+      int isurf_scene              = cand_scene[surf_index];
+      auto const &parent_surf = surfdata.fCommonSurfaces[isurf_scene];
+      // need to schedule converting the onsurf point in the parent scene coordinate system
+      // Is this still a scene surface?
+      is_scene_surface = parent_surf.IsSceneSurface();
     }
   }
+
   // exclude volume of the highest parent of the exited framed surface
-  path.SetLastExited();
+  if (path.GetNavIndex() > 1) path.SetLastExited();
   VPlacedVolumePtr_t prev_volume = path.GetLastExited();
 
   // navigate one level higher to search for inside
