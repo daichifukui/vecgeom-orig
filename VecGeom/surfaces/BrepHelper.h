@@ -378,6 +378,64 @@ public:
     return true;
   }
 
+  void PrintFramedSurface(FramedSurface const &surf)
+  {
+    // get frame data
+    std::stringstream framedata;
+    framedata << "FS: " << to_cstring(surf.fFrame.type);
+    switch (surf.fFrame.type) {
+    case FrameType::kRing: {
+      auto const &data = fCPUdata.fRingMasks[surf.fFrame.id];
+      framedata << " { rangeR{" << data.rangeR[0] << ", " << data.rangeR[1] << "}, isFullCirc{"
+                << (data.isFullCirc ? "true" : "false") << "}, vecSPhi{" << data.vecSPhi << "}, vecEPhi{"
+                << data.vecEPhi << "}}";
+    } break;
+    case FrameType::kZPhi: {
+      auto const &data = fCPUdata.fZPhiMasks[surf.fFrame.id];
+      framedata << " { rangeZ{" << data.rangeZ[0] << ", " << data.rangeZ[1] << "}, alpha{"
+                << vecCore::math::ACos(1. / data.invcalf) * vecgeom::kRadToDeg << "}, vecSPhi{" << data.vecSPhi
+                << "}, vecEPhi{" << data.vecEPhi << "}, isFullCirc{" << (data.isFullCirc ? "true" : "false") << "}}";
+
+    } break;
+    case FrameType::kWindow: {
+      auto const &data = fCPUdata.fWindowMasks[surf.fFrame.id];
+      framedata << " { rangeU{" << data.rangeU[0] << ", " << data.rangeU[1] << "}, rangeV{" << data.rangeV[0] << ", "
+                << data.rangeV[1] << "}}";
+    } break;
+    // TODO: Support these
+    case FrameType::kTriangle: {
+      auto const &data = fCPUdata.fTriangleMasks[surf.fFrame.id];
+      framedata << " { p{ 0:{" << data.p_[0] << "}, 1:{" << data.p_[1] << "}, 2:{" << data.p_[2] << "}, n0:{"
+                << data.n_[0] << "}, n1:{" << data.n_[1] << "}, n2:{" << data.n_[2] << "}}";
+    } break;
+    case FrameType::kQuadrilateral: {
+      auto const &data = fCPUdata.fQuadMasks[surf.fFrame.id];
+      framedata << " { p{ 0:{" << data.p_[0] << "}, 1:{" << data.p_[1] << "}, 2:{" << data.p_[2] << "}, 3:{"
+                << data.p_[3] << "}, n0:{" << data.n_[0] << "}, n1:{" << data.n_[1] << "}, n2:{" << data.n_[2]
+                << "}, n3:{" << data.n_[3] << "}}";
+    } break;
+    case FrameType::kNoFrame:
+    case FrameType::kRangeZ:
+      // return (local[2] > vecgeom::MakeMinusTolerant<true>(u[0]) &&
+      //        local[2] < vecgeom::MakePlusTolerant<true>(u[1]));
+    case FrameType::kRangeSph:
+      // return (rsq > vecgeom::MakeMinusTolerantSquare<true>(u[0]) &&
+      //        rsq < vecgeom::MakePlusTolerantSquare<true>(u[1]));
+      break;
+    default:
+      // unhandled
+      framedata << " { no such frame type }";
+    };
+
+    framedata << "    fParent{" << surf.fParent << "} fLogicId{" << surf.fLogicId << "} fNeverCheck{"
+              << surf.fNeverCheck << "} ";
+    if (surf.fSceneCS) framedata << "fSceneCS{" << surf.fSceneCS << "} fSceneCSind{" << surf.fSceneCSind << "} ";
+    if (surf.fFrame.type != FrameType::kNoFrame) framedata << "fSurfIndex{" << surf.fSurfIndex << "} ";
+    std::cout << framedata.str() << "\n    fState: ";
+    vecgeom::NavigationState state(surf.fState);
+    state.Print();
+  }
+
   // Printing is ugly currently and scales badly with the new data structure.
   // Perhaps each mask should have its own print() method that returns a string.
   void PrintCommonSurface(int common_id)
@@ -432,15 +490,8 @@ public:
     for (int i = 0; i < surf.fLeftSide.fNsurf; ++i) {
       int idglob         = surf.fLeftSide.fSurfaces[i];
       auto const &placed = fSurfData->fFramedSurf[idglob];
-      printf("    surf %d: logic_id: %d parent: %d trans: ", idglob, placed.fLogicId, placed.fParent);
-      fSurfData->fGlobalTrans[placed.fTrans].Print();
-      printf("\n    ");
-      if (placed.fFrame.type == FrameType::kWindow) {
-        WindowMask_t const &mask = fSurfData->fWindowMasks[placed.fFrame.id];
-        printf("  frame %d: {u{%g, %g}, v{%g, %g}}", placed.fFrame.id, mask.rangeU[0], mask.rangeU[1], mask.rangeV[0],
-               mask.rangeV[1]);
-      }
-      placed.PrintState();
+      printf("%d: iframe=%d ", i, idglob);
+      PrintFramedSurface(placed);
     }
     if (surf.fRightSide.fNsurf > 0) {
       switch (surf.fType) {
@@ -483,15 +534,8 @@ public:
     for (int i = 0; i < surf.fRightSide.fNsurf; ++i) {
       int idglob         = surf.fRightSide.fSurfaces[i];
       auto const &placed = fSurfData->fFramedSurf[idglob];
-      printf("    surf %d: logic_id: %d parent: %d trans: ", idglob, placed.fLogicId, placed.fParent);
-      fSurfData->fGlobalTrans[placed.fTrans].Print();
-      printf("\n    ");
-      if (placed.fFrame.type == FrameType::kWindow) {
-        WindowMask_t const &mask = fSurfData->fWindowMasks[placed.fFrame.id];
-        printf("  frame %d: {u{%g, %g}, v{%g, %g}}", placed.fFrame.id, mask.rangeU[0], mask.rangeU[1], mask.rangeV[0],
-               mask.rangeV[1]);
-      }
-      placed.PrintState();
+      printf("%d: iframe=%d ", i, idglob);
+      PrintFramedSurface(placed);
     }
   }
 
@@ -628,7 +672,6 @@ public:
       auto nsurf_local = shell.fSurfaces.size();
       allocateExitingCandidates(scene_id, state_id, nsurf_local);
       if (is_scene && !visited[ivol]) allocateExitingCandidates(newscene_id, 0, nsurf_local);
-
       for (int lsurf_id : shell.fSurfaces) {
         FramedSurface const &lsurf = fCPUdata.fLocalSurfaces[lsurf_id];
         // Ignore 'inside' helper surfaces having no frame
@@ -834,7 +877,6 @@ public:
 
     // Compute extents for all sides of common surfaces
     ComputeExtents();
-
     if (fVerbose > 0) {
       for (size_t isurf = 1; isurf < fCPUdata.fCommonSurfaces.size(); ++isurf)
         PrintCommonSurface(isurf);

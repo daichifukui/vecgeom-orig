@@ -221,6 +221,8 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   auto const &new_cand     = *new_cand_ptr;
   bool found               = false;
   bool exiting             = false;
+  bool is_scene_surface    = false;
+  bool exiting_scene       = false;
   bool relocated           = false;
   bool relocated_left_side = false;
   bool recompute_onsurf    = false;
@@ -272,7 +274,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     std::cout << " to out -> surface " << isurf << " hit at dist = " << dist << " -> ";
 #endif
     Vector3D<Real_t> onsurf_crt = local + dist * localdir;
-
+    is_scene_surface            = surf.IsSceneSurface();
     // We need to check frame intersection
     // This is an exiting surface for in_state
     // First check the frame of the current state on this surface
@@ -287,34 +289,31 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       auto const &framedsurf = exit_side.GetSurface(ind, surfdata);
       if (framedsurf.fState != in_navind) continue;
       inframe = framedsurf.fNeverCheck ? true : framedsurf.InsideFrame(onsurf_crt, surfdata);
+      if (inframe && framedsurf.fLogicId) {
+        // Frame cross does not guarantee a real surface cross in case of Booleans
+        // For a real exiting, the post-crossing point must be outside the Boolean
+        auto pushedPoint = point + (dist + kPushDistance) * direction;
+        // The logic for the frame that is exited can be set to false without a numerical check
+        auto inside = LogicInside(pushedPoint, in_state, surfdata, framedsurf.fLogicId, false);
+        if (inside) inframe = false;
+      }
       if (inframe) {
         // Find the appropriate surface index
-        surf_index       = framedsurf.fSurfIndex;
-        int parent_frame = framedsurf.fParent;
-        while (parent_frame > 0) {
-          surf_index   = exit_side.GetSurface(parent_frame, surfdata).fSurfIndex;
-          parent_frame = exit_side.GetSurface(parent_frame, surfdata).fParent;
-        }
-        if (framedsurf.fLogicId) {
-          auto pushedPoint = point + (dist + kPushDistance) * direction;
-          // The logic for the frame that is exited can be set to false without a numerical check
-          auto inside = LogicInside(pushedPoint, in_state, surfdata, framedsurf.fLogicId, false);
-#if SURF_NAV_DEBUG > 0
-          if (inside) std::cout << " logic exiting still inside -> ";
-#endif
-          // Frame cross does not guarantee a real surface cross in case of Booleans
-          // For a real exiting, the post-crossing point must be outside the Boolean
-          if (inside) inframe = false;
+        surf_index     = framedsurf.fSurfIndex;
+        int parent_ind = framedsurf.fParent;
+        if (is_scene_surface) {
+          // If this is a scene surface, we, need to navigate to parents to find the correct exiting frame
+          exiting_scene = framedsurf.fState == 0;
+          while (parent_ind >= 0) {
+            auto const &exiting_framedsurf = exit_side.GetSurface(parent_ind, surfdata);
+            parent_ind                     = exiting_framedsurf.fParent;
+            surf_index                     = exiting_framedsurf.fSurfIndex;
+            exiting_scene                  = exiting_framedsurf.fState == 0;
+          }
         }
         break;
       }
     }
-#if SURF_NAV_DEBUG > 0
-    if (inframe)
-      std::cout << " HIT\n";
-    else
-      std::cout << " NOT HIT\n";
-#endif
     if (!inframe) continue;
 
     // the current state is correctly exited, so there is a transition on this surface
@@ -332,19 +331,19 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     // the default next navigation index is the one of the common state for the surface
     out_state.SetNavIndex(vecgeom::NavigationState(surf.fDefaultState).GetNavIndex());
     out_state.SetBoundaryState(true);
-    // Check if a scene is exited on this surface
-    bool is_scene_surface = surf.IsSceneSurface();
-    while (is_scene_surface) {
+    // Check if a scene surface was crossed
+    while (exiting_scene) {
       // exiting a scene volume, we need to find the matching surface in the parent scene
       // this is the surface among the parent state exiting candidates at surf_index
       //
       // Move to parent scene state
       out_state.PopScene();
-      unsigned short parent_scene_id = 0, dummy_id = 0;
       // Get parent scene and state id's
+      unsigned short parent_scene_id = 0, dummy_id = 0;
       out_state.GetSceneId(parent_scene_id, dummy_id);
       auto parent_state_id = out_state.GetId();
-      // Get crossed parent scene common surface and side from exiting candidates
+      // Get crossed parent scene common surface and side from the exiting candidates (ordered by the surf_index of the
+      // scene volume surface)
       auto const &cand_scene  = surfdata.GetCandidates(parent_scene_id, parent_state_id);
       isurfcross              = cand_scene[surf_index];
       char sides_scene        = cand_scene.fSides[surf_index];
@@ -352,15 +351,21 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       auto const &parent_surf = surfdata.fCommonSurfaces[isurfcross];
       // need to schedule converting the onsurf point in the parent scene coordinate system
       recompute_onsurf = true;
+      exiting_scene    = false;
       // Is this still a scene surface?
       is_scene_surface = parent_surf.IsSceneSurface();
       if (is_scene_surface) {
         // Find the first parent frame exited on the side
-        auto const &parent_side  = relocated_left_side ? parent_surf.fLeftSide : parent_surf.fRightSide;
-        int parent_ind           = cand_scene.fFrameInd[surf_index];
-        auto const &parent_frame = parent_side.GetSurface(parent_ind, surfdata);
-        assert(parent_frame.fState == 0 && "exited scene frame is not a top_scene frame");
-        surf_index = parent_frame.fSurfIndex;
+        auto const &parent_side = relocated_left_side ? parent_surf.fLeftSide : parent_surf.fRightSide;
+        int parent_ind          = cand_scene.fFrameInd[surf_index];
+        // The parent frame index should be non-negative
+        assert(parent_ind >= 0 && "Found negative parent frame index while exiting scene");
+        while (parent_ind >= 0) {
+          auto const &parent_framedsurf = parent_side.GetSurface(parent_ind, surfdata);
+          surf_index                    = parent_framedsurf.fSurfIndex;
+          parent_ind                    = parent_framedsurf.fParent;
+          exiting_scene                 = parent_framedsurf.fState == 0;
+        }
       }
     }
     continue; // there may be closer surfaces being crossed
