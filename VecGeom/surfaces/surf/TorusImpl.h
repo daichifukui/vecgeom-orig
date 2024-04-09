@@ -23,7 +23,7 @@ struct SurfaceHelper<SurfaceType::kTorus, Real_t> {
   {
     if (!fTorusData->InsidePhi(point, flip)) return false;
 
-    int flipsign = flip ? -1 : 1;
+    int flipsign = (flip ^ fTorusData->IsFlipped()) ? -1 : 1;
     bool flipped = fTorusData->IsFlipped() ? 1 : 0;
     Real_t rho   = Sqrt(point.x() * point.x() + point.y() * point.y());
     Real_t rTor  = fTorusData->Radius();
