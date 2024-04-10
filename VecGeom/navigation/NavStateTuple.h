@@ -333,7 +333,7 @@ public:
     auto scenes = reinterpret_cast<const unsigned short *>(NavIndAddr(nav_ind + 4));
     scene_id    = scenes[0];
     newscene_id = scenes[1];
-    return (newscene_id > scene_id);
+    return (newscene_id != scene_id);
   }
 
   /// @brief Implementation for getting the scene id for a given navigation tuple
@@ -914,7 +914,7 @@ public:
       unsigned short scene_id = 0, newscene_id = 0;
       nav_tuple = GetNavTupleImpl(fNavTuple, i);
       GetSceneIdImpl(nav_tuple, scene_id, newscene_id);
-      if (scene_id > last_scene) {
+      if (scene_id != last_scene) {
         printf(" | ");
         last_scene = scene_id;
       }
@@ -982,7 +982,7 @@ public:
     for (int i = 0; i <= level; ++i) {
       auto nav_tuple = GetNavTupleImpl(fNavTuple, i);
       GetSceneIdImpl(nav_tuple, scene_id, newscene_id);
-      if (scene_id < top_scene) continue;
+      if (scene_id != top_scene) continue;
 #ifndef VECCORE_CUDA
       auto vol = At(i);
       printf("/%s", vol ? vol->GetLabel().c_str() : "TOP_SCENE");
