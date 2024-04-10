@@ -264,7 +264,6 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
       if (detect_overlaps && !exit_surf.overlap && out_state.GetState() != 0) {
         NavigationState true_state;
         if (exit_surf.common_id != -1) {
-
           true_state = out_state;
           vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, true_state, exit_surf);
         }
