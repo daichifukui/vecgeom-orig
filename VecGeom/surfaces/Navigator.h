@@ -92,7 +92,7 @@ VECCORE_ATT_HOST_DEVICE int CheckFramesEntering(int isurf, bool left_side, vecge
     if (framedsurf.fLogicId) {
       auto pushedPoint   = point + (distance + kPushDistance) * direction;
       auto checked_state = in_state;
-      if (common_surface.IsSceneSurface())
+      if (common_surface.IsSceneSurface() && checked_state.GetNavIndex() > 0)
         checked_state.PushScene(framedsurf.fState);
       else
         checked_state.SetNavIndex(framedsurf.fState);
@@ -657,8 +657,8 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       exit_surf.overlap   = framedsurf.fOverlapping ? 1 : 0;
       exit_surf.common_id = isurf;
 
-      // Set top exit state to default state, this could have previously been set to a different state by a exiting surface
-      // that is further away than this entering surface
+      // Set top exit state to default state, this could have previously been set to a different state by a exiting
+      // surface that is further away than this entering surface
       top_exit_state = surf.fDefaultState;
 
       // This surface is certainly hit because the parent frame is hit
@@ -737,7 +737,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
         auto const &entry_side = relocated_left_side ? surf.fLeftSide : surf.fRightSide;
         auto const &framedsurf = entry_side.GetSurface(iframe, surfdata);
         if (framedsurf.fOverlapping) exit_surf.overlap = 1; // mark for overlap
-        if (surf.IsSceneSurface())
+        if (surf.IsSceneSurface() && out_state.GetNavIndex() > 0)
           out_state.PushScene(framedsurf.fState);
         else {
           out_state.SetNavIndex(framedsurf.fState);
