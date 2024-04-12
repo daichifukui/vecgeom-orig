@@ -398,6 +398,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   bool exiting             = false;
   bool is_scene_surface    = false;
   bool exiting_scene       = false;
+  bool exited_scene        = false;
   bool relocated           = false;
   bool relocated_left_side = false;
   bool recompute_onsurf    = false;
@@ -533,6 +534,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     out_state.SetBoundaryState(true);
     // Check if a scene surface was crossed
     while (exiting_scene) {
+      exited_scene = true;
       // exiting a scene volume, we need to find the matching surface in the parent scene
       // this is the surface among the parent state exiting candidates at surf_index
       //
@@ -720,8 +722,10 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
                                         direction, onsurf, surfdata);
 
       if (iframe < 0) {
-        relocated    = true;
-        auto top_ind = top_exit_state;
+        relocated = true;
+        // if we crossed a scene we need to set to the default state of the entering common surface on the new scene,
+        // otherwise we need to set to the top exit state
+        auto top_ind = exited_scene ? surf_check.fDefaultState : top_exit_state;
         if (exiting) {
           if ((top_ind == 0) && (surf_check.GetSceneId() > 0))
             out_state.PopScene();
