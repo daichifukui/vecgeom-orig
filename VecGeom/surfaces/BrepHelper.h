@@ -987,34 +987,47 @@ public:
       }
     };
 
+    // Lambda for adding the surface to the entering candidates of a state
+    auto addSurfToEnteringCand = [&](size_t isurf, NavIndex_t state) {
+      auto const &surf = fCPUdata.fCommonSurfaces[isurf];
+      if (fVerbose > 0) printf("===== CS %ld:\n", isurf);
+      //  Add surface as entering candidate for the provided state
+      int state_id             = vecgeom::NavigationState::GetIdImpl(state);
+      auto &candidatesEntering = fCPUdata.GetCandidatesEntering(surf.GetSceneId(), state_id);
+      // The surface may be already added in the list of candidates, check that
+      // if (std::find(candidatesEntering.begin(), candidatesEntering.end(), isurf) != candidatesEntering.end()) {
+      auto &frameIndEntering = fCPUdata.GetFrameIndEntering(surf.GetSceneId(), state_id);
+      auto &sidesEntering    = fCPUdata.GetSidesEntering(surf.GetSceneId(), state_id);
+      // Check which sides contain surfaces of daughters
+      char sides = 0;
+      if (surf.fLeftSide.fNsurf) sides |= kLside;
+      if (surf.fRightSide.fNsurf) sides |= kRside;
+      candidatesEntering.push_back(isurf);
+      frameIndEntering.push_back(-1); // means this state is the default for isurf
+      sidesEntering.push_back(sides);
+      if (fVerbose > 0) {
+        if (state == surf.fDefaultState)
+          printf("  added to entering of def state on scene %d: ", surf.GetSceneId());
+        else
+          printf("  added to entering of top Boolean state on scene %d: ", surf.GetSceneId());
+        vecgeom::NavigationState::PrintTopImpl(state);
+        int j = 0;
+        printf("candEntering:   ");
+        for (auto candidate : candidatesEntering)
+          printf("  %d: %d ", j++, candidate);
+        printf("\n");
+      }
+    };
+
     // loop over all common surfaces and add their index in the appropriate list
     for (size_t isurf = 1; isurf < fCPUdata.fCommonSurfaces.size(); ++isurf) {
       auto const &surf = fCPUdata.fCommonSurfaces[isurf];
-      if (fVerbose > 0) printf("===== CS %ld:\n", isurf);
-      if (!surf.IsSceneSurface()) {
-        //  Add surface as entering candidate for the default surface state
-        vecgeom::NavigationState state(surf.fDefaultState);
-        int state_id             = state.GetId();
-        auto &candidatesEntering = fCPUdata.GetCandidatesEntering(surf.GetSceneId(), state_id);
-        auto &frameIndEntering   = fCPUdata.GetFrameIndEntering(surf.GetSceneId(), state_id);
-        auto &sidesEntering      = fCPUdata.GetSidesEntering(surf.GetSceneId(), state_id);
-        // Check which sides contain surfaces of daughters
-        char sides = 0;
-        if (surf.fLeftSide.fNsurf) sides |= kLside;
-        if (surf.fRightSide.fNsurf) sides |= kRside;
-        candidatesEntering.push_back(isurf);
-        frameIndEntering.push_back(-1); // means this state is the default for isurf
-        sidesEntering.push_back(sides);
-        if (fVerbose > 0) {
-          printf("  added to entering of def state on scene %d: ", surf.GetSceneId());
-          state.PrintTop();
-          int j = 0;
-          printf("candEntering:   ");
-          for (auto candidate : candidatesEntering)
-            printf("  %d: %d ", j++, candidate);
-          printf("\n");
-        }
-      }
+      addSurfToEnteringCand(isurf, surf.fDefaultState);
+      // In case the top surface defining the common surface is Boolean, the surface
+      // may be visible from the corresponding Boolean in non-convex.
+      auto const &topSurf = fCPUdata.fFramedSurf[surf.fLeftSide.GetTopSurfaceIndex()];
+      if (topSurf.fLogicId && !surf.IsSceneSurface()) addSurfToEnteringCand(isurf, topSurf.fState);
+
       // Add to side states
       addSurfToSideStates(isurf, kLside);
       addSurfToSideStates(isurf, kRside);
