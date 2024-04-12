@@ -401,6 +401,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   bool relocated           = false;
   bool relocated_left_side = false;
   bool recompute_onsurf    = false;
+  NavIndex_t top_exit_state;
 
   constexpr Real_t kPushDistance = 1000 * vecgeom::kToleranceDist<Real_t>;
   Vector3D<Real_t> onsurf;
@@ -476,15 +477,31 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
         // Find the appropriate surface index
         surf_index     = framedsurf.fSurfIndex;
         int parent_ind = framedsurf.fParent;
-        if (is_scene_surface) {
-          // If this is a scene surface, we, need to navigate to parents to find the correct exiting frame
-          exiting_scene = framedsurf.fState == 0;
-          while (parent_ind >= 0) {
-            auto const &exiting_framedsurf = exit_side.GetSurface(parent_ind, surfdata);
-            parent_ind                     = exiting_framedsurf.fParent;
-            surf_index                     = exiting_framedsurf.fSurfIndex;
-            exiting_scene                  = exiting_framedsurf.fState == 0;
+
+        // reset top exit state to default state
+        top_exit_state = surf.fDefaultState;
+        exiting_scene  = (is_scene_surface) && (framedsurf.fState == 0);
+        // We need to navigate to parents to find the correct exiting frame:
+        // In case of a boolean parent frame, this frame is not necessarily exited since the parent frame could be a
+        // virtual prolongation of the outer surface exiting the boolean. Furthermore, the highest exiting frame is
+        // needed for exiting scene surfaces
+        while (parent_ind >= 0) {
+          auto const &exiting_framedsurf = exit_side.GetSurface(parent_ind, surfdata);
+          // for a boolean parent surface we need to do a full logic check whether the boolean is actually exited
+          if (exiting_framedsurf.fLogicId) {
+            auto pushedPoint = point + (dist + kPushDistance) * direction;
+            vecgeom::NavigationState boolean_state;
+            boolean_state.SetNavIndex(vecgeom::NavigationState(exiting_framedsurf.fState).GetNavIndex());
+            auto inside = LogicInside(pushedPoint, boolean_state, surfdata, exiting_framedsurf.fLogicId, false);
+            if (inside) {
+              // boolean is not exited, top_exit_frame is not the boolean itself but the current frame
+              top_exit_state = exiting_framedsurf.fState;
+              break;
+            }
           }
+          parent_ind    = exiting_framedsurf.fParent;
+          surf_index    = exiting_framedsurf.fSurfIndex;
+          exiting_scene = (is_scene_surface) && (exiting_framedsurf.fState == 0);
         }
         // safe exit surf information for exiting surfaces of the lowest frame exited
         exit_surf.frame_id  = ind;
@@ -508,8 +525,11 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     // backup exited state
     out_state = in_state;
     out_state.SetLastExited();
-    // the default next navigation index is the one of the common state for the surface
-    out_state.SetNavIndex(vecgeom::NavigationState(surf.fDefaultState).GetNavIndex());
+
+    // set navigation state to top exit state which is either the surf.fDefaultState or a boolean in case an exiting
+    // frame was found that does not exit through the default state but stays within the boolean solid
+    out_state.SetNavIndex(top_exit_state);
+
     out_state.SetBoundaryState(true);
     // Check if a scene surface was crossed
     while (exiting_scene) {
@@ -637,6 +657,10 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       exit_surf.overlap   = framedsurf.fOverlapping ? 1 : 0;
       exit_surf.common_id = isurf;
 
+      // Set top exit state to default state, this could have previously been set to a different state by a exiting surface
+      // that is further away than this entering surface
+      top_exit_state = surf.fDefaultState;
+
       // This surface is certainly hit because the parent frame is hit
       found               = true;
       exiting             = false;
@@ -697,7 +721,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
 
       if (iframe < 0) {
         relocated    = true;
-        auto top_ind = vecgeom::NavigationState(surf_check.fDefaultState).GetNavIndex();
+        auto top_ind = top_exit_state;
         if (exiting) {
           if ((top_ind == 0) && (surf_check.GetSceneId() > 0))
             out_state.PopScene();
