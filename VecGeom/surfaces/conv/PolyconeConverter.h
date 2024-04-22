@@ -19,7 +19,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
 {
   using RingMask_t = RingMask<Real_t>;
   using ZPhiMask_t = ZPhiMask<Real_t>;
-  using Vector3D   = vecgeom::Vector3D<Real_t>;
+  using Vector3D   = vecgeom::Vector3D<vecgeom::Precision>;
 
   LogicExpressionCPU
       logic; // top & bottom & [rmin] & rmax & (dphi < 180) ? sphi * ephi : sphi | ephi  auto rmin1 = cone.GetRmin1();
@@ -35,7 +35,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
   bool smallerPi = dphi < (vecgeom::kPi - vecgeom::kTolerance);
 
   int isurf;
-  Real_t surfdata[2];
+  vecgeom::Precision surfdata[2];
 
   // We need angles in degrees for transformations
   auto sphid = vecgeom::kRadToDeg * sphi;
