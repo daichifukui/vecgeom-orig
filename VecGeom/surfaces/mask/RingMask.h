@@ -15,13 +15,14 @@ struct RingMask {
   AngleVector<Real_t> vecEPhi; ///< Cartesian coordinates of vectors that represents the end of the phi-cut.
 
   RingMask() = default;
-  RingMask(Real_t rmin, Real_t rmax, bool isFullCircle, Real_t sphi = Real_t{0}, Real_t ephi = Real_t{0})
-      : rangeR(rmin, rmax), isFullCirc(isFullCircle)
+  template <typename Real_i>
+  RingMask(Real_i rmin, Real_i rmax, bool isFullCircle, Real_i sphi = Real_i{0}, Real_i ephi = Real_i{0})
+      : rangeR(static_cast<Real_t>(rmin), static_cast<Real_t>(rmax)), isFullCirc(isFullCircle)
   {
     // If there is no Phi cut, we needn't wotty about phi vectors.
     if (isFullCirc) return;
-    vecSPhi.Set(vecgeom::Cos(sphi), vecgeom::Sin(sphi));
-    vecEPhi.Set(vecgeom::Cos(ephi), vecgeom::Sin(ephi));
+    vecSPhi.Set(static_cast<Real_t>(vecgeom::Cos(sphi)), static_cast<Real_t>(vecgeom::Sin(sphi)));
+    vecEPhi.Set(static_cast<Real_t>(vecgeom::Cos(ephi)), static_cast<Real_t>(vecgeom::Sin(ephi)));
   };
 
   /// @brief Fills extents in X and Y for the ring mask

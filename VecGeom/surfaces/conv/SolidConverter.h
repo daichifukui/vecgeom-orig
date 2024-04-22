@@ -123,7 +123,7 @@ template <typename Real_t>
 bool CreateScaledSurfaces(vecgeom::UnplacedScaledShape const &scaled, int logical_id)
 {
   auto const &vec_scale = scaled.GetScale().Scale();
-  if (!ApproxEqualVector(vec_scale, vecgeom::Vector3D<Real_t>{1, 1, -1})) {
+  if (!ApproxEqualVector(vec_scale, vecgeom::Vector3D<vecgeom::Precision>{1, 1, -1})) {
     VECGEOM_LOG(error) << "UnplacedScaledShape having scale " << vec_scale << " not supported";
     return false;
   }

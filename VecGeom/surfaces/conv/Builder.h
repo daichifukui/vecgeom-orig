@@ -8,7 +8,7 @@ namespace vgbrep {
 namespace builder {
 
 template <typename Real_t>
-UnplacedSurface CreateUnplacedSurface(SurfaceType type, Real_t *data = nullptr, bool flip = false)
+UnplacedSurface CreateUnplacedSurface(SurfaceType type, vecgeom::Precision *data = nullptr, bool flip = false)
 {
   auto &cpudata = CPUsurfData<Real_t>::Instance();
   switch (type) {
@@ -147,7 +147,8 @@ Frame CreateFrameFromVertices(Container &points, Transformation &trans)
     // Check for rectangular frame
     // The 0->1 vector is aligned with the local Ox
     bool rectangle = ApproxEqualVector(points[1] - points[0], points[2] - points[3]);
-    rectangle &= ApproxEqual((points[1] - points[0]).Dot(points[3] - points[0]), Real_t(0.));
+    rectangle &=
+        ApproxEqual(static_cast<Real_t>((points[1] - points[0]).Dot(points[3] - points[0])), static_cast<Real_t>(0.));
     if (rectangle) {
       auto dx = 0.5 * (points[1] - points[0]).Mag();
       auto dy = 0.5 * (points[3] - points[0]).Mag();
@@ -259,7 +260,7 @@ int CreateLocalSurfaceFromVertices(Container &points, int logical_id)
     auto itrans = CreateLocalTransformation<Real_t>(transformation);
     isurf = builder::CreateLocalSurface<Real_t>(CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar), frame, itrans);
   } else { // creating Arb4 surface
-    Real_t surfdata[10];
+    vecgeom::Precision surfdata[10];
     surfdata[0] = points[0].x();
     surfdata[1] = points[0].y();
     surfdata[2] = points[0].z();
