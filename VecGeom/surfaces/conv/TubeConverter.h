@@ -38,7 +38,7 @@ bool CreateTubeSurfaces(vecgeom::UnplacedTube const &tube, int logical_id)
   bool smallerPi = dphi < (vecgeom::kPi - vecgeom::kTolerance);
 
   int isurf;
-  Real_t surfdata[2];
+  vecgeom::Precision surfdata[2];
 
   // We need angles in degrees for transformations
   auto sphid = vecgeom::kRadToDeg * sphi;
