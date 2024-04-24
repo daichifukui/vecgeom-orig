@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <VecGeom/base/Transformation3D.h>
+#include <VecGeom/base/Transformation3DMP.h>
 #include <VecGeom/base/Vector2D.h>
 #include <VecGeom/base/Vector3D.h>
 #include <VecGeom/volumes/kernel/GenericKernels.h>
@@ -16,6 +17,8 @@ using Vector3D = vecgeom::Vector3D<Real_t>;
 template <typename Real_t>
 using Vector2D       = vecgeom::Vector2D<Real_t>;
 using Transformation = vecgeom::Transformation3D;
+template <typename Real_t>
+using TransformationMP = vecgeom::Transformation3DMP<Real_t>;
 
 using logic_int = int;
 

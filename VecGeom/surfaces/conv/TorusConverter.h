@@ -78,7 +78,8 @@ bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
       builder::CreateFrame<Real_t>(FrameType::kRing,
                                    RingMask_t{rmin, rmax, /*fullcircle=*/true, static_cast<vecgeom::Precision>(0),
                                               static_cast<vecgeom::Precision>(360)}),
-      builder::CreateLocalTransformation<Real_t>({rtor * std::cos(sphi), rtor * std::sin(sphi), 0, sphid, 90, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>(
+          {rtor * std::cos(sphi), rtor * std::sin(sphi), 0, sphid, 90, 0}));
   if (halfCut) builder::GetSurface<Real_t>(isurf).fEmbedding = false;
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(land);
@@ -91,7 +92,8 @@ bool CreateTorusSurfaces(vecgeom::UnplacedTorus2 const &torus, int logical_id)
       builder::CreateFrame<Real_t>(FrameType::kRing,
                                    RingMask_t{rmin, rmax, /*fullcircle=*/true, static_cast<vecgeom::Precision>(0),
                                               static_cast<vecgeom::Precision>(360)}),
-      builder::CreateLocalTransformation<Real_t>({rtor * std::cos(ephi), rtor * std::sin(ephi), 0, ephid, -90, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>(
+          {rtor * std::cos(ephi), rtor * std::sin(ephi), 0, ephid, -90, 0}));
   if (halfCut) builder::GetSurface<Real_t>(isurf).fEmbedding = false;
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(smallerPi ? land : lor);
