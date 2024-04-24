@@ -35,7 +35,7 @@ bool CreateEllipticalTubeSurfaces(vecgeom::UnplacedEllipticalTube const &tube, i
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
       builder::CreateFrame<Real_t>(FrameType::kWindow, WindowMask_t{tube.GetDx(), tube.GetDy()}),
-      builder::CreateLocalTransformation<Real_t>({0, 0, tube.GetDz(), 0, 0, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, tube.GetDz(), 0, 0, 0}));
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   // Make the surface "logical"
   assert(isurf >= 0);
@@ -47,7 +47,7 @@ bool CreateEllipticalTubeSurfaces(vecgeom::UnplacedEllipticalTube const &tube, i
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
       builder::CreateFrame<Real_t>(FrameType::kWindow, WindowMask_t{tube.GetDx(), tube.GetDy()}),
-      builder::CreateLocalTransformation<Real_t>({0, 0, -tube.GetDz(), 0, 180, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, -tube.GetDz(), 0, 180, 0}));
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   // Make the surface "logical"
   assert(isurf >= 0);
