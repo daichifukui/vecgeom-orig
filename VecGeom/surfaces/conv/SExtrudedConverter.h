@@ -222,7 +222,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
   LogicExpressionCPU logic;
   int isurf;
 
-  vecgeom::Transformation3D transformation;
+  vecgeom::Transformation3DMP<Real_t> transformation;
   std::vector<Vector3> vertices;
   std::vector<Vector3> triangle_var;
   Vector3 vert1 = {0., 0., 0.};
@@ -423,7 +423,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
   // bottom virtual surface
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar), Frame{FrameType::kNoFrame},
-      builder::CreateLocalTransformation<Real_t>({0, 0, shell.GetLowerZ(), 0, 180, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, shell.GetLowerZ(), 0, 180, 0}));
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(isurf);
   logic.push_back(land);
@@ -431,7 +431,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
   // top virtual surface
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar), Frame{FrameType::kNoFrame},
-      builder::CreateLocalTransformation<Real_t>({0, 0, shell.GetUpperZ(), 0, 0, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, shell.GetUpperZ(), 0, 0, 0}));
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(isurf);
 

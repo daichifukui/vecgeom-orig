@@ -50,14 +50,14 @@ bool CreateConeSurfaces(vecgeom::UnplacedCone const &cone, int logical_id)
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
       builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin2, rmax2, fullCirc, sphi, ephi}),
-      builder::CreateLocalTransformation<Real_t>({0, 0, dz, 0, 0, 0}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, dz, 0, 0, 0}));
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(isurf);
   // surface at -Dz
   isurf = builder::CreateLocalSurface<Real_t>(
       builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
       builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin1, rmax1, fullCirc, sphi, ephi}),
-      builder::CreateLocalTransformation<Real_t>({0, 0, -dz, 0, 180, -sphid - ephid}));
+      builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, -dz, 0, 180, -sphid - ephid}));
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   logic.push_back(land);
   logic.push_back(isurf);

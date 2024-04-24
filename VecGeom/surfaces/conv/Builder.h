@@ -3,6 +3,8 @@
 
 #include <VecGeom/surfaces/base/CpuTypes.h>
 
+#include <initializer_list>
+
 namespace vgbrep {
 
 namespace builder {
@@ -81,8 +83,18 @@ Frame CreateFrame(FrameType type, TriangleMask<Real_t> const &mask)
   return Frame(type, id);
 }
 
+template <typename Real_t, typename Real_i>
+int CreateLocalTransformation(std::initializer_list<Real_i> values)
+{
+  TransformationMP<Real_t> trans(values);
+  auto &cpudata = CPUsurfData<Real_t>::Instance();
+  int id        = cpudata.fLocalTrans.size();
+  cpudata.fLocalTrans.push_back(trans);
+  return id;
+}
+
 template <typename Real_t>
-int CreateLocalTransformation(Transformation const &trans)
+int CreateLocalTransformation(TransformationMP<Real_t> const &trans)
 {
   auto &cpudata = CPUsurfData<Real_t>::Instance();
   int id        = cpudata.fLocalTrans.size();
@@ -138,7 +150,7 @@ void AddLogicToShell(int logical_id, LogicExpressionCPU &logic)
 /// @param points Vector of points
 /// @return Created frame. If this has the type kNoFrame, the user must abort framed surface creation
 template <typename Real_t, typename Container>
-Frame CreateFrameFromVertices(Container &points, Transformation &trans)
+Frame CreateFrameFromVertices(Container &points, TransformationMP<Real_t> &trans)
 {
   if (points.size() == 3)
     return CreateFrame<Real_t>(FrameType::kTriangle, TriangleMask<Real_t>{points[0].x(), points[0].y(), points[1].x(),
@@ -170,7 +182,7 @@ Frame CreateFrameFromVertices(Container &points, Transformation &trans)
 /// @return Transformation moving a surface from the (XOY) plane to the final position. The container will hold the
 /// input points transformed with the inverse transformation, lying in the (XOY) plane
 template <typename Real_t, typename Container>
-vecgeom::Transformation3D TransformationFromPlanarPoints(Container &points)
+vecgeom::Transformation3DMP<Real_t> TransformationFromPlanarPoints(Container &points)
 {
   using Vector3 = vecgeom::Vector3D<Real_t>;
 
@@ -198,8 +210,8 @@ vecgeom::Transformation3D TransformationFromPlanarPoints(Container &points)
   Vector3 zref = normal;
   Vector3 xref = (points[(istart + 1) % npoints] - points[istart]).Unit();
   Vector3 yref = zref.Cross(xref);
-  vecgeom::Transformation3D transformation(center[0], center[1], center[2], xref[0], yref[0], zref[0], xref[1], yref[1],
-                                           zref[1], xref[2], yref[2], zref[2]);
+  vecgeom::Transformation3DMP<Real_t> transformation(center[0], center[1], center[2], xref[0], yref[0], zref[0],
+                                                     xref[1], yref[1], zref[1], xref[2], yref[2], zref[2]);
   // Convert points to the local frame
   for (int i = 0; i < npoints; ++i) {
     Vector3 local = transformation.Transform(points[i]);
