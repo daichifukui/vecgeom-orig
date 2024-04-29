@@ -230,8 +230,8 @@ public:
 
   // CHECK THIS IF WE NEED BOTH WITH MP and WITHOUT MP INPUT OR ONLY THIS ONE FIXME
   template <typename Real_i>
-  VECCORE_ATT_HOST_DEVICE
-  bool ApproxEqual(Transformation3DMP<Real_i> const &rhs, Real_i tolerance = kToleranceDist<Real_i>) const
+  VECCORE_ATT_HOST_DEVICE bool ApproxEqual(Transformation3DMP<Real_i> const &rhs,
+                                           Real_i tolerance = kToleranceDist<Real_i>) const
   {
     auto const data1 = &tx_;
     auto const data2 = &rhs.tx_;
@@ -401,9 +401,9 @@ public:
   void SetProperties()
   {
     fHasTranslation = (fabs(tx_) > kTolerance || fabs(ty_) > kTolerance || fabs(tz_) > kTolerance) ? true : false;
-    fHasRotation    = (fabs(rxx_) - 1. > kTolerance) || (fabs(ryx_) > kTolerance) || (fabs(rzx_) > kTolerance) ||
-                           (fabs(rxy_) > kTolerance) || (fabs(ryy_) - 1. > kTolerance) || (fabs(rzy_) > kTolerance) ||
-                           (fabs(rxz_) > kTolerance) || (fabs(ryz_) > kTolerance) || (fabs(rzz_) - 1. > kTolerance)
+    fHasRotation    = (fabs(rxx_ - 1.) > kTolerance) || (fabs(ryx_) > kTolerance) || (fabs(rzx_) > kTolerance) ||
+                           (fabs(rxy_) > kTolerance) || (fabs(ryy_ - 1.) > kTolerance) || (fabs(rzy_) > kTolerance) ||
+                           (fabs(rxz_) > kTolerance) || (fabs(ryz_) > kTolerance) || (fabs(rzz_ - 1.) > kTolerance)
                           ? true
                           : false;
     fIdentity       = !fHasTranslation && !fHasRotation;
