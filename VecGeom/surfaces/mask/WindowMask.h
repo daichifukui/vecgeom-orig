@@ -77,6 +77,17 @@ struct WindowMask {
       return vecCore::math::Max(sx, sy, safetySurf);
     }
   }
+
+  /// @brief Safe distance from a point assumed inside the window
+  /// @details Used on host only for frame checks
+  /// @param local Projected point in local coordinates
+  /// @return Safe distance
+  Real_t SafetyInside(Vector3D<Real_t> const &local) const
+  {
+    Real_t sx = vecCore::math::Min(local[0] - rangeU[0], rangeU[1] - local[0]);
+    Real_t sy = vecCore::math::Max(local[1] - rangeV[0], rangeV[1] - local[1]);
+    return vecCore::math::Min(sx, sy);
+  }
 };
 
 } // namespace vgbrep

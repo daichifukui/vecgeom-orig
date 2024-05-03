@@ -69,6 +69,9 @@ enum class SurfaceType : char { kPlanar, kCylindrical, kConical, kSpherical, kTo
 ///< kQuadrilateral <- planar quadrilateral in xy-plane
 enum class FrameType : char { kNoFrame, kRangeZ, kRing, kZPhi, kRangeSph, kWindow, kTriangle, kQuadrilateral };
 
+///< Segment-segment intersection types
+enum class SegmentIntersect : char { kNoIntersect, kEmbedding, kEmbedded, kOverlap, kIntersect, kEqual };
+
 // Aliases for different usages of Vec2D.
 template <typename Real_t>
 using Range = Vector2D<Real_t>;
@@ -78,6 +81,101 @@ using AngleVector = Vector2D<Real_t>;
 
 template <typename Real_t>
 using Point2D = Vector2D<Real_t>;
+
+template <typename Real_t>
+struct Circle2D {
+  Real_t fR;          ///< Circle radius
+  Point2D<Real_t> fC; ///< Center
+  Circle2D(Real_t r, Point2D<Real_t> const &center) : fR{r}, fC{center} {}
+};
+
+template <typename Real_t>
+struct Segment2D {
+  Point2D<Real_t> fP1;
+  Point2D<Real_t> fP2;
+  Vector2D<Real_t> fV;
+  bool fDegen{false};
+
+  Segment2D(Point2D<Real_t> const &p1, Point2D<Real_t> const &p2)
+  {
+    fP1    = p1;
+    fP2    = p2;
+    fV     = fP2 - fP1;
+    fDegen = fV.Mag2() < vecgeom::kToleranceDistSquared<Real_t>;
+  }
+
+  /// @brief Segment intersection with a circle.
+  /// @param circle Circle to check against
+  /// @return Intersection result. Can be kEmbedded, kIntersect or kNoIntersect
+  SegmentIntersect Intersect(Circle2D<Real_t> const &circle)
+  {
+    Vector2D<Real_t> v1 = circle.fC - fP1;
+    Vector2D<Real_t> v2 = circle.fC - fP2;
+    bool inside1        = false;
+    bool inside2        = false;
+    if (v1.Dot(fV) < vecgeom::MakePlusTolerant<true, Real_t>(0) ||
+        v2.Dot(fV) > vecgeom::MakeMinusTolerant<true, Real_t>(0)) {
+      // One of the segment points is the closest to the circle center (includes the degen case)
+      // Check the inside of each point and compare them
+      inside1 = v1.Mag() < vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR);
+      inside2 = v2.Mag() < vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR);
+      if (inside1 && inside2) return SegmentIntersect::kEmbedded;
+      if (inside1 ^ inside2) return SegmentIntersect::kIntersect;
+      return SegmentIntersect::kNoIntersect;
+    }
+    // There is a point on the segment closest to the center (no degen here)
+    auto saf = std::abs(v1.CrossZ(fV)) / fV.Mag();
+    if (saf > vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR)) return SegmentIntersect::kNoIntersect;
+    // The closest point is inside the circle
+    inside1 = v1.Mag() < vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR);
+    inside2 = v2.Mag() < vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR);
+    if (inside1 && inside2) return SegmentIntersect::kEmbedded;
+    return SegmentIntersect::kIntersect;
+  }
+
+  /// @brief Intersection with another segment
+  /// @param other Other segment
+  /// @return Intersection type
+  SegmentIntersect Intersect(Segment2D<Real_t> const &other)
+  {
+    // Return kNoIntersect if one of the segments is degenerated
+    if (fDegen || other.fDegen) return SegmentIntersect::kNoIntersect;
+    auto v12  = other.fP2 - fP1;
+    auto s    = v12.CrossZ(other.fV);
+    auto t    = v12.CrossZ(fV);
+    auto norm = fV.CrossZ(other.fV);
+    if (std::abs(norm) < vecgeom::kToleranceDist<Real_t>) {
+      // the segments are parallel
+      if (std::abs(s) < vecgeom::kToleranceDist<Real_t>) {
+        // the segments are colinear
+        auto inv_vsq = Real_t(1) / fV.Dot(fV);
+        auto t1      = inv_vsq * fV.Dot(other.fP1 - fP1);
+        auto t2      = inv_vsq * fV.Dot(other.fP2 - fP1);
+        if (t1 > t2) std::swap(t1, t2);
+        if (t1 > vecgeom::MakeMinusTolerant<true, Real_t>(1) || t2 < vecgeom::MakePlusTolerant<true, Real_t>(0))
+          return SegmentIntersect::kNoIntersect;
+        if (std::abs(t1) < vecgeom::kToleranceDist<Real_t> &&
+            std::abs(t2 - Real_t(1)) < vecgeom::kToleranceDist<Real_t>)
+          return SegmentIntersect::kEqual;
+        if (t1 > vecgeom::MakeMinusTolerant<true, Real_t>(0) && t2 < vecgeom::MakePlusTolerant<true, Real_t>(1))
+          return SegmentIntersect::kEmbedding;
+        if (t1 < vecgeom::MakePlusTolerant<true, Real_t>(0) && t2 > vecgeom::MakeMinusTolerant<true, Real_t>(1))
+          return SegmentIntersect::kEmbedded;
+        return SegmentIntersect::kOverlap;
+      } else
+        // The segments are parallel
+        return SegmentIntersect::kNoIntersect;
+    }
+    s /= norm;
+    t /= norm;
+    if (s > vecgeom::MakePlusTolerant<true, Real_t>(0) && s < vecgeom::MakeMinusTolerant<true, Real_t>(1) &&
+        t > vecgeom::MakePlusTolerant<true, Real_t>(0) && t < vecgeom::MakeMinusTolerant<true, Real_t>(1))
+      // The segments are crossing in range
+      return SegmentIntersect::kIntersect;
+    // No intersection in range
+    return SegmentIntersect::kNoIntersect;
+  }
+};
 
 /// @brief Data for cylindrical and spherical surfaces
 /// @tparam Real_t Storage type
