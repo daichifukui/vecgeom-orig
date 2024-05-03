@@ -20,35 +20,6 @@
 
 namespace vgbrep {
 
-template <typename T>
-char const *to_cstring(T type)
-{
-  return nullptr;
-}
-
-template <>
-char const *to_cstring<SurfaceType>(SurfaceType type)
-{
-  static const char *const data[] = {"planar", "cylindrical", "conical", "spherical", "torus", "arb4"};
-  assert(size_t(type) * sizeof(const char *) < sizeof(data));
-  return data[static_cast<int>(type)];
-}
-
-template <>
-char const *to_cstring<bool>(bool type)
-{
-  if (type) return "true";
-  return "false";
-}
-
-template <>
-char const *to_cstring<FrameType>(FrameType type)
-{
-  static const char *const data[] = {"no_frame", "rangeZ", "ring", "z_phi", "rangeSph", "window", "triangle", "quad"};
-  assert(size_t(type) * sizeof(const char *) < sizeof(data));
-  return data[static_cast<int>(type)];
-}
-
 template <typename Real_t>
 class BrepHelper {
   using SurfData_t     = SurfData<Real_t>;
@@ -177,7 +148,14 @@ public:
         for (int i = 0; i < parent_ind; ++i) {
           auto &child_frame = fCPUdata.fFramedSurf[side.fSurfaces[i]];
           auto navind       = child_frame.fState;
-          if (vecgeom::NavigationState::IsDescendentImpl(navind, parent_navind)) child_frame.fParent = parent_ind;
+          if (vecgeom::NavigationState::IsDescendentImpl(navind, parent_navind)) {
+            // Check if the frame is embedded in the parent
+            if (fCPUdata.IsEmbedding(parent_frame, child_frame)) {
+              child_frame.fParent = parent_ind;
+            }
+            // For the moment setting the parent anyway
+            child_frame.fParent = parent_ind;
+          }
         }
       }
       side.fNumParents = num_parents;

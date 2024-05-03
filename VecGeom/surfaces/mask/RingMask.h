@@ -88,6 +88,14 @@ struct RingMask {
     window.rangeV.Set(ymin, ymax);
   }
 
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  bool HasRmin() const { return rangeR[0] > vecgeom::MakePlusTolerant<true, Real_t>(0); }
+
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  bool IsConvex() const { return !HasRmin() && vecSPhi.CrossZ(vecEPhi) > Real_t(0); }
+
   /// @brief Check if local point is in the radius range
   /// @param local Point in local coordinates
   /// @return Point inside range
@@ -139,7 +147,7 @@ struct RingMask {
   {
     valid       = true;
     Real_t rho  = local.Perp(); // still a square root, but less registers/branching
-    Real_t safR = vecCore::math::Max(rangeR[0] - rho, rho - rangeR[1]);
+    Real_t safR = HasRmin() ? vecCore::math::Max(rangeR[0] - rho, rho - rangeR[1]) : rho - rangeR[1];
     if (isFullCirc || InsidePhi(local[0], local[1]))
 #ifdef SURF_ACCURATE_SAFETY
       return vecCore::math::Sqrt(safetySurf * safetySurf + safR * safR);
@@ -153,6 +161,25 @@ struct RingMask {
 #else
     return vecCore::math::Max(safetySurf, safR, safPhi);
 #endif
+  }
+
+  /// @brief Safe distance from a point assumed inside the window
+  /// @details Used on host only for frame checks
+  /// @param local Projected point in local coordinates
+  /// @return Safe distance
+  Real_t SafetyInside(Vector3D<Real_t> const &local) const
+  {
+    Real_t rho  = local.Perp();
+    Real_t safR = HasRmin() ? vecCore::math::Min(rangeR[1] - rho, rho - rangeR[0]) : rangeR[1] - rho;
+    safR        = vecCore::math::Max(safR, Real_t(0));
+    if (isFullCirc) return safR;
+    AngleVector<Real_t> localAngle{local[0], local[1]};
+    auto saf1     = (vecSPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(vecSPhi.CrossZ(localAngle), Real_t(0))
+                                                          : vecgeom::InfinityLength<Real_t>();
+    auto saf2     = (vecEPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(localAngle.CrossZ(vecEPhi), Real_t(0))
+                                                          : vecgeom::InfinityLength<Real_t>();
+    Real_t safPhi = vecCore::math::Min(saf1, saf2);
+    return vecCore::math::Min(safR, safPhi);
   }
 };
 
