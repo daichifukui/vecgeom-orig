@@ -477,7 +477,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     // Compute distance to the unplaced surface
     auto dist =
         DistanceToUnplaced(local_scene, localdir_scene, surfdata, isurf, sides, true, left_side, surfhit, onsurf_crt);
-    if (!surfhit || dist < -vecgeom::kTolerance || dist >= distance) continue;
+    if (!surfhit || dist < -vecgeom::kToleranceDist<Real_t> || dist >= distance) continue;
     auto const &surf = surfdata.fCommonSurfaces[isurf];
     is_scene_surface = surf.IsSceneSurface();
     // We need to check frame intersection

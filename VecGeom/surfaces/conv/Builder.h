@@ -198,13 +198,14 @@ vecgeom::Transformation3DMP<Real_t> TransformationFromPlanarPoints(Container &po
     auto b          = points[(i + 2) % npoints] - points[(i + 1) % npoints];
     auto a_cross_b  = a.Cross(b);
     auto cross_mag2 = a_cross_b.Mag2();
-    if (cross_mag2 > cross_mag2_max) {
+    if (cross_mag2 > cross_mag2_max + cross_mag2_max * vecgeom::kToleranceDistSquared<Real_t>) {
       normal         = a_cross_b.Unit();
       istart         = i;
       cross_mag2_max = cross_mag2;
     }
   }
-  assert(cross_mag2_max > vecgeom::kToleranceSquared && "TransformationFromPlanarPoints: degenerated polygon");
+  assert(cross_mag2_max > vecgeom::kToleranceDistSquared<Real_t> &&
+         "TransformationFromPlanarPoints: degenerated polygon");
   center *= 1. / npoints;
 
   Vector3 zref = normal;
