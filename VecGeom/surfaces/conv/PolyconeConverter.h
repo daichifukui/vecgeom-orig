@@ -6,8 +6,6 @@
 
 #include <VecGeom/volumes/Polycone.h>
 
-#include <iomanip> // for std::setprecision
-
 namespace vgbrep {
 namespace conv {
 
@@ -68,8 +66,6 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
     if (rmax1 - rmin1 == vecgeom::kConeTolerance) rmax1 = rmin1 + vecgeom::kToleranceCone<Real_t>;
     if (rmax2 - rmin2 == vecgeom::kConeTolerance) rmax2 = rmin2 + vecgeom::kToleranceCone<Real_t>;
 
-    std::cout << std::setprecision(16) << " rmin1 " << rmin1 << " rmax1 " << rmax1 << " rmin2 " << rmin2 << " rmax2 "
-              << rmax2 << std::endl;
     // construct top and bottom surfaces:
     // if there are previous or following sections, the top and bottom surface consist
     // of up to two rings (inner and outer ring). All of those are real surfaces

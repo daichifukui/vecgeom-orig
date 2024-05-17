@@ -1171,10 +1171,10 @@ private:
       }
 
       // Check if the surfaces may be flipped because of Boolean negation
-      if (s1.fLogicId * s2.fLogicId == 0) {
+      if ((s1.fLogicId == 0) || (s2.fLogicId == 0)) {
         flip_bool = (s1.fLogicId < 0) || (s2.fLogicId < 0);
       } else {
-        flip_bool = s1.fLogicId * s2.fLogicId < 0;
+        flip_bool = (s1.fLogicId < 0) != (s2.fLogicId < 0);
       }
 
       // Check if the 2 surfaces are parallel
