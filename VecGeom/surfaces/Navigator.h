@@ -214,7 +214,7 @@ VECCORE_ATT_HOST_DEVICE int CheckFramesEntering(int isurf, bool left_side, vecge
                                                 NavIndex_t in_navind, bool is_scene, int to_be_checked, Real_t distance,
                                                 Vector3D<Real_t> const &point, Vector3D<Real_t> const &direction,
                                                 Vector3D<Real_t> const &onsurf_local, SurfData<Real_t> const &surfdata,
-                                                bool parent_embedding)
+                                                bool &parent_embedding)
 {
   constexpr char kCheckChildren  = 1;
   constexpr char kCheckParents   = 2;
@@ -868,8 +868,9 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
 
       // Parent frames have been already checked if entering
       auto to_check = exiting ? kCheckAll : kCheckChildren;
+      auto parent_embedding = false;
       auto iframe   = CheckFramesEntering(isurfcross, relocated_left_side, out_state, in_navind, is_scene, to_check,
-                                          distance, point, direction, onsurf, surfdata, /*parent_embedding=*/false);
+                                          distance, point, direction, onsurf, surfdata, parent_embedding);
 
       if (iframe < 0) {
         relocated = true;
@@ -917,10 +918,11 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
             out_state.TopMatrix(scene_trans);
             local_scene = scene_trans.Transform(point + distance * direction);
             onsurf      = surfdata.fGlobalTrans[scene_surf.fTrans].Transform(local_scene);
+            auto parent_embedding = false;
             // Need to check frames up to the index of the first frame pointing to the parent state
             iframe =
                 CheckFramesEntering(isurfcross, relocated_left_side, out_state, in_navind, is_scene, kCheckChildren,
-                                    distance, point, direction, onsurf, surfdata, /*parent_embedding=*/false);
+                                    distance, point, direction, onsurf, surfdata, parent_embedding);
           }
         }
       }
