@@ -556,6 +556,7 @@ struct SurfData {
 
   int fNglobalTrans{0};
   int fNlocalSurf{0};
+  int fNVisibleSurfaces{0};
   int fNglobalSurf{0};
   int fNcylsph{0};
   int fNcone{0};
@@ -609,8 +610,6 @@ struct SurfData {
   logic_int *fLogicList{nullptr};              ///< list of logic expressions per volume
   int *fCandList{nullptr};                     ///< global list of candidate indices
   int *fShellVisibleSurfaceList{nullptr};      ///< List of surfaces of the daughters of a volume
-  int *fShellVisibleSurfaceTransList{nullptr}; ///< List of surface transformations of the daughters of a volume (From
-                                               ///< surface reference frame to the mother volume reference frame)
   int *fShellVisibleSurfacePvolList{nullptr};  ///< Id of the PlacedVolume each visible surface belongs to
   vecgeom::BVH *fBVH{nullptr};                 ///< BVH per volume shell
 

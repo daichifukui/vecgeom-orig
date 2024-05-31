@@ -60,9 +60,9 @@ static __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
     surfData->fShells[i].fLogic.data_ = current_logic;
     current_logic += surfData->fShells[i].fLogic.size();
     surfData->fShells[i].fVisibleSurfaces = current_visible_surface;
-    current_visible_surface += surfData->fShells[i].fNsurf;
+    current_visible_surface += surfData->fShells[i].fNVisibleSurfaces;
     surfData->fShells[i].fVisibleSurfacesPvol = current_visible_surface_pvol;
-    current_visible_surface_pvol += surfData->fShells[i].fNsurf;
+    current_visible_surface_pvol += surfData->fShells[i].fNVisibleSurfaces;
   }
 
   // Write pointers into fCommonSurfaces[i].f{Left,Right}Side.fSurfaces
@@ -182,21 +182,15 @@ public:
 
     // Nota bene: fShells[i].fShellVisibleSurfaceList are backed by the following array
     // and set via BrepCudaManagerFinishTransfer.
-    sizeInBytes = sizeof(surfData.fShellVisibleSurfaceList[0]) * surfData.fNlocalSurf;
+    fSurfDataStaging.fNVisibleSurfaces = surfData.fNVisibleSurfaces;
+    sizeInBytes = sizeof(surfData.fShellVisibleSurfaceList[0]) * surfData.fNVisibleSurfaces;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfaceList, sizeInBytes));
     BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfaceList, surfData.fShellVisibleSurfaceList,
                                sizeInBytes, cudaMemcpyHostToDevice));
 
-    // Nota bene: fShells[i].fShellVisibleSurfaceTransList are backed by the following array
-    // and set via BrepCudaManagerFinishTransfer.
-    sizeInBytes = sizeof(surfData.fShellVisibleSurfaceTransList[0]) * surfData.fNlocalSurf;
-    BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfaceTransList, sizeInBytes));
-    BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfaceTransList, surfData.fShellVisibleSurfaceTransList,
-                               sizeInBytes, cudaMemcpyHostToDevice));
-
     // Nota bene: fShells[i].fShellVisibleSurfacePvolList are backed by the following array
     // and set via BrepCudaManagerFinishTransfer.
-    sizeInBytes = sizeof(surfData.fShellVisibleSurfacePvolList[0]) * surfData.fNlocalSurf;
+    sizeInBytes = sizeof(surfData.fShellVisibleSurfacePvolList[0]) * surfData.fNVisibleSurfaces;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfacePvolList, sizeInBytes));
     BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfacePvolList, surfData.fShellVisibleSurfacePvolList,
                                sizeInBytes, cudaMemcpyHostToDevice));

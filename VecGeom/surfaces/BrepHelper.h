@@ -103,8 +103,6 @@ public:
     fSurfData->fLogicList = nullptr;
     delete[] fSurfData->fShellVisibleSurfaceList;
     fSurfData->fShellVisibleSurfaceList = nullptr;
-    delete[] fSurfData->fShellVisibleSurfaceTransList;
-    fSurfData->fShellVisibleSurfaceTransList = nullptr;
     delete[] fSurfData->fShellVisibleSurfacePvolList;
     fSurfData->fShellVisibleSurfacePvolList = nullptr;
     delete[] fSurfData->fBVH;
@@ -1785,14 +1783,12 @@ private:
     logic_int *current_logic = fSurfData->fLogicList;
 
     // Compute the sum of visible surfaces for all Lvols
-    long visibleSurfacesSum{0};
     for (auto shell : fCPUdata.fShells) {
-      visibleSurfacesSum += shell.fVisibleSurfaces.size();
+      fSurfData->fNVisibleSurfaces += shell.fVisibleSurfaces.size();
     }
 
-    fSurfData->fShellVisibleSurfaceList      = new int[visibleSurfacesSum];
-    fSurfData->fShellVisibleSurfaceTransList = new int[visibleSurfacesSum];
-    fSurfData->fShellVisibleSurfacePvolList  = new int[visibleSurfacesSum];
+    fSurfData->fShellVisibleSurfaceList      = new int[fSurfData->fNVisibleSurfaces];
+    fSurfData->fShellVisibleSurfacePvolList  = new int[fSurfData->fNVisibleSurfaces];
 
     int *currentVisibleSurface      = fSurfData->fShellVisibleSurfaceList;
     int *currentVisibleSurfacePvol  = fSurfData->fShellVisibleSurfacePvolList;
