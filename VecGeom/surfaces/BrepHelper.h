@@ -899,10 +899,12 @@ public:
     std::vector<vecgeom::LogicalVolume const *> lvols;
     vecgeom::GeoManager::Instance().GetAllLogicalVolumes(lvols);
     for (auto logical_volume : lvols) {
-      // Get the address allocated for this shell's BVH
-      vecgeom::BVH* BVHaddr = &(fSurfData->fBVH[fSurfData->fShells[logical_volume->id()].fBVH]);
-      // Initialize the BVH
-      new(BVHaddr) vecgeom::BVH(*logical_volume, true, fSurfData);
+      // Get the index allocated for this shell's BVH
+      int bvh_index = fSurfData->fShells[logical_volume->id()].fBVH;
+      // Destroy the empty BVH object
+      fSurfData->fBVH[bvh_index].~BVH();
+      // Construct the correct BVH from the logical volume
+      new (&fSurfData->fBVH[bvh_index]) vecgeom::BVH(*logical_volume, true, fSurfData);
     }
 
     ////////////////////////////////////////////////////////////
@@ -1832,8 +1834,7 @@ private:
     }
 
     // Allocate space for the BVHs
-    fSurfData->fBVH = (vecgeom::BVH*)malloc(fSurfData->fNshells * sizeof(vecgeom::BVH));
-    // fSurfData->fBVH = new vecgeom::BVH[fSurfData->fNshells];
+    fSurfData->fBVH = new vecgeom::BVH[fSurfData->fNshells];
   }
 };
 

@@ -35,10 +35,38 @@ class VPlacedVolume;
  * @details BVH instances can be associated with logical volumes to accelerate queries to their child volumes.
  */
 class BVH {
+private:
+  uint fRootId = 0;    ///< Id of the root element this BVH was constructed for
+  int fRootNChild = 0;       ///< Number of children of the root element
+  int *fPrimId{nullptr}; ///< Child volume ids for each BVH node
+  int *fOffset{nullptr}; ///< Offset in @c fPrimId for first child of each BVH node
+  int *fNChild{nullptr}; ///< Number of children for each BVH node
+  AABB *fNodes{nullptr}; ///< AABBs of BVH nodes
+  AABB *fAABBs{nullptr}; ///< AABBs of children of the BVH root element
+  int fDepth = 0;         ///< Depth of the BVH
+
 public:
+  // Default constructor
+  BVH()
+    : fRootId(0),
+      fRootNChild(0),
+      fPrimId(nullptr),
+      fOffset(nullptr),
+      fNChild(nullptr),
+      fNodes(nullptr),
+      fAABBs(nullptr),
+      fDepth(0) {}
+
+  int GetRootNChild() { return fRootNChild; };
+  int GetDepth() { return fDepth; };
+  const int *GetPrimId() { return fPrimId; };
+  const int *GetOffset() { return fOffset; };
+  const int *GetNChild() { return fNChild; };
+  const AABB *GetAABBs() { return fAABBs; };
+  const AABB *GetNodes() { return fNodes; };
+
   /** Maximum depth. */
   static constexpr int BVH_MAX_DEPTH = 32;
-
   /**
    * Constructor.
    * @param volume Pointer to logical volume for which the BVH will be created.
@@ -336,14 +364,6 @@ public:
     } while (ptr > stack);
   }
 
-  int GetRootNChild() { return fRootNChild; };
-  int GetDepth() { return fDepth; };
-  const int *GetPrimId() { return fPrimId; };
-  const int *GetOffset() { return fOffset; };
-  const int *GetNChild() { return fNChild; };
-  const AABB *GetAABBs() { return fAABBs; };
-  const AABB *GetNodes() { return fNodes; };
-
 private:
   enum class ConstructionAlgorithm : unsigned int;
   /**
@@ -361,15 +381,6 @@ private:
    * contains only a single child volume.
    */
   void ComputeNodes(unsigned int id, int *first, int *last, unsigned int nodes, ConstructionAlgorithm);
-
-  uint const fRootId;       ///< Id of the root element this BVH was constructed for
-  int fRootNChild;    ///< Number of children of the root element
-  int *fPrimId;             ///< Child volume ids for each BVH node
-  int *fOffset;             ///< Offset in @c fPrimId for first child of each BVH node
-  int *fNChild;             ///< Number of children for each BVH node
-  AABB *fNodes;             ///< AABBs of BVH nodes
-  AABB *fAABBs;             ///< AABBs of children of the BVH root element
-  int fDepth;               ///< Depth of the BVH
 };
 
 } // namespace VECGEOM_IMPL_NAMESPACE

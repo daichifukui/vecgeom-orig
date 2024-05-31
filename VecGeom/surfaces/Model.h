@@ -612,7 +612,7 @@ struct SurfData {
   int *fShellVisibleSurfaceTransList{nullptr}; ///< List of surface transformations of the daughters of a volume (From
                                                ///< surface reference frame to the mother volume reference frame)
   int *fShellVisibleSurfacePvolList{nullptr};  ///< Id of the PlacedVolume each visible surface belongs to
-  vecgeom::BVH *fBVH;                          ///< BVH per volume shell
+  vecgeom::BVH *fBVH{nullptr};                 ///< BVH per volume shell
 
   SurfData() = default;
 

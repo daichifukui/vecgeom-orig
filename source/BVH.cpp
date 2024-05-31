@@ -209,11 +209,11 @@ DevicePtr<cuda::BVH> BVH::CopyToGpu(void *addr) const
 BVH::~BVH()
 {
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-  if (fPrimId) delete[] fPrimId;
-  if (fOffset) delete[] fOffset;
-  if (fNChild) delete[] fNChild;
-  if (fNodes) delete[] fNodes;
-  if (fAABBs) delete[] fAABBs;
+  delete[] fPrimId;
+  delete[] fOffset;
+  delete[] fNChild;
+  delete[] fNodes;
+  delete[] fAABBs;
 #endif
 }
 
