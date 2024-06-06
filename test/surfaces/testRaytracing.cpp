@@ -24,6 +24,7 @@
 #include <VecGeom/surfaces/Model.h>
 #include <VecGeom/surfaces/BrepHelper.h>
 #include <VecGeom/surfaces/Navigator.h>
+#include <VecGeom/surfaces/BVHSurfNavigator.h>
 
 using namespace vecgeom;
 // surface model is based on Real_t precision defined in testRaytracing.h
@@ -270,6 +271,8 @@ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_
         start_state.Print();
       }
       auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+
+      // auto distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
 
       // get framed surface data to check surface for overlapping
       auto const &surfdata = BrepHelper::Instance().GetSurfData();

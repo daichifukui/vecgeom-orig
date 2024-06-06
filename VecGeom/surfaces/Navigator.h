@@ -4,6 +4,7 @@
 #include <VecGeom/management/Logger.h>
 #include <VecGeom/surfaces/Model.h>
 #include <VecGeom/surfaces/LogicEvaluator.h>
+// #include <VecGeom/surfaces/BVHSurfNavigator.h>
 #include <VecGeom/navigation/NavigationState.h>
 #include <VecGeom/base/Algorithms.h>
 
@@ -1042,193 +1043,121 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     out_state = out_frame.state;
   }
 
-  // DEBUG: Call BVH to check results
-  auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
-
-  vecgeom::Transformation3D lv_trans;
-  in_state.TopMatrix(lv_trans);
-  auto localpoint = lv_trans.Transform(point);
-  auto localdir   = lv_trans.TransformDirection(direction);
-
-  auto bvhstep            = stepmax;
-  auto hitcandidate_index = BVHSurfNavigator::TestBVHCheckDaughterIntersections(bvh, localpoint, localdir, bvhstep);
-
-  // Now identify the common surface
-  FSlocator fslocator;
-  int CSid{0};
-  auto currentShell = surfdata.fShells[in_state.GetLogicalId()];
-  if (hitcandidate_index < currentShell.fNsurf) {
-    // If the hit candidate is an exiting surface
-    // No need to compute a different navigation state
-    surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, fslocator);
-    CSid = fslocator.GetCSindex();
-
-    /// CheckFramesExiting alternative
-
-    FSlocator exiting_FS = fslocator;
-    // Compute the propagated point, on the surface reference frame
-    auto onsurf_crt = point + bvhstep * direction;
-    // Output parameters
-    Vector3D<Real_t> recomputed_onsurf;
-    NavIndex_t top_exit_state = 0;
-    bool exiting_scene = false;
-    int surf_index = 0;
-    vecgeom::NavigationState out_state;
-
-    // Check whether we are exiting a scene
-    CheckFramesExiting(exiting_FS, in_state, /*Don't re-check hitcandidate*/ true, bvhstep, point,
-                        direction, onsurf_crt, recomputed_onsurf, surfdata, top_exit_state, exiting_scene,
-                        surf_index, out_state);
-
-    if(exiting_scene)
-    {
-      // If we are exiting a scene, we need to relocate to the parent scene
-      while (exiting_scene) {
-        Vector3D<Real_t> recomputed_onsurf;
-        exited_scene = true;
-        // Get the exit frame locator in the parent scene
-        out_state.PopScene();
-        surfdata.SceneToTouchableLocator(out_state, surf_index, exiting_FS);
-        // Find the hit frame on the parent scene side
-        bool inframe = CheckFramesExiting(exiting_FS, out_state, true, bvhstep, point,
-                                    direction, onsurf_crt, recomputed_onsurf, surfdata,
-                                    top_exit_state, exiting_scene, surf_index, out_state);
-        assert(inframe == true);
-        isurfcross          = exiting_FS.GetCSindex();
-        relocated_left_side = !exiting_FS.IsLeftSide();
-        recompute_onsurf    = true;
-      }
-      // Update the FSlocator
-      fslocator = exiting_FS;
-    }
-
-    // Update the CS id in case it changed
-    CSid = fslocator.GetCSindex();
-
-  } else {
-
-    auto entering_index   = hitcandidate_index - currentShell.fNsurf;
-    auto local_surface_id = currentShell.fVisibleSurfaces[entering_index];
-    auto framed_surface   = surfdata.fLocalSurf[local_surface_id];
-    auto pvol_id          = currentShell.fVisibleSurfacesPvol[entering_index];
-    // Get the placed volume the hit candidate belongs to
-    auto pvol = vecgeom::NavigationState::ToPlacedVolume(pvol_id);
-    // Create a copy of the navigation state
-    auto pvol_navstate(in_state);
-    // Get the navigation state of the daughter
-    pvol_navstate.Push(pvol);
-
-    surfdata.SceneToTouchableLocator(pvol_navstate, framed_surface.fSurfIndex, fslocator);
-    CSid = fslocator.GetCSindex();
-  }
-
-  // Print the candidate
-  // printf("BVH candidate CS: %d\n", CSid);
-
-  // if (bvhstep != vecgeom::kInfLength)
-  //   printf("// BVH Step: %lf\n", bvhstep);
-  // else
-  //   printf("// BVH Step: Inf\n");
-
-  if (found) {
-    // printf("Nav candidate CS: %d\n", isurfcross);
-    // if (distance == vecgeom::kInfLength)
-    //   printf("// Nav Step: Inf\n");
-    // else
-    //   printf("// Nav Step: %lf\n", distance);
-    // printf("--------\n");
-
-    if(abs(distance - bvhstep) > 10E-9)
-    {
-      printf("Wrong step:\n");
-      printf("BVH candidate CS: %d\n", CSid);
-      if (bvhstep != vecgeom::kInfLength)
-        printf("BVH Step: %lf\n", bvhstep);
-      else
-        printf("BVH Step: Inf\n");
-      printf("Nav candidate CS: %d\n", isurfcross);
-      printf("Nav Step: %lf\n", distance);
-      // printf("%s\n", vecgeom::NavStateTuple::ToPlacedVolume(in_state.GetId())->GetLabel().c_str());
-    }
-
-    if (!relocated) {
-      // do the relocation on the entering side
-      auto const &surf_check = surfdata.fCommonSurfaces[isurfcross];
-      if (recompute_onsurf) {
-        // Moving to a parent scene, we need to recompute the local point on surface
-        scene_trans.Clear();
-        if (exiting)
-          exited_state.SceneMatrix(scene_trans);
-        else
-          out_state.TopMatrix(scene_trans);
-        local_scene = scene_trans.Transform(point + distance * direction);
-        onsurf      = surfdata.fGlobalTrans[surf_check.fTrans].Transform(local_scene);
-      }
-
-      // Parent frames have been already checked if entering
-      auto to_check         = exiting ? kCheckAll : kCheckChildren;
-      auto parent_embedding = false;
-      auto iframe = CheckFramesEntering(isurfcross, relocated_left_side, out_state, in_navind, is_scene, to_check,
-                                        distance, point, direction, onsurf, surfdata, parent_embedding);
-
-      if (iframe < 0) {
-        relocated = true;
-        // if we crossed a scene we need to set to the default state of the entering common surface on the new scene,
-        // otherwise we need to set to the top exit state
-        auto top_ind = exited_scene ? surf_check.fDefaultState : top_exit_state;
-        if (exiting) {
-          if ((top_ind == 0) && (surf_check.GetSceneId() > 0))
-            out_state.PopScene();
-          else {
-            out_state.SetNavIndex(top_ind);
-          }
-        }
-      }
-
-      while (!relocated && iframe >= 0) {
-        //  Found a crossed frame
-        auto const &surf       = surfdata.fCommonSurfaces[isurfcross];
-        auto const &entry_side = relocated_left_side ? surf.fLeftSide : surf.fRightSide;
-        auto const &framedsurf = entry_side.GetSurface(iframe, surfdata);
-        if (framedsurf.fState) {
-          if (surf.IsSceneSurface() && out_state.GetNavIndex() > 0)
-            out_state.PushScene(framedsurf.fState);
-          else {
-            out_state.SetNavIndex(framedsurf.fState);
-          }
-        }
-        // We may have entered a new scene, so we need to search the scene surface
-        relocated = true;
-        if (framedsurf.fSceneCS > 0) {
-          // We have entered a new scene, first get to the TOP_SCENE frame
-          isurfcross             = framedsurf.fSceneCS;
-          relocated_left_side    = framedsurf.fSceneCSind > 0 ? true : false;
-          auto const &scene_surf = surfdata.fCommonSurfaces[isurfcross];
-          // If there are only parent frames on the left side, we can complete relocation
-          auto const &scene_side = relocated_left_side ? scene_surf.fLeftSide : scene_surf.fRightSide;
-
-          // We need to search the daughter states only, if none we have already the solution
-          // If the crossed scene frame is non-embedding, daughter frames will not be parented to it
-          // but they need to be checked nonetheless
-          if (scene_side.HasChildren()) {
-            relocated = false;
-            // Recompute onsurf
-            scene_trans.Clear();
-            out_state.TopMatrix(scene_trans);
-            local_scene           = scene_trans.Transform(point + distance * direction);
-            onsurf                = surfdata.fGlobalTrans[scene_surf.fTrans].Transform(local_scene);
-            auto parent_embedding = false;
-            // Need to check frames up to the index of the first frame pointing to the parent state
-            iframe =
-                CheckFramesEntering(isurfcross, relocated_left_side, out_state, in_navind, is_scene, kCheckChildren,
-                                    distance, point, direction, onsurf, surfdata, parent_embedding);
-          }
-        }
-      }
-    } // end relocation
-  }
   // Fix the out_state if pointing to a 0 scene
   if (out_state.GetSceneLevel() > 0 && out_state.GetNavIndex() == 0) out_state.PopScene();
+
+  // // DEBUG: Call BVH to check results
+  // auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
+
+  // vecgeom::Transformation3D lv_trans;
+  // in_state.TopMatrix(lv_trans);
+  // auto localpoint = lv_trans.Transform(point);
+  // auto localdir   = lv_trans.TransformDirection(direction);
+
+  // auto bvhstep            = stepmax;
+  // auto hitcandidate_index = BVHSurfNavigator::TestBVHCheckDaughterIntersections(bvh, localpoint, localdir, bvhstep);
+
+  // // Now identify the common surface
+  // FSlocator fslocator;
+  // int CSid{0};
+  // auto currentShell = surfdata.fShells[in_state.GetLogicalId()];
+  // if (hitcandidate_index < currentShell.fNsurf) {
+  //   // If the hit candidate is an exiting surface
+  //   // No need to compute a different navigation state
+  //   surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, fslocator);
+  //   CSid = fslocator.GetCSindex();
+
+  //   /// CheckFramesExiting alternative
+
+  //   FSlocator exiting_FS = fslocator;
+  //   // Compute the propagated point
+  //   auto onsurf_crt = point + bvhstep * direction;
+  //   // Output parameters
+  //   Vector3D<Real_t> recomputed_onsurf;
+  //   NavIndex_t top_exit_state = 0;
+  //   bool exiting_scene = false;
+  //   int surf_index = 0;
+  //   vecgeom::NavigationState out_state;
+
+  //   // Check whether we are exiting a scene
+  //   CheckFramesExiting(exiting_FS, in_state, /*Don't re-check hitcandidate*/ true, bvhstep, point,
+  //                       direction, onsurf_crt, recomputed_onsurf, surfdata, top_exit_state, exiting_scene,
+  //                       surf_index, out_state);
+
+  //   if(exiting_scene)
+  //   {
+  //     // If we are exiting a scene, we need to relocate to the parent scene
+  //     while (exiting_scene) {
+  //       Vector3D<Real_t> recomputed_onsurf;
+  //       // Get the exit frame locator in the parent scene
+  //       out_state.PopScene();
+  //       surfdata.SceneToTouchableLocator(out_state, surf_index, exiting_FS);
+  //       // Find the hit frame on the parent scene side
+  //       bool inframe = CheckFramesExiting(exiting_FS, out_state, true, bvhstep, point,
+  //                                   direction, onsurf_crt, recomputed_onsurf, surfdata,
+  //                                   top_exit_state, exiting_scene, surf_index, out_state);
+  //       assert(inframe == true);
+  //       CSid          = exiting_FS.GetCSindex();
+  //       relocated_left_side = !exiting_FS.IsLeftSide();
+  //     }
+  //     // Update the FSlocator
+  //     fslocator = exiting_FS;
+  //   }
+
+  //   // Debug
+  //   // Relocate on the other side of the CS
+  //   // If nothing on the other side no need to relocate
+  //   if (surfdata.GetSide(fslocator).fNsurf != 0)
+  //   {
+  //     fslocator.state = out_state;
+  //     // Seek and cross entering frames
+  //     FSlocator out_frame;
+  //     EnterCS(fslocator, point, direction, bvhstep, onsurf_crt, out_frame);
+  //     auto iframe = fslocator.frame_id;
+  //     if (iframe >= 0) {
+  //       out_state = out_frame.state;
+  //     }
+  //   }
+  //   // Update the returned FSlocator (Debug)
+  //   hit_FS = fslocator;
+
+  // } else {
+
+  //   auto entering_index   = hitcandidate_index - currentShell.fNsurf;
+  //   auto local_surface_id = currentShell.fVisibleSurfaces[entering_index];
+  //   auto framed_surface   = surfdata.fLocalSurf[local_surface_id];
+  //   auto pvol_id          = currentShell.fVisibleSurfacesPvol[entering_index];
+  //   // Get the placed volume the hit candidate belongs to
+  //   auto pvol = vecgeom::NavigationState::ToPlacedVolume(pvol_id);
+  //   // Create a copy of the navigation state
+  //   auto pvol_navstate(in_state);
+  //   // Get the navigation state of the daughter
+  //   pvol_navstate.Push(pvol);
+
+  //   surfdata.SceneToTouchableLocator(pvol_navstate, framed_surface.fSurfIndex, fslocator);
+  //   CSid = fslocator.GetCSindex();
+
+  //   // // Seek and cross entering frames
+  //   // // Bootstrap the temporary frame locator with the hit CS side
+  //   FSlocator out_frame;
+  //   // Compute the propagated point
+  //   auto onsurf_crt = point + bvhstep * direction;
+  //   EnterCS(fslocator, point, direction, bvhstep, onsurf_crt, out_frame);
+  //   hit_FS = fslocator;
+  // }
+
+  // if(abs(distance - bvhstep) > 10E-9)
+  // {
+  //   printf("Wrong step:\n");
+  //   printf("BVH candidate CS: %d\n", CSid);
+  //   if (bvhstep != vecgeom::kInfLength)
+  //     printf("BVH Step: %lf\n", bvhstep);
+  //   else
+  //     printf("BVH Step: Inf\n");
+  //   printf("Nav candidate CS: %d\n", isurfcross);
+  //   printf("Nav Step: %lf\n", distance);
+  // }
+
   return distance;
 }
 
@@ -1327,6 +1256,22 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
           closest_surf = isurf;
         }
       } else {
+        // DEBUG
+        // printf("// NAV UPDATE EXITING: %lf\n", safetyFrame);
+        // Vector3D<Precision> min;
+        // Vector3D<Precision> max;
+        // topframe.fFrame.Extent3D(min, max, surfdata);
+        // printf("// NAV: Surface Bounding Box, Surface coordinates\n");
+        // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+        //             min[0], min[1], min[2],
+        //             max[0], max[1], max[2]);
+        // printf("// NAV: Initial point, Surface coordinates: (%lf, %lf, %lf)\n", local[0], local[1], local[2]);
+        // printf("auto p = TPolyMarker3D();\n");
+        // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+        //         \rp.SetMarkerStyle(20);\n\
+        //         \rp.SetMarkerSize(1.0);\n\
+        //         \rp.Draw();\n", local[0], local[1], local[2]);
+        //////////////////////////////////////////////////////////////
         safety       = safetyFrame;
         closest_surf = isurf;
       }
@@ -1357,6 +1302,26 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
     bool right_side       = (sides & kRside) > 0;
     bool check_both_sides = left_side && right_side;
     bool visibility       = !left_side ^ flipped;
+
+    /////////////////////////////////////////////////////////////////////
+    // DEBUG
+
+    // Vector3D<Precision> min;
+    // Vector3D<Precision> max;
+    // topframe.fFrame.Extent3D(min, max, surfdata);
+    // printf("// Surface Bounding Box, Surface coordinates\n");
+    // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+    //             min[0], min[1], min[2],
+    //             max[0], max[1], max[2]);
+    // printf("// Initial point, Surface coordinates:");
+    // printf("auto p = TPolyMarker3D();\n");
+    // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+    //         \rp.SetMarkerStyle(20);\n\
+    //         \rp.SetMarkerSize(1.0);\n\
+    //         \rp.Draw();\n", local[0], local[1], local[2]);
+
+    /////////////////////////////////////////////////////////////////////
+
     // Compute signed closest distance to surface. The closest projected point on surface is computed, except for:
     // - negative safety (coming from the wrong side)
     // - exiting framed surfaces for which fUseSurfSafety is true
@@ -1400,45 +1365,50 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
       if (iparent == num_parents) break;
     }
     if (safety > safetyParent) {
+      // DEBUG
+      // printf("// NAV UPDATE ENTERING: %lf\n", safetyParent);
+      // Vector3D<Precision> min;
+      // Vector3D<Precision> max;
+      // topframe.fFrame.Extent3D(min, max, surfdata);
+      // printf("// NAV: Surface Bounding Box, Surface coordinates\n");
+      // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+      //             min[0], min[1], min[2],
+      //             max[0], max[1], max[2]);
+      // printf("// NAV: Initial point, Surface coordinates: (%lf, %lf, %lf)\n", local[0], local[1], local[2]);
+      // printf("auto p = TPolyMarker3D();\n");
+      // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+      //         \rp.SetMarkerStyle(20);\n\
+      //         \rp.SetMarkerSize(1.0);\n\
+      //         \rp.Draw();\n", local[0], local[1], local[2]);
+      //////////////////////////////////////////////////////////////
       safety       = safetyParent;
       closest_surf = isurf;
     }
   }
 
-  // DEBUG: Call BVH to check results
-  auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
+  // DEBUG: Call BVH to check results  
+  // auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
 
-  vecgeom::Transformation3D lv_trans;
-  in_state.TopMatrix(lv_trans);
-  auto localpoint = lv_trans.Transform(point);
+  // vecgeom::Transformation3D lv_trans;
+  // in_state.TopMatrix(lv_trans);
+  // auto localpoint = lv_trans.Transform(point);
+  // // auto localpoint = lv_trans.InverseTransform(point);
 
-  auto bvh_safety = BVHSurfNavigator::TestBVHComputeSafety(bvh, localpoint, vecgeom::InfinityLength<Real_t>());
+  // auto bvh_safety = BVHSurfNavigator::TestBVHComputeSafety(bvh, localpoint, vecgeom::InfinityLength<Real_t>());
 
-  if (bvh_safety != vecgeom::kInfLength)
-    printf("BVH Safety: %lf\n", bvh_safety);
-  else
-    printf("BVH Safety: Inf\n");
-  if (safety == vecgeom::kInfLength)
-    printf("Nav Safety: Inf\n");
-  else
-    printf("Nav Safety: %lf\n", safety);
-  printf("--------\n");
-
-  // if(abs(distance - bvhstep) > 10E-9)
+  // if(abs(bvh_safety - safety) > 10E-9)
   // {
-  //   printf("Wrong step:\n");
-  //   printf("BVH candidate CS: %d\n", CSid);
-  //   if (bvhstep != vecgeom::kInfLength)
-  //     printf("BVH Step: %lf\n", bvhstep);
-  //   else
-  //     printf("BVH Step: Inf\n");
-  //   printf("Nav candidate CS: %d\n", isurfcross);
-  //   printf("Nav Step: %lf\n", distance);
+  //   printf("Wrong safety:\n");
+  //   printf("-point {%lf,%lf,%lf} -direction {1,0,0}\n", point[0], point[1], point[2]);
+  //   printf("BVH Safety: %lf\n", bvh_safety);
+  //   printf("Nav Safety: %lf\n", safety);
   //   // printf("%s\n", vecgeom::NavStateTuple::ToPlacedVolume(in_state.GetId())->GetLabel().c_str());
   // }
 
   return safety;
 }
+
+//-point {,,} -direction {,,}
 
 } // namespace protonav
 } // namespace vgbrep

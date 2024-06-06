@@ -230,6 +230,9 @@ public:
         for (int i = 0; i < fNChild[id]; ++i) {
           const int prim = fPrimId[fOffset[id] + i];
           if (fAABBs[prim].Safety(localpoint) < safety) {
+
+            // printf("// BVH Call, AABB safety: %lf\n", fAABBs[prim].Safety(localpoint));
+
             const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
             if (dist < safety) safety = dist;
           }

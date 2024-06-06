@@ -373,6 +373,20 @@ struct FramedSurface {
     if (fTrans) localpoint = surfdata.fGlobalTrans[fTrans].Transform(point);
     return fFrame.Safety(localpoint, safetySurf, surfdata, valid);
   }
+
+  /// @brief Calculate the shortest distance (or an underestimate) from a point on the surface
+  ///  to the surface frame.
+  /// @tparam Real_t Precision type for parameters
+  /// @param point Point on the surface, in the surface reference frame
+  /// @param safetySurf Safety to the surface
+  /// @param surfdata Surface data storage
+  /// @return Combined safety surface+frame
+  template <typename Real_t>
+  VECCORE_ATT_HOST_DEVICE Real_t LocalSafetyFrame(Vector3D<Real_t> const &point, Real_t safetySurf,
+                                             SurfData<Real_t> const &surfdata, bool &valid) const
+  {
+    return fFrame.Safety(point, safetySurf, surfdata, valid);
+  }
 };
 
 /// @brief A list of candidate surfaces
