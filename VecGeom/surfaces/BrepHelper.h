@@ -689,8 +689,7 @@ public:
 
         // Create the surface in the current scene using the local navigation index in the scene
         int id_surf = fCPUdata.fFramedSurf.size();
-        fCPUdata.fFramedSurf.push_back(
-            {lsurf.fSurface, lsurf.fFrame, trans_id, nav_ind, lsurf.fNeverCheck});
+        fCPUdata.fFramedSurf.push_back({lsurf.fSurface, lsurf.fFrame, trans_id, nav_ind, lsurf.fNeverCheck});
         auto &framed_surf      = fCPUdata.fFramedSurf[id_surf];
         framed_surf.fLogicId   = lsurf.fLogicId;
         framed_surf.fSurfIndex = lsurf.fSurfIndex;
@@ -1787,11 +1786,11 @@ private:
       fSurfData->fNVisibleSurfaces += shell.fVisibleSurfaces.size();
     }
 
-    fSurfData->fShellVisibleSurfaceList      = new int[fSurfData->fNVisibleSurfaces];
-    fSurfData->fShellVisibleSurfacePvolList  = new int[fSurfData->fNVisibleSurfaces];
+    fSurfData->fShellVisibleSurfaceList     = new int[fSurfData->fNVisibleSurfaces];
+    fSurfData->fShellVisibleSurfacePvolList = new int[fSurfData->fNVisibleSurfaces];
 
-    int *currentVisibleSurface      = fSurfData->fShellVisibleSurfaceList;
-    int *currentVisibleSurfacePvol  = fSurfData->fShellVisibleSurfacePvolList;
+    int *currentVisibleSurface     = fSurfData->fShellVisibleSurfaceList;
+    int *currentVisibleSurfacePvol = fSurfData->fShellVisibleSurfacePvolList;
 
     for (size_t i = 0; i < numShells; ++i) {
       auto const &surfaces         = fCPUdata.fShells[i].fSurfaces;
@@ -1809,19 +1808,19 @@ private:
         fSurfData->fShells[i].fLogic.data_[iitem++] = item;
       current_logic += nlogic;
 
-      auto const &visibleSurfaces      = fCPUdata.fShells[i].fVisibleSurfaces;
-      auto const &visibleSurfacesPvol  = fCPUdata.fShells[i].fVisibleSurfacesPvol;
-      auto nVisibleSurf                = visibleSurfaces.size();
+      auto const &visibleSurfaces     = fCPUdata.fShells[i].fVisibleSurfaces;
+      auto const &visibleSurfacesPvol = fCPUdata.fShells[i].fVisibleSurfacesPvol;
+      auto nVisibleSurf               = visibleSurfaces.size();
       // Init number of visible surfaces in shell
       fSurfData->fShells[i].fNVisibleSurfaces = nVisibleSurf;
       // Copy indices corresponding to this shell to surfData
       for (size_t isurf = 0; isurf < nVisibleSurf; isurf++) {
-        currentVisibleSurface[isurf]      = visibleSurfaces[isurf];
-        currentVisibleSurfacePvol[isurf]  = visibleSurfacesPvol[isurf];
+        currentVisibleSurface[isurf]     = visibleSurfaces[isurf];
+        currentVisibleSurfacePvol[isurf] = visibleSurfacesPvol[isurf];
       }
       // Set the members of this shell to point to the newly copied data
-      fSurfData->fShells[i].fVisibleSurfaces      = currentVisibleSurface;
-      fSurfData->fShells[i].fVisibleSurfacesPvol  = currentVisibleSurfacePvol;
+      fSurfData->fShells[i].fVisibleSurfaces     = currentVisibleSurface;
+      fSurfData->fShells[i].fVisibleSurfacesPvol = currentVisibleSurfacePvol;
       // Move the pointers in surfData for the next shell
       currentVisibleSurface += nVisibleSurf;
       currentVisibleSurfacePvol += nVisibleSurf;

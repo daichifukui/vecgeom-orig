@@ -74,16 +74,14 @@ public:
                                    int numOfSlices);
 
   // static void TransformBoundingBox(ABBox_s &lower, ABBox_s &upper, Transformation3DMP<Precision> const &transf);
-  
-  template<typename Transformation>
+
+  template <typename Transformation>
   static void TransformBoundingBox(ABBox_s &lower, ABBox_s &upper, Transformation const &transf);
 
   static void ComputeSurfaceABBox(vgbrep::FramedSurface const &framedSurface,
-                                       Transformation3DMP<Precision> const &surfaceTransform,
-                                       Transformation3D const &volumeTransform, 
-                                       ABBox_s &lowerc, 
-                                       ABBox_s &upperc,
-                                       vgbrep::SurfData<Precision> const &surfData);
+                                  Transformation3DMP<Precision> const &surfaceTransform,
+                                  Transformation3D const &volumeTransform, ABBox_s &lowerc, ABBox_s &upperc,
+                                  vgbrep::SurfData<Precision> const &surfData);
 
   static ABBoxManager &Instance()
   {
@@ -118,7 +116,7 @@ public:
   }
 
   // Initialize ABBoxes for all registered LogicalVolumes
-  void InitABBoxesForSurfaces(vgbrep::SurfData<Precision> &surfData) 
+  void InitABBoxesForSurfaces(vgbrep::SurfData<Precision> &surfData)
   {
     auto &container = GeoManager::Instance().GetLogicalVolumesMap();
     fVolToSurfaceABBoxesMap.resize(container.size(), nullptr);
@@ -162,7 +160,6 @@ public:
     size = lvol->GetDaughtersp()->size();
     return fVolToABBoxesMap[lvol->id()];
   }
-  
 
   // returns the Container for a given logical volume or nullptr if
   // it does not exist

@@ -10,8 +10,8 @@
 
 namespace vgbrep {
 
-__global__ void FinishBVHCopy(vecgeom::BVH *dBVH, int *dPrimId, int *dOffset, int *dNChild, 
-                            vecgeom::AABB *dAABBs, vecgeom::AABB *dNodes)
+__global__ void FinishBVHCopy(vecgeom::BVH *dBVH, int *dPrimId, int *dOffset, int *dNChild, vecgeom::AABB *dAABBs,
+                              vecgeom::AABB *dNodes)
 {
   if (dBVH == nullptr) {
     printf("Error: Null pointer 'dBVH' encountered in FinishBVHCopy\n");
@@ -50,10 +50,10 @@ static __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
 
   // Write pointers into fShells[i].fSurfaces, fShells[i].fLogic, fShells[i].fShellVisibleSurfaceList,
   // fShells[i].fShellVisibleSurfaceTransList, fShells[i].fShellVisibleSurfacePvolList
-  current                       = surfData->fSurfShellList;
-  current_logic                 = surfData->fLogicList;
-  current_visible_surface       = surfData->fShellVisibleSurfaceList;
-  current_visible_surface_pvol  = surfData->fShellVisibleSurfacePvolList;
+  current                      = surfData->fSurfShellList;
+  current_logic                = surfData->fLogicList;
+  current_visible_surface      = surfData->fShellVisibleSurfaceList;
+  current_visible_surface_pvol = surfData->fShellVisibleSurfacePvolList;
   for (int i = 0; i < surfData->fNshells; i++) {
     surfData->fShells[i].fSurfaces = current;
     current += surfData->fShells[i].fNsurf;
@@ -127,7 +127,7 @@ public:
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fLocalTrans, sizeInBytes));
     BREP_CUDA_CHECK(
         cudaMemcpy(fSurfDataStaging.fLocalTrans, surfData.fLocalTrans, sizeInBytes, cudaMemcpyHostToDevice));
-        
+
     fSurfDataStaging.fNglobalTrans = surfData.fNglobalTrans;
     sizeInBytes                    = sizeof(surfData.fGlobalTrans[0]) * surfData.fNglobalTrans;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fGlobalTrans, sizeInBytes));
@@ -183,7 +183,7 @@ public:
     // Nota bene: fShells[i].fShellVisibleSurfaceList are backed by the following array
     // and set via BrepCudaManagerFinishTransfer.
     fSurfDataStaging.fNVisibleSurfaces = surfData.fNVisibleSurfaces;
-    sizeInBytes = sizeof(surfData.fShellVisibleSurfaceList[0]) * surfData.fNVisibleSurfaces;
+    sizeInBytes                        = sizeof(surfData.fShellVisibleSurfaceList[0]) * surfData.fNVisibleSurfaces;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fShellVisibleSurfaceList, sizeInBytes));
     BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fShellVisibleSurfaceList, surfData.fShellVisibleSurfaceList,
                                sizeInBytes, cudaMemcpyHostToDevice));
@@ -198,32 +198,31 @@ public:
     // Allocate space for the BVHs
     sizeInBytes = sizeof(surfData.fBVH[0]) * surfData.fNshells;
     BREP_CUDA_CHECK(cudaMalloc(&fSurfDataStaging.fBVH, sizeInBytes));
-    BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fBVH, surfData.fBVH,
-                               sizeInBytes, cudaMemcpyHostToDevice));
-    
+    BREP_CUDA_CHECK(cudaMemcpy(fSurfDataStaging.fBVH, surfData.fBVH, sizeInBytes, cudaMemcpyHostToDevice));
+
     // Allocate and copy BVH members
     for (int i = 0; i < surfData.fNshells; ++i) {
-      if(surfData.fShells[i].fNsurf > 0) { // this checks that the BVH is actually populated and not null
-        vecgeom::BVH& hBVH = surfData.fBVH[i];
-        auto dBVH = &(fSurfDataStaging.fBVH[i]);
+      if (surfData.fShells[i].fNsurf > 0) { // this checks that the BVH is actually populated and not null
+        vecgeom::BVH &hBVH = surfData.fBVH[i];
+        auto dBVH          = &(fSurfDataStaging.fBVH[i]);
 
-        int* dPrimId;
-        int* dOffset;
-        int* dNChild;
-        vecgeom::AABB* dNodes;
-        vecgeom::AABB* dAABBs;
+        int *dPrimId;
+        int *dOffset;
+        int *dNChild;
+        vecgeom::AABB *dNodes;
+        vecgeom::AABB *dAABBs;
 
         int rootNChild = hBVH.GetRootNChild();
         if (rootNChild <= 0) {
-            std::ostringstream oss;
-            oss << "Invalid number of root children: " << rootNChild;
-            throw std::logic_error(oss.str());
+          std::ostringstream oss;
+          oss << "Invalid number of root children: " << rootNChild;
+          throw std::logic_error(oss.str());
         }
         int nodes = (2 << hBVH.GetDepth()) - 1;
         if (nodes <= 0) {
-            std::ostringstream oss;
-            oss << "Invalid number of nodes: " << nodes;
-            throw std::logic_error(oss.str());
+          std::ostringstream oss;
+          oss << "Invalid number of nodes: " << nodes;
+          throw std::logic_error(oss.str());
         }
 
         BREP_CUDA_CHECK(cudaMalloc(&dPrimId, hBVH.GetRootNChild() * sizeof(int)));
@@ -237,11 +236,13 @@ public:
           throw std::runtime_error("Memory allocation failed: One or more pointers are null.");
         }
 
-        BREP_CUDA_CHECK(cudaMemcpy(dPrimId, hBVH.GetPrimId(), hBVH.GetRootNChild() * sizeof(int), cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(
+            cudaMemcpy(dPrimId, hBVH.GetPrimId(), hBVH.GetRootNChild() * sizeof(int), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(cudaMemcpy(dOffset, hBVH.GetOffset(), nodes * sizeof(int), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(cudaMemcpy(dNChild, hBVH.GetNChild(), nodes * sizeof(int), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(cudaMemcpy(dNodes, hBVH.GetNodes(), nodes * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
-        BREP_CUDA_CHECK(cudaMemcpy(dAABBs, hBVH.GetAABBs(), hBVH.GetRootNChild() * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(
+            cudaMemcpy(dAABBs, hBVH.GetAABBs(), hBVH.GetRootNChild() * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
 
         // Adjust pointers in the GPU instance
         FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);

@@ -3,6 +3,7 @@
 #include <VecGeom/surfaces/cuda/BrepCudaManager.h>
 #include <VecGeom/surfaces/Model.h>
 #include <VecGeom/surfaces/Navigator.h>
+#include <VecGeom/surfaces/BVHSurfNavigator.h>
 #include <VecGeom/management/BVHManager.h>
 #include <VecGeom/navigation/BVHNavigator.h>
 #include <VecGeom/navigation/LoopNavigator.h>
@@ -131,7 +132,8 @@ __device__ void PropagateRaySolid(int i, Vector3D<Precision> const *points, Vect
 //==================================================================================
 __device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D<Real_t> const *dirs,
                                  NavigationState const *in_states, Precision *length_over_crossings,
-                                 const VPlacedVolume *world, const SurfData *surfdata, bool debug = false)
+                                 const VPlacedVolume *world, const SurfData *surfdata, bool debug = false, 
+                                 bool use_bvh = false)
 {
   if (debug) {
     printf("PropagateRaysSurf debug ray %d:\n", i);
@@ -147,11 +149,23 @@ __device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D
   auto const &dir = dirs[i];
   do {
     exiting_FS.Set(0, 0, 0); // need to reset because the same inner tube surface can be crossed twice in a row
-    auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+    //auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+
+    Real_t distance{0};
+    if(!use_bvh)
+    {
+      distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+    }
+    else
+    {
+      ; //distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+    }
+
     // exiting framed surface marked as overlapping, need to relocate
     if (surfdata->IsFSOverlapping(exiting_FS) && exiting_FS.GetFSindex() != -1) {
       vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, dir, out_state, exiting_FS);
     }
+    
     if (exiting_FS.GetFSindex() == -1) {
       // Extruding overlap detected, relocating to correct starting state
       // Find true location for the crossing point
@@ -188,10 +202,11 @@ __global__ void PropagateRaysSolid(int nrays, Vector3D<Precision> const *points,
 //==================================================================================
 __global__ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_t> const *dirs,
                                   NavigationState const *in_states, Precision *length_over_crossings,
-                                  const VPlacedVolume *world, const SurfData *surfdata)
+                                  const VPlacedVolume *world, const SurfData *surfdata, bool debug = false, 
+                                  bool use_bvh = false)
 {
   for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < nrays; i += blockDim.x * gridDim.x) {
-    PropagateRaySurf(i, points, dirs, in_states, length_over_crossings, world, surfdata);
+    PropagateRaySurf(i, points, dirs, in_states, length_over_crossings, world, surfdata, debug, use_bvh);
   }
 }
 //==================================================================================
@@ -352,9 +367,16 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   // Traversal for the surface model
   timer.Start();
   PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
-                                                 world_dev, surfdata_D);
+                                                 world_dev, surfdata_D, false, false);
   BREP_CUDA_CHECK(cudaDeviceSynchronize());
   auto time_traverse_surf = timer.Stop();
+
+  // Traversal for the surface model with BVH
+  timer.Start();
+  PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
+                                                 world_dev, false, true);
+  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  auto time_traverse_surf_bvh = timer.Stop();
 
   ValidateTraversal<<<initBlocks, initThreads>>>(nrays, points, dirs, points_RT, dirs_RT, origStates,
                                                  length_over_crossings, refLength_over_crossings, num_errors_dist_d,
@@ -365,7 +387,8 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   if (num_errors_dist > 0) std::cout << "CUDA: traversal errors: " << num_errors_dist << "\n";
   if (!debug)
     std::cout << "CUDA: traverse_solids: " << time_traverse_solids
-              << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf
+              << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf 
+              << "  traverse_surf BVH: " << time_traverse_surf_bvh
               << "\n";
 
   num_errors += num_errors_dist;

@@ -246,7 +246,7 @@ void PropagateRaysSolid(int nrays, Vector3D<Precision> const *points, Vector3D<P
 //==================================================================================
 void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_t> const *dirs,
                        NavigationState const *in_states, CrossingSeq *crossings, int idebug = -1, int idebug_step = -1,
-                       bool detect_overlaps = false, int max_cross = vecgeom::kMaximumInt)
+                       bool detect_overlaps = false, int max_cross = vecgeom::kMaximumInt, bool use_bvh = false)
 {
   int ilast        = nrays;
   int istart       = 0;
@@ -270,9 +270,13 @@ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_
         std::cout << "Debugging step " << idebug_step << " starting from state:\n";
         start_state.Print();
       }
-      auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
-
-      // auto distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+      Real_t distance{0};
+      if (!use_bvh) {
+        distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+      } else {
+        ; // distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state,
+          // exiting_FS);
+      }
 
       // get framed surface data to check surface for overlapping
       auto const &surfdata = BrepHelper::Instance().GetSurfData();
@@ -406,13 +410,15 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
 
   auto ref_crossings = new CrossingSeq[nrays];
   auto crossings     = new CrossingSeq[nrays];
+  auto bvh_crossings = new CrossingSeq[nrays];
 
-  int num_errors        = 0;
-  int num_errors_safe   = 0;
-  int num_errors_dist   = 0;
-  int num_better_safety = 0;
-  int num_worse_safety  = 0;
-  int idebug            = (debug && nrays == 1) ? 0 : -1;
+  int num_errors          = 0;
+  int num_errors_safe     = 0;
+  int num_errors_dist     = 0;
+  int num_errors_dist_bvh = 0;
+  int num_better_safety   = 0;
+  int num_worse_safety    = 0;
+  int idebug              = (debug && nrays == 1) ? 0 : -1;
 
   // convert vecgeom::Precision points and dirs to Real_t precision for running the surface model in mixed precision
   auto points_RT = convertVectorArray<Precision, Real_t>(points, nrays);
@@ -483,20 +489,28 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
 
   // Distance computation + relocation for surface model
   timer.Start();
-  PropagateRaysSurf(nrays, points_RT, dirs_RT, origStates, crossings, idebug, /*idebug_step=*/-1, detect_overlaps,
-                    max_cross);
+  PropagateRaysSurf(nrays, points_RT, dirs_RT, origStates, crossings, idebug, /*idebug_step=*/-1, detect_overlaps, vecgeom::kMaximumInt, false);
   auto time_traverse_surf = timer.Stop();
 
+  // Distance computation + relocation for surface model + BVH
+  timer.Start();
+  PropagateRaysSurf(nrays, points_RT, dirs_RT, origStates, bvh_crossings, idebug, /*idebug_step=*/-1, detect_overlaps, vecgeom::kMaximumInt, true);
+  auto time_traverse_surf_bvh = timer.Stop();
+
   // Corectness for traversal
-  num_errors_dist = ValidateCrossing(nrays, points, dirs, points_RT, dirs_RT, origStates, ref_crossings, crossings,
-                                     debug, accept_zeros);
+  num_errors_dist =
+      ValidateCrossing(nrays, points, dirs, points_RT, dirs_RT, origStates, ref_crossings, crossings, debug, accept_zeros);
+  printf("HOST: Validate BVH crossings\n");
+  num_errors_dist_bvh =
+      ValidateCrossing(nrays, points, dirs, points_RT, dirs_RT, origStates, ref_crossings, bvh_crossings, debug, accept_zeros);
 
   num_errors += num_errors_dist;
   if (num_errors_dist > 0) std::cout << "*** HOST: traverse errors surf: " << num_errors_dist << "\n";
+  if (num_errors_dist_bvh > 0) std::cout << "*** HOST: traverse errors surf BVH: " << num_errors_dist_bvh << "\n";
   if (!debug) {
     std::cout << "HOST: traverse_solids: " << time_traverse_solids
               << "  traverse_solids_BVH: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf
-              << "  num_errors = " << num_errors_dist << "\n";
+              << "  traverse_surf BVH: " << time_traverse_surf_bvh << "  num_errors = " << num_errors_dist << "\n";
   }
 
   if (num_errors > 0) printf("HOST: num_erros = %d / %d\n", num_errors, nrays);

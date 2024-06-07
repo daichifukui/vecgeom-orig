@@ -501,8 +501,7 @@ struct TorusData {
   CylData<Real_t> const &GetOuterCylData() const { return outer_cycl_data; }
 };
 
-struct FrameLocator
-{
+struct FrameLocator {
   int fCommonSurfaceId{0};
 };
 

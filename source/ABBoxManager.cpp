@@ -106,7 +106,7 @@ void ABBoxManager::ComputeSplittedABBox(VPlacedVolume const *pvol, std::vector<A
   }
 }
 
-template<typename Transformation>
+template <typename Transformation>
 void ABBoxManager::TransformBoundingBox(ABBox_s &lower, ABBox_s &upper, Transformation const &transf)
 {
   Vector3D<Precision> delta = upper - lower;
@@ -206,9 +206,7 @@ void ABBoxManager::ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBo
 
 void ABBoxManager::ComputeSurfaceABBox(vgbrep::FramedSurface const &framedSurface,
                                        Transformation3DMP<Precision> const &surfaceTransform,
-                                       Transformation3D const &volumeTransform, 
-                                       ABBox_s &lowerc, 
-                                       ABBox_s &upperc,
+                                       Transformation3D const &volumeTransform, ABBox_s &lowerc, ABBox_s &upperc,
                                        vgbrep::SurfData<Precision> const &surfData)
 {
   Vector3D<Precision> lower, upper;
@@ -246,8 +244,7 @@ void ABBoxManager::InitSurfaceABBoxes(LogicalVolume const *lvol, vgbrep::SurfDat
   auto const identityTransform = new Transformation3D();
 
   // Create AABBs for the Exiting surfaces of this volume
-  for(int motherSurfIndex=0; motherSurfIndex<rootShell.fNsurf; motherSurfIndex++)
-  {
+  for (int motherSurfIndex = 0; motherSurfIndex < rootShell.fNsurf; motherSurfIndex++) {
     // Get the surface
     auto const localSurface = surfData.fLocalSurf[rootShell.fSurfaces[motherSurfIndex]];
 
@@ -255,7 +252,7 @@ void ABBoxManager::InitSurfaceABBoxes(LogicalVolume const *lvol, vgbrep::SurfDat
     auto const &surfaceTransform = surfData.fLocalTrans[localSurface.fTrans];
 
     ComputeSurfaceABBox(localSurface, surfaceTransform, *identityTransform, boxes[2 * motherSurfIndex],
-                          boxes[2 * motherSurfIndex + 1], surfData);
+                        boxes[2 * motherSurfIndex + 1], surfData);
   }
 
   // Now, iterate again over the daughters, and fill the array of AABBs
@@ -272,7 +269,8 @@ void ABBoxManager::InitSurfaceABBoxes(LogicalVolume const *lvol, vgbrep::SurfDat
       auto const &surfaceTransform = surfData.fLocalTrans[localSurface.fTrans];
       // Transformation of this daughter volume with respect to its mother
       auto daughterTransform = pvol->GetTransformation();
-      ComputeSurfaceABBox(localSurface, surfaceTransform, *daughterTransform, boxes[2 * (localSurfIndex + rootShell.fNsurf)],
+      ComputeSurfaceABBox(localSurface, surfaceTransform, *daughterTransform,
+                          boxes[2 * (localSurfIndex + rootShell.fNsurf)],
                           boxes[2 * (localSurfIndex + rootShell.fNsurf) + 1], surfData);
       localSurfIndex++;
     }

@@ -11,13 +11,12 @@
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
-//#include "VecGeom/surfaces/Model.h"
+// #include "VecGeom/surfaces/Model.h"
 
 #include <vector>
 
 // Forward-declare SurfData
-namespace vgbrep
-{
+namespace vgbrep {
 template <typename Real_t>
 struct SurfData;
 }
@@ -36,26 +35,22 @@ class VPlacedVolume;
  */
 class BVH {
 private:
-  uint fRootId = 0;    ///< Id of the root element this BVH was constructed for
-  int fRootNChild = 0;       ///< Number of children of the root element
+  uint fRootId    = 0;   ///< Id of the root element this BVH was constructed for
+  int fRootNChild = 0;   ///< Number of children of the root element
   int *fPrimId{nullptr}; ///< Child volume ids for each BVH node
   int *fOffset{nullptr}; ///< Offset in @c fPrimId for first child of each BVH node
   int *fNChild{nullptr}; ///< Number of children for each BVH node
   AABB *fNodes{nullptr}; ///< AABBs of BVH nodes
   AABB *fAABBs{nullptr}; ///< AABBs of children of the BVH root element
-  int fDepth = 0;         ///< Depth of the BVH
+  int fDepth = 0;        ///< Depth of the BVH
 
 public:
   // Default constructor
   BVH()
-    : fRootId(0),
-      fRootNChild(0),
-      fPrimId(nullptr),
-      fOffset(nullptr),
-      fNChild(nullptr),
-      fNodes(nullptr),
-      fAABBs(nullptr),
-      fDepth(0) {}
+      : fRootId(0), fRootNChild(0), fPrimId(nullptr), fOffset(nullptr), fNChild(nullptr), fNodes(nullptr),
+        fAABBs(nullptr), fDepth(0)
+  {
+  }
 
   int GetRootNChild() { return fRootNChild; };
   int GetDepth() { return fDepth; };
@@ -75,8 +70,8 @@ public:
    * the actual depth will be chosen dynamically based on the number of child volumes.
    * When a fixed depth is chosen, it cannot be larger than @p BVH_MAX_DEPTH.
    */
-  BVH(LogicalVolume const &volume, bool surfacesBVH = false, vgbrep::SurfData<Precision> const *surfData = nullptr, int depth = 0);
-
+  BVH(LogicalVolume const &volume, bool surfacesBVH = false, vgbrep::SurfData<Precision> const *surfData = nullptr,
+      int depth = 0);
 
   /** Destructor. */
   ~BVH();
@@ -102,15 +97,15 @@ public:
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
-  */
+   */
   VECCORE_ATT_DEVICE
   void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABB *dAABBs, AABB *dNodes)
   {
     fPrimId = dPrimId;
     fOffset = dOffset;
     fNChild = dNChild;
-    fAABBs = dAABBs;
-    fNodes = dNodes;
+    fAABBs  = dAABBs;
+    fNodes  = dNodes;
   }
 #endif
 
@@ -119,7 +114,7 @@ public:
   DevicePtr<cuda::BVH> CopyToGpu(void *addr) const;
 #endif
 
-  // void CopyToGpu(BVH *dBVH) const; 
+  // void CopyToGpu(BVH *dBVH) const;
 
   /** Print a summary of BVH contents */
   VECCORE_ATT_HOST_DEVICE
@@ -151,10 +146,11 @@ public:
    * sum of children in the left+right child nodes will be less than for the current node.
    */
   template <typename Navigator>
-  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Precision> &localpoint, const Vector3D<Precision> &localdir,
-  // VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
-                                                          Precision &step, long const last_exited_id,
-                                                          long &hitcandidate_index) const
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(
+      const Vector3D<Precision> &localpoint, const Vector3D<Precision> &localdir,
+      // VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Precision>
+      // localdir,
+      Precision &step, long const last_exited_id, long &hitcandidate_index) const
   {
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
     stack[0] = 0;
@@ -173,8 +169,7 @@ public:
           if (fAABBs[prim].IntersectInvDir(localpoint, invdir, step)) {
             const auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint, localdir, step);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
-            if (dist < step && !(dist <= kTolerance && Navigator::SkipItem(fRootId, prim, last_exited_id)))
-            {
+            if (dist < step && dist > -kTolerance && !Navigator::SkipItem(fRootId, prim, last_exited_id)) {
               step = dist, hitcandidate_index = prim;
             }
           }
@@ -214,7 +209,7 @@ public:
    * @returns Minimum between safety to the closest child of root element and input @p safety.
    */
   /*
-   * BVH::ComputeSafety is very similar to CheckDaughterIntersections regarding traversal of the tree, but 
+   * BVH::ComputeSafety is very similar to CheckDaughterIntersections regarding traversal of the tree, but
    * it computes only the safety instead of the intersection using a ray, so the logic is a bit simpler.
    */
   template <typename Navigator>
