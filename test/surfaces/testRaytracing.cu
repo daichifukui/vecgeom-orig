@@ -158,7 +158,7 @@ __device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D
     }
     else
     {
-      ; //distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+      distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
     }
 
     // exiting framed surface marked as overlapping, need to relocate

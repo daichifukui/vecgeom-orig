@@ -377,7 +377,7 @@ public:
       surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, hit_FS_tmp);
       // surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, hit_FS);
       FSlocator out_frame;
-      hit_FS.state = in_state;
+      hit_FS_tmp.state = in_state;
       // Get the onsurf point in CS coordinates
       auto surf                    = surfdata.fCommonSurfaces[hit_FS_tmp.GetCSindex()];
       auto CS_trans                = surfdata.fGlobalTrans[surf.fTrans];
@@ -386,6 +386,7 @@ public:
 
       auto onsurf_crt = CS_local + bvhstep * CS_localdir;
       auto inframe    = ExitCS(hit_FS_tmp, /*is_hit=*/true, point, direction, bvhstep, onsurf_crt, hit_FS, out_frame);
+      out_state = out_frame.state;
 
     } else {
 

@@ -1048,73 +1048,73 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   if (out_state.GetSceneLevel() > 0 && out_state.GetNavIndex() == 0) out_state.PopScene();
 
   // // DEBUG: Call BVH to check results
-  auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
+  // auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
 
-  vecgeom::Transformation3D lv_trans;
-  in_state.TopMatrix(lv_trans);
-  auto localpoint         = lv_trans.Transform(point);
-  auto localdir           = lv_trans.TransformDirection(direction);
-  auto bvhstep            = stepmax;
-  auto hitcandidate_index = BVHSurfNavigator::TestBVHCheckDaughterIntersections(bvh, localpoint, localdir, bvhstep);
+  // vecgeom::Transformation3D lv_trans;
+  // in_state.TopMatrix(lv_trans);
+  // auto localpoint         = lv_trans.Transform(point);
+  // auto localdir           = lv_trans.TransformDirection(direction);
+  // auto bvhstep            = stepmax;
+  // auto hitcandidate_index = BVHSurfNavigator::TestBVHCheckDaughterIntersections(bvh, localpoint, localdir, bvhstep);
 
-  // // Now identify the common surface
-  FSlocator fslocator;
-  auto currentShell = surfdata.fShells[in_state.GetLogicalId()];
-  if (hitcandidate_index < currentShell.fNsurf) {
-    // If the hit candidate is an exiting surface
+  // // // Now identify the common surface
+  // FSlocator fslocator;
+  // auto currentShell = surfdata.fShells[in_state.GetLogicalId()];
+  // if (hitcandidate_index < currentShell.fNsurf) {
+  //   // If the hit candidate is an exiting surface
 
-    FSlocator fslocator_tmp;
-    surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, fslocator_tmp);
-    // surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, fslocator);
-    FSlocator out_frame;
-    fslocator.state = in_state;
-    // Get the onsurf point in CS coordinates
-    auto surf                    = surfdata.fCommonSurfaces[fslocator_tmp.GetCSindex()];
-    auto CS_trans                = surfdata.fGlobalTrans[surf.fTrans];
-    Vector3D<Real_t> CS_local    = CS_trans.Transform(local_scene);
-    Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
+  //   FSlocator fslocator_tmp;
+  //   surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, fslocator_tmp);
+  //   // surfdata.SceneToTouchableLocator(in_state, hitcandidate_index, fslocator);
+  //   FSlocator out_frame;
+  //   fslocator_tmp.state = in_state;
+  //   // Get the onsurf point in CS coordinates
+  //   auto surf                    = surfdata.fCommonSurfaces[fslocator_tmp.GetCSindex()];
+  //   auto CS_trans                = surfdata.fGlobalTrans[surf.fTrans];
+  //   Vector3D<Real_t> CS_local    = CS_trans.Transform(local_scene);
+  //   Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
 
-    auto onsurf_crt = CS_local + bvhstep * CS_localdir;
-    auto inframe = ExitCS(fslocator_tmp, /*is_hit=*/true, point, direction, bvhstep, onsurf_crt, fslocator, out_frame);
+  //   auto onsurf_crt = CS_local + bvhstep * CS_localdir;
+  //   auto inframe = ExitCS(fslocator_tmp, /*is_hit=*/true, point, direction, bvhstep, onsurf_crt, fslocator, out_frame);
 
-  } else {
+  // } else {
 
-    auto entering_index   = hitcandidate_index - currentShell.fNsurf;
-    auto local_surface_id = currentShell.fVisibleSurfaces[entering_index];
-    auto framed_surface   = surfdata.fLocalSurf[local_surface_id];
-    auto pvol_id          = currentShell.fVisibleSurfacesPvol[entering_index];
-    // Get the placed volume the hit candidate belongs to
-    auto pvol = vecgeom::NavigationState::ToPlacedVolume(pvol_id);
-    // Create a copy of the navigation state
-    auto pvol_navstate(in_state);
-    // Get the navigation state of the daughter
-    pvol_navstate.Push(pvol);
-    surfdata.SceneToTouchableLocator(pvol_navstate, framed_surface.fSurfIndex, fslocator);
-    // Get the onsurf point in CS coordinates
-    auto surf                    = surfdata.fCommonSurfaces[fslocator.GetCSindex()];
-    auto CS_trans                = surfdata.fGlobalTrans[surf.fTrans];
-    Vector3D<Real_t> CS_local    = CS_trans.Transform(local_scene);
-    Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
-    auto onsurf_crt              = CS_local + bvhstep * CS_localdir;
-    // Seek and cross entering frames
-    FSlocator out_frame;
+  //   auto entering_index   = hitcandidate_index - currentShell.fNsurf;
+  //   auto local_surface_id = currentShell.fVisibleSurfaces[entering_index];
+  //   auto framed_surface   = surfdata.fLocalSurf[local_surface_id];
+  //   auto pvol_id          = currentShell.fVisibleSurfacesPvol[entering_index];
+  //   // Get the placed volume the hit candidate belongs to
+  //   auto pvol = vecgeom::NavigationState::ToPlacedVolume(pvol_id);
+  //   // Create a copy of the navigation state
+  //   auto pvol_navstate(in_state);
+  //   // Get the navigation state of the daughter
+  //   pvol_navstate.Push(pvol);
+  //   surfdata.SceneToTouchableLocator(pvol_navstate, framed_surface.fSurfIndex, fslocator);
+  //   // Get the onsurf point in CS coordinates
+  //   auto surf                    = surfdata.fCommonSurfaces[fslocator.GetCSindex()];
+  //   auto CS_trans                = surfdata.fGlobalTrans[surf.fTrans];
+  //   Vector3D<Real_t> CS_local    = CS_trans.Transform(local_scene);
+  //   Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
+  //   auto onsurf_crt              = CS_local + bvhstep * CS_localdir;
+  //   // Seek and cross entering frames
+  //   FSlocator out_frame;
 
-    EnterCS(fslocator, point, direction, bvhstep, onsurf_crt, out_frame);
-  }
+  //   EnterCS(fslocator, point, direction, bvhstep, onsurf_crt, out_frame);
+  // }
 
-  if (abs(distance - bvhstep) > 10E-9 || fslocator.GetCSindex() != hit_FS.GetCSindex() ||
-      fslocator.GetFSindex() != hit_FS.GetFSindex()) {
-    printf("Wrong step:\n");
-    printf("BVH candidate CS: %d\n", fslocator.GetCSindex());
-    printf("BVH candidate Frame: %d\n", fslocator.GetFSindex());
-    if (bvhstep != vecgeom::kInfLength)
-      printf("BVH Step: %lf\n", bvhstep);
-    else
-      printf("BVH Step: Inf\n");
-    printf("Nav candidate CS: %d\n", hit_FS.GetCSindex());
-    printf("Nav candidate Frame: %d\n", hit_FS.GetFSindex());
-    printf("Nav Step: %lf\n", distance);
-  }
+  // if (abs(distance - bvhstep) > 10E-9 || fslocator.GetCSindex() != hit_FS.GetCSindex() ||
+  //     fslocator.GetFSindex() != hit_FS.GetFSindex()) {
+  //   printf("Wrong step:\n");
+  //   printf("BVH candidate CS: %d\n", fslocator.GetCSindex());
+  //   printf("BVH candidate Frame: %d\n", fslocator.GetFSindex());
+  //   if (bvhstep != vecgeom::kInfLength)
+  //     printf("BVH Step: %lf\n", bvhstep);
+  //   else
+  //     printf("BVH Step: Inf\n");
+  //   printf("Nav candidate CS: %d\n", hit_FS.GetCSindex());
+  //   printf("Nav candidate Frame: %d\n", hit_FS.GetFSindex());
+  //   printf("Nav Step: %lf\n", distance);
+  // }
 
   return distance;
 }
