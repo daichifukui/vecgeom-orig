@@ -116,7 +116,7 @@ public:
             const auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint, localdir, step);
 
             /* If distance to current child is smaller than current step, update step and hitcandidate */
-            if (dist < step && !(dist <= kTolerance && Navigator::SkipItem(fRootId, prim, last_exited_id)))
+            if (dist < step && dist > -kTolerance && !Navigator::SkipItem(fRootId, prim, last_exited_id))
               step = dist, hitcandidate_index = prim;
           }
         }
@@ -155,7 +155,7 @@ public:
    * @returns Minimum between safety to the closest child of root element and input @p safety.
    */
   /*
-   * BVH::ComputeSafety is very similar to CheckDaughterIntersections regarding traversal of the tree, but 
+   * BVH::ComputeSafety is very similar to CheckDaughterIntersections regarding traversal of the tree, but
    * it computes only the safety instead of the intersection using a ray, so the logic is a bit simpler.
    */
   template <typename Navigator>
@@ -323,14 +323,14 @@ private:
    */
   void ComputeNodes(unsigned int id, int *first, int *last, unsigned int nodes, ConstructionAlgorithm);
 
-  uint const fRootId;       ///< Id of the root element this BVH was constructed for
-  int const fRootNChild;    ///< Number of children of the root element
-  int *fPrimId;             ///< Child volume ids for each BVH node
-  int *fOffset;             ///< Offset in @c fPrimId for first child of each BVH node
-  int *fNChild;             ///< Number of children for each BVH node
-  AABB *fNodes;             ///< AABBs of BVH nodes
-  AABB *fAABBs;             ///< AABBs of children of the BVH root element
-  int fDepth;               ///< Depth of the BVH
+  uint const fRootId;    ///< Id of the root element this BVH was constructed for
+  int const fRootNChild; ///< Number of children of the root element
+  int *fPrimId;          ///< Child volume ids for each BVH node
+  int *fOffset;          ///< Offset in @c fPrimId for first child of each BVH node
+  int *fNChild;          ///< Number of children for each BVH node
+  AABB *fNodes;          ///< AABBs of BVH nodes
+  AABB *fAABBs;          ///< AABBs of children of the BVH root element
+  int fDepth;            ///< Depth of the BVH
 };
 
 } // namespace VECGEOM_IMPL_NAMESPACE

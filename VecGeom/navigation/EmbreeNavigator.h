@@ -147,9 +147,10 @@ public:
   // FIXME: might be generic enough to work for all possible kinds of BVH structures
   // FIXME: offer various sorting directions, etc.
   template <typename AccStructure, typename Func>
-  VECGEOM_FORCE_INLINE
-  void BVHSortedIntersectionsLooper(AccStructure const &accstructure, Vector3D<Precision> const &localpoint,
-                                    Vector3D<Precision> const &localdir, float stepmax, Func &&userhook) const
+  VECGEOM_FORCE_INLINE void BVHSortedIntersectionsLooper(AccStructure const &accstructure,
+                                                         Vector3D<Precision> const &localpoint,
+                                                         Vector3D<Precision> const &localdir, float stepmax,
+                                                         Func &&userhook) const
   {
     // The following construct reserves stackspace for objects
     // of type IdDistPair_t WITHOUT initializing those objects
@@ -189,8 +190,8 @@ public:
           if (!(step < hitbox.second)) {
             VPlacedVolume const *candidate = LookupDaughter(lvol, hitbox.first);
             Precision ddistance            = candidate->DistanceToIn(localpoint, localdir, step);
-            const auto valid               = !IsInf(ddistance) && ddistance < step &&
-                               !((ddistance <= 0.) && in_state && in_state->GetLastExited() == candidate);
+            const auto valid =
+                ddistance < step && ddistance > -kTolerance !(in_state && in_state->GetLastExited() == candidate);
             hitcandidate = valid ? candidate : hitcandidate;
             step         = valid ? ddistance : step;
             return false; // not yet done; need to continue in looper

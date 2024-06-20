@@ -1598,7 +1598,7 @@ void NavigationSpecializer::DumpFoo(std::ostream &outstream) const
         outstream << "auto ddistance = ((" << shapetype << "*) daughter)->" << shapetype
                   << "::DistanceToIn(localpoint, localdir, step);\n";
 
-        outstream << "bool valid = (ddistance < step && !IsInf(ddistance));\n";
+        outstream << "bool valid = (ddistance < step && ddistance > -kTolerance);\n";
         outstream << "hitcandidate = valid ? daughter : hitcandidate;\n";
         outstream << "step = valid ? ddistance : step;}\n";
       }

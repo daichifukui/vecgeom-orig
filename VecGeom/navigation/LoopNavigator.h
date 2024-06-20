@@ -112,7 +112,7 @@ private:
     for (auto *daughter : pvol->GetDaughters()) {
       double ddistance = daughter->DistanceToIn(localpoint, localdir, step);
 
-      const bool valid = (ddistance < step && !vecgeom::IsInf(ddistance));
+      const bool valid = ddistance < step && ddistance > -kTolerance;
       hitcandidate     = valid ? daughter : hitcandidate;
       step             = valid ? ddistance : step;
     }

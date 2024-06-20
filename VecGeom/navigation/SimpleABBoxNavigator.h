@@ -135,8 +135,8 @@ public:
 #ifdef VERBOSE
         std::cerr << "distance to " << candidate->GetLabel() << " is " << ddistance << "\n";
 #endif
-        const auto valid = !IsInf(ddistance) && ddistance < step &&
-                           !((ddistance <= 0.) && in_state && in_state->GetLastExited() == candidate);
+        const auto valid =
+            ddistance < step && ddistance > -kTolerance && !(in_state && in_state->GetLastExited() == candidate);
         hitcandidate = valid ? candidate : hitcandidate;
         step         = valid ? ddistance : step;
       } else {
@@ -201,8 +201,8 @@ public:
                     << " normal= " << normal << "  normal.dir= " << normal.Dot(localdir) << "\n";
 #endif
         }
-        const auto valid = !IsInf(ddistance) && ddistance < step &&
-                           !((ddistance <= 0.) && (blocked == candidate || normal.Dot(localdir) > 0.0));
+        const auto valid =
+            ddistance < step && ddistance > -kTolerance && !((blocked == candidate || normal.Dot(localdir) > 0.0));
 
         hitcandidate = valid ? candidate : hitcandidate;
         step         = valid ? ddistance : step;
@@ -222,7 +222,7 @@ public:
   static constexpr const char *gClassNameString = "SimpleABBoxNavigator";
   typedef SimpleABBoxSafetyEstimator SafetyEstimator_t;
 }; // end of class
-}
-} // end namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLEABBOXNAVIGATOR_H_ */

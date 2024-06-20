@@ -49,8 +49,8 @@ public:
 
         // if distance is negative; we are inside that daughter and should relocate
         // unless distance is minus infinity
-        const bool valid = (ddistance < step && !IsInf(ddistance)) &&
-                           !((ddistance <= 0.) && in_state && in_state->GetLastExited() == daughter);
+        const bool valid =
+            ddistance < step && ddistance > -kTolerance && !(in_state && in_state->GetLastExited() == daughter);
         hitcandidate = valid ? daughter : hitcandidate;
         step         = valid ? ddistance : step;
 #ifdef CHECKCONTAINS
@@ -104,7 +104,7 @@ public:
 
           // if distance is negative; we are inside that daughter and should relocate
           // unless distance is minus infinity
-          const bool valid = (ddistance < step && !IsInf(ddistance));
+          const bool valid = ddistance < step && ddistance > -kTolerance;
           hitcandidate     = valid ? daughter : hitcandidate;
           step             = valid ? ddistance : step;
         }
@@ -136,7 +136,7 @@ public:
   static constexpr const char *gClassNameString = "NewSimpleNavigator";
   typedef SimpleSafetyEstimator SafetyEstimator_t;
 }; // end of class
-}
-} // end namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif /* NAVIGATION_NEWSIMPLENAVIGATOR_H_ */
