@@ -274,7 +274,8 @@ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_
       if (!use_bvh) {
         distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
       } else {
-        distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+        distance =
+            vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
       }
 
       // get framed surface data to check surface for overlapping

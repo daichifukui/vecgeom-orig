@@ -149,16 +149,14 @@ __device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D
   auto const &dir = dirs[i];
   do {
     exiting_FS.Set(0, 0, 0); // need to reset because the same inner tube surface can be crossed twice in a row
-    //auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+    // auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
 
     Real_t distance{0};
-    if(!use_bvh)
-    {
+    if (!use_bvh) {
       distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
-    }
-    else
-    {
-      distance = vgbrep::protonav::BVHSurfNavigator::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
+    } else {
+      distance =
+          vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
     }
 
     // exiting framed surface marked as overlapping, need to relocate
@@ -387,9 +385,8 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   if (num_errors_dist > 0) std::cout << "CUDA: traversal errors: " << num_errors_dist << "\n";
   if (!debug)
     std::cout << "CUDA: traverse_solids: " << time_traverse_solids
-              << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf 
-              << "  traverse_surf BVH: " << time_traverse_surf_bvh
-              << "\n";
+              << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf
+              << "  traverse_surf BVH: " << time_traverse_surf_bvh << "\n";
 
   num_errors += num_errors_dist;
   if (num_errors > 0) printf("CUDA: num_erros = %d / %d\n", num_errors, nrays);

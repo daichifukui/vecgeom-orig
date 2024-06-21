@@ -1,43 +1,43 @@
 #ifndef BVH_SURF_NAVIGATOR_H
 #define BVH_SURF_NAVIGATOR_H
 
-#include <VecGeom/base/BVH.h>
 #include <VecGeom/base/Vector3D.h>
+#include <VecGeom/surfaces/bvh/BVHsurf.h>
 #include <VecGeom/surfaces/Navigator.h>
 
 namespace vgbrep {
 namespace protonav {
 
 // DEBUG ONLY
-static void TransformBoundingBox(Vector3D<Precision> &lower, Vector3D<Precision> &upper,
-                                 TransformationMP<Precision> const &transf)
-{
-  Vector3D<Precision> delta = upper - lower;
-  Precision minx, miny, minz, maxx, maxy, maxz;
-  minx = vecgeom::kInfLength;
-  minz = vecgeom::kInfLength;
-  miny = vecgeom::kInfLength;
-  maxx = -vecgeom::kInfLength;
-  maxy = -vecgeom::kInfLength;
-  maxz = -vecgeom::kInfLength;
-  for (int x = 0; x <= 1; ++x)
-    for (int y = 0; y <= 1; ++y)
-      for (int z = 0; z <= 1; ++z) {
-        Vector3D<Precision> corner;
-        corner.x()                            = lower.x() + x * delta.x();
-        corner.y()                            = lower.y() + y * delta.y();
-        corner.z()                            = lower.z() + z * delta.z();
-        Vector3D<Precision> transformedcorner = transf.InverseTransform(corner);
-        minx                                  = std::min(minx, transformedcorner.x());
-        miny                                  = std::min(miny, transformedcorner.y());
-        minz                                  = std::min(minz, transformedcorner.z());
-        maxx                                  = std::max(maxx, transformedcorner.x());
-        maxy                                  = std::max(maxy, transformedcorner.y());
-        maxz                                  = std::max(maxz, transformedcorner.z());
-      }
-  lower.Set(minx, miny, minz);
-  upper.Set(maxx, maxy, maxz);
-}
+// static void TransformBoundingBox(Vector3D<Precision> &lower, Vector3D<Precision> &upper,
+//                                  TransformationMP<Precision> const &transf)
+// {
+//   Vector3D<Precision> delta = upper - lower;
+//   Precision minx, miny, minz, maxx, maxy, maxz;
+//   minx = vecgeom::kInfLength;
+//   minz = vecgeom::kInfLength;
+//   miny = vecgeom::kInfLength;
+//   maxx = -vecgeom::kInfLength;
+//   maxy = -vecgeom::kInfLength;
+//   maxz = -vecgeom::kInfLength;
+//   for (int x = 0; x <= 1; ++x)
+//     for (int y = 0; y <= 1; ++y)
+//       for (int z = 0; z <= 1; ++z) {
+//         Vector3D<Precision> corner;
+//         corner.x()                            = lower.x() + x * delta.x();
+//         corner.y()                            = lower.y() + y * delta.y();
+//         corner.z()                            = lower.z() + z * delta.z();
+//         Vector3D<Precision> transformedcorner = transf.InverseTransform(corner);
+//         minx                                  = std::min(minx, transformedcorner.x());
+//         miny                                  = std::min(miny, transformedcorner.y());
+//         minz                                  = std::min(minz, transformedcorner.z());
+//         maxx                                  = std::max(maxx, transformedcorner.x());
+//         maxy                                  = std::max(maxy, transformedcorner.y());
+//         maxz                                  = std::max(maxz, transformedcorner.z());
+//       }
+//   lower.Set(minx, miny, minz);
+//   upper.Set(maxx, maxy, maxz);
+// }
 //////////////////////////////////////
 
 // Forward declaration
@@ -64,6 +64,7 @@ VECCORE_ATT_HOST_DEVICE bool ExitCS(FSlocator &hit_frame, bool is_hit, Vector3D<
                                     Vector3D<Real_t> const &direction, Real_t hit_dist,
                                     Vector3D<Real_t> const &onsurf_local, FSlocator &hit_FS, FSlocator &out_frame);
 
+template <typename Real_t>
 class BVHSurfNavigator {
 public:
   BVHSurfNavigator()  = default;
@@ -79,10 +80,10 @@ public:
    * and direction @p localdir
    */
   VECCORE_ATT_HOST_DEVICE
-  static Precision CandidateDistanceToIn(int lv_index, int index, Vector3D<Precision> localpoint,
-                                         Vector3D<Precision> localdir, Precision step)
+  static Real_t CandidateDistanceToIn(int lv_index, int index, Vector3D<Real_t> localpoint, Vector3D<Real_t> localdir,
+                                      Real_t step)
   {
-    auto surfdata = vgbrep::SurfData<Precision>::Instance();
+    auto surfdata = vgbrep::SurfData<Real_t>::Instance();
     // Get the shell for this volume
     auto shell = surfdata.fShells[lv_index];
 
@@ -122,7 +123,7 @@ public:
     bool surfhit{false};
 
     intersect_distance = DistanceToLocalFS(localpoint, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit);
-    if (surfhit) {
+    if (surfhit && intersect_distance > -vecgeom::kToleranceDist<Real_t>) {
       return intersect_distance;
     } else {
       return vecgeom::kInfLength;
@@ -136,14 +137,14 @@ public:
    * @returns The safety to in to the Framed surface defined by @p lv_index and @p index for the point @p localpoint
    */
   VECCORE_ATT_HOST_DEVICE
-  static Precision CandidateSafetyToIn(int lv_index, int index, Vector3D<Precision> localpoint)
+  static Real_t CandidateSafetyToIn(int lv_index, int index, Vector3D<Real_t> localpoint)
   {
-    auto surfdata = vgbrep::SurfData<Precision>::Instance();
+    auto surfdata = vgbrep::SurfData<Real_t>::Instance();
     // Get the shell for this volume
     auto shell = surfdata.fShells[lv_index];
 
-    Vector3D<Precision> surface_point;
-    Vector3D<Precision> surface_dir;
+    Vector3D<Real_t> surface_point;
+    Vector3D<Real_t> surface_dir;
     FramedSurface *framed_surface;
     const vecgeom::VPlacedVolume *pvol;
     bool exiting{false};
@@ -157,72 +158,72 @@ public:
       // Get the pvol
       pvol = vecgeom::NavigationState::ToPlacedVolume(shell.fVisibleSurfacesPvol[entering_surf_index]);
       // Get the transformation
-      auto pvol_trans = pvol->GetTransformation();
+      auto const &pvol_trans = *pvol->GetTransformation();
       // Compute the transformation to the surface reference frame
-      auto surf_trans   = surfdata.fLocalTrans[framed_surface->fTrans];
-      auto volume_trans = surf_trans * *pvol_trans;
+      auto const &surf_trans = surfdata.fLocalTrans[framed_surface->fTrans];
+      auto volume_trans      = surf_trans * pvol_trans;
 
       // Convert the point to surface coordinates
       // surface_point = volume_trans.Transform(localpoint);
-      surface_point = pvol_trans->Transform(localpoint);
+      surface_point = pvol_trans.Transform(localpoint);
       surface_point = surf_trans.Transform(surface_point);
 
-      // DEBUG
-      ///////////////////////////////////////////////////////////////////////////
-      // printf("// BVH ENTERING\n");
-      // // Print the frame extent
-      // Vector3D<Precision> min;
-      // Vector3D<Precision> max;
-      // framed_surface->fFrame.Extent3D(min, max, surfdata);
-      // Vector3D<Precision> min_aux = min;
-      // Vector3D<Precision> max_aux = max;
-      // Vector3D<Precision> point_aux;
-      // TransformBoundingBox(min_aux, max_aux, surf_trans);
-      // printf("// Surface Bounding Box, Touchable coordinates\n");
-      // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
-      //             min_aux[0], min_aux[1], min_aux[2],
-      //             max_aux[0], max_aux[1], max_aux[2]);
+      /*       // DEBUG
+            ///////////////////////////////////////////////////////////////////////////
+            // printf("// BVH ENTERING\n");
+            // // Print the frame extent
+            // Vector3D<Real_t> min;
+            // Vector3D<Real_t> max;
+            // framed_surface->fFrame.Extent3D(min, max, surfdata);
+            // Vector3D<Real_t> min_aux = min;
+            // Vector3D<Real_t> max_aux = max;
+            // Vector3D<Real_t> point_aux;
+            // TransformBoundingBox(min_aux, max_aux, surf_trans);
+            // printf("// Surface Bounding Box, Touchable coordinates\n");
+            // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+            //             min_aux[0], min_aux[1], min_aux[2],
+            //             max_aux[0], max_aux[1], max_aux[2]);
 
-      // point_aux = pvol_trans->Transform(localpoint);
-      // printf("// Initial point, Touchable coordinates: (%lf, %lf, %lf)\n", point_aux[0], point_aux[1], point_aux[2]);
-      // printf("auto p = TPolyMarker3D();\n");
-      // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
-      //         \rp.SetMarkerStyle(20);\n\
-      //         \rp.SetMarkerSize(1.0);\n\
-      //         \rp.Draw();\n", point_aux[0], point_aux[1], point_aux[2]);
+            // point_aux = pvol_trans->Transform(localpoint);
+            // printf("// Initial point, Touchable coordinates: (%lf, %lf, %lf)\n", point_aux[0], point_aux[1], point_aux[2]);
+            // printf("auto p = TPolyMarker3D();\n");
+            // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+            //         \rp.SetMarkerStyle(20);\n\
+            //         \rp.SetMarkerSize(1.0);\n\
+            //         \rp.Draw();\n", point_aux[0], point_aux[1], point_aux[2]);
 
-      // printf("// Surface Bounding Box, Surface coordinates\n");
-      // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf}, 3)\n",
-      //             min[0], min[1], min[2],
-      //             max[0], max[1], max[2]);
+            // printf("// Surface Bounding Box, Surface coordinates\n");
+            // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf}, 3)\n",
+            //             min[0], min[1], min[2],
+            //             max[0], max[1], max[2]);
 
-      // // point_aux = volume_trans.Transform(localpoint);
-      // printf("// Initial point, Surface coordinates: (%lf, %lf, %lf)\n", surface_point[0], surface_point[1], surface_point[2]);
-      // printf("auto p = TPolyMarker3D();\n");
-      // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
-      //         \rp.SetMarkerStyle(21);\n\
-      //         \rp.SetMarkerSize(1.0);\n\
-      //         \rp.Draw();\n", surface_point[0], surface_point[1], surface_point[2]);
+            // // point_aux = volume_trans.Transform(localpoint);
+            // printf("// Initial point, Surface coordinates: (%lf, %lf, %lf)\n", surface_point[0], surface_point[1], surface_point[2]);
+            // printf("auto p = TPolyMarker3D();\n");
+            // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+            //         \rp.SetMarkerStyle(21);\n\
+            //         \rp.SetMarkerSize(1.0);\n\
+            //         \rp.Draw();\n", surface_point[0], surface_point[1], surface_point[2]);
 
-      ///////////////////////////////////////////////////////////////////////////
-
+            ///////////////////////////////////////////////////////////////////////////
+       */
     } else { // Exiting surfaces
       exiting        = true;
       framed_surface = &(surfdata.fLocalSurf[shell.fSurfaces[index]]);
       // Get the local transformation of the surface
-      TransformationMP<Precision> &local_trans = surfdata.fLocalTrans[framed_surface->fTrans];
+      TransformationMP<Real_t> &local_trans = surfdata.fLocalTrans[framed_surface->fTrans];
       // In the case of exiting surfaces we only need to apply this transformation
       surface_point = local_trans.Transform(localpoint);
       // surface_point = localpoint;
 
-      // DEBUG
+/*       // DEBUG
       // printf("// BVH EXITING\n");
-      // Vector3D<Precision> min;
-      // Vector3D<Precision> max;
+      // Vector3D<Real_t> min;
+      // Vector3D<Real_t> max;
       // framed_surface->fFrame.Extent3D(min, max, surfdata);
 
-      // Vector3D<Precision> min_aux = min;
-      // Vector3D<Precision> max_aux = max;
+      // Vector3D<Real_t> min_aux = min;
+      // Vector3D<Real_t> max_aux = max;
       // TransformBoundingBox(min_aux, max_aux, local_trans);
       // printf("// Surface Bounding Box, Touchable coordinates\n");
       // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
@@ -246,57 +247,56 @@ public:
       //         \rp.SetMarkerSize(1.0);\n\
       //         \rp.Draw();\n", surface_point[0], surface_point[1], surface_point[2]);
       /////////////////////////////////////////////////
-    }
+ */    }
 
-    // Get the unplaced
-    UnplacedSurface &unplaced_surface = framed_surface->fSurface;
+// Get the unplaced
+UnplacedSurface &unplaced_surface = framed_surface->fSurface;
 
-    // Compute the safety
-    // First check coming from left side
-    Vector3D<Precision> onsurf_crt;
-    Precision safety{0}, safety_surf{0}, safety_frame{0};
-    bool valid_safety{false};
-    bool can_compute{false};
+// Compute the safety
+// First check coming from left side
+Vector3D<Real_t> onsurf_crt;
+Real_t safety{0}, safety_surf{0}, safety_frame{0};
+bool valid_safety{false};
+bool can_compute{false};
 
-    if (exiting) {
-      can_compute = unplaced_surface.Safety(surface_point, 1, surfdata, safety_surf, onsurf_crt);
-    } else {
-      can_compute = unplaced_surface.Safety(surface_point, 0, surfdata, safety_surf, onsurf_crt);
-    }
+if (exiting) {
+  can_compute = unplaced_surface.Safety(surface_point, 1, surfdata, safety_surf, onsurf_crt);
+} else {
+  can_compute = unplaced_surface.Safety(surface_point, 0, surfdata, safety_surf, onsurf_crt);
+}
 
-    if (!can_compute || safety_surf < -vecgeom::kToleranceDist<Precision>) {
-      // printf("// BVH NO UPDATE: %lf\n", safety_surf);
-      return vecgeom::InfinityLength<Precision>();
-    }
+if (!can_compute || safety_surf < -vecgeom::kToleranceDist<Real_t>) {
+  // printf("// BVH NO UPDATE: %lf\n", safety_surf);
+  return vecgeom::InfinityLength<Real_t>();
+}
 
-    // bool can_compute = unplaced_surface.Safety(surface_point, 1, surfdata, safety_surf, onsurf_crt);
-    // if (!can_compute) {
-    //   // Left side already checked, now check right side
-    //   can_compute = unplaced_surface.Safety(surface_point, 0, surfdata, safety_surf, onsurf_crt);
-    // }
-    // safety_surf = abs(safety_surf);
+// bool can_compute = unplaced_surface.Safety(surface_point, 1, surfdata, safety_surf, onsurf_crt);
+// if (!can_compute) {
+//   // Left side already checked, now check right side
+//   can_compute = unplaced_surface.Safety(surface_point, 0, surfdata, safety_surf, onsurf_crt);
+// }
+// safety_surf = abs(safety_surf);
 
-    // Now compute the safety from the projection of the point on the surface to the frame
-    safety_frame = safety_surf;
-    // This function returns either the maximum of safety_surf and safety_frame, or the accurate safety
-    // computed using both
-    safety_frame = framed_surface->LocalSafetyFrame(onsurf_crt, safety_surf, surfdata, valid_safety);
+// Now compute the safety from the projection of the point on the surface to the frame
+safety_frame = safety_surf;
+// This function returns either the maximum of safety_surf and safety_frame, or the accurate safety
+// computed using both
+safety_frame = framed_surface->LocalSafetyFrame(onsurf_crt, safety_surf, surfdata, valid_safety);
 
-    if (valid_safety) {
-      // If Boolean surface, compute only once safety for the entire volume shell
-      if (framed_surface->fLogicId) {
-        Precision safety_logic =
-            LocalLogicSafety(localpoint, exiting, lv_index, surfdata, vecgeom::InfinityLength<Precision>());
-        // vecgeom::NavigationState::TopImpl(framed_surface->fState)->GetLogicalVolume()->id();
-        safety = safety_logic;
-      } else {
-        safety = safety_frame;
-      }
-    }
+if (valid_safety) {
+  // If Boolean surface, compute only once safety for the entire volume shell
+  if (framed_surface->fLogicId) {
+    Real_t safety_logic = LocalLogicSafety(localpoint, exiting, lv_index, surfdata, vecgeom::InfinityLength<Real_t>());
+    // vecgeom::NavigationState::TopImpl(framed_surface->fState)->GetLogicalVolume()->id();
+    safety = safety_logic;
+  } else {
+    safety = safety_frame;
+  }
+}
 
-    // printf("// BVH SAFETY: %lf\n", safety);
+// printf("// BVH SAFETY: %lf\n", safety);
 
-    return safety;
+return safety;
   }
 
   /*
@@ -314,20 +314,21 @@ public:
     return false;
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  static long TestBVHCheckDaughterIntersections(const vecgeom::BVH &bvh, Vector3D<Precision> &localpoint,
-                                                Vector3D<Precision> &localdir, Precision &bvhstep)
+  template <typename BVH_t>
+  VECCORE_ATT_HOST_DEVICE static long TestBVHCheckDaughterIntersections(BVH_t &bvh, Vector3D<Real_t> &localpoint,
+                                                                        Vector3D<Real_t> &localdir, Real_t &bvhstep)
   {
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
-    bvh.CheckDaughterIntersections<BVHSurfNavigator>(localpoint, localdir, bvhstep, last_exited_id, hitcandidate_index);
+    bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint, localdir, bvhstep, last_exited_id,
+                                                              hitcandidate_index);
     return hitcandidate_index;
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  static double TestBVHComputeSafety(vecgeom::BVH &bvh, Vector3D<Precision> &localpoint, Precision safety)
+  template <typename BVH_t>
+  VECCORE_ATT_HOST_DEVICE static double TestBVHComputeSafety(BVH_t &bvh, Vector3D<Real_t> &localpoint, Real_t safety)
   {
-    return bvh.ComputeSafety<BVHSurfNavigator>(localpoint, safety);
+    return bvh.template ComputeSafety<BVHSurfNavigator>(localpoint, safety);
   }
 
   /// @brief Method computing the distance to the next surface and state after crossing it
@@ -340,7 +341,6 @@ public:
   /// @param exit_surf data container storing the exited common surface, the side, the frame id, and whether there is an overlap
   /// @param stepmax maximum step
   /// @return Distance to next surface.
-  template <typename Real_t>
   VECCORE_ATT_HOST_DEVICE static Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const &point,
                                                           vecgeom::Vector3D<Real_t> const &direction,
                                                           vecgeom::NavigationState const &in_state,
@@ -368,6 +368,13 @@ public:
 
     auto bvhstep            = stepmax;
     auto hitcandidate_index = BVHSurfNavigator::TestBVHCheckDaughterIntersections(bvh, localpoint, localdir, bvhstep);
+    // If there is no physics step limitation, a surface must be found
+    if (hitcandidate_index < 0 && stepmax == vecgeom::InfinityLength<Real_t>()) {
+      hit_FS.Set(0, -1, 0); // frame_id = -1 indicates extruding overlap
+      // This can happen if the exit point is outside the mother volume (extrusion)
+      // To recover, one can return the mother state as output and a zero distance
+      return stepmax;
+    }
 
     // Now identify the common surface
     auto currentShell = surfdata.fShells[in_state.GetLogicalId()];
@@ -384,8 +391,9 @@ public:
       Vector3D<Real_t> CS_local    = CS_trans.Transform(local_scene);
       Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
 
-      auto onsurf_crt = CS_local + bvhstep * CS_localdir;
-      auto inframe    = ExitCS(hit_FS_tmp, /*is_hit=*/true, point, direction, bvhstep, onsurf_crt, hit_FS, out_frame);
+      auto onsurf_crt = CS_local + Real_t(bvhstep) * CS_localdir;
+      /* auto inframe    =  */ ExitCS(hit_FS_tmp, /*is_hit=*/true, point, direction, Real_t(bvhstep), onsurf_crt,
+                                      hit_FS, out_frame);
       out_state = out_frame.state;
 
     } else {
@@ -406,11 +414,11 @@ public:
       auto CS_trans                = surfdata.fGlobalTrans[surf.fTrans];
       Vector3D<Real_t> CS_local    = CS_trans.Transform(local_scene);
       Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
-      auto onsurf_crt              = CS_local + bvhstep * CS_localdir;
+      auto onsurf_crt              = CS_local + Real_t(bvhstep) * CS_localdir;
       // Seek and cross entering frames
       FSlocator out_frame;
 
-      EnterCS(hit_FS, point, direction, bvhstep, onsurf_crt, out_frame);
+      EnterCS(hit_FS, point, direction, Real_t(bvhstep), onsurf_crt, out_frame);
       out_state = out_frame.state;
     }
 

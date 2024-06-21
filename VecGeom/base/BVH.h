@@ -183,7 +183,7 @@ public:
           if (fAABBs[prim].IntersectInvDir(localpoint, invdir, step)) {
             const auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint, localdir, step);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
-            if (dist < step && dist > -kTolerance && !Navigator::SkipItem(fRootId, prim, last_exited_id)) {
+            if (dist < step && !(dist <= kTolerance && Navigator::SkipItem(fRootId, prim, last_exited_id))) {
               step = dist, hitcandidate_index = prim;
             }
           }

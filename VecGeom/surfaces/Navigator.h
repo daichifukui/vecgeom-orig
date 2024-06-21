@@ -1075,7 +1075,8 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   //   Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
 
   //   auto onsurf_crt = CS_local + bvhstep * CS_localdir;
-  //   auto inframe = ExitCS(fslocator_tmp, /*is_hit=*/true, point, direction, bvhstep, onsurf_crt, fslocator, out_frame);
+  //   auto inframe = ExitCS(fslocator_tmp, /*is_hit=*/true, point, direction, bvhstep, onsurf_crt, fslocator,
+  //   out_frame);
 
   // } else {
 
@@ -1214,22 +1215,23 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
           closest_surf = isurf;
         }
       } else {
-        // DEBUG
-        // printf("// NAV UPDATE EXITING: %lf\n", safetyFrame);
-        // Vector3D<Precision> min;
-        // Vector3D<Precision> max;
-        // topframe.fFrame.Extent3D(min, max, surfdata);
-        // printf("// NAV: Surface Bounding Box, Surface coordinates\n");
-        // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
-        //             min[0], min[1], min[2],
-        //             max[0], max[1], max[2]);
-        // printf("// NAV: Initial point, Surface coordinates: (%lf, %lf, %lf)\n", local[0], local[1], local[2]);
-        // printf("auto p = TPolyMarker3D();\n");
-        // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
-        //         \rp.SetMarkerStyle(20);\n\
-        //         \rp.SetMarkerSize(1.0);\n\
-        //         \rp.Draw();\n", local[0], local[1], local[2]);
-        //////////////////////////////////////////////////////////////
+        /*         // DEBUG
+                // printf("// NAV UPDATE EXITING: %lf\n", safetyFrame);
+                // Vector3D<Precision> min;
+                // Vector3D<Precision> max;
+                // topframe.fFrame.Extent3D(min, max, surfdata);
+                // printf("// NAV: Surface Bounding Box, Surface coordinates\n");
+                // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+                //             min[0], min[1], min[2],
+                //             max[0], max[1], max[2]);
+                // printf("// NAV: Initial point, Surface coordinates: (%lf, %lf, %lf)\n", local[0], local[1], local[2]);
+                // printf("auto p = TPolyMarker3D();\n");
+                // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+                //         \rp.SetMarkerStyle(20);\n\
+                //         \rp.SetMarkerSize(1.0);\n\
+                //         \rp.Draw();\n", local[0], local[1], local[2]);
+                //////////////////////////////////////////////////////////////
+         */
         safety       = safetyFrame;
         closest_surf = isurf;
       }
@@ -1261,29 +1263,30 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
     bool check_both_sides = left_side && right_side;
     bool visibility       = !left_side ^ flipped;
 
-    /////////////////////////////////////////////////////////////////////
-    // DEBUG
+    /*     /////////////////////////////////////////////////////////////////////
+        // DEBUG
 
-    // Vector3D<Precision> min;
-    // Vector3D<Precision> max;
-    // topframe.fFrame.Extent3D(min, max, surfdata);
-    // printf("// Surface Bounding Box, Surface coordinates\n");
-    // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
-    //             min[0], min[1], min[2],
-    //             max[0], max[1], max[2]);
-    // printf("// Initial point, Surface coordinates:");
-    // printf("auto p = TPolyMarker3D();\n");
-    // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
-    //         \rp.SetMarkerStyle(20);\n\
-    //         \rp.SetMarkerSize(1.0);\n\
-    //         \rp.Draw();\n", local[0], local[1], local[2]);
+        // Vector3D<Precision> min;
+        // Vector3D<Precision> max;
+        // topframe.fFrame.Extent3D(min, max, surfdata);
+        // printf("// Surface Bounding Box, Surface coordinates\n");
+        // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+        //             min[0], min[1], min[2],
+        //             max[0], max[1], max[2]);
+        // printf("// Initial point, Surface coordinates:");
+        // printf("auto p = TPolyMarker3D();\n");
+        // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+        //         \rp.SetMarkerStyle(20);\n\
+        //         \rp.SetMarkerSize(1.0);\n\
+        //         \rp.Draw();\n", local[0], local[1], local[2]);
 
-    /////////////////////////////////////////////////////////////////////
+        /////////////////////////////////////////////////////////////////////
 
-    // Compute signed closest distance to surface. The closest projected point on surface is computed, except for:
-    // - negative safety (coming from the wrong side)
-    // - exiting framed surfaces for which fUseSurfSafety is true
-    // To test if on GPU is better to compute the projection systematically
+        // Compute signed closest distance to surface. The closest projected point on surface is computed, except for:
+        // - negative safety (coming from the wrong side)
+        // - exiting framed surfaces for which fUseSurfSafety is true
+        // To test if on GPU is better to compute the projection systematically
+     */
     bool can_compute = unplaced.Safety(local, visibility, surfdata, safety_surf, onsurf_crt);
 
     if (!can_compute && check_both_sides) {
@@ -1323,46 +1326,47 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_t> const &po
       if (iparent == num_parents) break;
     }
     if (safety > safetyParent) {
-      // DEBUG
-      // printf("// NAV UPDATE ENTERING: %lf\n", safetyParent);
-      // Vector3D<Precision> min;
-      // Vector3D<Precision> max;
-      // topframe.fFrame.Extent3D(min, max, surfdata);
-      // printf("// NAV: Surface Bounding Box, Surface coordinates\n");
-      // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
-      //             min[0], min[1], min[2],
-      //             max[0], max[1], max[2]);
-      // printf("// NAV: Initial point, Surface coordinates: (%lf, %lf, %lf)\n", local[0], local[1], local[2]);
-      // printf("auto p = TPolyMarker3D();\n");
-      // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
-      //         \rp.SetMarkerStyle(20);\n\
-      //         \rp.SetMarkerSize(1.0);\n\
-      //         \rp.Draw();\n", local[0], local[1], local[2]);
-      //////////////////////////////////////////////////////////////
+      /*       // DEBUG
+            // printf("// NAV UPDATE ENTERING: %lf\n", safetyParent);
+            // Vector3D<Precision> min;
+            // Vector3D<Precision> max;
+            // topframe.fFrame.Extent3D(min, max, surfdata);
+            // printf("// NAV: Surface Bounding Box, Surface coordinates\n");
+            // printf("draw_bbox({%lf, %lf, %lf}, {%lf, %lf, %lf})\n",
+            //             min[0], min[1], min[2],
+            //             max[0], max[1], max[2]);
+            // printf("// NAV: Initial point, Surface coordinates: (%lf, %lf, %lf)\n", local[0], local[1], local[2]);
+            // printf("auto p = TPolyMarker3D();\n");
+            // printf("p.SetPoint(0, %lf, %lf, %lf);\n\
+            //         \rp.SetMarkerStyle(20);\n\
+            //         \rp.SetMarkerSize(1.0);\n\
+            //         \rp.Draw();\n", local[0], local[1], local[2]);
+            //////////////////////////////////////////////////////////////
+       */
       safety       = safetyParent;
       closest_surf = isurf;
     }
   }
 
-  // DEBUG: Call BVH to check results
-  // auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
+  /*   // DEBUG: Call BVH to check results
+    // auto &bvh = surfdata.fBVH[surfdata.fShells[in_state.GetLogicalId()].fBVH];
 
-  // vecgeom::Transformation3D lv_trans;
-  // in_state.TopMatrix(lv_trans);
-  // auto localpoint = lv_trans.Transform(point);
-  // // auto localpoint = lv_trans.InverseTransform(point);
+    // vecgeom::Transformation3D lv_trans;
+    // in_state.TopMatrix(lv_trans);
+    // auto localpoint = lv_trans.Transform(point);
+    // // auto localpoint = lv_trans.InverseTransform(point);
 
-  // auto bvh_safety = BVHSurfNavigator::TestBVHComputeSafety(bvh, localpoint, vecgeom::InfinityLength<Real_t>());
+    // auto bvh_safety = BVHSurfNavigator::TestBVHComputeSafety(bvh, localpoint, vecgeom::InfinityLength<Real_t>());
 
-  // if(abs(bvh_safety - safety) > 10E-9)
-  // {
-  //   printf("Wrong safety:\n");
-  //   printf("-point {%lf,%lf,%lf} -direction {1,0,0}\n", point[0], point[1], point[2]);
-  //   printf("BVH Safety: %lf\n", bvh_safety);
-  //   printf("Nav Safety: %lf\n", safety);
-  //   // printf("%s\n", vecgeom::NavStateTuple::ToPlacedVolume(in_state.GetId())->GetLabel().c_str());
-  // }
-
+    // if(abs(bvh_safety - safety) > 10E-9)
+    // {
+    //   printf("Wrong safety:\n");
+    //   printf("-point {%lf,%lf,%lf} -direction {1,0,0}\n", point[0], point[1], point[2]);
+    //   printf("BVH Safety: %lf\n", bvh_safety);
+    //   printf("Nav Safety: %lf\n", safety);
+    //   // printf("%s\n", vecgeom::NavStateTuple::ToPlacedVolume(in_state.GetId())->GetLabel().c_str());
+    // }
+   */
   return safety;
 }
 

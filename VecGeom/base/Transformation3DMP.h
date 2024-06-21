@@ -185,6 +185,17 @@ public:
     this->Set(trans, rot, has_trans, has_rot);
   }
 
+  /**
+   * @brief Construct from a Transformation3D holding the elements in vecgeom::Precition
+   */
+  VECCORE_ATT_HOST_DEVICE Transformation3DMP(Transformation3D const &other)
+  {
+    auto rot = other.Rotation();
+    SetTranslation(other.Translation(0), other.Translation(1), other.Translation(2));
+    SetRotation(rot[0], rot[1], rot[2], rot[3], rot[4], rot[5], rot[6], rot[7], rot[8]);
+    SetProperties();
+  }
+
   // /**
   //  * Constructor for a rotation based on a given direction
   //  * @param axis direction of the new z axis
@@ -1144,10 +1155,11 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<InputType> Transformation3
 template <typename Real_s>
 std::ostream &operator<<(std::ostream &os, Transformation3DMP<Real_s> const &trans)
 {
-  os << "TransformationMP {" << trans.Translation() << ", " << "(" << trans.Rotation(0) << ", " << trans.Rotation(1)
-     << ", " << trans.Rotation(2) << ", " << trans.Rotation(3) << ", " << trans.Rotation(4) << ", " << trans.Rotation(5)
-     << ", " << trans.Rotation(6) << ", " << trans.Rotation(7) << ", " << trans.Rotation(8) << ")}" << "; identity("
-     << trans.IsIdentity() << "); rotation(" << trans.HasRotation() << ")";
+  os << "TransformationMP {" << trans.Translation() << ", "
+     << "(" << trans.Rotation(0) << ", " << trans.Rotation(1) << ", " << trans.Rotation(2) << ", " << trans.Rotation(3)
+     << ", " << trans.Rotation(4) << ", " << trans.Rotation(5) << ", " << trans.Rotation(6) << ", " << trans.Rotation(7)
+     << ", " << trans.Rotation(8) << ")}"
+     << "; identity(" << trans.IsIdentity() << "); rotation(" << trans.HasRotation() << ")";
   return os;
 }
 }

@@ -5,13 +5,16 @@
 // functions from the CUDA Runtime API and invoke a kernel.
 #ifdef __CUDACC__
 
-#include <VecGeom/surfaces/Model.h>
-#include "VecGeom/base/AABB.h"
+#include <VecGeom/surfaces/SurfData.h>
+#include "VecGeom/surfaces/bvh/AABBsurf.h"
+#include "VecGeom/surfaces/bvh/BVHsurf.h"
 
 namespace vgbrep {
 
-__global__ void FinishBVHCopy(vecgeom::BVH *dBVH, int *dPrimId, int *dOffset, int *dNChild, vecgeom::AABB *dAABBs,
-                              vecgeom::AABB *dNodes)
+template <typename Real_t>
+__global__ void FinishBVHCopy(bvh::BVHsurf<Real_t> *dBVH, int *dPrimId, int *dOffset, int *dNChild,
+                              bvh::AABBsurf<typename SurfData<Real_t>::Real_b> *dAABBs,
+                              bvh::AABBsurf<typename SurfData<Real_t>::Real_b> *dNodes)
 {
   if (dBVH == nullptr) {
     printf("Error: Null pointer 'dBVH' encountered in FinishBVHCopy\n");
@@ -119,6 +122,7 @@ public:
 
   void TransferSurfData(const SurfData_t &surfData)
   {
+    using Real_b = typename SurfData_t::Real_b;
     size_t sizeInBytes;
 
     // Allocate and copy transformations
@@ -203,14 +207,14 @@ public:
     // Allocate and copy BVH members
     for (int i = 0; i < surfData.fNshells; ++i) {
       if (surfData.fShells[i].fNsurf > 0) { // this checks that the BVH is actually populated and not null
-        vecgeom::BVH &hBVH = surfData.fBVH[i];
-        auto dBVH          = &(fSurfDataStaging.fBVH[i]);
+        auto const &hBVH = surfData.fBVH[i];
+        auto dBVH        = &(fSurfDataStaging.fBVH[i]);
 
         int *dPrimId;
         int *dOffset;
         int *dNChild;
-        vecgeom::AABB *dNodes;
-        vecgeom::AABB *dAABBs;
+        bvh::AABBsurf<Real_b> *dNodes;
+        bvh::AABBsurf<Real_b> *dAABBs;
 
         int rootNChild = hBVH.GetRootNChild();
         if (rootNChild <= 0) {
@@ -228,8 +232,8 @@ public:
         BREP_CUDA_CHECK(cudaMalloc(&dPrimId, hBVH.GetRootNChild() * sizeof(int)));
         BREP_CUDA_CHECK(cudaMalloc(&dOffset, nodes * sizeof(int)));
         BREP_CUDA_CHECK(cudaMalloc(&dNChild, nodes * sizeof(int)));
-        BREP_CUDA_CHECK(cudaMalloc(&dNodes, nodes * sizeof(vecgeom::AABB)));
-        BREP_CUDA_CHECK(cudaMalloc(&dAABBs, hBVH.GetRootNChild() * sizeof(vecgeom::AABB)));
+        BREP_CUDA_CHECK(cudaMalloc(&dNodes, nodes * sizeof(bvh::AABBsurf<Real_b>)));
+        BREP_CUDA_CHECK(cudaMalloc(&dAABBs, hBVH.GetRootNChild() * sizeof(bvh::AABBsurf<Real_b>)));
 
         // Ensure pointers are not null after allocation
         if (!dPrimId || !dAABBs || !dOffset || !dNChild || !dNodes) {
@@ -240,9 +244,10 @@ public:
             cudaMemcpy(dPrimId, hBVH.GetPrimId(), hBVH.GetRootNChild() * sizeof(int), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(cudaMemcpy(dOffset, hBVH.GetOffset(), nodes * sizeof(int), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(cudaMemcpy(dNChild, hBVH.GetNChild(), nodes * sizeof(int), cudaMemcpyHostToDevice));
-        BREP_CUDA_CHECK(cudaMemcpy(dNodes, hBVH.GetNodes(), nodes * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(
-            cudaMemcpy(dAABBs, hBVH.GetAABBs(), hBVH.GetRootNChild() * sizeof(vecgeom::AABB), cudaMemcpyHostToDevice));
+            cudaMemcpy(dNodes, hBVH.GetNodes(), nodes * sizeof(bvh::AABBsurf<Real_b>), cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(cudaMemcpy(dAABBs, hBVH.GetAABBs(), hBVH.GetRootNChild() * sizeof(bvh::AABBsurf<Real_b>),
+                                   cudaMemcpyHostToDevice));
 
         // Adjust pointers in the GPU instance
         FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);
