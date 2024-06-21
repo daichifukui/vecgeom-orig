@@ -52,13 +52,13 @@ public:
   {
   }
 
-  int GetRootNChild() { return fRootNChild; };
-  int GetDepth() { return fDepth; };
-  const int *GetPrimId() { return fPrimId; };
-  const int *GetOffset() { return fOffset; };
-  const int *GetNChild() { return fNChild; };
-  const AABB *GetAABBs() { return fAABBs; };
-  const AABB *GetNodes() { return fNodes; };
+  int GetRootNChild() const { return fRootNChild; };
+  int GetDepth() const { return fDepth; };
+  const int *GetPrimId() const { return fPrimId; };
+  const int *GetOffset() const { return fOffset; };
+  const int *GetNChild() const { return fNChild; };
+  const AABB *GetAABBs() const { return fAABBs; };
+  const AABB *GetNodes() const { return fNodes; };
 
   /** Maximum depth. */
   static constexpr int BVH_MAX_DEPTH = 32;
@@ -161,7 +161,21 @@ public:
     do {
       const unsigned int id = *--ptr; /* pop next node id to be checked from the stack */
 
+      Precision min{kInfLength}, max{-kInfLength};
+      fNodes[id].ComputeIntersectionInvDir(localpoint, invdir, min, max);
+      if(!(min <= max && max >= 0.0 && min < step))
+      {
+        continue;        
+      }
+      // if(!fNodes[id].IntersectInvDir(localpoint, invdir, step))
+      //   continue;
+
       if (fNChild[id] >= 0) {
+
+        // If the current distance is shorter than the distance to the node we can safely ignore it
+        // if(!fNodes[id].IntersectInvDir(localpoint, invdir, step))
+        //   continue;
+
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
           const int prim = fPrimId[fOffset[id] + i];
@@ -358,6 +372,106 @@ public:
           if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
         }
+      }
+    } while (ptr > stack);
+  }
+
+  /**
+   * Check ray defined by <tt>localpoint + t * localdir</tt> for intersections with children
+   * of the root element of the BVH, and within a maximum distance of @p step
+   * along the ray, while ignoring the @p last_exited_id volume.
+   * @param[in] localpoint Point in the local coordinates of the BVH root.
+   * @param[in] localdir Direction in the local coordinates of the BVH root.
+   * @param[in,out] step Maximum step distance for which intersections should be considered.
+   * @param[in] last_exited_id Last exited element. This element is ignored when reporting intersections.
+   * @param[out] hitcandidate_index Index of element for which closest intersection was found. -1 if no intersection
+   * is found within the current step distance.
+   */
+  /*
+   * This function is meant to be used for benchmarking of the BVH, and not for actual navigation. It gathers stats 
+   * on the traversal of the BVH tree
+   */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsBenchmark(
+      const Vector3D<Precision> &localpoint, const Vector3D<Precision> &localdir,
+      // VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Precision>
+      // localdir,
+      Precision &step, long const last_exited_id, long &hitcandidate_index, long &total_visited_children, long &total_visited_leaves,
+      long &total_cut_nodes, long &total_stacked_nodes) const
+  {
+    total_visited_children = 0;
+    total_visited_leaves = 0;
+    total_cut_nodes = 0; // Number of nodes put on the stack but skipped when visited due to being too far
+    total_stacked_nodes = 0; // Number of nodes put on the stack to visit
+    bool first_candidate_chosen{false};
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+
+    /* Calculate and reuse inverse direction to save on divisions */
+    Vector3D<Precision> invdir(1.0 / NonZero(localdir[0]), 1.0 / NonZero(localdir[1]), 1.0 / NonZero(localdir[2]));
+
+    do {
+      const unsigned int id = *--ptr; /* pop next node id to be checked from the stack */
+
+      // If the current distance is shorter than the distance to the node we can safely ignore it
+      Precision min{kInfLength}, max{-kInfLength};
+      fNodes[id].ComputeIntersectionInvDir(localpoint, invdir, min, max);
+      if(!(min <= max && max >= 0.0 && min < step))
+      {
+        total_cut_nodes++;
+        continue;        
+      }
+
+      // if(!fNodes[id].IntersectInvDir(localpoint, invdir, step))
+      // {
+      //   total_cut_nodes++;
+      //   continue;
+      // }
+
+      if (fNChild[id] >= 0) {
+        total_visited_leaves++;
+        /* For leaf nodes, loop over children */
+        for (int i = 0; i < fNChild[id]; ++i) {
+          const int prim = fPrimId[fOffset[id] + i];
+          /* Check AABB first, then the element itself if needed */
+          if (fAABBs[prim].IntersectInvDir(localpoint, invdir, step)) {
+            total_visited_children++;
+            const auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint, localdir, step);
+            /* If distance to current child is smaller than current step, update step and hitcandidate */
+            if (dist < step && dist > -kTolerance && !Navigator::SkipItem(fRootId, prim, last_exited_id)) {
+              first_candidate_chosen = true;
+              step = dist, hitcandidate_index = prim;
+            }
+          }
+        }
+      } else {
+        const unsigned int childL = 2 * id + 1;
+        const unsigned int childR = 2 * id + 2;
+
+        /* For internal nodes, check AABBs to know if we need to traverse left and right children */
+        Precision tminL = kInfLength, tmaxL = -kInfLength, tminR = kInfLength, tmaxR = -kInfLength;
+
+        fNodes[childL].ComputeIntersectionInvDir(localpoint, invdir, tminL, tmaxL);
+        fNodes[childR].ComputeIntersectionInvDir(localpoint, invdir, tminR, tmaxR);
+
+        const bool traverseL = tminL <= tmaxL && tmaxL >= 0.0 && tminL < step;
+        const bool traverseR = tminR <= tmaxR && tmaxR >= 0.0 && tminR < step;
+
+        /*
+         * If both left and right nodes need to be checked, check closest one first.
+         * This ensures step gets short as fast as possible so we can skip more nodes without checking.
+         */
+        if (tminR < tminL) {
+          if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
+        } else {
+          if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
+        }
+
+        if(traverseR) total_stacked_nodes++;
+        if(traverseL) total_stacked_nodes++;
       }
     } while (ptr > stack);
   }

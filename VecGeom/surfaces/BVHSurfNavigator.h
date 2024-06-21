@@ -315,7 +315,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  static long TestBVHCheckDaughterIntersections(vecgeom::BVH &bvh, Vector3D<Precision> &localpoint,
+  static long TestBVHCheckDaughterIntersections(const vecgeom::BVH &bvh, Vector3D<Precision> &localpoint,
                                                 Vector3D<Precision> &localdir, Precision &bvhstep)
   {
     long hitcandidate_index = -1;
