@@ -811,6 +811,7 @@ VECCORE_ATT_HOST_DEVICE Real_t DistanceToLocalFS(vecgeom::Vector3D<Real_t> const
                                                  SurfData<Real_t> const &surfdata, FramedSurface const &framedsurf,
                                                  bool exiting, bool &surfhit)
 {
+  bool two_solutions = false;
   constexpr Real_t kPushDistance = 1000 * vecgeom::kToleranceDist<Real_t>;
   // Convert point and direction to surface frame
   auto const &trans         = surfdata.fLocalTrans[framedsurf.fTrans];
@@ -821,7 +822,7 @@ VECCORE_ATT_HOST_DEVICE Real_t DistanceToLocalFS(vecgeom::Vector3D<Real_t> const
   bool visibility   = exiting ^ flipped_bool;
   // Compute distance taking into account the surface visibility (normal orientation)
   Real_t dist = vecgeom::InfinityLength<Real_t>();
-  surfhit     = framedsurf.fSurface.Intersect(local, localdir, visibility, surfdata, dist);
+  surfhit     = framedsurf.fSurface.Intersect(local, localdir, visibility, surfdata, dist, two_solutions);
   if (!surfhit) return dist;
   // Do the frame intersection using the propagated point on surface
   auto onsurf = local + localdir * dist;
