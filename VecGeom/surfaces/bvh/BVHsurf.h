@@ -79,6 +79,7 @@ public:
 #endif
   }
 
+  uint GetRootId() const { return fRootId; }
   int GetRootNChild() const { return fRootNChild; };
   int GetDepth() const { return fDepth; };
   const int *GetPrimId() const { return fPrimId; };
@@ -252,6 +253,97 @@ public:
           if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
         }
+      }
+    } while (ptr > stack);
+  }
+
+  template <typename Navigator, typename Real_i>
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsBenchmark(const Vector3D<Real_i> &localpoint,
+                                                                   const Vector3D<Real_i> &localdir, Real_i &step,
+                                                                   long const last_exited_id, long &hitcandidate_index,
+                                                                   long &total_visited_children,
+                                                                   long &total_visited_leaves, long &total_cut_nodes,
+                                                                   long &total_stacked_nodes) const
+  {
+    total_visited_children = 0;
+    total_visited_leaves   = 0;
+    total_cut_nodes        = 0; // Number of nodes put on the stack but skipped when visited due to being too far
+    total_stacked_nodes    = 0; // Number of nodes put on the stack to visit
+    bool first_candidate_chosen{false};
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+
+    /* Calculate and reuse inverse direction to save on divisions */
+    Vector3D<Real_t> binvdir(1.0 / vecgeom::NonZero(localdir[0]), 1.0 / vecgeom::NonZero(localdir[1]),
+                             1.0 / vecgeom::NonZero(localdir[2]));
+    Vector3D<Real_t> blocalpoint(localpoint), blocaldir(localdir);
+    Real_t bstep = Real_t(step);
+    do {
+      const unsigned int id = *--ptr; /* pop next node id to be checked from the stack */
+
+      // If the current distance is shorter than the distance to the node we can safely ignore it
+      Real_t min{vecgeom::InfinityLength<Real_t>()}, max{-vecgeom::InfinityLength<Real_t>()};
+      fNodes[id].ComputeIntersectionInvDir(blocalpoint, binvdir, min, max);
+      if (!(min <= max && max >= 0.0 && min < step)) {
+        total_cut_nodes++;
+        continue;
+      }
+
+      // if(!fNodes[id].IntersectInvDir(localpoint, invdir, step))
+      // {
+      //   total_cut_nodes++;
+      //   continue;
+      // }
+
+      if (fNChild[id] >= 0) {
+        total_visited_leaves++;
+        /* For leaf nodes, loop over children */
+        for (int i = 0; i < fNChild[id]; ++i) {
+          const int prim = fPrimId[fOffset[id] + i];
+          /* Check AABB first, then the element itself if needed */
+          Real_t approach;
+          if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
+            total_visited_children++;
+            auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + Real_i(approach) * localdir,
+                                                         localdir, step);
+            dist += approach;
+            /* If distance to current child is smaller than current step, update step and hitcandidate */
+            if (dist < step &&
+                !(dist <= vecgeom::kToleranceDist<Real_i> && Navigator::SkipItem(fRootId, prim, last_exited_id))) {
+              first_candidate_chosen = true;
+              step = dist, hitcandidate_index = prim;
+            }
+          }
+        }
+      } else {
+        const unsigned int childL = 2 * id + 1;
+        const unsigned int childR = 2 * id + 2;
+
+        /* For internal nodes, check AABBs to know if we need to traverse left and right children */
+        Real_t tminL = vecgeom::InfinityLength<Real_t>(), tmaxL = -vecgeom::InfinityLength<Real_t>(),
+               tminR = vecgeom::InfinityLength<Real_t>(), tmaxR = -vecgeom::InfinityLength<Real_t>();
+
+        fNodes[childL].ComputeIntersectionInvDir(blocalpoint, binvdir, tminL, tmaxL);
+        fNodes[childR].ComputeIntersectionInvDir(blocalpoint, binvdir, tminR, tmaxR);
+
+        const bool traverseL = tminL <= tmaxL && tmaxL >= 0.0 && tminL < bstep;
+        const bool traverseR = tminR <= tmaxR && tmaxR >= 0.0 && tminR < bstep;
+
+        /*
+         * If both left and right nodes need to be checked, check closest one first.
+         * This ensures step gets short as fast as possible so we can skip more nodes without checking.
+         */
+        if (tminR < tminL) {
+          if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
+        } else {
+          if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
+        }
+
+        if (traverseR) total_stacked_nodes++;
+        if (traverseL) total_stacked_nodes++;
       }
     } while (ptr > stack);
   }

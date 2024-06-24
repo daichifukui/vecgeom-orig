@@ -15,7 +15,7 @@
 #endif
 
 using namespace vecgeom;
-using Real_t = double;
+using Real_t     = double;
 using BrepHelper = vgbrep::BrepHelper<Real_t>;
 using SurfData   = vgbrep::SurfData<Real_t>;
 using vecCore::math::Abs;
@@ -102,29 +102,28 @@ int main(int argc, char *argv[])
 
   // BVH Benchmark ==================================================================
   // Per LV, generate points and directions, call and time the BVH
-  auto num_lvol        = vecgeom::GeoManager::Instance().GetRegisteredVolumesCount();
+  auto num_lvol = vecgeom::GeoManager::Instance().GetRegisteredVolumesCount();
   Vec3D *points, *dirs;
-  points = new Vec3D[nrays];
-  dirs   = new Vec3D[nrays];
-  double *solids_times = new double[num_lvol];
+  points                 = new Vec3D[nrays];
+  dirs                   = new Vec3D[nrays];
+  double *solids_times   = new double[num_lvol];
   double *surfaces_times = new double[num_lvol];
 
-  long *solids_total_children_visits = new long[num_lvol]();
+  long *solids_total_children_visits   = new long[num_lvol]();
   long *surfaces_total_children_visits = new long[num_lvol]();
-  long *solids_total_leaf_visits = new long[num_lvol]();
-  long *surfaces_total_leaf_visits = new long[num_lvol]();
-  long *solids_total_cut_nodes = new long[num_lvol]();
-  long *surfaces_total_cut_nodes = new long[num_lvol]();
-  long *solids_total_stacked_nodes = new long[num_lvol]();
-  long *surfaces_total_stacked_nodes = new long[num_lvol]();
+  long *solids_total_leaf_visits       = new long[num_lvol]();
+  long *surfaces_total_leaf_visits     = new long[num_lvol]();
+  long *solids_total_cut_nodes         = new long[num_lvol]();
+  long *surfaces_total_cut_nodes       = new long[num_lvol]();
+  long *solids_total_stacked_nodes     = new long[num_lvol]();
+  long *surfaces_total_stacked_nodes   = new long[num_lvol]();
 
   for (uint lvol_id = 0; lvol_id < num_lvol; lvol_id++) {
 
-    const vecgeom::BVH *bvh_sol = vecgeom::BVHManager::GetBVH(lvol_id);
-    const vecgeom::BVH *bvh_sur = &surfdata.fBVH[surfdata.fShells[lvol_id].fBVH];
+    const auto *bvh_sol = vecgeom::BVHManager::GetBVH(lvol_id);
+    const auto *bvh_sur = &surfdata.fBVH[surfdata.fShells[lvol_id].fBVH];
 
-    if(bvh_sol == nullptr)
-        continue;
+    if (bvh_sol == nullptr) continue;
 
     // Generate random points and directions inside the volume
     Vec3D amin, amax;
@@ -134,44 +133,43 @@ int main(int argc, char *argv[])
     volumeUtilities::FillRandomPoints(amin, amax, points, nrays);
     volumeUtilities::FillRandomDirections(dirs, nrays);
 
-    for(int i=0; i<nrays; i++)
-    {
-        // Solids:
-        auto max_step = vecgeom::kInfLength;
-        long hitcandidate_index = -1;
-        long last_exited_id     = -1;
-        long visited_children = 0;
-        long visited_leaves = 0;
-        long cut_nodes = 0;
-        long stacked_nodes = 0;
-        timer.Start();
-        bvh_sol->CheckDaughterIntersectionsBenchmark<BVHNavigator>(points[i], dirs[i], max_step, last_exited_id, 
-                                hitcandidate_index, visited_children, visited_leaves, cut_nodes, 
-                                stacked_nodes);
-        auto bvh_time_sol = timer.Stop();
-        solids_total_children_visits[lvol_id] += visited_children;
-        solids_total_leaf_visits[lvol_id] += visited_leaves;
-        solids_total_cut_nodes[lvol_id] += cut_nodes;
-        solids_total_stacked_nodes[lvol_id] += stacked_nodes;
-        // Surfaces:
-        max_step = vecgeom::kInfLength;
-        visited_children = 0;
-        visited_leaves = 0;
-        cut_nodes = 0;
-        stacked_nodes = 0;
-        bvh_sur->CheckDaughterIntersectionsBenchmark<vgbrep::protonav::BVHSurfNavigator>(points[i], dirs[i], 
-                                max_step, last_exited_id, hitcandidate_index, visited_children, 
-                                visited_leaves, cut_nodes, stacked_nodes);
-        auto bvh_time_sur = timer.Stop();
-        surfaces_total_children_visits[lvol_id] += visited_children;
-        surfaces_total_leaf_visits[lvol_id] += visited_leaves;
-        surfaces_total_cut_nodes[lvol_id] += cut_nodes;
-        surfaces_total_stacked_nodes[lvol_id] += stacked_nodes;
+    for (int i = 0; i < nrays; i++) {
+      // Solids:
+      auto max_step           = vecgeom::kInfLength;
+      long hitcandidate_index = -1;
+      long last_exited_id     = -1;
+      long visited_children   = 0;
+      long visited_leaves     = 0;
+      long cut_nodes          = 0;
+      long stacked_nodes      = 0;
+      timer.Start();
+      bvh_sol->CheckDaughterIntersectionsBenchmark<BVHNavigator>(points[i], dirs[i], max_step, last_exited_id,
+                                                                 hitcandidate_index, visited_children, visited_leaves,
+                                                                 cut_nodes, stacked_nodes);
+      auto bvh_time_sol = timer.Stop();
+      solids_total_children_visits[lvol_id] += visited_children;
+      solids_total_leaf_visits[lvol_id] += visited_leaves;
+      solids_total_cut_nodes[lvol_id] += cut_nodes;
+      solids_total_stacked_nodes[lvol_id] += stacked_nodes;
+      // Surfaces:
+      max_step         = vecgeom::kInfLength;
+      visited_children = 0;
+      visited_leaves   = 0;
+      cut_nodes        = 0;
+      stacked_nodes    = 0;
+      bvh_sur->template CheckDaughterIntersectionsBenchmark<vgbrep::protonav::BVHSurfNavigator<vecgeom::Precision>,
+                                                            vecgeom::Precision>(
+          points[i], dirs[i], max_step, last_exited_id, hitcandidate_index, visited_children, visited_leaves, cut_nodes,
+          stacked_nodes);
+      auto bvh_time_sur = timer.Stop();
+      surfaces_total_children_visits[lvol_id] += visited_children;
+      surfaces_total_leaf_visits[lvol_id] += visited_leaves;
+      surfaces_total_cut_nodes[lvol_id] += cut_nodes;
+      surfaces_total_stacked_nodes[lvol_id] += stacked_nodes;
 
-        solids_times[lvol_id] = bvh_time_sol;
-        surfaces_times[lvol_id] = bvh_time_sur;
+      solids_times[lvol_id]   = bvh_time_sol;
+      surfaces_times[lvol_id] = bvh_time_sur;
     }
-
   }
 
   // double total_cut{0}, total_stacked{0};
@@ -189,15 +187,17 @@ int main(int argc, char *argv[])
   //   total_stacked+=surfaces_total_stacked_nodes[i];
   // }
   // printf("Surfaces cut nodes avg proportion: %lf\n", total_cut/total_stacked);
-  
+
   // Stats Output ==================================================================
-  
+
   if (bvh_stats_file != "") {
     // Output file
     std::fstream bvh_file(bvh_stats_file, std::ios::out);
 
-    auto num_lvol        = vecgeom::GeoManager::Instance().GetRegisteredVolumesCount();
-    const vecgeom::BVH *bvh;
+    auto num_lvol   = vecgeom::GeoManager::Instance().GetRegisteredVolumesCount();
+    int aRootNChild = 0;
+    int aDepth      = 0;
+    const int *aNChild{nullptr};
     double *times;
     long *total_children_visits;
     long *total_leaf_visits;
@@ -222,60 +222,61 @@ int main(int argc, char *argv[])
       for (uint lvol_id = 0; lvol_id < num_lvol; lvol_id++) {
         if (i == 0) // Solids
         {
-          bvh = vecgeom::BVHManager::GetBVH(lvol_id);
-          times = solids_times;
+          auto bvh              = vecgeom::BVHManager::GetBVH(lvol_id);
+          aRootNChild           = bvh->GetRootNChild();
+          aDepth                = bvh->GetDepth();
+          aNChild               = bvh->GetNChild();
+          times                 = solids_times;
           total_children_visits = solids_total_children_visits;
-          total_leaf_visits = solids_total_leaf_visits;
-          total_stacked_nodes = solids_total_stacked_nodes;
-          total_cut_nodes = solids_total_cut_nodes;
-        }
-        else // Surfaces
+          total_leaf_visits     = solids_total_leaf_visits;
+          total_stacked_nodes   = solids_total_stacked_nodes;
+          total_cut_nodes       = solids_total_cut_nodes;
+        } else // Surfaces
         {
-          bvh = &(surfdata.fBVH[surfdata.fShells[lvol_id].fBVH]);
-          times = surfaces_times;
+          auto bvh              = &(surfdata.fBVH[surfdata.fShells[lvol_id].fBVH]);
+          aRootNChild           = bvh->GetRootNChild();
+          aDepth                = bvh->GetDepth();
+          aNChild               = bvh->GetNChild();
+          times                 = surfaces_times;
           total_children_visits = surfaces_total_children_visits;
-          total_leaf_visits = surfaces_total_leaf_visits;
-          total_stacked_nodes = surfaces_total_stacked_nodes;
-          total_cut_nodes = surfaces_total_cut_nodes;
-
+          total_leaf_visits     = surfaces_total_leaf_visits;
+          total_stacked_nodes   = surfaces_total_stacked_nodes;
+          total_cut_nodes       = surfaces_total_cut_nodes;
         }
 
-        if (bvh != nullptr && bvh->GetRootNChild() != 0) {
+        if (aRootNChild != 0) {
           // For the surfaces, we can decide wether to include the BVH only for LVs with children
-          if(i == 1)
-          {
+          if (i == 1) {
             // Get the shell for this volume
             auto shell = surfdata.fShells[lvol_id];
-            if(shell.fNVisibleSurfaces == 0)
-            {
+            if (shell.fNVisibleSurfaces == 0) {
               continue;
             }
           }
 
-          if(!first)
-            bvh_file << "," << std::endl;
+          if (!first) bvh_file << "," << std::endl;
           // Start of JSON dict
           bvh_file << "{" << std::endl;
 
-
           bvh_file << "\"vol_id\": " << lvol_id << "," << std::endl;
-          bvh_file << "\"num_children\": " << bvh->GetRootNChild() << "," << std::endl;
-          auto depth = bvh->GetDepth();
+          bvh_file << "\"num_children\": " << aRootNChild << "," << std::endl;
+          auto depth = aDepth;
           bvh_file << "\"depth\": " << depth << "," << std::endl;
           // Compute size of nodes array
           auto num_nodes = (2 << depth) - 1;
           // Write the nodes array to the file
-          const int *nodes = bvh->GetNChild();
+          const int *nodes = aNChild;
           bvh_file << "\"nodes\": [";
           for (int n = 0; n < num_nodes; n++)
-            if (n != num_nodes-1)
+            if (n != num_nodes - 1)
               bvh_file << nodes[n] << ", ";
             else
-              bvh_file << nodes[n] << "]" << "," << std::endl;
+              bvh_file << nodes[n] << "]"
+                       << "," << std::endl;
           bvh_file << "\"time\": " << times[lvol_id] << "," << std::endl;
           bvh_file << "\"total_children_visits\": " << total_children_visits[lvol_id] << "," << std::endl;
-          bvh_file << "\"avg_children_visits\": " << (double)total_children_visits[lvol_id]/nrays << "," << std::endl;
-          bvh_file << "\"avg_leaf_visits\": " << (double)total_leaf_visits[lvol_id]/nrays << "," << std::endl;
+          bvh_file << "\"avg_children_visits\": " << (double)total_children_visits[lvol_id] / nrays << "," << std::endl;
+          bvh_file << "\"avg_leaf_visits\": " << (double)total_leaf_visits[lvol_id] / nrays << "," << std::endl;
           bvh_file << "\"total_stacked_nodes\": " << (double)total_stacked_nodes[lvol_id] << "," << std::endl;
           bvh_file << "\"total_cut_nodes\": " << (double)total_cut_nodes[lvol_id] << std::endl;
 
@@ -300,17 +301,16 @@ int main(int argc, char *argv[])
     printf("Saved global BVH stats to: %s\n", bvh_stats_file.c_str());
   }
 
+  //   Vec3D origin{0, 0, 0};
+  //   if (!use_provided_point) {
+  //     volumeUtilities::FillRandomPoints(amin, amax, points, nrays);
+  //     volumeUtilities::FillRandomDirections(dirs, nrays);
+  //   } else {
+  //     points[0] = point_3D;
+  //     dirs[0]   = direction_3D;
+  //   }
 
-//   Vec3D origin{0, 0, 0};
-//   if (!use_provided_point) {
-//     volumeUtilities::FillRandomPoints(amin, amax, points, nrays);
-//     volumeUtilities::FillRandomDirections(dirs, nrays);
-//   } else {
-//     points[0] = point_3D;
-//     dirs[0]   = direction_3D;
-//   }
-
-//   int errHost = testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps);
+  //   int errHost = testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps);
 
   // Clear surface data
   BrepHelper::Instance().ClearData();

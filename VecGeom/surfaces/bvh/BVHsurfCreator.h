@@ -4,6 +4,7 @@
 #ifndef VECGEOM_SURFACES_BVHCREATOR_H_
 #define VECGEOM_SURFACES_BVHCREATOR_H_
 
+#include <fstream>
 #include <VecGeom/management/ABBoxManager.h>
 #include <VecGeom/surfaces/Model.h>
 #include <VecGeom/surfaces/bvh/BVHsurf.h>
@@ -277,6 +278,49 @@ static void InitBVH(int ivol, BVHsurf<typename vgbrep::SurfData<Real_t>::Real_b>
 
   /* Fill the BVH */
   bvh.Set(aRootId, aRootNChild, aDepth, aPrimId, aAABBs, aOffset, aNChild, aNodes);
+}
+
+// Dump the BVH in binary format
+template <typename Real_b>
+static void DumpBVH(BVHsurf<Real_b> &bvh, const char *filename)
+{
+  auto fillAABBbuffer = [](const AABBsurf<Real_b> *aabbs, int n, double *buffer) {
+    for (auto i = 0; i < n; ++i) {
+      buffer[6 * i]     = aabbs[i].fMin[0];
+      buffer[6 * i + 1] = aabbs[i].fMin[1];
+      buffer[6 * i + 2] = aabbs[i].fMin[2];
+      buffer[6 * i + 3] = aabbs[i].fMax[0];
+      buffer[6 * i + 4] = aabbs[i].fMax[1];
+      buffer[6 * i + 5] = aabbs[i].fMax[2];
+    }
+  };
+
+  std::ofstream stm(filename, std::ios::binary);
+  if (!stm.is_open()) {
+    std::cout << "bad file " << filename << "\n";
+    return;
+  }
+  auto aRootId = bvh.GetRootId();
+  stm.write(reinterpret_cast<const char *>(&aRootId), sizeof(aRootId));
+  auto aRootNChild = bvh.GetRootNChild();
+  stm.write(reinterpret_cast<const char *>(&aRootNChild), sizeof(aRootNChild));
+  auto aDepth = bvh.GetDepth();
+  stm.write(reinterpret_cast<const char *>(&aDepth), sizeof(aDepth));
+  unsigned int nodes = (2 << aDepth) - 1;
+  auto aPrimId       = bvh.GetPrimId();
+  stm.write(reinterpret_cast<const char *>(&aPrimId), aRootNChild * sizeof(int));
+  auto aOffset = bvh.GetOffset();
+  stm.write(reinterpret_cast<const char *>(&aOffset), nodes * sizeof(int));
+  auto aNChild = bvh.GetNChild();
+  stm.write(reinterpret_cast<const char *>(&aNChild), nodes * sizeof(int));
+  double *buffer = new double[6 * aRootNChild];
+  fillAABBbuffer(bvh.GetAABBs(), aRootNChild, buffer);
+  stm.write(reinterpret_cast<const char *>(&buffer), 6 * aRootNChild * sizeof(double));
+  delete[] buffer;
+  buffer = new double[6 * nodes];
+  fillAABBbuffer(bvh.GetNodes(), nodes, buffer);
+  stm.write(reinterpret_cast<const char *>(&buffer), 6 * nodes * sizeof(double));
+  delete[] buffer;
 }
 
 } // namespace bvh
