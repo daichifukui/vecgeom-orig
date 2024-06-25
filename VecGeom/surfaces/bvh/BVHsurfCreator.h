@@ -308,18 +308,17 @@ static void DumpBVH(BVHsurf<Real_b> &bvh, const char *filename)
   stm.write(reinterpret_cast<const char *>(&aDepth), sizeof(aDepth));
   unsigned int nodes = (2 << aDepth) - 1;
   auto aPrimId       = bvh.GetPrimId();
-  stm.write(reinterpret_cast<const char *>(&aPrimId), aRootNChild * sizeof(int));
+  stm.write(reinterpret_cast<const char *>(aPrimId), aRootNChild * sizeof(int));
   auto aOffset = bvh.GetOffset();
-  stm.write(reinterpret_cast<const char *>(&aOffset), nodes * sizeof(int));
+  stm.write(reinterpret_cast<const char *>(aOffset), nodes * sizeof(int));
   auto aNChild = bvh.GetNChild();
-  stm.write(reinterpret_cast<const char *>(&aNChild), nodes * sizeof(int));
-  double *buffer = new double[6 * aRootNChild];
-  fillAABBbuffer(bvh.GetAABBs(), aRootNChild, buffer);
-  stm.write(reinterpret_cast<const char *>(&buffer), 6 * aRootNChild * sizeof(double));
-  delete[] buffer;
-  buffer = new double[6 * nodes];
+  stm.write(reinterpret_cast<const char *>(aNChild), nodes * sizeof(int));
+  double *buffer = new double[6 * (nodes + aRootNChild)];
   fillAABBbuffer(bvh.GetNodes(), nodes, buffer);
-  stm.write(reinterpret_cast<const char *>(&buffer), 6 * nodes * sizeof(double));
+  stm.write(reinterpret_cast<const char *>(buffer), 6 * nodes * sizeof(double));
+  fillAABBbuffer(bvh.GetAABBs(), aRootNChild, buffer + 6 * nodes);
+  stm.write(reinterpret_cast<const char *>(buffer + 6 * nodes), 6 * aRootNChild * sizeof(double));
+  stm.close();
   delete[] buffer;
 }
 

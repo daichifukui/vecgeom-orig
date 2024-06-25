@@ -72,6 +72,7 @@ public:
   /// @return Success of operation
   bool CreateCommonSurfacesScenes();
   bool CreateLocalSurfaces();
+  void DumpBVH(int ivol);
   SurfData_t const &GetSurfData() const { return *fSurfData; }
   /// @brief Iterates over all logical volumes and initializes the data needed for BVH construction and navigation
   void InitBVHData();

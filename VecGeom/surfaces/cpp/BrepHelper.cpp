@@ -1092,6 +1092,16 @@ bool BrepHelper<Real_t>::CreateLocalSurfaces()
 }
 
 template <typename Real_t>
+void BrepHelper<Real_t>::DumpBVH(int ivol)
+{
+  auto lvol = vecgeom::GeoManager::Instance().GetLogicalVolume(ivol);
+  assert(lvol->id() == ivol);
+  int bvh_index = fSurfData->fShells[ivol].fBVH;
+  auto fname    = std::string(lvol->GetName()) + ".bin";
+  bvh::DumpBVH(fSurfData->fBVH[bvh_index], fname.c_str());
+}
+
+template <typename Real_t>
 bool BrepHelper<Real_t>::EqualFrames(Side const &side, int i1, int i2)
 {
   using Vector3D = vecgeom::Vector3D<Real_t>;
