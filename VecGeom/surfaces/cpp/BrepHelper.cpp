@@ -1019,7 +1019,7 @@ bool BrepHelper<Real_t>::CreateCommonSurfacesScenes()
     // Get the index allocated for this shell's BVH
     int bvh_index = fSurfData->fShells[logical_volume->id()].fBVH;
     // Destroy the empty BVH object
-    fSurfData->fBVH[bvh_index].~BVHsurf<Real_b>();
+    fSurfData->fBVH[bvh_index].Clear();
     // Construct the correct BVH from the logical volume
     bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVH[bvh_index], *fSurfData);
   }

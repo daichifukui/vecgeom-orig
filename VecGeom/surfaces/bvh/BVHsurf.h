@@ -68,17 +68,23 @@ public:
   /** Default constructor */
   BVHsurf() {}
   /** Destructor. */
-  ~BVHsurf()
+  ~BVHsurf() { Clear(); }
+
+  void Clear()
   {
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
     delete[] fPrimId;
+    fPrimId = nullptr;
     delete[] fOffset;
+    fOffset = nullptr;
     delete[] fNChild;
+    fNChild = nullptr;
     delete[] fNodes;
+    fNodes = nullptr;
     delete[] fAABBs;
+    fAABBs = nullptr;
 #endif
   }
-
   uint GetRootId() const { return fRootId; }
   int GetRootNChild() const { return fRootNChild; };
   int GetDepth() const { return fDepth; };

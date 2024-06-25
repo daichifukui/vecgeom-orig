@@ -207,14 +207,19 @@ DevicePtr<cuda::BVH> BVH::CopyToGpu(void *addr) const
 //   // FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);
 // }
 
-BVH::~BVH()
+void BVH::Clear()
 {
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
   delete[] fPrimId;
+  fPrimId = nullptr;
   delete[] fOffset;
+  fOffset = nullptr;
   delete[] fNChild;
+  fNChild = nullptr;
   delete[] fNodes;
+  fNodes = nullptr;
   delete[] fAABBs;
+  fAABBs = nullptr;
 #endif
 }
 

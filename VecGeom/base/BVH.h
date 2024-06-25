@@ -74,7 +74,8 @@ public:
       int depth = 0);
 
   /** Destructor. */
-  ~BVH();
+  ~BVH() { Clear(); }
+  void Clear();
 
 #ifdef VECGEOM_ENABLE_CUDA
   /**
@@ -163,9 +164,8 @@ public:
 
       Precision min{kInfLength}, max{-kInfLength};
       fNodes[id].ComputeIntersectionInvDir(localpoint, invdir, min, max);
-      if(!(min <= max && max >= 0.0 && min < step))
-      {
-        continue;        
+      if (!(min <= max && max >= 0.0 && min < step)) {
+        continue;
       }
       // if(!fNodes[id].IntersectInvDir(localpoint, invdir, step))
       //   continue;
@@ -388,7 +388,7 @@ public:
    * is found within the current step distance.
    */
   /*
-   * This function is meant to be used for benchmarking of the BVH, and not for actual navigation. It gathers stats 
+   * This function is meant to be used for benchmarking of the BVH, and not for actual navigation. It gathers stats
    * on the traversal of the BVH tree
    */
   template <typename Navigator>
@@ -396,13 +396,13 @@ public:
       const Vector3D<Precision> &localpoint, const Vector3D<Precision> &localdir,
       // VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(Vector3D<Precision> localpoint, Vector3D<Precision>
       // localdir,
-      Precision &step, long const last_exited_id, long &hitcandidate_index, long &total_visited_children, long &total_visited_leaves,
-      long &total_cut_nodes, long &total_stacked_nodes) const
+      Precision &step, long const last_exited_id, long &hitcandidate_index, long &total_visited_children,
+      long &total_visited_leaves, long &total_cut_nodes, long &total_stacked_nodes) const
   {
     total_visited_children = 0;
-    total_visited_leaves = 0;
-    total_cut_nodes = 0; // Number of nodes put on the stack but skipped when visited due to being too far
-    total_stacked_nodes = 0; // Number of nodes put on the stack to visit
+    total_visited_leaves   = 0;
+    total_cut_nodes        = 0; // Number of nodes put on the stack but skipped when visited due to being too far
+    total_stacked_nodes    = 0; // Number of nodes put on the stack to visit
     bool first_candidate_chosen{false};
 
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
@@ -417,10 +417,9 @@ public:
       // If the current distance is shorter than the distance to the node we can safely ignore it
       Precision min{kInfLength}, max{-kInfLength};
       fNodes[id].ComputeIntersectionInvDir(localpoint, invdir, min, max);
-      if(!(min <= max && max >= 0.0 && min < step))
-      {
+      if (!(min <= max && max >= 0.0 && min < step)) {
         total_cut_nodes++;
-        continue;        
+        continue;
       }
 
       // if(!fNodes[id].IntersectInvDir(localpoint, invdir, step))
@@ -470,8 +469,8 @@ public:
           if (traverseR) *ptr++ = childR;
         }
 
-        if(traverseR) total_stacked_nodes++;
-        if(traverseL) total_stacked_nodes++;
+        if (traverseR) total_stacked_nodes++;
+        if (traverseL) total_stacked_nodes++;
       }
     } while (ptr > stack);
   }
