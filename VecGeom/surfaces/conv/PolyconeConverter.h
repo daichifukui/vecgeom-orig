@@ -142,6 +142,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
             builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin2, rmin_next, fullCirc, sphi, ephi}),
             builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, z2, 0, 0, 0}));
         builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+        builder::GetSurface<Real_t>(isurf).fEmbedding = false;
         logic.push_back(isurf);
         logic.push_back(land);
       }
@@ -151,6 +152,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
             builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmax_next, rmax2, fullCirc, sphi, ephi}),
             builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, z2, 0, 0, 0}));
         builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+        builder::GetSurface<Real_t>(isurf).fEmbedding = false;
         logic.push_back(isurf);
         logic.push_back(land);
       }
@@ -175,6 +177,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
             builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin1, rmax1, fullCirc, sphi, ephi}),
             builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, z1, 0, 180, -sphid - ephid}));
         builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+        builder::GetSurface<Real_t>(isurf).fEmbedding = false;
         logic.push_back(isurf);
         logic.push_back(land);
       }
@@ -189,6 +192,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
             builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin2, rmax2, fullCirc, sphi, ephi}),
             builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, z2, 0, 0, 0}));
         builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+        builder::GetSurface<Real_t>(isurf).fEmbedding = false;
         logic.push_back(isurf);
         logic.push_back(land);
       }
@@ -239,7 +243,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
       vert  = {corners[0], corners[1], corners[2], corners[3]};
       isurf = builder::CreateLocalSurfaceFromVertices<Real_t>(vert, logical_id);
       assert(isurf >= 0);
-      if (!smallerPi) builder::GetSurface<Real_t>(isurf).fEmbedding = false;
+      builder::GetSurface<Real_t>(isurf).fEmbedding = false;
       logic.push_back(land);
       logic.push_back(lplus); // '('
       logic.push_back(isurf);
@@ -248,7 +252,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
       vert  = {corners[4], corners[5], corners[6], corners[7]};
       isurf = builder::CreateLocalSurfaceFromVertices<Real_t>(vert, logical_id);
       assert(isurf >= 0);
-      if (!smallerPi) builder::GetSurface<Real_t>(isurf).fEmbedding = false;
+      builder::GetSurface<Real_t>(isurf).fEmbedding = false;
       logic.push_back(smallerPi ? land : lor);
       logic.push_back(isurf);
       logic.push_back(lminus); // ')'
