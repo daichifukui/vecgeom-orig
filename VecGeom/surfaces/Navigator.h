@@ -963,7 +963,11 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
       // Bootstrap the temporary frame locator with the hit CS side
       tmp_hit_FS.Set(isurf, -1, left_side);
       tmp_hit_FS.state = in_state;
-      EnterCS(tmp_hit_FS, point, direction, dist, onsurf_crt, out_frame);
+      if (is_scene) {
+        EnterCS(tmp_hit_FS, local_scene, localdir_scene, dist, onsurf_crt, out_frame);
+      } else {
+        EnterCS(tmp_hit_FS, point, direction, dist, onsurf_crt, out_frame);
+      }
       return tmp_hit_FS.frame_id;
     };
     auto iframe = EnterFrameCheck(left_side, onsurf_crt, dist);
