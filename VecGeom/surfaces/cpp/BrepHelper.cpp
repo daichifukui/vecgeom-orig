@@ -682,7 +682,11 @@ int BrepHelper<Real_t>::CreateCommonSurface(int idglob, int volId, int scene_id,
         // has a frame on the same side or it is already the default state.
         NavIndex_t parent_state_index = fCPUdata.fFramedSurf[idglob].fState;
         vecgeom::NavigationState::PopImpl(parent_state_index);
-        if (fCPUdata.fCommonSurfaces[id].fDefaultState != parent_state_index) {
+        NavIndex_t default_state = fCPUdata.fCommonSurfaces[id].fDefaultState;
+        // if the default state is different (note that it can also be different if both are 0 but it is a scene) do
+        // thorough check
+        if ((default_state != parent_state_index) ||
+            (default_state == 0 && parent_state_index == 0 && fCPUdata.fCommonSurfaces[id].fSceneId < 0)) {
           // To be compatible, a surface of the parent state MUST exist on the same side
           bool has_parent = false;
           for (auto isurf = 0; isurf < crt_side.fNsurf; ++isurf) {
