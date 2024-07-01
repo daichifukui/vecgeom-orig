@@ -208,7 +208,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
           builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, z_shift, 0, 0, 0}));
       builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
       // Only a convex inner cone is embedding, since this is practically a boolean union.
-      auto is_convex = IsConvexConcave(2 * i, zArray, rMinArray, /*convex_check=*/1, 2 * nSect);
+      auto is_convex = IsConvexConcave<vecgeom::Precision>(2 * i, zArray, rMinArray, /*convex_check=*/1, 2 * nSect);
       if (!(is_convex)) builder::GetSurface<Real_t>(isurf).fEmbedding = false;
       logic.push_back(isurf);
       logic.push_back(land);
@@ -224,7 +224,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
         builder::CreateLocalTransformation<Real_t, vecgeom::Precision>({0, 0, z_shift, 0, 0, 0}));
     builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
     // Only a concave outer cone is embedding, since this is practically a boolean union.
-    auto is_concave = IsConvexConcave(2 * i, zArray, rMaxArray, /*convex_check=*/0, 2 * nSect);
+    auto is_concave = IsConvexConcave<vecgeom::Precision>(2 * i, zArray, rMaxArray, /*convex_check=*/0, 2 * nSect);
     if (!(is_concave)) builder::GetSurface<Real_t>(isurf).fEmbedding = false;
     logic.push_back(isurf);
 
