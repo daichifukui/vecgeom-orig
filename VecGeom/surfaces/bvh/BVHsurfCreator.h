@@ -150,8 +150,8 @@ int *surfaceAreaHeuristic(const AABBsurf<Real_b> *primitiveBoxes, int *begin, in
     const auto totSurfArea                                    = surfaceSweep.front().second;
 
     for (int *splitObject = begin; splitObject < end; ++splitObject) {
-      const auto left  = surfaceSweep[splitObject - begin].first / totSurfArea;
-      const auto right = surfaceSweep[splitObject - begin].second / totSurfArea;
+      const auto left  = surfaceSweep[splitObject - begin].first / NonZero(totSurfArea);
+      const auto right = surfaceSweep[splitObject - begin].second / NonZero(totSurfArea);
       assert(left <= 1. && right <= 1.);
 
       // Original heuristic
