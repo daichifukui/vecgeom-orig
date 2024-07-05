@@ -231,6 +231,26 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
 
     return true;
   }
+
+  /// @brief Compute surface area
+  /// @return Surface area
+  Real_t SurfaceArea() const
+  {
+    // Computes analytically the surface area of the trapezoid. The formula is
+    // computed by integrating along Z axis the sum of areas for infinitezimal
+    // trapezoids of each lateral surface. Since this can be twisted, the area
+    // of each such mini-surface is computed separately for the top/bottom parts
+    // separated by the diagonal.
+    //    vi, vj = vectors bottom->top
+    //    hi0 = vector connecting bottom vertices
+
+    Vector3D<Real_t> vi, vj, hi0, vres;
+    vi.Set(-fArb4Data->connecting_compX[0], -fArb4Data->connecting_compY[0], 2 * fArb4Data->halfH);
+    vj.Set(-fArb4Data->connecting_compX[1], -fArb4Data->connecting_compY[1], 2 * fArb4Data->halfH);
+    hi0.Set(fArb4Data->verticesX[1] - fArb4Data->verticesX[0], fArb4Data->verticesY[1] - fArb4Data->verticesY[0], 0.);
+    vres = 0.5 * ((vi + vj).Cross(hi0) + vi.Cross(vj));
+    return vres.Mag();
+  }
 };
 
 } // namespace vgbrep

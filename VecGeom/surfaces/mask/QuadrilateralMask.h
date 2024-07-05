@@ -173,6 +173,19 @@ struct QuadrilateralMask {
     }
     return vecCore::math::Sqrt(safety_squared);
   }
+
+  /// @brief Compute surface area
+  /// @return Surface area
+  Real_t SurfaceArea() const
+  {
+    Real_t area = 0;
+    for (size_t i = 1; i < 3; ++i) {
+      auto e1 = p_[i] - p_[0];
+      auto e2 = p_[i + 1] - p_[0];
+      area += 0.5 * vecCore::math::Abs(e1.CrossZ(e2));
+    }
+    return area;
+  }
 };
 
 } // namespace vgbrep

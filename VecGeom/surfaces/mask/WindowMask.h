@@ -88,6 +88,10 @@ struct WindowMask {
     Real_t sy = vecCore::math::Max(local[1] - rangeV[0], rangeV[1] - local[1]);
     return vecCore::math::Min(sx, sy);
   }
+
+  /// @brief Compute surface area
+  /// @return Surface area
+  Real_t SurfaceArea() const { return (rangeU[1] - rangeU[0]) * (rangeV[1] - rangeV[0]); }
 };
 
 } // namespace vgbrep

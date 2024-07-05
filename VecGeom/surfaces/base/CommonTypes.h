@@ -482,16 +482,25 @@ VECCORE_ATT_HOST_DEVICE Real_t RoundingError(Real_t x, Real_t tolerance = vecgeo
 /// @tparam Real_s Interface type
 template <typename Real_t>
 struct TorusData {
-  Real_t rTor{0};  ///< radius to the center the torus.
-  Real_t rTube{0}; ///< radius of the tube around the torus center, if negative, the torus is flipped
-  AngleVector<Real_t> vecSPhi{vecCore::NumericLimits<Real_t>::Max(),
-                              vecCore::NumericLimits<Real_t>::Max()}; ///< Cartesian coordinates of vectors that
-                                                                      ///< represents the start of the phi-cut.
-  AngleVector<Real_t> vecEPhi{vecCore::NumericLimits<Real_t>::Max(),
-                              vecCore::NumericLimits<Real_t>::Max()}; ///< Cartesian coordinates of vectors that
-                                                                      ///< represents the end of the phi-cut.
-  CylData<Real_t> inner_cycl_data; ///< Cylindrical data for the inner bouding cylinder, normalized to rTor
-  CylData<Real_t> outer_cycl_data; ///< Cylindrical data for the outer bouding cylinder, normalized to rTor
+  Real_t rTor{0};                    ///< radius to the center the torus.
+  Real_t rTube{0};                   ///< radius of the tube around the torus center, if negative, the torus is flipped
+  AngleVector<Real_t> vecSPhi{1, 0}; ///< Cartesian coordinates of vectors that
+                                     ///< represents the start of the phi-cut.
+  AngleVector<Real_t> vecEPhi{1, 0}; ///< Cartesian coordinates of vectors that
+                                     ///< represents the end of the phi-cut.
+  CylData<Real_t> inner_cycl_data;   ///< Cylindrical data for the inner bouding cylinder, normalized to rTor
+  CylData<Real_t> outer_cycl_data;   ///< Cylindrical data for the outer bouding cylinder, normalized to rTor
+  bool isFullCirc{true};             ///< Does the phi cut exist here?
+
+  /// @brief Returns angle (start or end) in radians
+  /// @param start Flag to select start or end phi
+  /// @return Angle in radians
+  Real_t GetAngleRad(bool start) const
+  {
+    Real_t angle = start ? vecSPhi.Phi() : vecEPhi.Phi();
+    angle += (angle < 0) * vecgeom::kTwoPi;
+    return angle;
+  }
 
   /// @brief Check if local point is in the phi range
   /// @param local Point in local coordinates
@@ -500,9 +509,7 @@ struct TorusData {
   VECGEOM_FORCE_INLINE
   bool InsidePhi(Vector3D<Real_t> const &local, bool flip) const
   {
-    if (vecSPhi[0] >= vecgeom::kInfLength - vecgeom::kTolerance &&
-        vecEPhi[0] >= vecgeom::kInfLength - vecgeom::kTolerance)
-      return true;
+    if (isFullCirc) return true;
     int flipsign = flip ? -1 : 1;
     AngleVector<Real_t> localAngle{local[0], local[1]};
     auto convex = vecSPhi.CrossZ(vecEPhi) > Real_t(0);
@@ -519,7 +526,7 @@ struct TorusData {
         vecSPhi(static_cast<Real_t>(vecgeom::Cos(sphi)), static_cast<Real_t>(vecgeom::Sin(sphi))),
         vecEPhi(static_cast<Real_t>(vecgeom::Cos(ephi)), static_cast<Real_t>(vecgeom::Sin(ephi))),
         inner_cycl_data(1. - rad_tube / vecgeom::NonZero(rad), true),
-        outer_cycl_data(1. + rad_tube / vecgeom::NonZero(rad), false){};
+        outer_cycl_data(1. + rad_tube / vecgeom::NonZero(rad), false), isFullCirc{(ephi - sphi) == vecgeom::kTwoPi} {};
   VECCORE_ATT_HOST_DEVICE
   Real_t Radius() const { return std::abs(Real_t(rTor)); }
   VECCORE_ATT_HOST_DEVICE

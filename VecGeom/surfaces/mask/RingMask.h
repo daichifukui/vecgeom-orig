@@ -25,6 +25,16 @@ struct RingMask {
     vecEPhi.Set(static_cast<Real_t>(vecgeom::Cos(ephi)), static_cast<Real_t>(vecgeom::Sin(ephi)));
   };
 
+  /// @brief Returns angle (start or end) in radians
+  /// @param start Flag to select start or end phi
+  /// @return Angle in radians
+  Real_t GetAngleRad(bool start) const
+  {
+    Real_t angle = start ? vecSPhi.Phi() : vecEPhi.Phi();
+    angle += (angle < 0) * vecgeom::kTwoPi;
+    return angle;
+  }
+
   /// @brief Fills extents in X and Y for the ring mask
   /// @param xmin Minimum of the extent in X
   /// @param xmax Maximum of the extent in X
@@ -180,6 +190,14 @@ struct RingMask {
                                                           : vecgeom::InfinityLength<Real_t>();
     Real_t safPhi = vecCore::math::Min(saf1, saf2);
     return vecCore::math::Min(safR, safPhi);
+  }
+
+  /// @brief Compute surface area
+  /// @return Surface area
+  Real_t SurfaceArea() const
+  {
+    return 0.5 * (vecCore::math::Abs(GetAngleRad(false) - GetAngleRad(true))) *
+           (rangeR[1] * rangeR[1] - rangeR[0] * rangeR[0]);
   }
 };
 

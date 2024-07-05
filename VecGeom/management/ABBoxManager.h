@@ -64,11 +64,29 @@ public:
   using FP_t = HitBoxComparatorFunctor;
 
 private:
+  std::vector<float *> fSurfABBoxEfficiencyMap; /// Efficiencies of hitting the surfaces per volume
   std::vector<ABBoxContainer_t> fVolToSurfaceABBoxesMap;
   std::vector<ABBoxContainer_t> fVolToABBoxesMap;
   std::vector<ABBoxContainer_v> fVolToABBoxesMap_v;
 
 public:
+  void Clear()
+  {
+    for (auto effs : fSurfABBoxEfficiencyMap)
+      if (effs) delete[] effs;
+    for (auto box : fVolToSurfaceABBoxesMap)
+      if (box) delete[] box;
+    for (auto box : fVolToABBoxesMap)
+      if (box) delete[] box;
+    for (auto box : fVolToABBoxesMap_v)
+      if (box) delete[] box;
+
+    std::vector<float *>().swap(fSurfABBoxEfficiencyMap);
+    std::vector<ABBoxContainer_t>().swap(fVolToSurfaceABBoxesMap);
+    std::vector<ABBoxContainer_t>().swap(fVolToABBoxesMap);
+    std::vector<ABBoxContainer_v>().swap(fVolToABBoxesMap_v);
+  }
+
   // computes the aligned bounding box for a certain placed volume
   static void ComputeABBox(VPlacedVolume const *pvol, ABBox_s *lowerc, ABBox_s *upperc)
   {
@@ -213,7 +231,7 @@ public:
   static void ComputeSurfaceABBox(vgbrep::FramedSurface const &framedSurface,
                                   Transformation3DMP<Real_t> const &surfaceTransform,
                                   Transformation3D const &volumeTransform, ABBox_s &lowerc, ABBox_s &upperc,
-                                  vgbrep::SurfData<Real_t> const &surfData)
+                                  float &efficiency, vgbrep::SurfData<Real_t> const &surfData)
   {
     Vector3D<Real_t> lowert, uppert;
 
@@ -233,6 +251,10 @@ public:
 
     lowerc.Set(lower.x(), lower.y(), lower.z());
     upperc.Set(upper.x(), upper.y(), upper.z());
+    auto area      = framedSurface.SurfaceArea(surfData);
+    auto box       = upperc - lowerc;
+    auto area_aabb = 2. * (box.x() * box.y() + box.y() * box.z() + box.z() * box.x());
+    efficiency     = (area_aabb > 0) ? area / area_aabb : 0;
   }
 
   static ABBoxManager<Real_b> &Instance()
@@ -325,6 +347,8 @@ public:
 
     // Allocate space for the AABBs (2 corners per surface)
     ABBox_s *boxes                      = new ABBox_s[2 * rootShell.fNsurf + 2 * rootShell.fNVisibleSurfaces];
+    float *efficiencies                 = new float[rootShell.fNsurf + rootShell.fNVisibleSurfaces];
+    fSurfABBoxEfficiencyMap[lvol->id()] = efficiencies;
     fVolToSurfaceABBoxesMap[lvol->id()] = boxes;
 
     auto const identityTransform = new Transformation3D();
@@ -338,7 +362,7 @@ public:
       auto const &surfaceTransform = surfData.fLocalTrans[localSurface.fTrans];
 
       ComputeSurfaceABBox(localSurface, surfaceTransform, *identityTransform, boxes[2 * motherSurfIndex],
-                          boxes[2 * motherSurfIndex + 1], surfData);
+                          boxes[2 * motherSurfIndex + 1], efficiencies[motherSurfIndex], surfData);
     }
 
     // Now, iterate again over the daughters, and fill the array of AABBs
@@ -357,7 +381,8 @@ public:
         auto daughterTransform = pvol->GetTransformation();
         ComputeSurfaceABBox<Real_t>(localSurface, surfaceTransform, *daughterTransform,
                                     boxes[2 * (localSurfIndex + rootShell.fNsurf)],
-                                    boxes[2 * (localSurfIndex + rootShell.fNsurf) + 1], surfData);
+                                    boxes[2 * (localSurfIndex + rootShell.fNsurf) + 1],
+                                    efficiencies[localSurfIndex + rootShell.fNsurf], surfData);
         localSurfIndex++;
       }
     }
@@ -378,6 +403,7 @@ public:
   {
     auto &container = GeoManager::Instance().GetLogicalVolumesMap();
     fVolToSurfaceABBoxesMap.resize(container.size(), nullptr);
+    fSurfABBoxEfficiencyMap.resize(container.size(), nullptr);
     std::vector<LogicalVolume const *> logicalvolumes(container.size());
     logicalvolumes.resize(0);
     for (auto p : container) {
@@ -412,9 +438,10 @@ public:
 
   // Returns the list of AABBs associated to a LogicalVolume
   template <typename Real_t>
-  ABBoxContainer_t GetSurfaceABBoxes(int ivol, int &size, vgbrep::SurfData<Real_t> const &surfData)
+  ABBoxContainer_t GetSurfaceABBoxes(int ivol, int &size, float *&eff, vgbrep::SurfData<Real_t> const &surfData)
   {
     size = surfData.fShells[ivol].fNVisibleSurfaces + surfData.fShells[ivol].fNsurf;
+    eff  = fSurfABBoxEfficiencyMap[ivol];
     return fVolToSurfaceABBoxesMap[ivol];
   }
 

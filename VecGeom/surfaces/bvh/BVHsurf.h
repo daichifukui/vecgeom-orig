@@ -60,6 +60,7 @@ private:
   int *fNChild{nullptr};             ///< Number of children for each BVH node
   AABBsurf<Real_t> *fNodes{nullptr}; ///< AABBs of BVH nodes
   AABBsurf<Real_t> *fAABBs{nullptr}; ///< AABBs of children of the BVH root element
+  float *fEffs{nullptr};             ///< Hit efficiencies for surfaces if their bbox is hit
 
 public:
   using Real_b = Real_t;
@@ -83,6 +84,8 @@ public:
     fNodes = nullptr;
     delete[] fAABBs;
     fAABBs = nullptr;
+    delete[] fEffs;
+    fEffs = nullptr;
 #endif
   }
   uint GetRootId() const { return fRootId; }
@@ -93,6 +96,7 @@ public:
   const int *GetNChild() const { return fNChild; };
   const AABBsurf<Real_t> *GetAABBs() const { return fAABBs; };
   const AABBsurf<Real_t> *GetNodes() const { return fNodes; };
+  const float *GetEfficiencies() const { return fEffs; };
 
   /**
    * Constructor for GPU. Takes as input pre-constructed BVH buffers.
@@ -107,9 +111,9 @@ public:
    */
   VECCORE_ATT_HOST_DEVICE
   BVHsurf(int id, int nchild, int depth, int *dPrimId, AABBsurf<Real_t> *dAABBs, int *dOffset, int *dNChild,
-          AABBsurf<Real_t> *dNodes)
-      : fRootId(id), fRootNChild(nchild), fPrimId(dPrimId), fOffset(dOffset), fNChild(dNChild), fNodes(dNodes),
-        fAABBs(dAABBs), fDepth(depth)
+          AABBsurf<Real_t> *dNodes, float *dEffs)
+      : fRootId(id), fRootNChild(nchild), fDepth(depth), fPrimId(dPrimId), fOffset(dOffset), fNChild(dNChild),
+        fNodes(dNodes), fAABBs(dAABBs), fEffs(dEffs)
   {
   }
 
@@ -123,15 +127,16 @@ public:
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
+   * @param dEffs Efficiencies for hitting individual surfaces when their bbox is hit
    */
   VECCORE_ATT_HOST_DEVICE
   void Set(int id, int nchild, int depth, int *dPrimId, AABBsurf<Real_t> *dAABBs, int *dOffset, int *dNChild,
-           AABBsurf<Real_t> *dNodes)
+           AABBsurf<Real_t> *dNodes, float *dEffs)
   {
     fRootId     = id;
     fRootNChild = nchild;
     fDepth      = depth;
-    SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes);
+    SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes, dEffs);
   }
 
   /**
@@ -141,15 +146,18 @@ public:
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
+   * @param dEffs Efficiencies for hitting individual surfaces when their bbox is hit
    */
   VECCORE_ATT_HOST_DEVICE
-  void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABBsurf<Real_t> *dAABBs, AABBsurf<Real_t> *dNodes)
+  void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABBsurf<Real_t> *dAABBs, AABBsurf<Real_t> *dNodes,
+                   float *dEffs)
   {
     fPrimId = dPrimId;
     fOffset = dOffset;
     fNChild = dNChild;
     fAABBs  = dAABBs;
     fNodes  = dNodes;
+    fEffs   = dEffs;
   }
 
   /** Print a summary of BVH contents */
@@ -189,6 +197,8 @@ public:
     size += nodes * sizeof(int);
     // fPrimId
     size += fRootNChild * sizeof(int);
+    // fEffs
+    size += fRootNChild * sizeof(float);
     return size;
   }
 

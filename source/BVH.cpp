@@ -52,10 +52,11 @@ BVH::BVH(LogicalVolume const &volume, bool surfacesBVH, vgbrep::SurfData<Precisi
 {
   int n;
   Vector3D<Precision> *ptr;
+  float *effs = nullptr;
 
   /* ptr is a pointer to ndaughters times (min, max) corner vectors of each AABB */
   if (surfacesBVH) {
-    ptr = ABBoxManager<Precision>::Instance().GetSurfaceABBoxes(volume.id(), n, *surfData);
+    ptr = ABBoxManager<Precision>::Instance().GetSurfaceABBoxes(volume.id(), n, effs, *surfData);
   } else {
     ptr = ABBoxManager<Precision>::Instance().GetABBoxes(&volume, n);
   }

@@ -37,6 +37,16 @@ struct ZPhiMask {
     vecEPhi.Set(static_cast<Real_t>(vecgeom::Cos(ephi)), static_cast<Real_t>(vecgeom::Sin(ephi)));
   };
 
+  /// @brief Returns angle (start or end) in radians
+  /// @param start Flag to select start or end phi
+  /// @return Angle in radians
+  Real_t GetAngleRad(bool start) const
+  {
+    Real_t angle = start ? vecSPhi.Phi() : vecEPhi.Phi();
+    angle += (angle < 0) * vecgeom::kTwoPi;
+    return angle;
+  }
+
   /// @brief Fills extents in X and Y for the ZPhi mask
   /// @param xmin Minimum of the extent in X
   /// @param xmax Maximum of the extent in X
@@ -265,6 +275,15 @@ struct ZPhiMask {
 #else
     return vecCore::math::Max(safetySurf, safetyZ * calf);
 #endif
+  }
+
+  /// @brief Compute surface area
+  /// @return Surface area
+  Real_t SurfaceArea() const
+  {
+    auto dphi = vecCore::math::Abs(GetAngleRad(false) - GetAngleRad(true));
+    auto dz   = vecCore::math::Abs(rangeZ[1] - rangeZ[0]);
+    return (dphi * r0 * invcalf * dz);
   }
 };
 

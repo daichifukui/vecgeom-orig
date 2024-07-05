@@ -235,6 +235,28 @@ struct Frame {
       return;
     };
   }
+
+  template <typename Real_t>
+  VECCORE_ATT_HOST_DEVICE Real_t SurfaceArea(SurfData<Real_t> const &surfdata) const
+  {
+    switch (type) {
+    case FrameType::kRing:
+      return surfdata.GetRingMask(id).SurfaceArea();
+    case FrameType::kZPhi:
+      return surfdata.GetZPhiMask(id).SurfaceArea();
+    case FrameType::kWindow:
+      return surfdata.GetWindowMask(id).SurfaceArea();
+    case FrameType::kTriangle:
+      return surfdata.GetTriangleMask(id).SurfaceArea();
+    case FrameType::kQuadrilateral:
+      return surfdata.GetQuadMask(id).SurfaceArea();
+    case FrameType::kRangeZ:;
+    case FrameType::kRangeSph:;
+    default:
+      // unhandled
+      return 0;
+    };
+  }
 };
 
 // This holds the transformation of the surface
@@ -321,6 +343,24 @@ struct FramedSurface {
         SurfaceHelper<SurfaceType::kArb4, Real_t>(surfdata.GetArb4Data(fSurface.id)).Extent3D(aMin, aMax);
     } else
       fFrame.Extent3D(aMin, aMax, surfdata);
+  }
+
+  /// @brief Calculate visible surface area for a framed surface
+  /// @tparam Real_t Precision type
+  /// @param surfdata Surface data storage
+  /// @return Visible surface area
+  template <typename Real_t>
+  VECCORE_ATT_HOST_DEVICE Real_t SurfaceArea(SurfData<Real_t> const &surfdata) const
+  {
+    Real_t area = 0;
+    if (fFrame.type == FrameType::kNoFrame) {
+      if (fSurface.type == SurfaceType::kTorus)
+        area = SurfaceHelper<SurfaceType::kTorus, Real_t>(surfdata.GetTorusData(fSurface.id)).SurfaceArea();
+      else if (fSurface.type == SurfaceType::kArb4)
+        area = SurfaceHelper<SurfaceType::kArb4, Real_t>(surfdata.GetArb4Data(fSurface.id)).SurfaceArea();
+    } else
+      area = fFrame.SurfaceArea(surfdata);
+    return area;
   }
 
   /// @brief Get the parent state index for the framed surface

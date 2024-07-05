@@ -451,8 +451,7 @@ void BrepHelper<Real_t>::CreateCandidateLists()
       for (int j = 0; j < other_side.fNsurf; ++j) {
         int other_idglob             = other_side.fSurfaces[j];
         auto const &other_framedsurf = fCPUdata.fFramedSurf[other_idglob];
-        if (parent_state == other_framedsurf.fState && other_framedsurf.fLogicId)
-          double_sided = true;
+        if (parent_state == other_framedsurf.fState && other_framedsurf.fLogicId) double_sided = true;
       }
       if (double_sided) framedsurf.fVirtualParent = true;
       // If the frame is embedded in the parent frame, skip the frame because it will always be entered through the
@@ -1041,6 +1040,10 @@ bool BrepHelper<Real_t>::CreateCommonSurfacesScenes()
     fSurfData->fBVH[bvh_index].Clear();
     // Construct the correct BVH from the logical volume
     bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVH[bvh_index], *fSurfData);
+    if (fSurfData->fBVH[bvh_index].GetRootNChild() > 1000) {
+      std::string filename = std::string(logical_volume->GetName()) + ".bin";
+      bvh::DumpBVH(fSurfData->fBVH[bvh_index], filename.c_str());
+    }
   }
 
   ////////////////////////////////////////////////////////////

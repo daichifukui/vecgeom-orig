@@ -264,6 +264,18 @@ struct SurfaceHelper<SurfaceType::kTorus, Real_t> {
 
     return true;
   }
+
+  /// @brief Compute surface area
+  /// @return Surface area
+  Real_t SurfaceArea() const
+  {
+    auto dphi        = vecCore::math::Abs(fTorusData->GetAngleRad(false) - fTorusData->GetAngleRad(true));
+    auto surfaceArea = dphi * vecgeom::kTwoPi * fTorusData->Radius() * fTorusData->RadiusTube();
+    if (!fTorusData->isFullCirc) {
+      surfaceArea += vecgeom::kPi * fTorusData->RadiusTube() * fTorusData->RadiusTube();
+    }
+    return surfaceArea;
+  }
 };
 
 } // namespace vgbrep

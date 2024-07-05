@@ -14,33 +14,9 @@ namespace vgbrep {
 template <typename Real_t>
 __global__ void FinishBVHCopy(bvh::BVHsurf<Real_t> *dBVH, int *dPrimId, int *dOffset, int *dNChild,
                               bvh::AABBsurf<typename SurfData<Real_t>::Real_b> *dAABBs,
-                              bvh::AABBsurf<typename SurfData<Real_t>::Real_b> *dNodes)
+                              bvh::AABBsurf<typename SurfData<Real_t>::Real_b> *dNodes, float *dEffs)
 {
-  if (dBVH == nullptr) {
-    printf("Error: Null pointer 'dBVH' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dPrimId == nullptr) {
-    printf("Error: Null pointer 'dPrimId' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dOffset == nullptr) {
-    printf("Error: Null pointer 'dOffset' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dNChild == nullptr) {
-    printf("Error: Null pointer 'dNChild' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dAABBs == nullptr) {
-    printf("Error: Null pointer 'dAABBs' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dNodes == nullptr) {
-    printf("Error: Null pointer 'dNodes' encountered in FinishBVHCopy\n");
-    return;
-  }
-  dBVH->SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes);
+  dBVH->SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes, dEffs);
 }
 
 // This function sets the correct pointers on device memory in the data structures that were copied
@@ -215,6 +191,7 @@ public:
         int *dNChild;
         bvh::AABBsurf<Real_b> *dNodes;
         bvh::AABBsurf<Real_b> *dAABBs;
+        float *dEffs;
 
         int rootNChild = hBVH.GetRootNChild();
         if (rootNChild <= 0) {
@@ -234,11 +211,7 @@ public:
         BREP_CUDA_CHECK(cudaMalloc(&dNChild, nodes * sizeof(int)));
         BREP_CUDA_CHECK(cudaMalloc(&dNodes, nodes * sizeof(bvh::AABBsurf<Real_b>)));
         BREP_CUDA_CHECK(cudaMalloc(&dAABBs, hBVH.GetRootNChild() * sizeof(bvh::AABBsurf<Real_b>)));
-
-        // Ensure pointers are not null after allocation
-        if (!dPrimId || !dAABBs || !dOffset || !dNChild || !dNodes) {
-          throw std::runtime_error("Memory allocation failed: One or more pointers are null.");
-        }
+        BREP_CUDA_CHECK(cudaMalloc(&dEffs, hBVH.GetRootNChild() * sizeof(float)));
 
         BREP_CUDA_CHECK(
             cudaMemcpy(dPrimId, hBVH.GetPrimId(), hBVH.GetRootNChild() * sizeof(int), cudaMemcpyHostToDevice));
@@ -248,9 +221,11 @@ public:
             cudaMemcpy(dNodes, hBVH.GetNodes(), nodes * sizeof(bvh::AABBsurf<Real_b>), cudaMemcpyHostToDevice));
         BREP_CUDA_CHECK(cudaMemcpy(dAABBs, hBVH.GetAABBs(), hBVH.GetRootNChild() * sizeof(bvh::AABBsurf<Real_b>),
                                    cudaMemcpyHostToDevice));
+        BREP_CUDA_CHECK(
+            cudaMemcpy(dEffs, hBVH.GetEfficiencies(), hBVH.GetRootNChild() * sizeof(float), cudaMemcpyHostToDevice));
 
         // Adjust pointers in the GPU instance
-        FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);
+        FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes, dEffs);
       }
     }
 

@@ -238,16 +238,20 @@ static void InitBVH(int ivol, BVHsurf<typename vgbrep::SurfData<Real_t>::Real_b>
   using Real_b = typename vgbrep::SurfData<Real_t>::Real_b;
   uint aRootId = ivol;
   int n;
+  float *effs = nullptr;
   /* ptr is a pointer to ndaughters times (min, max) corner vectors of each AABB */
-  auto ptr = ABBoxManager<Real_b>::Instance().GetSurfaceABBoxes(ivol, n, surfData);
+  auto ptr = ABBoxManager<Real_b>::Instance().GetSurfaceABBoxes(ivol, n, effs, surfData);
 
   if (n <= 0) throw std::logic_error("Cannot construct BVH for volume with no surfaces!");
 
   auto aRootNChild = n;
 
   auto aAABBs = new AABBsurf<Real_b>[n];
-  for (auto i = 0; i < n; ++i)
+  auto aEffs  = new float[n];
+  for (auto i = 0; i < n; ++i) {
     aAABBs[i] = AABBsurf(ptr[2 * i], ptr[2 * i + 1]);
+    aEffs[i]  = effs[i];
+  }
 
   /* Initialize map of primitive ids (i.e. child volume ids) as {0, 1, 2, ...}. */
   auto aPrimId = new int[n];
@@ -278,14 +282,14 @@ static void InitBVH(int ivol, BVHsurf<typename vgbrep::SurfData<Real_t>::Real_b>
     if (aNChild[id] > 8 && (aNChild[id] == aNChild[2 * id + 1] + aNChild[2 * id + 2])) aNChild[id] = -1;
 
   /* Fill the BVH */
-  bvh.Set(aRootId, aRootNChild, aDepth, aPrimId, aAABBs, aOffset, aNChild, aNodes);
+  bvh.Set(aRootId, aRootNChild, aDepth, aPrimId, aAABBs, aOffset, aNChild, aNodes, aEffs);
 }
 
 // Dump the BVH in binary format
 template <typename Real_b>
 static void DumpBVH(const BVHsurf<Real_b> &bvh, const char *filename)
 {
-  auto fillAABBbuffer = [](const AABBsurf<Real_b> *aabbs, int n, double *buffer) {
+  auto fillAABBbuffer = [](const AABBsurf<Real_b> *aabbs, int n, float *buffer) {
     for (auto i = 0; i < n; ++i) {
       buffer[6 * i]     = aabbs[i].fMin[0];
       buffer[6 * i + 1] = aabbs[i].fMin[1];
@@ -296,6 +300,7 @@ static void DumpBVH(const BVHsurf<Real_b> &bvh, const char *filename)
     }
   };
 
+  std::cout << "Dumping BVH file " << filename << "\n";
   std::ofstream stm(filename, std::ios::binary);
   if (!stm.is_open()) {
     std::cout << "bad file " << filename << "\n";
@@ -314,11 +319,13 @@ static void DumpBVH(const BVHsurf<Real_b> &bvh, const char *filename)
   stm.write(reinterpret_cast<const char *>(aOffset), nodes * sizeof(int));
   auto aNChild = bvh.GetNChild();
   stm.write(reinterpret_cast<const char *>(aNChild), nodes * sizeof(int));
-  double *buffer = new double[6 * (nodes + aRootNChild)];
+  float *buffer = new float[6 * (nodes + aRootNChild)];
   fillAABBbuffer(bvh.GetNodes(), nodes, buffer);
-  stm.write(reinterpret_cast<const char *>(buffer), 6 * nodes * sizeof(double));
+  stm.write(reinterpret_cast<const char *>(buffer), 6 * nodes * sizeof(float));
   fillAABBbuffer(bvh.GetAABBs(), aRootNChild, buffer + 6 * nodes);
-  stm.write(reinterpret_cast<const char *>(buffer + 6 * nodes), 6 * aRootNChild * sizeof(double));
+  stm.write(reinterpret_cast<const char *>(buffer + 6 * nodes), 6 * aRootNChild * sizeof(float));
+  auto aEffs = bvh.GetEfficiencies();
+  stm.write(reinterpret_cast<const char *>(aEffs), aRootNChild * sizeof(float));
   stm.close();
   delete[] buffer;
 }
