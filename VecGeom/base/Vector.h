@@ -11,7 +11,7 @@
 #ifdef VECGEOM_ENABLE_CUDA
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
-
+#include <cstdio>
 namespace vecgeom {
 
 VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class Vector;);
@@ -199,20 +199,29 @@ public:
   VECGEOM_FORCE_INLINE
   void reserve(size_t newsize)
   {
-    if (newsize <= fMemorySize) {
-      // Do nothing ...
-    } else {
-      Type *newdata = Internal::AllocTrait<Type>::Allocate(newsize);
-      for (size_t i = 0; i < fSize; ++i)
-        new (&newdata[i]) Type(fData[i]);
-      Internal::AllocTrait<Type>::Destroy(fData, fSize);
-      if (fAllocated) {
-        Internal::AllocTrait<Type>::Deallocate(fData);
+      if (newsize <= fMemorySize) {
+          // Do nothing ...
+      } else {
+          Type *newdata = Internal::AllocTrait<Type>::Allocate(newsize);
+          if (newdata == nullptr) {
+              printf("Allocation failed for new size: %lu\n", newsize);
+              return;
+          }
+          for (size_t i = 0; i < fSize; ++i) {
+              if (i >= newsize) {
+                  printf("Illegal access at index: %lu, fSize %lu,   newsize %lu \n", i, fSize, newsize);
+                  return;
+              }
+              new (&newdata[i]) Type(fData[i]);
+          }
+          Internal::AllocTrait<Type>::Destroy(fData, fSize);
+          if (fAllocated) {
+              Internal::AllocTrait<Type>::Deallocate(fData);
+          }
+          fData = newdata;
+          fMemorySize = newsize;
+          fAllocated = true;
       }
-      fData       = newdata;
-      fMemorySize = newsize;
-      fAllocated  = true;
-    }
   }
 
   VECCORE_ATT_HOST_DEVICE

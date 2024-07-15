@@ -15,7 +15,8 @@
 #include <vector>
 #include <unordered_map>
 #include <type_traits>
-
+#include <iostream>
+#include <inttypes.h>
 namespace vecgeom {
 
 #ifdef VECCORE_CUDA
@@ -25,6 +26,7 @@ inline namespace cuda {
 template <typename DataClass, typename... ArgsTypes>
 __global__ void ConstructOnGpu(DataClass *gpu_ptr, ArgsTypes... params)
 {
+
   new (gpu_ptr) DataClass(params...);
 }
 
@@ -54,7 +56,9 @@ __global__ void ConstructManyOnGpu_kernel(size_t nElements, DataClass **gpu_ptrs
   const size_t tid = threadIdx.x + blockIdx.x * blockDim.x;
 
   for (size_t idx = tid; idx < nElements; idx += blockDim.x * gridDim.x) {
+    printf("Thread %lu: Constructing element %" PRIuPTR "\n", tid, idx);
     new (gpu_ptrs[idx]) DataClass(params[idx]...);
+    printf("Thread %lu: Constructed element %" PRIuPTR "\n", tid, idx);
   }
 }
 
@@ -353,7 +357,11 @@ public:
   template <typename... ArgsTypes>
   void Construct(ArgsTypes... params) const
   {
+      size_t freeMem, totalMem;
+  cudaMemGetInfo(&freeMem, &totalMem);
+  printf("BEFORE ConstructOnGpu Free memory: %lu, Total memory: %lu\n", freeMem, totalMem);
     ConstructOnGpu<<<1, 1>>>(this->GetPtr(), params...);
+      printf("AFTER ConstructOnGpu Free memory: %lu, Total memory: %lu\n", freeMem, totalMem);
   }
 
   template <typename... ArgsTypes>
@@ -439,6 +447,17 @@ public:
 
 namespace CudaInterfaceHelpers {
 
+
+#define CUDA_CALL(call) \
+    do { \
+        cudaError_t err = call; \
+        if (cudaSuccess != err) { \
+            fprintf(stderr, "CUDA error in file '%s' in line %i: %s.\n", \
+                    __FILE__, __LINE__, cudaGetErrorString(err)); \
+            exit(EXIT_FAILURE); \
+        } \
+    } while (0)
+
 /*!
  * Copy multiple arrays of values to the GPU.
  * For each array, allocate memory on the device, and copy it to the GPU.
@@ -448,20 +467,45 @@ namespace CudaInterfaceHelpers {
  * \param[in]  toCopy First array to copy.
  * \param[in]  restToCopy Parameter pack with more arrays to copy (can be empty).
  */
+// template <typename Arg_t, typename... Args_t>
+// void allocateAndCopyToGpu(std::unordered_map<const void *, void *> &cpuToGpuMapping, std::size_t nElement,
+//                           const Arg_t *toCopy, const Args_t *... restToCopy)
+// {
+//   const auto nByte         = sizeof(toCopy[0]) * nElement;
+//   const void *hostMem      = toCopy;
+//   void *deviceMem          = AllocateOnGpu<void *>(nByte);
+//   cpuToGpuMapping[hostMem] = deviceMem;
+//   CopyToGpu(hostMem, deviceMem, nByte);
+
+//   if constexpr (sizeof...(Args_t) > 0) {
+//     allocateAndCopyToGpu(cpuToGpuMapping, nElement, restToCopy...);
+//   }
+// }
+
 template <typename Arg_t, typename... Args_t>
 void allocateAndCopyToGpu(std::unordered_map<const void *, void *> &cpuToGpuMapping, std::size_t nElement,
-                          const Arg_t *toCopy, const Args_t *... restToCopy)
-{
-  const auto nByte         = sizeof(toCopy[0]) * nElement;
-  const void *hostMem      = toCopy;
-  void *deviceMem          = AllocateOnGpu<void *>(nByte);
-  cpuToGpuMapping[hostMem] = deviceMem;
-  CopyToGpu(hostMem, deviceMem, nByte);
+                          const Arg_t *toCopy, const Args_t *... restToCopy) {
+    const auto nByte = sizeof(toCopy[0]) * nElement;
+    for (size_t i = 0; i < nElement; i++) {
+      // printf("Sizeof element i %lu: %lu", i, sizeof(toCopy[i]));
+      if (sizeof(toCopy[0]) != sizeof(toCopy[i]) ) printf("ERROR, sizes are different for element i %lu! toCopy[0] %lu toCopy[i] %lu", i, sizeof(toCopy[0]), sizeof(toCopy[i]));
+    }
+    const void *hostMem = toCopy;
+    void *deviceMem = AllocateOnGpu<void *>(nByte);
 
-  if constexpr (sizeof...(Args_t) > 0) {
-    allocateAndCopyToGpu(cpuToGpuMapping, nElement, restToCopy...);
-  }
+    if (deviceMem == nullptr) {
+        fprintf(stderr, "Failed to allocate device memory for array %p\n", toCopy);
+        exit(EXIT_FAILURE);
+    }
+
+    cpuToGpuMapping[hostMem] = deviceMem;
+    CopyToGpu(hostMem, deviceMem, nByte);
+
+    if constexpr (sizeof...(Args_t) > 0) {
+        allocateAndCopyToGpu(cpuToGpuMapping, nElement, restToCopy...);
+    }
 }
+
 
 } // namespace CudaInterfaceHelpers
 
@@ -475,28 +519,94 @@ void allocateAndCopyToGpu(std::unordered_map<const void *, void *> &cpuToGpuMapp
  */
 template <class DataClass, class DevPtr_t, typename... Args_t>
 void ConstructManyOnGpu(std::size_t nElement, const DevPtr_t *gpu_ptrs, const Args_t *... params)
+// #ifdef VECCORE_CUDA
+// {
+//   using namespace CudaInterfaceHelpers;
+//   std::unordered_map<const void *, void *> cpuToGpuMem;
+//   std::vector<DataClass *> raw_gpu_ptrs;
+//   std::transform(gpu_ptrs, gpu_ptrs + nElement, std::back_inserter(raw_gpu_ptrs),
+//                  [](const DevPtr_t &ptr) { return static_cast<DataClass *>(ptr.GetPtr()); });
+//   allocateAndCopyToGpu(cpuToGpuMem, nElement, raw_gpu_ptrs.data(), params...);
+
+//     std::cout << "Number of elements to construct: " << nElement << std::endl;
+
+
+//     for (size_t i = 0; i < nElement; ++i) {
+//         std::cout << "Pointer to GPU object [" << i << "]: " << raw_gpu_ptrs[i] << std::endl;
+//     }
+
+//   ConstructManyOnGpu_kernel<<<1, 1>>>(raw_gpu_ptrs.size(), // 128 32
+//                                   static_cast<decltype(raw_gpu_ptrs.data())>(cpuToGpuMem[raw_gpu_ptrs.data()]),
+//                                   static_cast<decltype(params)>(cpuToGpuMem[params])...);
+
+//     cudaError_t err = cudaGetLastError();
+//     if (err != cudaSuccess) {
+//         fprintf(stderr, "CUDA kernel error: %s\n", cudaGetErrorString(err));
+//         exit(EXIT_FAILURE);
+//     }
+
+//   for (const auto &memCpu_memGpu : cpuToGpuMem) {
+//     FreeFromGpu(memCpu_memGpu.second);
+//   }
+
+//   CudaCheckError();
+// }
+// #else
+//     ;
+// #endif
+
 #ifdef VECCORE_CUDA
 {
-  using namespace CudaInterfaceHelpers;
-  std::unordered_map<const void *, void *> cpuToGpuMem;
-  std::vector<DataClass *> raw_gpu_ptrs;
-  std::transform(gpu_ptrs, gpu_ptrs + nElement, std::back_inserter(raw_gpu_ptrs),
-                 [](const DevPtr_t &ptr) { return static_cast<DataClass *>(ptr.GetPtr()); });
-  allocateAndCopyToGpu(cpuToGpuMem, nElement, raw_gpu_ptrs.data(), params...);
+    using namespace CudaInterfaceHelpers;
+    std::unordered_map<const void *, void *> cpuToGpuMem;
+    std::vector<DataClass *> raw_gpu_ptrs;
+    std::transform(gpu_ptrs, gpu_ptrs + nElement, std::back_inserter(raw_gpu_ptrs),
+                   [](const DevPtr_t &ptr) { return static_cast<DataClass *>(ptr.GetPtr()); });
+  
+  size_t freeMem, totalMem;
+  cudaMemGetInfo(&freeMem, &totalMem);
+  printf("BEFORE allocateAndCopyToGpu Free memory: %lu, Total memory: %lu\n", freeMem, totalMem);
+    allocateAndCopyToGpu(cpuToGpuMem, nElement, raw_gpu_ptrs.data(), params...);
+  cudaDeviceSynchronize();
+  cudaMemGetInfo(&freeMem, &totalMem);
+  printf("BEFORE ConstructManyOnGpu_kernel Free memory: %lu, Total memory: %lu\n", freeMem, totalMem);
+    std::cout << "Number of elements to construct: " << nElement << std::endl;
 
-  ConstructManyOnGpu_kernel<<<128, 32>>>(raw_gpu_ptrs.size(),
-                                  static_cast<decltype(raw_gpu_ptrs.data())>(cpuToGpuMem[raw_gpu_ptrs.data()]),
-                                  static_cast<decltype(params)>(cpuToGpuMem[params])...);
+    for (size_t i = 0; i < nElement; ++i) {
+        std::cout << "Pointer to GPU object [" << i << "]: " << raw_gpu_ptrs[i] << std::endl;
+    }
 
-  for (const auto &memCpu_memGpu : cpuToGpuMem) {
-    FreeFromGpu(memCpu_memGpu.second);
-  }
+    // Launch kernel with appropriate dimensions
+    // size_t blockSize = 128; // Choose a reasonable block size
+    // size_t numBlocks = (nElement + blockSize - 1) / blockSize;
 
-  CudaCheckError();
+    ConstructManyOnGpu_kernel<<<1, 1>>>(
+        raw_gpu_ptrs.size(),
+        static_cast<decltype(raw_gpu_ptrs.data())>(cpuToGpuMem[raw_gpu_ptrs.data()]),
+        static_cast<decltype(params)>(cpuToGpuMem[params])...
+    );
+
+  cudaDeviceSynchronize();
+  cudaMemGetInfo(&freeMem, &totalMem);
+  printf("AFTER ConstructManyOnGpu_kernel Free memory: %lu, Total memory: %lu\n", freeMem, totalMem);
+    std::cout << "Number of elements to construct: " << nElement << std::endl;
+
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA kernel error: %s\n", cudaGetErrorString(err));
+        exit(EXIT_FAILURE);
+    }
+
+    for (const auto &memCpu_memGpu : cpuToGpuMem) {
+        FreeFromGpu(memCpu_memGpu.second);
+    }
+
+    CudaCheckError();
 }
 #else
     ;
 #endif
+
 
 template <class DataClass, class DevPtr_t>
 void CopyBBoxesToGpuImpl(std::size_t nElement, const DevPtr_t *gpu_ptrs, Precision *boxes_data)

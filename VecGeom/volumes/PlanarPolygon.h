@@ -55,16 +55,18 @@ public:
   // constructor (not taking ownership of the pointers)
   VECCORE_ATT_HOST_DEVICE
   PlanarPolygon(int nvertices, Precision *x, Precision *y)
-      : fVertices(), fShiftedXJ({}), fShiftedYJ({}), fLengthSqr({}), fInvLengthSqr({}), fA({}), fB({}), fD({}),
+      : fVertices(nvertices), fShiftedXJ(nvertices), fShiftedYJ(nvertices), fLengthSqr(nvertices), fInvLengthSqr(nvertices), fA(nvertices), fB(nvertices), fD(nvertices),
         fIsConvex(false), fMinX(kInfLength), fMinY(kInfLength), fMaxX(-kInfLength), fMaxY(-kInfLength),
         fNVertices(nvertices)
   {
+        // printf("initializing polygon with %i vertices \n", nvertices);
     Init(nvertices, x, y);
   }
 
   VECCORE_ATT_HOST_DEVICE
   void Init(int nvertices, Precision *x, Precision *y)
   {
+    printf("start init function Polygon with %i vertices\n", nvertices);
     // allocating more space than nvertices, in order
     // to accomodate an internally vectorized treatment without tails
     // --> the size comes from this formula:
@@ -73,16 +75,29 @@ public:
     // actual buffersize
     const auto bs = numberOfVectorChunks * kVS;
     assert(bs > 0);
-    fNVertices = nvertices;
+    fNVertices = nvertices;         
+     printf("before fVertices.reserve(bs) %lu nvertices %i\n", bs, nvertices);
+
     fVertices.reserve(bs);
+          printf("after fVertices.reserve(bs) %lu\n", bs);
+
     fVertices.resize(nvertices);
+    // printf("after fVertices.resize(nvertices) %u\n", nvertices);
+
     fShiftedXJ.resize(bs, 0);
+        // printf("after fShiftedXJ.resize(nvertices)\n");
+
     fShiftedYJ.resize(bs, 0);
     fLengthSqr.resize(bs, 0);
+            // printf("after fLengthSqr.resize(nvertices)\n");
+
     fInvLengthSqr.resize(bs, 0);
+                // printf("after fInvLengthSqr.resize(nvertices)\n");
+
     fA.resize(bs, 0);
     fB.resize(bs, 0);
     fD.resize(bs, 0);
+      // printf("Still alive after resizing!\n");
 
     int inc = (GetOrientation(x, y, nvertices) > 0) ? -1 : 1;
     size_t i, j;
@@ -94,6 +109,7 @@ public:
       fMinY = vecCore::math::Min(y[k], fMinY);
       fMaxX = vecCore::math::Max(x[k], fMaxX);
       fMaxY = vecCore::math::Max(y[k], fMaxY);
+      // printf("printing on Device: fVertices.fX[%li] %f fCapacity %lu fSize %lu\n", i, fVertices.fX[i], fVertices.fCapacity, fVertices.fSize );
     }
 
     // initialize and cache the slopes as a "hidden" component

@@ -36,12 +36,16 @@ template <typename T>
 class SOA3D : Container3D<SOA3D<T>> {
 
 private:
-  bool fAllocated = false;
-  size_t fSize = 0, fCapacity = 0;
-  T *fX = nullptr, *fY = nullptr, *fZ = nullptr;
+  // bool fAllocated = false;
+  // size_t fSize = 0, fCapacity = 0;
+  // T *fX = nullptr, *fY = nullptr, *fZ = nullptr;
 
 public:
   typedef T value_type;
+
+  bool fAllocated = false;
+  size_t fSize = 0, fCapacity = 0;
+  T *fX = nullptr, *fY = nullptr, *fZ = nullptr;
 
   VECCORE_ATT_HOST_DEVICE
   SOA3D(T *x, T *y, T *z, size_t size);
@@ -269,20 +273,67 @@ void SOA3D<T>::reserve(size_t newCapacity)
 {
   fCapacity = newCapacity;
   T *xNew, *yNew, *zNew;
+  printf("fCapacity %lu , fSize %lu\n", fCapacity, fSize);
+
+  // size_t freeMem, totalMem;
+  // cudaMemGetInfo(&freeMem, &totalMem);
+  // printf("Free memory: %lu, Total memory: %lu\n", freeMem, totalMem);
+
+  // printf("allocating x...\n");
   xNew  = AlignedAllocate<T>(fCapacity);
-  yNew  = AlignedAllocate<T>(fCapacity);
-  zNew  = AlignedAllocate<T>(fCapacity);
-  fSize = (fSize > fCapacity) ? fCapacity : fSize;
-  if (fX && fY && fZ) {
-    copy(fX, fX + fSize, xNew);
-    copy(fY, fY + fSize, yNew);
-    copy(fZ, fZ + fSize, zNew);
+  if (xNew == nullptr) {
+      printf("Failed to allocate memory for x\n");
+      return;
   }
+
+  // printf("allocating y...\n");
+  yNew  = AlignedAllocate<T>(fCapacity);
+  if (yNew == nullptr) {
+      printf("Failed to allocate memory for y\n");
+      cudaFree(xNew);  // Free previously allocated memory
+      return;
+  }
+
+  // printf("allocating z...\n");
+  zNew  = AlignedAllocate<T>(fCapacity);
+  if (zNew == nullptr) {
+      printf("Failed to allocate memory for z\n");
+      cudaFree(xNew);  // Free previously allocated memory
+      cudaFree(yNew);
+      return;
+  }
+
+  // printf("after allocate \n");
+
+  fSize = (fSize > fCapacity) ? fCapacity : fSize;
+  // printf("after alloc fSize %lu\n", fSize);
+
+  if (fX && fY && fZ) {
+    // printf("Copying x...\n");
+    copy(fX, fX + fSize, xNew);
+    // printf("Copying y...\n");
+    copy(fY, fY + fSize, yNew);
+    // printf("Copying z...\n");
+    copy(fZ, fZ + fSize, zNew);
+  } else {
+    printf("fX, fY, or fZ is nullptr\n");
+  }
+
+  // printf("after copy \n");
+
   Deallocate();
+  // printf("after deallocate \n");
+
   fX         = xNew;
   fY         = yNew;
   fZ         = zNew;
   fAllocated = true;
+
+  // Check for any CUDA errors after operations
+  cudaError_t err = cudaGetLastError();
+  if (err != cudaSuccess) {
+      printf("CUDA error after operations: %s\n", cudaGetErrorString(err));
+  }
 }
 
 template <typename T>
@@ -418,6 +469,7 @@ void SOA3D<T>::set(size_t index, T xval, T yval, T zval)
 #ifndef VECCORE_CUDA
   assert(index < fCapacity);
 #endif
+  assert(index < fCapacity);
   fX[index] = xval;
   fY[index] = yval;
   fZ[index] = zval;

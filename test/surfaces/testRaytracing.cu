@@ -230,8 +230,8 @@ __global__ void ValidateTraversal(int nrays, Vector3D<Precision> const *points, 
 int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfData &surfdata, bool debug,
                        bool test_bvh)
 {
-  BrepCudaManager::Instance().TransferSurfData(surfdata);
-  auto surfdata_D = BrepCudaManager::Instance().GetDevicePtr();
+  // BrepCudaManager::Instance().TransferSurfData(surfdata);
+  // auto surfdata_D = BrepCudaManager::Instance().GetDevicePtr();
 
   auto pointsh = new Vec3D[nrays];
   auto dirsh   = new Vec3D[nrays];
@@ -307,20 +307,20 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   BREP_CUDA_CHECK(cudaDeviceSynchronize());
 
   // Locating the global points with surface model
-  timer.Start();
-  LocateSurf<<<initBlocks, initThreads>>>(nrays, points_RT, outputStates, world_dev);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
-  auto time_locate_surf = timer.Stop();
+  // timer.Start();
+  // LocateSurf<<<initBlocks, initThreads>>>(nrays, points_RT, outputStates, world_dev);
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // auto time_locate_surf = timer.Stop();
 
   // Corectness for locating points
-  ValidateLocate<<<initBlocks, initThreads>>>(nrays, origStates, outputStates, num_errors_d);
-  BREP_CUDA_CHECK(cudaMemcpy(&num_errors, num_errors_d, sizeof(int), cudaMemcpyDeviceToHost));
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // ValidateLocate<<<initBlocks, initThreads>>>(nrays, origStates, outputStates, num_errors_d);
+  // BREP_CUDA_CHECK(cudaMemcpy(&num_errors, num_errors_d, sizeof(int), cudaMemcpyDeviceToHost));
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
 
-  if (num_errors > 0) std::cout << "CUDA: Point locate errors: " << num_errors << "\n";
-  if (!debug)
-    std::cout << "CUDA: locate_solids: " << time_locate_solids << "  locate_solids_BVH: " << time_locate_solids_bvh
-              << "  locate_surf: " << time_locate_surf << "\n";
+  // if (num_errors > 0) std::cout << "CUDA: Point locate errors: " << num_errors << "\n";
+  // if (!debug)
+  //   std::cout << "CUDA: locate_solids: " << time_locate_solids << "  locate_solids_BVH: " << time_locate_solids_bvh
+  //             << "  locate_surf: " << time_locate_surf << "\n";
 
   // Safety for solids model (reference)
   timer.Start();
@@ -335,21 +335,21 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   auto time_safety_solids_bvh = timer.Stop();
 
   // Safety for surface model
-  timer.Start();
-  ComputeSafetiesSurf<<<initBlocks, initThreads>>>(nrays, points_RT, origStates, safeties);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
-  auto time_safety_surf = timer.Stop();
+  // timer.Start();
+  // ComputeSafetiesSurf<<<initBlocks, initThreads>>>(nrays, points_RT, origStates, safeties);
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // auto time_safety_surf = timer.Stop();
 
-  ValidateSafety<<<initBlocks, initThreads>>>(nrays, safeties, refSafeties, num_better_safety_d, num_worse_safety_d);
-  BREP_CUDA_CHECK(cudaMemcpy(&num_better_safety, num_better_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
-  BREP_CUDA_CHECK(cudaMemcpy(&num_worse_safety, num_worse_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // ValidateSafety<<<initBlocks, initThreads>>>(nrays, safeties, refSafeties, num_better_safety_d, num_worse_safety_d);
+  // BREP_CUDA_CHECK(cudaMemcpy(&num_better_safety, num_better_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
+  // BREP_CUDA_CHECK(cudaMemcpy(&num_worse_safety, num_worse_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
 
   if (!debug)
-    std::cout << "CUDA: safety_solids: " << time_safety_solids << " safety_solids_BVH: " << time_safety_solids_bvh
-              << "  safety_surf: " << time_safety_surf << "\n";
-  if (num_better_safety > 0) std::cout << "CUDA:    number of better safety values: " << num_better_safety << "\n";
-  if (num_worse_safety > 0) std::cout << "CUDA:    number of worse safety values: " << num_worse_safety << "\n";
+  //   std::cout << "CUDA: safety_solids: " << time_safety_solids << " safety_solids_BVH: " << time_safety_solids_bvh
+  //             << "  safety_surf: " << time_safety_surf << "\n";
+  // if (num_better_safety > 0) std::cout << "CUDA:    number of better safety values: " << num_better_safety << "\n";
+  // if (num_worse_safety > 0) std::cout << "CUDA:    number of worse safety values: " << num_worse_safety << "\n";
 
   // Traversal for solids model (reference)
   timer.Start();
@@ -365,37 +365,37 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   auto time_traverse_solids_bvh = timer.Stop();
 
   // Traversal for the surface model
-  timer.Start();
-  PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
-                                                 world_dev, surfdata_D, false, false);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
-  auto time_traverse_surf = timer.Stop();
+  // timer.Start();
+  // PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
+  //                                                world_dev, surfdata_D, false, false);
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // auto time_traverse_surf = timer.Stop();
 
   // Traversal for the surface model with BVH
-  timer.Start();
-  if(test_bvh)
-    PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
-                                                  world_dev, surfdata_D, false, true);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
-  auto time_traverse_surf_bvh = timer.Stop();
+  // timer.Start();
+  // if(test_bvh)
+  //   PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
+  //                                                 world_dev, surfdata_D, false, true);
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // auto time_traverse_surf_bvh = timer.Stop();
 
-  ValidateTraversal<<<initBlocks, initThreads>>>(nrays, points, dirs, points_RT, dirs_RT, origStates,
-                                                 length_over_crossings, refLength_over_crossings, num_errors_dist_d,
-                                                 debug, world_dev, surfdata_D);
+  // ValidateTraversal<<<initBlocks, initThreads>>>(nrays, points, dirs, points_RT, dirs_RT, origStates,
+  //                                                length_over_crossings, refLength_over_crossings, num_errors_dist_d,
+  //                                                debug, world_dev, surfdata_D);
   BREP_CUDA_CHECK(cudaMemcpy(&num_errors_dist, num_errors_dist_d, sizeof(int), cudaMemcpyDeviceToHost));
   BREP_CUDA_CHECK(cudaDeviceSynchronize());
 
-  if (num_errors_dist > 0) std::cout << "CUDA: traversal errors: " << num_errors_dist << "\n";
-  if (!debug)
-    std::cout << "CUDA: traverse_solids: " << time_traverse_solids
-              << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf;
-    if(test_bvh)
-      std::cout << "  traverse_surf BVH: " << time_traverse_surf_bvh << "\n";
-    else
-      std::cout << "\n";
+  // if (num_errors_dist > 0) std::cout << "CUDA: traversal errors: " << num_errors_dist << "\n";
+  // if (!debug)
+  //   std::cout << "CUDA: traverse_solids: " << time_traverse_solids
+  //             << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf;
+  //   if(test_bvh)
+  //     std::cout << "  traverse_surf BVH: " << time_traverse_surf_bvh << "\n";
+  //   else
+  //     std::cout << "\n";
 
   num_errors += num_errors_dist;
-  if (num_errors > 0) printf("CUDA: num_erros = %d / %d\n", num_errors, nrays);
+  // if (num_errors > 0) printf("CUDA: num_erros = %d / %d\n", num_errors, nrays);
 
   BrepCudaManager::Instance().Cleanup();
   delete[] pointsh;

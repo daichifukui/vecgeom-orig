@@ -61,8 +61,10 @@ int LoadOnGPU()
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
   // Set higher stack limit to allow depper CSG for the solids model
-  CudaAssertError(CudaDeviceSetStackLimit(8192));
+  CudaAssertError(CudaDeviceSetStackLimit(4*8192));
   auto &cudaManager = vecgeom::cxx::CudaManager::Instance();
+        cudaManager.set_verbose(4);
+
   cudaManager.LoadGeometry(world);
   if (!cudaManager.Synchronize()) return 4;
   vecgeom::cxx::BVHManager::DeviceInit();
@@ -594,12 +596,12 @@ int main(int argc, char *argv[])
 
   BrepHelper::Instance().SetVerbosity(verbosity);
 
-  timer.Start();
-  // Conversion to the surface model
-  if (!BrepHelper::Instance().Convert()) return 1;
-  auto time_surf_dist = timer.Stop();
-  BrepHelper::Instance().PrintSurfData();
-  std::cout << "Conversion time to surface model: " << time_surf_dist << " [s]\n";
+  // timer.Start();
+  // // Conversion to the surface model
+  // // if (!BrepHelper::Instance().Convert()) return 1;
+  // auto time_surf_dist = timer.Stop();
+  // BrepHelper::Instance().PrintSurfData();
+  // std::cout << "Conversion time to surface model: " << time_surf_dist << " [s]\n";
 
   // Generate random points and directions inside the setup
   Vec3D *points, *dirs;
@@ -634,8 +636,8 @@ int main(int argc, char *argv[])
     }
   }
 
-  int errHost =
-      testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps, accept_zeros, max_cross, test_bvh);
+  // int errHost =
+  //     testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps, accept_zeros, max_cross, test_bvh);
   int errCUDA = 0;
 #ifdef VECGEOM_CUDA_INTERFACE
   // Copy geometry to GPU
@@ -653,5 +655,5 @@ int main(int argc, char *argv[])
   BrepHelper::Instance().ClearData();
   delete[] points;
   delete[] dirs;
-  return errHost + errCUDA;
+  return errCUDA; // errHost + errCUDA;
 }

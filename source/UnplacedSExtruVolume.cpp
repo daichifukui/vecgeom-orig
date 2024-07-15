@@ -136,19 +136,26 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedSExtruVolume::CopyToGpu(DevicePtr<cuda:
   Precision const *y_cpu = vertices.y();
   const auto Nvert       = vertices.size();
 
+  printf("Copying UnplacedExtruVolume to GPU: Nvert %li\n", Nvert);
   // copying the arrays needed for the constructor
   Precision *x_gpu_ptr = AllocateOnGpu<Precision>(Nvert * sizeof(Precision));
   Precision *y_gpu_ptr = AllocateOnGpu<Precision>(Nvert * sizeof(Precision));
   vecgeom::CopyToGpu(x_cpu, x_gpu_ptr, sizeof(Precision) * Nvert);
   vecgeom::CopyToGpu(y_cpu, y_gpu_ptr, sizeof(Precision) * Nvert);
+  cudaDeviceSynchronize();
+  printf("After CopyToGpu\n");
 
   DevicePtr<cuda::VUnplacedVolume> gpusextru = CopyToGpuImpl<UnplacedSExtruVolume>(
       gpu_ptr, (int)Nvert, x_gpu_ptr, y_gpu_ptr, fPolyShell.fLowerZ, fPolyShell.fUpperZ);
-
+  
+  cudaDeviceSynchronize();
+  printf("After GpuInit of Extruded\n");
   // remove temporary space from GPU
   FreeFromGpu(x_gpu_ptr);
   FreeFromGpu(y_gpu_ptr);
 
+cudaDeviceSynchronize();
+  printf("After Free\n");
   return gpusextru;
 }
 

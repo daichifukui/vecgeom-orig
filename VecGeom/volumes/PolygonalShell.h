@@ -33,6 +33,8 @@ public:
   PolygonalShell(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
       : fPolygon(nvertices, x, y), fLowerZ(lowerz), fUpperZ(upperz)
   {
+        printf("initializing polyshell with %i vertices \n", nvertices);
+
   }
 
   VECCORE_ATT_HOST_DEVICE

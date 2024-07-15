@@ -29,6 +29,7 @@ public:
   UnplacedSExtruVolume(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
       : fPolyShell(nvertices, x, y, lowerz, upperz)
   {
+    printf("initializing unplacedsextruvolume with %i vertices \n", nvertices);
     ComputeBBox();
   }
 

@@ -90,7 +90,17 @@ Type *AlignedAllocate(size_t size)
 #ifndef VECCORE_CUDA
   return static_cast<Type *>(vecCore::AlignedAlloc(kAlignmentBoundary, sizeof(Type) * size));
 #else
-  return new Type[size];
+  if (size == 0) {
+    // printf("Error: Trying to allocate 0 size array\n");
+    return nullptr;
+  }
+  Type *ptr = new Type[size];
+  if (ptr == nullptr) {
+    printf("Error: Allocation failed for size %lu\n", size);
+  } // else {
+  //   printf("Allocated memory at %p for size %lu\n", ptr, size);
+  // }
+  return ptr;
 #endif
 }
 

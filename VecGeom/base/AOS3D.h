@@ -211,15 +211,29 @@ template <typename T>
 VECCORE_ATT_HOST_DEVICE
 void AOS3D<T>::reserve(size_t newCapacity)
 {
+  // printf("Reserving new capacity: newCapacity=%lu\n", newCapacity);
   fCapacity = newCapacity;
+  // printf("Updated fCapacity: fCapacity=%lu\n", fCapacity);
+  
   Vec_t *contentNew = fCapacity > 0 ? AlignedAllocate<Vec_t>(fCapacity) : nullptr;
+  
+  // printf("Allocation done: contentNew=%p\n", contentNew);
+  
   fSize = (fSize > fCapacity) ? fCapacity : fSize;
+  // printf("Updated fSize: fSize=%lu\n", fSize);
+  
   if (fContent && fSize > 0) {
+    // printf("Copying existing content to new content\n");
     copy(fContent, fContent + fSize, contentNew);
   }
+  
   Deallocate();
+  // printf("Deallocated old content\n");
+  
   fContent   = contentNew;
   fAllocated = fContent != nullptr;
+  
+  // printf("Updated fContent: fContent=%p, fAllocated=%d\n", fContent, fAllocated);
 }
 
 template <typename T>
@@ -238,6 +252,8 @@ void AOS3D<T>::Deallocate()
 {
   if (fAllocated) {
     AlignedFree(fContent);
+    printf("Deallocated memory at %p\n", fContent);
+    fAllocated = false;
   }
 }
 
