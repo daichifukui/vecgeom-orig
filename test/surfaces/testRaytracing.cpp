@@ -62,6 +62,8 @@ int LoadOnGPU()
   if (!world) return 3;
   // Set higher stack limit to allow depper CSG for the solids model
   CudaAssertError(CudaDeviceSetStackLimit(8192));
+  // set higher heap limit to allow solid model to dynamically allocate on GPU during init for large geometries
+  CudaAssertError(CudaDeviceSetHeapLimit(512 * 1024 * 1024));
   auto &cudaManager = vecgeom::cxx::CudaManager::Instance();
   cudaManager.LoadGeometry(world);
   if (!cudaManager.Synchronize()) return 4;
