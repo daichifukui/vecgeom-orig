@@ -322,6 +322,7 @@ public:
 
     // Get the shell of the root LV
     auto &rootShell = surfData.fShells[lvol->id()];
+    if (rootShell.fNsurf == 0) return;
 
     // Allocate space for the AABBs (2 corners per surface)
     ABBox_s *boxes = new ABBox_s[2 * rootShell.fNExitingSurfaces + 2 * rootShell.fNEnteringSurfaces];
