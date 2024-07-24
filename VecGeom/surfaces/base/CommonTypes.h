@@ -367,20 +367,25 @@ struct Segment2D {
 /// @tparam Real_t Storage type
 template <typename Real_t>
 struct CylData {
-  Real_t radius{0}; ///< Cylinder radius. Stored negative if flipped.
-
+  Real_t radius{0};  ///< Cylinder radius. Stored negative if flipped.
+  Real_t inv_rad{0}; ///< Inverse of the cylinder radius.
   CylData() = default;
   /// @tparam Real_i precision type of inputs
   template <typename Real_i>
-  CylData(Real_i rad, bool flip = false) : radius(flip ? static_cast<Real_t>(-rad) : static_cast<Real_t>(rad))
+  CylData(Real_i rad, bool flip = false)
+      : radius(flip ? static_cast<Real_t>(-rad) : static_cast<Real_t>(rad)),
+        inv_rad(vecgeom::NonZero(static_cast<Real_t>(1. / rad)))
   {
   }
   template <typename Real_i>
-  CylData(const CylData<Real_i> &other) : radius(static_cast<Real_t>(other.radius))
+  CylData(const CylData<Real_i> &other)
+      : radius(static_cast<Real_t>(other.radius)), inv_rad(static_cast<Real_t>(other.inv_rad))
   {
   }
   VECCORE_ATT_HOST_DEVICE
   Real_t Radius() const { return std::abs(Real_t(radius)); }
+  VECCORE_ATT_HOST_DEVICE
+  Real_t InvRadius() const { return std::abs(Real_t(inv_rad)); }
   VECCORE_ATT_HOST_DEVICE
   bool IsFlipped() const { return radius < 0; }
 };
