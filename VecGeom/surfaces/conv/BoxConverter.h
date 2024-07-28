@@ -17,8 +17,7 @@ template <typename Real_t>
 bool CreateBoxSurfaces(vecgeom::UnplacedBox const &box, int logical_id)
 {
     using Vector3 = vecgeom::Vector3D<vecgeom::Precision>;
-    const int N = 4;  // Hardcoded subdivision factor
-    int isurf;
+    const int N = 1;  // Hardcoded subdivision factor
     LogicExpressionCPU logic; // AND logic: 0 & 1 & 2 & 3 & 4 & 5
 
     auto dx = box.x();

@@ -61,33 +61,63 @@ bool CreateTubeSurfaces(vecgeom::UnplacedTube const &tube, int logical_id)
   // inner cylinder
   if (tube.rmin() > vecgeom::kTolerance) {
     surfdata[0] = tube.rmin();
-    isurf       = builder::CreateLocalSurface<Real_t>(
-        builder::CreateUnplacedSurface<Real_t>(SurfaceType::kCylindrical, surfdata, /*flipped=*/true),
-        builder::CreateFrame<Real_t>(FrameType::kZPhi,
-                                     ZPhiMask_t{-tube.z(), tube.z(), fullCirc, tube.rmin(), tube.rmin(), sphi, ephi}),
-        /*identity transformation*/ 0);
-    builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
-    logic.push_back(land);
-    logic.push_back(isurf);
+
+    auto aspect_ratio_rmin = std::max(int(std::round(tube.z() / tube.rmin())), 1);
+    std::cout << "aspect_ratio_rmin = " << aspect_ratio_rmin << std::endl;
+    auto delta_z = 2.*tube.z() / aspect_ratio_rmin;
+
+    for (int i = 0; i<aspect_ratio_rmin; i++) {
+      isurf       = builder::CreateLocalSurface<Real_t>(
+          builder::CreateUnplacedSurface<Real_t>(SurfaceType::kCylindrical, surfdata, /*flipped=*/true),
+          builder::CreateFrame<Real_t>(FrameType::kZPhi,
+                                      ZPhiMask_t{static_cast<vecgeom::Precision>(-tube.z() + i*delta_z),
+                                                 static_cast<vecgeom::Precision>(-tube.z() + (i+1)*delta_z), fullCirc, tube.rmin(), tube.rmin(), sphi, ephi}),
+          /*identity transformation*/ 0);
+      builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+      logic.push_back(land);
+      logic.push_back(isurf);
+
+    }
+
+    // isurf       = builder::CreateLocalSurface<Real_t>(
+    //     builder::CreateUnplacedSurface<Real_t>(SurfaceType::kCylindrical, surfdata, /*flipped=*/true),
+    //     builder::CreateFrame<Real_t>(FrameType::kZPhi,
+    //                                  ZPhiMask_t{-tube.z(), tube.z(), fullCirc, tube.rmin(), tube.rmin(), sphi, ephi}),
+    //     /*identity transformation*/ 0);
+    // builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+    // logic.push_back(land);
+    // logic.push_back(isurf);
   }
-
-int num_subtubes = 4;
-for (int i = 0; i< num_subtubes; i++) {
-
-
 
   // outer cylinder
   surfdata[0] = tube.rmax();
-  isurf       = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kCylindrical, surfdata),
-      builder::CreateFrame<Real_t>(FrameType::kZPhi,
-                                   ZPhiMask_t{-tube.z(), tube.z(), false, tube.rmax(), tube.rmax(), static_cast<vecgeom::Precision>(i*360/num_subtubes), static_cast<vecgeom::Precision>((i+1)*360/num_subtubes)}),
-      /*identity transformation*/ 0);
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
-  logic.push_back(land);
-  logic.push_back(isurf);
 
-}
+    auto aspect_ratio_rmax = std::max(int(std::round(tube.z() / tube.rmax())), 1);
+    std::cout << "aspect_ratio_rmax = " << aspect_ratio_rmax << std::endl;
+    auto delta_z = 2.*tube.z() / aspect_ratio_rmax;
+
+    for (int i = 0; i<aspect_ratio_rmax; i++) {
+      isurf       = builder::CreateLocalSurface<Real_t>(
+          builder::CreateUnplacedSurface<Real_t>(SurfaceType::kCylindrical, surfdata),
+          builder::CreateFrame<Real_t>(FrameType::kZPhi,
+                                      ZPhiMask_t{static_cast<vecgeom::Precision>(-tube.z() + i*delta_z),
+                                                 static_cast<vecgeom::Precision>(-tube.z() + (i+1)*delta_z), fullCirc, tube.rmax(), tube.rmax(), sphi, ephi}),
+          /*identity transformation*/ 0);
+      builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+      logic.push_back(land);
+      logic.push_back(isurf);
+
+    }
+
+  // isurf       = builder::CreateLocalSurface<Real_t>(
+  //     builder::CreateUnplacedSurface<Real_t>(SurfaceType::kCylindrical, surfdata),
+  //     builder::CreateFrame<Real_t>(FrameType::kZPhi,
+  //                                  ZPhiMask_t{-tube.z(), tube.z(), fullCirc, tube.rmax(), tube.rmax(), sphi, ephi}),
+  //     /*identity transformation*/ 0);
+  // builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+  // logic.push_back(land);
+  // logic.push_back(isurf);
+
 
   if (ApproxEqual(dphi, vecgeom::kTwoPi)) {
     builder::AddLogicToShell<Real_t>(logical_id, logic);
