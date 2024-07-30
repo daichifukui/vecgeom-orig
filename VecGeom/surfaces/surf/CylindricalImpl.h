@@ -46,18 +46,18 @@ struct SurfaceHelper<SurfaceType::kCylindrical, Real_t> {
     int numroots          = 0;
     auto const localpoint = point * fCylData->InvRadius();
     bool flip_exiting     = left_side ^ fCylData->IsFlipped();
-    CylinderEq<Real_t>(localpoint, dir, static_cast<Real_t>(1.), coef);
-    QuadraticSolver(coef, roots, numroots);
+    CylinderEq<Real_t>(localpoint, dir, static_cast<Real_t>(1.), coef, roots, numroots);
+    // QuadraticSolver(coef, roots, numroots);
     two_solutions = (numroots == 2 && roots[0] > -vecgeom::kToleranceStrict<Real_t> &&
-                     roots[1] > -vecgeom::kToleranceStrict<Real_t>);
+                     roots[1] > -vecgeom::kToleranceStrict<Real_t>); // this needs to be the same tolerance as in the QuadraticSolver. Maybe change it to here
     for (auto i = 0; i < numroots; ++i) {
-      distance                = roots[i];
-      Vector3D<Real_t> onsurf = localpoint + distance * dir;
+      distance                = roots[i] * fCylData->Radius();
+      Vector3D<Real_t> onsurf = point + distance * dir;
       Vector3D<Real_t> normal(onsurf[0], onsurf[1], 0);
       bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
       // First solution giving a valid hit wins
       if (hit) {
-        distance *= fCylData->Radius();
+        // distance *= fCylData->Radius();
         if (distance < -vecgeom::kToleranceStrict<Real_t> && distance < static_cast<Real_t>(-fCylData->Radius())) {
           Real_t rho = point.Perp();
           safety     = fCylData->Radius() - rho;

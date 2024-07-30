@@ -220,7 +220,7 @@ public:
    */
   template <typename Navigator, typename Real_i>
   VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Real_i> &localpoint,
-                                                          const Vector3D<Real_i> &localdir, Real_i &step,
+                                                          const Vector3D<Real_i> &localdir, double &step,
                                                           long const last_exited_id, long &hitcandidate_index) const
   {
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
@@ -255,7 +255,7 @@ public:
           if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
             auto dist = Navigator::CandidateDistanceToIn(
                 fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
-            dist += static_cast<Real_i>(approach);
+            dist += static_cast<double>(approach);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step &&
                 !(dist <= vecgeom::kToleranceDist<Real_i> && Navigator::SkipItem(fRootId, prim, last_exited_id))) {

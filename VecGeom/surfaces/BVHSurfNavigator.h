@@ -48,8 +48,8 @@ public:
    * and direction @p localdir
    */
   VECCORE_ATT_HOST_DEVICE
-  static Real_t CandidateDistanceToIn(int lv_index, int index, Vector3D<Real_t> localpoint, Vector3D<Real_t> localdir,
-                                      Real_t step)
+  static double CandidateDistanceToIn(int lv_index, int index, Vector3D<Real_t> localpoint, Vector3D<Real_t> localdir,
+                                      Real_t step) // FIXME step seems to be redundant
   {
     auto surfdata = vgbrep::SurfData<Real_t>::Instance();
     // Get the shell for this volume
@@ -84,17 +84,16 @@ public:
     // Common part for entering and exiting surfaces
 
     // Check if we intersect the unplaced and the distance
-    Real_t intersect_distance{0};
+    double intersect_distance{0};
     bool surfhit{false};
     Real_t safety;
     intersect_distance =
-        DistanceToLocalFS(localpoint, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety);
+        double(DistanceToLocalFS(localpoint, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety));
     if (surfhit &&
-        (intersect_distance > -vecgeom::kToleranceStrict<Real_t> || Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) {
+        (intersect_distance > -static_cast<double>(vecgeom::kToleranceDist<Real_t>) || Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) { // FIXME implicit casting
       return intersect_distance;
     } else {
-      return vecgeom::InfinityLength<Real_t>();
-      ;
+      return double(vecgeom::InfinityLength<Real_t>());
     }
   }
 
@@ -201,7 +200,7 @@ public:
 
   template <typename BVH_t>
   VECCORE_ATT_HOST_DEVICE static long TestBVHCheckDaughterIntersections(BVH_t &bvh, Vector3D<Real_t> &localpoint,
-                                                                        Vector3D<Real_t> &localdir, Real_t &bvhstep)
+                                                                        Vector3D<Real_t> &localdir, double &bvhstep)
   {
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
@@ -358,37 +357,47 @@ public:
   /// @param exit_surf data container storing the exited common surface, the side, the frame id, and whether there is an overlap
   /// @param stepmax maximum step
   /// @return Distance to next surface.
-  VECCORE_ATT_HOST_DEVICE static Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const &point,
-                                                          vecgeom::Vector3D<Real_t> const &direction,
+  template <typename Real_i>
+  VECCORE_ATT_HOST_DEVICE static Real_i ComputeStepAndHit(vecgeom::Vector3D<Real_i> const &point,
+                                                          vecgeom::Vector3D<Real_i> const &direction,
                                                           vecgeom::NavigationState const &in_state,
                                                           vecgeom::NavigationState &out_state, CrossedSurface &hit_FS,
-                                                          Real_t stepmax = vecgeom::InfinityLength<Real_t>())
+                                                          Real_i stepmax = vecgeom::InfinityLength<Real_i>())
   {
     out_state      = in_state;
     auto in_navind = in_state.GetNavIndex();
-    if (in_navind == 0) return vecgeom::InfinityLength<Real_t>();
+    if (in_navind == 0) return vecgeom::InfinityLength<Real_i>();
 
     vecgeom::Transformation3DMP<Real_t> scene_trans;
     in_state.SceneMatrix(scene_trans);
-    Vector3D<Real_t> local_scene    = scene_trans.Transform(point);
-    Vector3D<Real_t> localdir_scene = scene_trans.TransformDirection(direction);
+
+    vecgeom::Vector3D<Real_t> point_SP = {static_cast<Real_t>(point[0]), static_cast<Real_t>(point[1]), static_cast<Real_t>(point[2])};
+    vecgeom::Vector3D<Real_t> direction_SP = {static_cast<Real_t>(direction[0]), static_cast<Real_t>(direction[1]), static_cast<Real_t>(direction[2])};
+
+
+    Vector3D<Real_t> local_scene    = scene_trans.Transform(point_SP);
+    Vector3D<Real_t> localdir_scene = scene_trans.TransformDirection(direction_SP);
 
     auto const &surfdata = SurfData<Real_t>::Instance();
 
     auto ivol = in_state.GetLogicalId();
     auto &bvh = surfdata.fBVH[surfdata.fShells[ivol].fBVH];
 
-    vecgeom::Transformation3DMP<Real_t> lv_trans;
+    vecgeom::Transformation3DMP<Real_i> lv_trans;
     in_state.TopMatrix(lv_trans);
     auto localpoint = lv_trans.Transform(point);
     auto localdir   = lv_trans.TransformDirection(direction);
+
+    vecgeom::Vector3D<Real_t> localpoint_SP = {static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]), static_cast<Real_t>(localpoint[2])};
+    vecgeom::Vector3D<Real_t> localdir_SP = {static_cast<Real_t>(localdir[0]), static_cast<Real_t>(localdir[1]), static_cast<Real_t>(localdir[2])};
+
 
     auto bvhstep            = stepmax;
     // auto hitcandidate_index = BVHSurfNavigator::TestBVHCheckDaughterIntersections(bvh, localpoint, localdir, bvhstep);
     // auto hitcandidate_index = BVHSurfNavigator::(bvh, localpoint, localdir, bvhstep);
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
-    bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint, localdir, bvhstep, last_exited_id,
+    bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint_SP, localdir_SP, bvhstep, last_exited_id,
                                                               hitcandidate_index);
     // If there is no physics step limitation, a surface must be found
     if (hitcandidate_index < 0) {
@@ -415,7 +424,7 @@ public:
       Vector3D<Real_t> CS_localdir = CS_trans.TransformDirection(localdir_scene);
 
       auto onsurf_crt = CS_local + Real_t(bvhstep) * CS_localdir;
-      /* auto inframe    =  */ ExitCS(hit_FS_tmp, /*is_hit=*/true, point, direction, Real_t(bvhstep), onsurf_crt,
+      /* auto inframe    =  */ ExitCS(hit_FS_tmp, /*is_hit=*/true, point_SP, direction_SP, Real_t(bvhstep), onsurf_crt,
                                       hit_FS.hit_surf, out_frame);
       hit_FS.exit_surf = hit_FS.hit_surf;
       out_state        = out_frame.state;
@@ -447,14 +456,14 @@ public:
         CS_local    = CS_trans.Transform(local_scene);
         CS_localdir = CS_trans.TransformDirection(localdir_scene);
       } else {
-        CS_local    = CS_trans.Transform(localpoint);
-        CS_localdir = CS_trans.TransformDirection(localdir);
+        CS_local    = CS_trans.Transform(localpoint_SP);
+        CS_localdir = CS_trans.TransformDirection(localdir_SP);
       }
       auto onsurf_crt = CS_local + Real_t(bvhstep) * CS_localdir;
 
       // Seek and cross entering frames
       FSlocator out_frame;
-      EnterCS(hit_FS.hit_surf, point, direction, Real_t(bvhstep), onsurf_crt, out_frame);
+      EnterCS(hit_FS.hit_surf, point_SP, direction_SP, Real_t(bvhstep), onsurf_crt, out_frame);
       out_state = out_frame.state;
     }
 

@@ -30,6 +30,25 @@ struct QuarticCoef {
   Real_t d{0};
 };
 
+/// @brief Solver for quadratic equations
+/// @tparam Real_t Floating point type
+/// @param coef Quadratic equation coefficients
+/// @param roots Equation roots
+/// @param numroots Number of roots grater than -kTolerance
+template <typename Real_t>
+VECCORE_ATT_HOST_DEVICE void QuadraticSolver(QuadraticCoef<Real_t> const &coef, Real_t *roots, int &numroots)
+{
+  numroots     = 0;
+  Real_t delta = coef.phalf * coef.phalf - coef.q;
+  if (delta < Real_t(0)) return;
+  Real_t r1 = -coef.phalf - Sign(coef.phalf) * Sqrt(delta);
+  Real_t r2 = coef.q / vecgeom::NonZero(r1);
+  numroots += int(r1 > -1e-4) + int(r2 > -1e-4);
+  roots[0] = Min(r1, r2);
+  roots[1] = Max(r1, r2);
+  if (numroots == 1) roots[0] = roots[1];
+}
+
 /// @brief Fill equation for ray-cylinder intersections
 /// @param point Starting point in local coordinates
 /// @param dir Direction in local coordinates
@@ -37,7 +56,7 @@ struct QuarticCoef {
 /// @return coef Quadratic equation giving ray-cylinder intersections
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE void CylinderEq(Vector3D<Real_t> const &point, Vector3D<Real_t> const &dir, Real_t radius,
-                                        QuadraticCoef<Real_t> &coef)
+                                        QuadraticCoef<Real_t> &coef, Real_t *roots, int &numroots, bool first_call = true)
 {
   // TODO: The cylyndrical and cone equations can be merged
   Real_t rsq    = point.Perp2();
@@ -46,6 +65,25 @@ VECCORE_ATT_HOST_DEVICE void CylinderEq(Vector3D<Real_t> const &point, Vector3D<
 
   coef.phalf = invnsq * rdotn;
   coef.q     = invnsq * (rsq - radius * radius);
+
+  if (first_call && Abs(coef.q) < 1000 * vecgeom::kToleranceStrict<Real_t>) {
+
+    // if q is small, this can be critically bad, so let's just re-do everything in double
+    Vector3D<double> precise_point = {static_cast<double>(point[0]),
+                                      static_cast<double>(point[1]),
+                                      static_cast<double>(point[2])};
+    Vector3D<double> precise_dir = {static_cast<double>(dir[0]),
+                                    static_cast<double>(dir[1]),
+                                    static_cast<double>(dir[2])};
+    QuadraticCoef<double> precise_coef;
+    double precise_roots[2];
+    CylinderEq(precise_point, precise_dir, double(radius), precise_coef, precise_roots, numroots, false);
+    roots[0] = precise_roots[0];
+    roots[1] = precise_roots[1];
+  } else {
+    QuadraticSolver(coef, roots, numroots);
+  }
+
 }
 
 /// @brief Fill equation for ray-cone intersections
@@ -56,7 +94,7 @@ VECCORE_ATT_HOST_DEVICE void CylinderEq(Vector3D<Real_t> const &point, Vector3D<
 /// @return coef Quadratic equation giving ray-cone intersections
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE void ConeEq(Vector3D<Real_t> const &point, Vector3D<Real_t> const &dir, Real_t radius,
-                                    Real_t slope, QuadraticCoef<Real_t> &coef)
+                                    Real_t slope, QuadraticCoef<Real_t> &coef, Real_t *roots, int &numroots, bool first_call = true)
 {
   Real_t rz     = radius + point[2] * slope;
   Real_t rsq    = point.Perp2();
@@ -65,6 +103,29 @@ VECCORE_ATT_HOST_DEVICE void ConeEq(Vector3D<Real_t> const &point, Vector3D<Real
 
   coef.phalf = invnsq * rdotn;
   coef.q     = invnsq * (rsq - rz * rz);
+
+  if (first_call && Abs(coef.q) < 1000 * vecgeom::kToleranceStrict<Real_t>) {
+    // if q is small, this can be critically bad, so let's just re-do everything in double
+    Vector3D<double> precise_point = {static_cast<double>(point[0]),
+                                      static_cast<double>(point[1]),
+                                      static_cast<double>(point[2])};
+    Vector3D<double> precise_dir = {static_cast<double>(dir[0]),
+                                    static_cast<double>(dir[1]),
+                                    static_cast<double>(dir[2])};
+    QuadraticCoef<double> precise_coef;
+    double precise_roots[2];
+
+    ConeEq(precise_point, precise_dir, double(radius), double(slope), precise_coef, precise_roots, numroots, false);
+
+    QuadraticSolver(precise_coef, precise_roots, numroots);
+    roots[0] = precise_roots[0];
+    roots[1] = precise_roots[1];
+    // coef.phalf = Real_t(precise_coef.phalf);
+    // coef.q     = Real_t(precise_coef.q);
+  } else {
+    QuadraticSolver(coef, roots, numroots);
+  }
+
 }
 
 /// @brief Fill equation for ray-sphere intersections
@@ -103,25 +164,6 @@ VECCORE_ATT_HOST_DEVICE void TorusEq(Vector3D<Real_t> const &pt, Vector3D<Real_t
   coef.d        = r0sq * r0sq - 2. * r0sq * rsumsq + 4. * radius_tor2 * pt[2] * pt[2] +
            (radius_tor2 - radius_tube2) * (radius_tor2 - radius_tube2);
 };
-
-/// @brief Solver for quadratic equations
-/// @tparam Real_t Floating point type
-/// @param coef Quadratic equation coefficients
-/// @param roots Equation roots
-/// @param numroots Number of roots grater than -kTolerance
-template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE void QuadraticSolver(QuadraticCoef<Real_t> const &coef, Real_t *roots, int &numroots)
-{
-  numroots     = 0;
-  Real_t delta = coef.phalf * coef.phalf - coef.q;
-  if (delta < Real_t(0)) return;
-  Real_t r1 = -coef.phalf - Sign(coef.phalf) * Sqrt(delta);
-  Real_t r2 = coef.q / vecgeom::NonZero(r1);
-  numroots += int(r1 > -vecgeom::kToleranceStrict<Real_t>) + int(r2 > -vecgeom::kToleranceStrict<Real_t>);
-  roots[0] = Min(r1, r2);
-  roots[1] = Max(r1, r2);
-  if (numroots == 1) roots[0] = roots[1];
-}
 
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE unsigned int SolveCubic(Real_t a, Real_t b, Real_t c, Real_t *x)

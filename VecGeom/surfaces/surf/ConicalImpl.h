@@ -44,18 +44,21 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
     Real_t roots[2];
     int numroots      = 0;
     bool flip_exiting = left_side ^ fConeData->IsFlipped();
-    ConeEq<Real_t>(point, dir, fConeData->Radius(), fConeData->slope, coef);
-    QuadraticSolver(coef, roots, numroots);
+        auto const localpoint = point * fConeData->InvRadius();
+
+    ConeEq<Real_t>(localpoint, dir, static_cast<Real_t>(1.), fConeData->slope, coef, roots, numroots);
+    // QuadraticSolver(coef, roots, numroots);
     two_solutions = (numroots == 2 && roots[0] > -vecgeom::kToleranceStrict<Real_t> &&
                      roots[1] > -vecgeom::kToleranceStrict<Real_t>);
     for (auto i = 0; i < numroots; ++i) {
       distance                = roots[i];
-      Vector3D<Real_t> onsurf = point + distance * dir;
+      Vector3D<Real_t> onsurf = localpoint + distance * dir;
       // Exclude solutions beyond the tip of the cone. What if the tip is included? TODO
-      if (fConeData->Radius() + onsurf[2] * fConeData->slope < 0) continue;
+    if ( static_cast<Real_t>(1.) + onsurf[2] * fConeData->slope < 0) continue;
       Vector3D<Real_t> normal(onsurf[0], onsurf[1],
                               -std::sqrt(onsurf[0] * onsurf[0] + onsurf[1] * onsurf[1]) * fConeData->slope);
       bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
+      distance *= fConeData->Radius();
       // First solution giving a valid hit wins
       if (hit) {
         if (distance < -vecgeom::kToleranceStrict<Real_t>) {

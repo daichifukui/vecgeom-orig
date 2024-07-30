@@ -278,7 +278,7 @@ void PropagateRaysSolid(int nrays, Vector3D<Precision> const *points, Vector3D<P
   }
 }
 //==================================================================================
-void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_t> const *dirs,
+void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
                        NavigationState const *in_states, CrossingSeq *crossings, int idebug = -1, int idebug_step = -1,
                        bool detect_overlaps = false, int max_cross = vecgeom::kMaximumInt, bool use_bvh = false,
                        bool validate_results = true)
@@ -310,9 +310,9 @@ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_
         std::cout << "Debugging step " << idebug_step << " starting from state:\n";
         start_state.Print();
       }
-      Real_t distance{0};
+      Precision distance{0};
       if (!use_bvh) {
-        distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, crossed_surf);
+        // distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, crossed_surf);
       } else {
         distance = vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, start_state, out_state,
                                                                                  crossed_surf);
@@ -373,7 +373,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_
         NavigationState true_state;
         // note that here we use the previous point pt and not pt + distance * dir because the distance is inf!
         vgbrep::protonav::ReLocatePointIn(start_state, pt, dir, true_state, crossed_surf.exit_surf,
-                                          /* distance=*/Real_t(0.));
+                                          /* distance=*/Precision(0.));
         std::cout << "   crossing point : " << pt << " was located in : ";
         true_state.Print();
 
@@ -404,7 +404,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_
 }
 //==================================================================================
 int ValidateCrossing(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
-                     Vector3D<Real_t> const *points_RT, Vector3D<Real_t> const *dirs_RT,
+                     Vector3D<Precision> const *points_RT, Vector3D<Precision> const *dirs_RT,
                      NavigationState const *in_states, CrossingSeq *ref_crossings, CrossingSeq *crossings, bool debug,
                      bool accept_zeros = false, int max_cross = vecgeom::kMaximumInt, bool use_bvh = false)
 {
@@ -432,7 +432,7 @@ int ValidateCrossing(int nrays, Vector3D<Precision> const *points, Vector3D<Prec
       }
       printf("Replaying ray for debugging : \n\n");
       PropagateRaysSolid<LoopNavigator>(nrays, points, dirs, in_states, ref_crossings, i, max_cross);
-      PropagateRaysSurf(nrays, points_RT, dirs_RT, in_states, crossings, i, istep_err, /*detect_overlaps =*/false,
+      PropagateRaysSurf(nrays, points, dirs, in_states, crossings, i, istep_err, /*detect_overlaps =*/false,
                         max_cross, use_bvh);
     }
   }

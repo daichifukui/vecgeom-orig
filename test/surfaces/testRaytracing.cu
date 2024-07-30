@@ -154,7 +154,7 @@ __device__ void PropagateRaySolid(int i, Vector3D<Precision> const *points, Vect
   if (validate_results) length_over_crossings[i] = num_cross ? dist_tot / (num_cross + 1) : 0;
 }
 //==================================================================================
-__device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D<Real_t> const *dirs,
+__device__ void PropagateRaySurf(int i, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
                                  NavigationState const *in_states, Precision *length_over_crossings,
                                  const VPlacedVolume *world, const SurfData *surfdata, bool debug = false,
                                  int max_cross = vecgeom::kMaximumInt, bool use_bvh = false, bool accept_zeros = false,
@@ -176,7 +176,7 @@ __device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D
     crossed_surf.Set(0, 0, 0); // need to reset because the same inner tube surface can be crossed twice in a row
     // auto distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, exiting_FS);
 
-    Real_t distance{0};
+    Precision distance{0};
     if (!use_bvh) {
       distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, start_state, out_state, crossed_surf);
     } else {
@@ -194,7 +194,7 @@ __device__ void PropagateRaySurf(int i, Vector3D<Real_t> const *points, Vector3D
       // Find true location for the crossing point
       NavigationState true_state;
       vgbrep::protonav::ReLocatePointIn(start_state, pt, dir, true_state, crossed_surf.exit_surf,
-                                        /*distance=*/Real_t(0.));
+                                        /*distance=*/Precision(0.));
 
       // Now replay to get correct distance
       distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
@@ -228,7 +228,7 @@ __global__ void PropagateRaysSolid(int nrays, Vector3D<Precision> const *points,
   }
 }
 //==================================================================================
-__global__ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vector3D<Real_t> const *dirs,
+__global__ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
                                   NavigationState const *in_states, Precision *length_over_crossings,
                                   const VPlacedVolume *world, const SurfData *surfdata, bool debug = false,
                                   int max_cross = vecgeom::kMaximumInt, bool use_bvh = false, bool accept_zeros = false,
@@ -241,7 +241,7 @@ __global__ void PropagateRaysSurf(int nrays, Vector3D<Real_t> const *points, Vec
 }
 //==================================================================================
 __global__ void ValidateTraversal(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
-                                  Vector3D<Real_t> const *points_RT, Vector3D<Real_t> const *dirs_RT,
+                                  Vector3D<Precision> const *points_RT, Vector3D<Precision> const *dirs_RT,
                                   NavigationState const *in_states, Precision *length_over_crossings,
                                   Precision *refLength_over_crossings, int *num_errors, bool debug,
                                   const VPlacedVolume *world, const SurfData *surfdata,

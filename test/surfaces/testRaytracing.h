@@ -6,7 +6,7 @@
 #include <VecGeom/navigation/NavigationState.h>
 #include <VecGeom/surfaces/Model.h>
 
-using Real_t = double;
+using Real_t = float;
 
 /// @brief Structure holding boundary crossing info for a single ray
 struct CrossingSeq {

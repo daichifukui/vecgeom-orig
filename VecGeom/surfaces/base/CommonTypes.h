@@ -385,7 +385,7 @@ struct CylData {
   VECCORE_ATT_HOST_DEVICE
   Real_t Radius() const { return std::abs(Real_t(radius)); }
   VECCORE_ATT_HOST_DEVICE
-  Real_t InvRadius() const { return std::abs(Real_t(inv_rad)); }
+  Real_t InvRadius() const { return inv_rad; }
   VECCORE_ATT_HOST_DEVICE
   bool IsFlipped() const { return radius < 0; }
 };
@@ -400,22 +400,27 @@ template <typename Real_t>
 struct ConeData {
   Real_t radius{0}; ///< Cone radus at Z = 0: 0.5 * (rbottom + rup) Stored negative if flipped.
   Real_t slope{0};  ///< Cone slope  0.5 * (rtop - rbottom)/dz --> for cyl extension this would be 0
+  Real_t inv_rad{0}; ///< Inverse of the cylinder radius.
 
   ConeData() = default;
   /// @tparam Real_i precision type of inputs
   template <typename Real_i>
   ConeData(Real_i rad, Real_i slope_i, bool flip = false)
-      : radius(flip ? static_cast<Real_t>(-rad) : static_cast<Real_t>(rad)), slope(static_cast<Real_t>(slope_i))
+      : radius(flip ? static_cast<Real_t>(-rad) : static_cast<Real_t>(rad)), slope(static_cast<Real_t>(slope_i)),
+        inv_rad(vecgeom::NonZero(static_cast<Real_t>(1. / rad)))
   {
   }
   template <typename Real_i>
   ConeData(const ConeData<Real_i> &other)
-      : radius(static_cast<Real_t>(other.radius)), slope(static_cast<Real_t>(other.slope))
+      : radius(static_cast<Real_t>(other.radius)), slope(static_cast<Real_t>(other.slope)),
+        inv_rad(static_cast<Real_t>(other.inv_rad))
   {
   }
 
   VECCORE_ATT_HOST_DEVICE
   Real_t Radius() const { return std::abs(Real_t(radius)); }
+  VECCORE_ATT_HOST_DEVICE
+  Real_t InvRadius() const { return inv_rad; }
   VECCORE_ATT_HOST_DEVICE
   Real_t RadiusZ(Real_t z) const { return Radius() + z * slope; }
   VECCORE_ATT_HOST_DEVICE
