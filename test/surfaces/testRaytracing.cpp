@@ -324,7 +324,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
         NavigationState true_state;
         if (crossed_surf.hit_surf.GetFSindex() != -1) {
           true_state = out_state;
-          vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, dir, true_state, crossed_surf.exit_surf,
+          vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt + distance * dir, dir, true_state, crossed_surf.exit_surf,
                                             distance);
         }
 
@@ -358,7 +358,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
       }
       // exiting framed surface marked as overlapping, need to relocate
       if (surfdata.IsFSOverlapping(crossed_surf.hit_surf) && crossed_surf.hit_surf.GetFSindex() != -1) {
-        vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, dir, out_state, crossed_surf.exit_surf,
+        vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt + distance * dir, dir, out_state, crossed_surf.exit_surf,
                                           distance);
       }
       if (crossed_surf.hit_surf.GetFSindex() == -1) {
@@ -372,13 +372,18 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
         // Find true location for the crossing point
         NavigationState true_state;
         // note that here we use the previous point pt and not pt + distance * dir because the distance is inf!
-        vgbrep::protonav::ReLocatePointIn(start_state, pt, dir, true_state, crossed_surf.exit_surf,
+        vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt, dir, true_state, crossed_surf.exit_surf,
                                           /* distance=*/Precision(0.));
         std::cout << "   crossing point : " << pt << " was located in : ";
         true_state.Print();
 
         // Now replay to get correct distance
-        distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+        if (!use_bvh) {
+        // distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+        } else {
+          distance = vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, true_state, out_state,
+                                                                                   crossed_surf);
+        }
         // if corrected distance is still incorrect, abort
         if (distance == 0 || distance == vecgeom::InfinityLength<Precision>()) {
           VECGEOM_LOG(critical) << std::setprecision(16) << "After relocation, still no exiting surface for ray " << i
@@ -397,7 +402,11 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
                   << "  LeftSide: " << crossed_surf.hit_surf.IsLeftSide() << "\n   " << num_cross << " : ";
         out_state.Print();
       }
-      pt += distance * dir;
+      // pt += distance * dir;
+      vecgeom::Vector3D<Real_t> pt_RT = {static_cast<Real_t>(pt[0]), static_cast<Real_t>(pt[1]), static_cast<Real_t>(pt[2])};
+      vecgeom::Vector3D<Precision> discrepancy = pt - pt_RT;
+      std::cout << " discrepancy " << discrepancy << " pt " << pt << " pt_RT " << pt_RT << std::endl;
+      pt += distance * dir + discrepancy;
       start_state = out_state;
     } while (!out_state.IsOutside() && num_cross < max_cross + 1);
   }
@@ -413,10 +422,10 @@ int ValidateCrossing(int nrays, Vector3D<Precision> const *points, Vector3D<Prec
   int istep_err_solid = 0;
   for (auto i = 0; i < nrays; ++i) {
     bool error_dist = !crossings[i].IsEqual(ref_crossings[i], istep_err, istep_err_solid, accept_zeros);
-    if (error_dist && !debug && num_errors_dist < 10) {
+    if (error_dist && !debug && num_errors_dist < 10000) {
       std::cout << std::setprecision(16) << "=== error for ray " << i << " at step " << istep_err << "/"
                 << ref_crossings[i].GetNsteps() << ": p{" << points[i] << "} d{" << dirs[i] << "}\n";
-      if (num_errors_dist == 9) std::cout << "=== Only first 10 errors are shown\n";
+      if (num_errors_dist == 9999) std::cout << "=== Only first 10000 errors are shown\n";
     }
     num_errors_dist += error_dist;
     if (debug && error_dist && (num_errors_dist == 1)) {

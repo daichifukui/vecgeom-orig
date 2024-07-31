@@ -43,7 +43,6 @@ public:
    * @param[in] index Index within the list of visible entering surfaces of the specified LogicalVolume
    * @param[in] localpoint Point in the local coordinates of the LV specified by @lv_index
    * @param[in] localdir Direction in the local coordinates of the LV specified by @lv_index
-   * @param[in] step Maximum step length
    * @returns The distance to in to the Framed surface defined by @p lv_index and @p index for the point @p localpoint
    * and direction @p localdir
    */
@@ -89,11 +88,18 @@ public:
     Real_t safety;
     intersect_distance =
         double(DistanceToLocalFS(localpoint, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety));
+    double intersect_distance2 =
+        double(DistanceToLocalFS(localpoint + intersect_distance * localdir, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety)); 
+    printf("intersect distance %.10f intersect distance 2 %.10f\n", intersect_distance, intersect_distance2);
+    intersect_distance += intersect_distance2;
+    auto newpoint =  localpoint + intersect_distance * localdir;
+    printf("new point : %.10f %.10f %.10f\n", newpoint[0], newpoint[1], newpoint[2]);
+
     if (surfhit &&
         (intersect_distance > -static_cast<double>(vecgeom::kToleranceDist<Real_t>) || Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) { // FIXME implicit casting
       return intersect_distance;
     } else {
-      return double(vecgeom::InfinityLength<Real_t>());
+      return vecgeom::InfinityLength<double>();
     }
   }
 
@@ -401,7 +407,7 @@ public:
                                                               hitcandidate_index);
     // If there is no physics step limitation, a surface must be found
     if (hitcandidate_index < 0) {
-      if (stepmax == vecgeom::InfinityLength<Real_t>())
+      if (stepmax == vecgeom::InfinityLength<Real_i>())
         hit_FS.Set(0, -1, 0); // frame_id = -1 indicates extruding overlap
       // This can happen if the exit point is outside the mother volume (extrusion)
       // To recover, one can return the mother state as output and a zero distance
@@ -471,6 +477,7 @@ public:
     if (out_state.GetSceneLevel() > 0 && out_state.GetNavIndex() == 0) out_state.PopScene();
     out_state.SetBoundaryState(true);
 
+    // if (bvhstep > 1000.) bvhstep -= 2*std::numeric_limits<Real_t>::epsilon()*bvhstep;
     return bvhstep;
   }
 };

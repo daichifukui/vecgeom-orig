@@ -186,18 +186,24 @@ __device__ void PropagateRaySurf(int i, Vector3D<Precision> const *points, Vecto
 
     // exiting framed surface marked as overlapping, need to relocate
     if (surfdata->IsFSOverlapping(crossed_surf.hit_surf) && crossed_surf.hit_surf.GetFSindex() != -1) {
-      vgbrep::protonav::ReLocatePointIn(start_state, pt + distance * dir, dir, out_state, crossed_surf.exit_surf,
+      vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt + distance * dir, dir, out_state, crossed_surf.exit_surf,
                                         distance);
     }
     if (crossed_surf.hit_surf.GetFSindex() == -1) {
       // Extruding overlap detected, relocating to correct starting state
       // Find true location for the crossing point
       NavigationState true_state;
-      vgbrep::protonav::ReLocatePointIn(start_state, pt, dir, true_state, crossed_surf.exit_surf,
+      vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt, dir, true_state, crossed_surf.exit_surf,
                                         /*distance=*/Precision(0.));
 
       // Now replay to get correct distance
-      distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+      // distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+      if (!use_bvh) {
+        distance = vgbrep::protonav::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+      } else {
+        distance =
+            vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+      }
       assert(distance != 0 && distance != vecgeom::InfinityLength<Precision>() &&
              "Distance after relocation shouldn't be 0 or infinity");
     }
@@ -210,6 +216,7 @@ __device__ void PropagateRaySurf(int i, Vector3D<Precision> const *points, Vecto
     pt += distance * dir;
     start_state = out_state;
     num_cross++;
+    if (num_cross > 10000) printf(" infinite loop! -point %.15f %.15f %.15f -direction %.15f %.15f %.15f\n", points[i][0], points[i][1], points[i][2], dirs[i][0], dirs[i][1], dirs[i][2]);
     if (accept_zeros && distance < 1000 * vecgeom::kTolerance) num_cross--;
   } while (!out_state.IsOutside() && num_cross < max_cross);
 

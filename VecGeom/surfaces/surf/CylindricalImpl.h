@@ -58,7 +58,7 @@ struct SurfaceHelper<SurfaceType::kCylindrical, Real_t> {
       // First solution giving a valid hit wins
       if (hit) {
         // distance *= fCylData->Radius();
-        if (distance < -vecgeom::kToleranceStrict<Real_t> && distance < static_cast<Real_t>(-fCylData->Radius())) {
+        if (distance < -vecgeom::kToleranceStrict<Real_t>) { // && distance < static_cast<Real_t>(-fCylData->Radius())) {
           Real_t rho = point.Perp();
           safety     = fCylData->Radius() - rho;
         }

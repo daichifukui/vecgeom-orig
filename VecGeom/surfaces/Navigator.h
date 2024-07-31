@@ -438,15 +438,19 @@ VECCORE_ATT_HOST_DEVICE bool VolumeHasCommonSurface(vecgeom::NavigationState &pa
 /// @param crossed_surf FSLocator holding the highest exited framed surface
 /// @param distance distance of the last step
 /// @return Placed volume pointer containing the point
-template <typename Real_t>
+template <typename Real_i, typename Real_t>
 VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::NavigationState &starting_path,
-                                                                      vecgeom::Vector3D<Real_t> const &point,
-                                                                      vecgeom::Vector3D<Real_t> const &direction,
+                                                                      vecgeom::Vector3D<Real_i> const &point,
+                                                                      vecgeom::Vector3D<Real_i> const &direction,
                                                                       vecgeom::NavigationState &path,
-                                                                      FSlocator const &crossed_surf, Real_t distance)
+                                                                      FSlocator const &crossed_surf, Real_i distance)
 {
   using VPlacedVolumePtr_t = vecgeom::VPlacedVolume const *;
   auto const &surfdata     = SurfData<Real_t>::Instance();
+
+  vecgeom::Vector3D<Real_t> point_RT = {static_cast<Real_t>(point[0]), static_cast<Real_t>(point[1]), static_cast<Real_t>(point[2])};
+  vecgeom::Vector3D<Real_t> direction_RT = {static_cast<Real_t>(direction[0]), static_cast<Real_t>(direction[1]), static_cast<Real_t>(direction[2])};
+  Real_t distance_RT = static_cast<Real_t>(distance);
 
   // set path to be starting path to check for daughters
   path                             = starting_path;
@@ -458,8 +462,8 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
   bool is_self_entering = false; // this flag is intended for booleans that we start in and don't exit because we cross
                                  // a virtual surface within the boolean
   // in case of 0 steps, a push is needed to exclude the previously exited volume
-  bool is_zero_step = distance < 10000 * vecgeom::kToleranceDist<Real_t>;
-  auto final_point  = is_zero_step ? point + kPushDistance * direction : point;
+  bool is_zero_step = distance_RT < 10000 * vecgeom::kToleranceDist<Real_t>;
+  auto final_point  = is_zero_step ? point_RT + kPushDistance * direction_RT : point_RT;
 
   int logic_id_exit = vecgeom::kMaximumInt;
 
@@ -478,12 +482,12 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
         //   continue;
         // }
         if (is_boolean) {
-          final_point = point + kPushDistance * direction;
+          final_point = point_RT + kPushDistance * direction_RT;
           // logic_id_exit = surfdata.FramedSurfaceLogicId(crossed_surf);
         }
         path.Push(daughter);
         bool inside = LogicInside(final_point, path, surfdata); //, logic_id_exit, false);
-        final_point = is_zero_step ? point + kPushDistance * direction : point;
+        final_point = is_zero_step ? point_RT + kPushDistance * direction_RT : point_RT;
         //        logic_id_exit = -1;
 
         if (inside) {
@@ -555,7 +559,7 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
 
       // if (vecgeom::BooleanHelper::GetBooleanStruct(currentvolume->GetUnplacedVolume())) {
       if (currentvolume->GetUnplacedVolume()->IsBoolean()) {
-        final_point   = point + kPushDistance * direction;
+        final_point   = point_RT + kPushDistance * direction_RT;
         logic_id_exit = surfdata.FramedSurfaceLogicId(crossed_surf);
       }
 
@@ -567,8 +571,8 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
       // we are staying within the same boolean because without the push this would always return true, although we are
       // exiting the boolean
       if (currentvolume->GetUnplacedVolume()->IsBoolean() && !is_self_entering)
-        inside |= LogicInside(point, path, surfdata, logic_id_exit, false);
-      final_point   = is_zero_step ? point + kPushDistance * direction : point;
+        inside |= LogicInside(point_RT, path, surfdata, logic_id_exit, false);
+      final_point   = is_zero_step ? point_RT + kPushDistance * direction_RT : point_RT;
       logic_id_exit = vecgeom::kMaximumInt;
     }
 
@@ -601,14 +605,14 @@ VECCORE_ATT_HOST_DEVICE vecgeom::VPlacedVolume const *ReLocatePointIn(vecgeom::N
 
         // if (vecgeom::BooleanHelper::GetBooleanStruct(currentvolume->GetUnplacedVolume())) {
         if (is_boolean) {
-          final_point = point + kPushDistance * direction;
+          final_point = point_RT + kPushDistance * direction_RT;
           if (daughter == prev_volume) {
             logic_id_exit = surfdata.FramedSurfaceLogicId(crossed_surf);
           }
         }
 
         inside        = LogicInside(final_point, path, surfdata, logic_id_exit, false);
-        final_point   = is_zero_step ? point + kPushDistance * direction : point;
+        final_point   = is_zero_step ? point_RT + kPushDistance * direction_RT : point_RT;
         logic_id_exit = -1;
       }
       if (inside) {
@@ -776,6 +780,12 @@ VECCORE_ATT_HOST_DEVICE Real_t DistanceToLocalFS(vecgeom::Vector3D<Real_t> const
   // Compute distance taking into account the surface visibility (normal orientation)
   Real_t dist = vecgeom::InfinityLength<Real_t>();
   surfhit     = framedsurf.fSurface.Intersect(local, localdir, visibility, surfdata, dist, two_solutions, safety);
+  // double dist = vecgeom::InfinityLength<double>();
+  // Real_t float_dist = vecgeom::InfinityLength<Real_t>();
+  // surfhit     = framedsurf.fSurface.Intersect(local, localdir, visibility, surfdata, float_dist, two_solutions, safety);
+  // dist = double(float_dist);
+  // surfhit     = framedsurf.fSurface.Intersect(local + float_dist*localdir, localdir, visibility, surfdata, float_dist, two_solutions, safety);
+  // dist += double(float_dist);
   if (!surfhit) return dist;
   // Do the frame intersection using the propagated point on surface
   auto onsurf = local + localdir * dist;

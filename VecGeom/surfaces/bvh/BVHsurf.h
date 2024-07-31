@@ -255,6 +255,8 @@ public:
           if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
             auto dist = Navigator::CandidateDistanceToIn(
                 fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
+            // if (dist > 1000. && dist < vecgeom::InfinityLength<Real_t>()) dist += Navigator::CandidateDistanceToIn(
+            //     fRootId, prim, localpoint + (dist + static_cast<Real_i>(approach)) * localdir, localdir, step);
             dist += static_cast<double>(approach);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step &&
