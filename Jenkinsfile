@@ -35,6 +35,7 @@ pipeline {
     //---Build & Test stages--------------------------------------------------------------------------------------------
     //------------------------------------------------------------------------------------------------------------------
     stage('Prepa'){
+      agent { label 'startup-jobs' }
       steps {
         init()
       }
@@ -42,7 +43,7 @@ pipeline {
     stage('InDocker') {
       when {
         beforeAgent true
-        expression { params.LABEL =~ 'centos|ubuntu' && !(params.LABEL =~ 'physical')}
+        expression { params.LABEL =~ 'centos|ubuntu|alma' && !(params.LABEL =~ 'physical')}
       }
       agent {
         docker {
@@ -103,10 +104,11 @@ def init() {
 def buildAndTest() {
   sh label: 'build_and_test', script: """
     if [[ ${LABEL} =~ cuda ]]; then
-        source /cvmfs/sft.cern.ch/lcg/contrib/cuda/11.4/x86_64-centos7/setup.sh
+        source /cvmfs/sft.cern.ch/lcg/contrib/cuda/12.4/x86_64-el9/setup.sh
     fi
     source /cvmfs/sft.cern.ch/lcg/views/${EXTERNALS}/${PLATFORM}/setup.sh
     env | sort | sed 's/:/:?     /g' | tr '?' '\n'
-    ctest -VV -S vecgeom/jenkins/vecgeom-ctest.cmake,$MODE
+    ctest -VV -S vecgeom/jenkins/vecgeom-cbuild.cmake,$MODE
+    ctest -V --output-on-failure -S vecgeom/jenkins/vecgeom-ctest.cmake,$MODE
   """
 }
