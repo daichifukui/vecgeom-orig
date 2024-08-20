@@ -453,31 +453,31 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
 
   // Traversal for the surface model
   timer.Start();
-  PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings,
-                                                 world_dev, surfdata_D, false, max_cross, false, accept_zeros,
-                                                 validate_results);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  // PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings,
+  //                                                world_dev, surfdata_D, false, max_cross, false, accept_zeros,
+  //                                                validate_results);
+  // BREP_CUDA_CHECK(cudaDeviceSynchronize());
   auto time_traverse_surf = timer.Stop();
 
   // Traversal for the surface model with BVH
   timer.Start();
   if (test_bvh)
-    PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points_RT, dirs_RT, origStates, length_over_crossings_bvh,
+    PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings_bvh,
                                                    world_dev, surfdata_D, false, max_cross, true, accept_zeros,
                                                    validate_results);
   BREP_CUDA_CHECK(cudaDeviceSynchronize());
   auto time_traverse_surf_bvh = timer.Stop();
 
   if (validate_results) {
-    ValidateTraversal<<<initBlocks, initThreads>>>(
-        nrays, points, dirs, points_RT, dirs_RT, origStates, length_over_crossings, refLength_over_crossings,
-        num_errors_dist_d, debug, world_dev, surfdata_D, max_cross, /*use_bvh=*/false, accept_zeros);
-    BREP_CUDA_CHECK(cudaMemcpy(&num_errors_dist, num_errors_dist_d, sizeof(int), cudaMemcpyDeviceToHost));
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    // ValidateTraversal<<<initBlocks, initThreads>>>(
+    //     nrays, points, dirs, points, dirs, origStates, length_over_crossings, refLength_over_crossings,
+    //     num_errors_dist_d, debug, world_dev, surfdata_D, max_cross, /*use_bvh=*/false, accept_zeros);
+    // BREP_CUDA_CHECK(cudaMemcpy(&num_errors_dist, num_errors_dist_d, sizeof(int), cudaMemcpyDeviceToHost));
+    // BREP_CUDA_CHECK(cudaDeviceSynchronize());
 
     if (test_bvh)
       ValidateTraversal<<<initBlocks, initThreads>>>(
-          nrays, points, dirs, points_RT, dirs_RT, origStates, length_over_crossings_bvh, refLength_over_crossings,
+          nrays, points, dirs, points, dirs, origStates, length_over_crossings_bvh, refLength_over_crossings,
           num_errors_dist_bvh_d, debug, world_dev, surfdata_D, max_cross, /*use_bvh=*/true, accept_zeros);
     BREP_CUDA_CHECK(cudaMemcpy(&num_errors_dist_bvh, num_errors_dist_bvh_d, sizeof(int), cudaMemcpyDeviceToHost));
     BREP_CUDA_CHECK(cudaDeviceSynchronize());

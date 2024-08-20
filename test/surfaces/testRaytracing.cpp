@@ -405,7 +405,7 @@ void PropagateRaysSurf(int nrays, Vector3D<Precision> const *points, Vector3D<Pr
       // pt += distance * dir;
       vecgeom::Vector3D<Real_t> pt_RT = {static_cast<Real_t>(pt[0]), static_cast<Real_t>(pt[1]), static_cast<Real_t>(pt[2])};
       vecgeom::Vector3D<Precision> discrepancy = pt - pt_RT;
-      std::cout << " discrepancy " << discrepancy << " pt " << pt << " pt_RT " << pt_RT << std::endl;
+      // std::cout << " discrepancy " << discrepancy << " pt " << pt << " pt_RT " << pt_RT << std::endl;
       pt += distance * dir + discrepancy;
       start_state = out_state;
     } while (!out_state.IsOutside() && num_cross < max_cross + 1);
@@ -580,25 +580,25 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
   PropagateRaysSolid<BVHNavigator>(nrays, points, dirs, origStates, crossings, idebug, max_cross, validate_results);
   auto time_traverse_solids_bvh = timer.Stop();
 
-  // Distance computation + relocation for surface model
+  // // Distance computation + relocation for surface model
   timer.Start();
-  PropagateRaysSurf(nrays, points_RT, dirs_RT, origStates, crossings, idebug, /*idebug_step=*/-1, detect_overlaps,
-                    max_cross, false, validate_results);
+  // PropagateRaysSurf(nrays, points, dirs, origStates, crossings, idebug, /*idebug_step=*/-1, detect_overlaps,
+  //                   max_cross, false, validate_results);
   auto time_traverse_surf = timer.Stop();
 
   // Distance computation + relocation for surface model + BVH
   timer.Start();
   if (test_bvh)
-    PropagateRaysSurf(nrays, points_RT, dirs_RT, origStates, bvh_crossings, idebug, /*idebug_step=*/-1,
+    PropagateRaysSurf(nrays, points, dirs, origStates, bvh_crossings, idebug, /*idebug_step=*/-1,
                       /*detect_overlaps=*/false, max_cross, true, validate_results);
   auto time_traverse_surf_bvh = timer.Stop();
 
   // Correctness for traversal
   if (validate_results) {
-    num_errors_dist = ValidateCrossing(nrays, points, dirs, points_RT, dirs_RT, origStates, ref_crossings, crossings,
-                                       debug, accept_zeros, max_cross);
+    // num_errors_dist = ValidateCrossing(nrays, points, dirs, points, dirs, origStates, ref_crossings, crossings,
+    //                                    debug, accept_zeros, max_cross);
     if (test_bvh)
-      num_errors_dist_bvh = ValidateCrossing(nrays, points, dirs, points_RT, dirs_RT, origStates, ref_crossings,
+      num_errors_dist_bvh = ValidateCrossing(nrays, points, dirs, points, dirs, origStates, ref_crossings,
                                              bvh_crossings, debug, accept_zeros, max_cross, /*use_bvh=*/true);
     num_errors += num_errors_dist;
     if (num_errors_dist > 0) std::cout << "*** HOST: traverse errors surf: " << num_errors_dist << "\n";

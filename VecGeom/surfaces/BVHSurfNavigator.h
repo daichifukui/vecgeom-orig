@@ -90,10 +90,10 @@ public:
         double(DistanceToLocalFS(localpoint, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety));
     double intersect_distance2 =
         double(DistanceToLocalFS(localpoint + intersect_distance * localdir, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety)); 
-    printf("intersect distance %.10f intersect distance 2 %.10f\n", intersect_distance, intersect_distance2);
+    // printf("intersect distance %.10f intersect distance 2 %.10f\n", intersect_distance, intersect_distance2);
     intersect_distance += intersect_distance2;
     auto newpoint =  localpoint + intersect_distance * localdir;
-    printf("new point : %.10f %.10f %.10f\n", newpoint[0], newpoint[1], newpoint[2]);
+    // printf("new point : %.10f %.10f %.10f\n", newpoint[0], newpoint[1], newpoint[2]);
 
     if (surfhit &&
         (intersect_distance > -static_cast<double>(vecgeom::kToleranceDist<Real_t>) || Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) { // FIXME implicit casting
