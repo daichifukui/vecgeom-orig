@@ -221,7 +221,9 @@ public:
   template <typename Navigator, typename Real_i>
   VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Real_i> &localpoint,
                                                           const Vector3D<Real_i> &localdir, double &step,
-                                                          long const last_exited_id, long &hitcandidate_index) const
+                                                          long const last_exited_id, long &hitcandidate_index,
+                                                          Vector3D<double> &localpoint_precise = nullptr,
+                                                          Vector3D<double> &localdir_precise = nullptr) const
   {
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
     stack[0] = 0;
@@ -253,13 +255,24 @@ public:
           /* Check AABB first, then the element itself if needed */
           Real_t approach;
           if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
-            auto dist = Navigator::CandidateDistanceToIn(
-                fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
-            // if (dist > 1000. && dist < vecgeom::InfinityLength<Real_t>()) dist += Navigator::CandidateDistanceToIn(
-            //     fRootId, prim, localpoint + (dist + static_cast<Real_i>(approach)) * localdir, localdir, step);
+
+            Vector3D<Real_i> approach_point = approach < static_cast<Real_t>(10.) 
+                ? localpoint + static_cast<Real_i>(approach) * localdir
+                : Vector3D<Real_i>(static_cast<Real_t>(localpoint_precise[0] + static_cast<Real_i>(approach) * localdir_precise[0]), 
+                                   static_cast<Real_t>(localpoint_precise[1] + static_cast<Real_i>(approach) * localdir_precise[1]), 
+                                   static_cast<Real_t>(localpoint_precise[2] + static_cast<Real_i>(approach) * localdir_precise[2]));
+
+            auto dist = Navigator::CandidateDistanceToIn(fRootId, prim, approach_point, localdir, step);
+            // if (dist + approach > 1000. && dist < vecgeom::InfinityLength<Real_t>()) {
+            //   approach_point =  Vector3D<Real_i>(static_cast<Real_t>(localpoint_precise[0] + (dist + static_cast<Real_i>(approach)) * localdir_precise[0]), 
+            //                        static_cast<Real_t>(localpoint_precise[1] + (dist + static_cast<Real_i>(approach)) * localdir_precise[1]), 
+            //                        static_cast<Real_t>(localpoint_precise[2] + (dist + static_cast<Real_i>(approach)) * localdir_precise[2]));
+            //   dist += Navigator::CandidateDistanceToIn(fRootId, prim, approach_point, localdir, step);
+            // }
+
             dist += static_cast<double>(approach);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
-            if (dist < step &&
+            if (dist < step && dist > -10*vecgeom::kToleranceDist<Real_i> &&
                 !(dist <= vecgeom::kToleranceDist<Real_i> && Navigator::SkipItem(fRootId, prim, last_exited_id))) {
               step               = dist;
               bstep              = static_cast<Real_t>(dist);

@@ -206,12 +206,13 @@ public:
 
   template <typename BVH_t>
   VECCORE_ATT_HOST_DEVICE static long TestBVHCheckDaughterIntersections(BVH_t &bvh, Vector3D<Real_t> &localpoint,
-                                                                        Vector3D<Real_t> &localdir, double &bvhstep)
+                                                                        Vector3D<Real_t> &localdir, double &bvhstep, Vector3D<double> &localpoint_precise = nullptr,
+                                                                        Vector3D<double> &localdir_precise = nullptr)
   {
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
     bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint, localdir, bvhstep, last_exited_id,
-                                                              hitcandidate_index);
+                                                              hitcandidate_index, localpoint_precise, localdir_precise);
     return hitcandidate_index;
   }
 
@@ -404,7 +405,7 @@ public:
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
     bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint_SP, localdir_SP, bvhstep, last_exited_id,
-                                                              hitcandidate_index);
+                                                              hitcandidate_index, localpoint, localdir);
     // If there is no physics step limitation, a surface must be found
     if (hitcandidate_index < 0) {
       if (stepmax == vecgeom::InfinityLength<Real_i>())

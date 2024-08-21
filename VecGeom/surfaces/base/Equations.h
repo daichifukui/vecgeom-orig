@@ -66,7 +66,7 @@ VECCORE_ATT_HOST_DEVICE void CylinderEq(Vector3D<Real_t> const &point, Vector3D<
   coef.phalf = invnsq * rdotn;
   coef.q     = invnsq * (rsq - radius * radius);
 
-  if (first_call) { // && Abs(coef.q) < 1000 * vecgeom::kToleranceStrict<Real_t>) {
+  if (first_call && Abs(coef.q) < 1000 * vecgeom::kToleranceStrict<Real_t>) {
 
     // if q is small, this can be critically bad, so let's just re-do everything in double
     Vector3D<double> precise_point = {static_cast<double>(point[0]),
