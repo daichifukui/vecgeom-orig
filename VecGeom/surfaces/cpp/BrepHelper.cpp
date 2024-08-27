@@ -1332,9 +1332,9 @@ bool BrepHelper<Real_t>::EqualFrames(Side const &side, int i1, int i2)
 
     // Inner radius must be the same
     if (!ApproxEqual(mask1.rangeR[0], mask2.rangeR[0]) || !ApproxEqual(mask1.rangeR[1], mask2.rangeR[1]) ||
-        mask1.isFullCirc != mask2.isFullCirc)
+        mask1.isFullCirc() != mask2.isFullCirc())
       return false;
-    if (mask1.isFullCirc) return true;
+    if (mask1.isFullCirc()) return true;
     // Unit-vectors used for checking sphi
     auto phimin1 = t1.InverseTransformDirection(Vector3D{mask1.vecSPhi[0], mask1.vecSPhi[1], 0});
     auto phimin2 = t2.InverseTransformDirection(Vector3D{mask2.vecSPhi[0], mask2.vecSPhi[1], 0});
@@ -1352,7 +1352,7 @@ bool BrepHelper<Real_t>::EqualFrames(Side const &side, int i1, int i2)
     // They are on the same side, so there is no flipping,
     // and z extents must be equal
     if (!ApproxEqual(mask1.rangeZ[0], mask2.rangeZ[0]) || !ApproxEqual(mask1.rangeZ[1], mask2.rangeZ[1])) return false;
-    if (mask1.isFullCirc) return true;
+    if (mask1.isFullCirc()) return true;
     // Unit-vectors used for checking sphi
     auto phimin1 = t1.InverseTransformDirection(Vector3D{mask1.vecSPhi[0], mask1.vecSPhi[1], 0});
     auto phimin2 = t2.InverseTransformDirection(Vector3D{mask2.vecSPhi[0], mask2.vecSPhi[1], 0});
@@ -1651,14 +1651,14 @@ void BrepHelper<Real_t>::PrintFramedSurface(FramedSurface<Real_t> const &surf)
   case FrameType::kRing: {
     auto const &data = fCPUdata.fRingMasks[surf.fFrame.id];
     framedata << " { rangeR{" << data.rangeR[0] << ", " << data.rangeR[1] << "}, isFullCirc{"
-              << (data.isFullCirc ? "true" : "false") << "}, vecSPhi{" << data.vecSPhi << "}, vecEPhi{" << data.vecEPhi
+              << (data.isFullCirc() ? "true" : "false") << "}, vecSPhi{" << data.vecSPhi << "}, vecEPhi{" << data.vecEPhi
               << "}}";
   } break;
   case FrameType::kZPhi: {
     auto const &data = fCPUdata.fZPhiMasks[surf.fFrame.id];
     framedata << " { rangeZ{" << data.rangeZ[0] << ", " << data.rangeZ[1] << "}, alpha{"
               << vecCore::math::ACos(1. / data.invcalf) * vecgeom::kRadToDeg << "}, vecSPhi{" << data.vecSPhi
-              << "}, vecEPhi{" << data.vecEPhi << "}, isFullCirc{" << (data.isFullCirc ? "true" : "false") << "}}";
+              << "}, vecEPhi{" << data.vecEPhi << "}, isFullCirc{" << (data.isFullCirc() ? "true" : "false") << "}}";
 
   } break;
   case FrameType::kWindow: {

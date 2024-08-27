@@ -10,28 +10,31 @@ namespace vgbrep {
 template <typename Real_t>
 struct RingMask {
   Range<Real_t> rangeR;        ///< Radius limits in the form of [Rmin, Rmax].
-  bool isFullCirc;             ///< Does the phi cut exist here?
+  // bool isFullCirc;             ///< Does the phi cut exist here?
   AngleVector<Real_t> vecSPhi; ///< Cartesian coordinates of vectors that represents the start of the phi-cut.
   AngleVector<Real_t> vecEPhi; ///< Cartesian coordinates of vectors that represents the end of the phi-cut.
+
+  VECCORE_ATT_HOST_DEVICE
+  bool isFullCirc() const { return ApproxEqualVector2(vecSPhi, vecEPhi, 1000*vecgeom::kToleranceStrict<Real_t>); }
 
   RingMask() = default;
 
   template <typename Real_i>
-  RingMask(Real_i rmin, Real_i rmax, bool isFullCircle, Real_i sphi = Real_i{0}, Real_i ephi = Real_i{0})
-      : rangeR(static_cast<Real_t>(rmin), static_cast<Real_t>(rmax)), isFullCirc(isFullCircle)
+  RingMask(Real_i rmin, Real_i rmax, bool isfullcircle, Real_i sphi = Real_i{0}, Real_i ephi = Real_i{0})
+      : rangeR(static_cast<Real_t>(rmin), static_cast<Real_t>(rmax)) //, isFullCirc(isFullCircle)
   {
     // If there is no Phi cut, no need to set phi vectors.
-    if (isFullCirc) return;
+    if (isfullcircle) return;
     vecSPhi.Set(static_cast<Real_t>(vecgeom::Cos(sphi)), static_cast<Real_t>(vecgeom::Sin(sphi)));
     vecEPhi.Set(static_cast<Real_t>(vecgeom::Cos(ephi)), static_cast<Real_t>(vecgeom::Sin(ephi)));
   }
 
   template <typename Real_i>
   RingMask(const RingMask<Real_i> &other)
-      : rangeR(static_cast<Real_t>(other.rangeR[0]), static_cast<Real_t>(other.rangeR[1])), isFullCirc(other.isFullCirc)
+      : rangeR(static_cast<Real_t>(other.rangeR[0]), static_cast<Real_t>(other.rangeR[1])) //, isFullCirc(other.isFullCirc)
   {
     // If there is no Phi cut, no need to set phi vectors.
-    if (isFullCirc) return;
+    if (other.isFullCirc()) return;
     vecSPhi.Set(static_cast<Real_t>(other.vecSPhi[0]), static_cast<Real_t>(other.vecSPhi[1]));
     vecEPhi.Set(static_cast<Real_t>(other.vecEPhi[0]), static_cast<Real_t>(other.vecEPhi[1]));
   }
@@ -50,7 +53,7 @@ struct RingMask {
     ymax             = rmax;
     // The axis vector has to be between Rmin and Rmax and cannot be unit vector anymore
     Vector2D<Real_t> axis{1, 0};
-    if (!isFullCirc) {
+    if (!isFullCirc()) {
       // Projections of points that delimit vertices of the phi-cut ring
       Real_t x1, x2, x3, x4, y1, y2, y3, y4;
 
@@ -130,7 +133,7 @@ struct RingMask {
   VECGEOM_FORCE_INLINE
   bool InsidePhi(Real_t const &x, Real_t const &y) const
   {
-    if (isFullCirc) return true;
+    if (isFullCirc()) return true;
     AngleVector<Real_t> localAngle{x, y};
     auto convex = vecSPhi.CrossZ(vecEPhi) > Real_t(0);
     auto in1    = vecSPhi.CrossZ(localAngle) > -vecgeom::kToleranceStrict<Real_t>;
@@ -159,7 +162,7 @@ struct RingMask {
     valid       = true;
     Real_t rho  = local.Perp(); // still a square root, but less registers/branching
     Real_t safR = HasRmin() ? vecCore::math::Max(rangeR[0] - rho, rho - rangeR[1]) : rho - rangeR[1];
-    if (isFullCirc || InsidePhi(local[0], local[1]))
+    if (isFullCirc() || InsidePhi(local[0], local[1]))
 #ifdef SURF_ACCURATE_SAFETY
       return vecCore::math::Sqrt(safetySurf * safetySurf + safR * safR);
 #else
@@ -183,7 +186,7 @@ struct RingMask {
     Real_t rho  = local.Perp();
     Real_t safR = HasRmin() ? vecCore::math::Min(rangeR[1] - rho, rho - rangeR[0]) : rangeR[1] - rho;
     safR        = vecCore::math::Max(safR, Real_t(0));
-    if (isFullCirc) return safR;
+    if (isFullCirc()) return safR;
     AngleVector<Real_t> localAngle{local[0], local[1]};
     auto saf1     = (vecSPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(vecSPhi.CrossZ(localAngle), Real_t(0))
                                                           : vecgeom::InfinityLength<Real_t>();

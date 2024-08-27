@@ -545,21 +545,21 @@ struct Arb4Data {
 };
 
 template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool ApproxEqual(Real_t t1, Real_t t2)
+VECCORE_ATT_HOST_DEVICE bool ApproxEqual(Real_t t1, Real_t t2, Real_t tol = vecgeom::kToleranceDist<Real_t>)
 {
-  return std::abs(t1 - t2) <= vecgeom::kToleranceDist<Real_t>;
+  return std::abs(t1 - t2) <= tol;
 }
 
 template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool ApproxEqualVector(Vector3D<Real_t> const &v1, Vector3D<Real_t> const &v2)
+VECCORE_ATT_HOST_DEVICE bool ApproxEqualVector(Vector3D<Real_t> const &v1, Vector3D<Real_t> const &v2, Real_t tol = vecgeom::kToleranceDist<Real_t>)
 {
-  return ApproxEqual(v1[0], v2[0]) && ApproxEqual(v1[1], v2[1]) && ApproxEqual(v1[2], v2[2]);
+  return ApproxEqual(v1[0], v2[0], tol) && ApproxEqual(v1[1], v2[1], tol) && ApproxEqual(v1[2], v2[2], tol);
 }
 
 template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool ApproxEqualVector2(Vector2D<Real_t> const &v1, Vector2D<Real_t> const &v2)
+VECCORE_ATT_HOST_DEVICE bool ApproxEqualVector2(Vector2D<Real_t> const &v1, Vector2D<Real_t> const &v2, Real_t tol = vecgeom::kToleranceDist<Real_t>)
 {
-  return ApproxEqual(v1[0], v2[0]) && ApproxEqual(v1[1], v2[1]);
+  return ApproxEqual(v1[0], v2[0], tol) && ApproxEqual(v1[1], v2[1], tol);
 }
 
 template <typename Real_t>

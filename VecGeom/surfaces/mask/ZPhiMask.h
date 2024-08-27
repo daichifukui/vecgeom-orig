@@ -20,25 +20,28 @@ struct ZPhiMask {
   Real_t invcalf;              ///< Inverse of the cosine of the surface angle with respect to z axis
   AngleVector<Real_t> vecSPhi; ///< Cartesian coordinates of vectors that represents the start of the phi-cut.
   AngleVector<Real_t> vecEPhi; ///< Cartesian coordinates of vectors that represents the end of the phi-cut.
-  bool isFullCirc;             ///< Does the phi cut exist here?
+  // bool isFullCirc;             ///< Does the phi cut exist here?
+
+  VECCORE_ATT_HOST_DEVICE
+  bool isFullCirc() const { return ApproxEqualVector2(vecSPhi, vecEPhi, 1000*vecgeom::kToleranceStrict<Real_t>); }
 
   ZPhiMask() = default;
   template <typename Real_i>
   ZPhiMask(Real_i zmin, Real_i zmax, bool isFullCircle, Real_i rbottom, Real_i rtop, Real_i sphi = Real_i{0},
            Real_i ephi = Real_i{0})
-      : rangeZ(static_cast<Real_t>(zmin), static_cast<Real_t>(zmax)), isFullCirc(isFullCircle)
+      : rangeZ(static_cast<Real_t>(zmin), static_cast<Real_t>(zmax)) //, isFullCirc(isFullCircle)
   {
     r0       = static_cast<Real_t>(0.5 * (rbottom + rtop));
     Real_t t = static_cast<Real_t>((rtop - rbottom) / (zmax - zmin));
     invcalf  = (t == Real_t(0)) ? Real_t(1) : vecCore::math::Sqrt(Real_t(1) + t * t);
     // If there is no Phi cut, we needn't worry about phi vectors.
-    if (isFullCirc) return;
+    if (isFullCircle) return;
     vecSPhi.Set(static_cast<Real_t>(vecgeom::Cos(sphi)), static_cast<Real_t>(vecgeom::Sin(sphi)));
     vecEPhi.Set(static_cast<Real_t>(vecgeom::Cos(ephi)), static_cast<Real_t>(vecgeom::Sin(ephi)));
   }
   template <typename Real_i>
   ZPhiMask(const ZPhiMask<Real_i> &other)
-      : r0(static_cast<Real_t>(other.r0)), invcalf(static_cast<Real_t>(other.invcalf)), isFullCirc(other.isFullCirc)
+      : r0(static_cast<Real_t>(other.r0)), invcalf(static_cast<Real_t>(other.invcalf)) //, isFullCirc(other.isFullCirc)
   {
     rangeZ  = Range<Real_t>(other.rangeZ);
     vecSPhi = AngleVector<Real_t>(other.vecSPhi);
@@ -59,7 +62,7 @@ struct ZPhiMask {
     ymax            = rmax;
     // The axis vector has to be between Rmin and Rmax and cannot be unit vector anymore
     Vector2D<Real_t> axis{1, 0};
-    if (!isFullCirc) {
+    if (!isFullCirc()) {
       // Projections of points that delimit vertices of the phi-cut ring
       Real_t x1, x2, x3, x4, y1, y2, y3, y4;
 
@@ -115,7 +118,7 @@ struct ZPhiMask {
   VECGEOM_FORCE_INLINE
   bool InsidePhi(Real_t const &x, Real_t const &y) const
   {
-    if (isFullCirc) return true;
+    if (isFullCirc()) return true;
     AngleVector<Real_t> localAngle{x, y};
     auto convex = vecSPhi.CrossZ(vecEPhi) > Real_t(0);
     auto in1    = vecSPhi.CrossZ(localAngle) > -vecgeom::kToleranceStrict<Real_t>;
@@ -155,7 +158,7 @@ struct ZPhiMask {
     // Convert radius at 0
     frame.r0 = Radius(-trans.Translation()[2]);
 
-    if (!isFullCirc) {
+    if (!isFullCirc()) {
       // Convert phi range
       local = trans.InverseTransformDirection(Vector3D<Real_t>{vecSPhi[0], vecSPhi[1], 0});
       frame.vecSPhi.Set(local[0], local[1]);
@@ -175,8 +178,8 @@ struct ZPhiMask {
 
     rangeZ[0] = vecCore::math::Min(rangeZ[0], other.rangeZ[0]);
     rangeZ[1] = vecCore::math::Max(rangeZ[1], other.rangeZ[1]);
-    isFullCirc |= other.isFullCirc;
-    if (isFullCirc) return true;
+    // isFullCirc() |= other.isFullCirc();
+    if (isFullCirc() || other.isFullCirc()) return true;
     // intersect the phi ranges
     // Matching start-start (1==3)
     if (ApproxEqualVector2(vecSPhi, other.vecSPhi)) {
@@ -192,7 +195,7 @@ struct ZPhiMask {
     if (ApproxEqualVector2(vecEPhi, other.vecSPhi)) {
       if (InsidePhi(other.vecEPhi[0], other.vecEPhi[1])) {
         vecEPhi    = vecSPhi;
-        isFullCirc = true;
+        // isFullCirc = true;
       } else {
         vecEPhi = other.vecEPhi;
       }
@@ -202,7 +205,7 @@ struct ZPhiMask {
     if (ApproxEqualVector2(vecSPhi, other.vecEPhi)) {
       if (InsidePhi(other.vecSPhi[0], other.vecSPhi[1])) {
         vecEPhi    = vecSPhi;
-        isFullCirc = true;
+        // isFullCirc = true;
       } else {
         vecSPhi = other.vecSPhi;
       }
@@ -224,7 +227,7 @@ struct ZPhiMask {
 
     if (in1 && in2 && in3 && in4) {
       vecEPhi    = vecSPhi;
-      isFullCirc = true;
+      // isFullCirc = true;
       return true;
     }
 

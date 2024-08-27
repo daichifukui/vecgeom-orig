@@ -93,14 +93,14 @@ struct FrameChecker<Real_t, RingMask<Real_t>, WindowMask<Real_t>> {
         auto embedded = seg2.Intersect(Circle2D<Real_t>{frame1.rangeR[0], {Real_t(0), Real_t{0}}});
         if (embedded == SegmentIntersect::kEmbedded || embedded == SegmentIntersect::kIntersect) return false;
       }
-      if (!frame1.isFullCirc) {
+      if (!frame1.isFullCirc()) {
         auto embedded = seg1_phi1.Intersect(seg2);
         if (embedded != SegmentIntersect::kNoIntersect && embedded != SegmentIntersect::kEmbedding) return false;
         embedded = seg1_phi2.Intersect(seg2);
         if (embedded != SegmentIntersect::kNoIntersect && embedded != SegmentIntersect::kEmbedding) return false;
       }
     }
-    if (frame1.isFullCirc && frame1.HasRmin()) {
+    if (frame1.isFullCirc() && frame1.HasRmin()) {
       // The center of the circle must not be inside the frame
       auto center = trans.Transform(Vector3D<Real_t>{});
       if (frame2.Inside(center)) return false;
@@ -135,7 +135,7 @@ struct FrameChecker<Real_t, RingMask<Real_t>, TriangleMask<Real_t>> {
         auto embedded = seg2.Intersect(Circle2D<Real_t>{frame1.rangeR[0], {Real_t(0), Real_t{0}}});
         if (embedded == SegmentIntersect::kEmbedded || embedded == SegmentIntersect::kIntersect) return false;
       }
-      if (!frame1.isFullCirc) {
+      if (!frame1.isFullCirc()) {
         Segment2D<Real_t> seg1_phi1({frame1.rangeR[0] * frame1.vecSPhi}, {frame1.rangeR[1] * frame1.vecSPhi});
         Segment2D<Real_t> seg1_phi2({frame1.rangeR[0] * frame1.vecEPhi}, {frame1.rangeR[1] * frame1.vecEPhi});
         auto embedded = seg1_phi1.Intersect(seg2);
@@ -145,7 +145,7 @@ struct FrameChecker<Real_t, RingMask<Real_t>, TriangleMask<Real_t>> {
       }
     }
     // The center of the circle must not be inside the frame
-    if (!frame1.isFullCirc) {
+    if (!frame1.isFullCirc()) {
       auto center = trans.Transform(Vector3D<Real_t>{});
       if (frame2.Inside(center)) return false;
     }
@@ -180,7 +180,7 @@ struct FrameChecker<Real_t, RingMask<Real_t>, QuadrilateralMask<Real_t>> {
         auto embedded = seg2.Intersect(Circle2D<Real_t>{frame1.rangeR[0], {Real_t(0), Real_t{0}}});
         if (embedded == SegmentIntersect::kEmbedded || embedded == SegmentIntersect::kIntersect) return false;
       }
-      if (!frame1.isFullCirc) {
+      if (!frame1.isFullCirc()) {
         Segment2D<Real_t> seg1_phi1({frame1.rangeR[0] * frame1.vecSPhi}, {frame1.rangeR[1] * frame1.vecSPhi});
         Segment2D<Real_t> seg1_phi2({frame1.rangeR[0] * frame1.vecEPhi}, {frame1.rangeR[1] * frame1.vecEPhi});
         auto embedded = seg1_phi1.Intersect(seg2);
