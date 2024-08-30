@@ -177,7 +177,7 @@ void ComputeSafetiesSurf(int nrays, Vector3D<Precision> const *points, Navigatio
 }
 //==================================================================================
 void ComputeSafetiesSurfBVH(int nrays, Vector3D<Precision> const *points, NavigationState const *in_states,
-                         Precision *safeties, bool validate_results)
+                            Precision *safeties, bool validate_results)
 {
   if (validate_results) {
     for (auto i = 0; i < nrays; ++i) {
@@ -563,27 +563,25 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
 
   // Safety for surface model with BVH
   timer.Start();
-  if (test_bvh)
-    ComputeSafetiesSurfBVH(nrays, points, origStates, bvh_safeties, validate_results);
+  if (test_bvh) ComputeSafetiesSurfBVH(nrays, points, origStates, bvh_safeties, validate_results);
   auto time_safety_surf_bvh = timer.Stop();
 
   // Correctness for safety
   if (validate_results) {
     num_errors_safe = ValidateSafety(nrays, points, origStates, safeties, ref_safeties, debug, num_better_safety,
                                      num_worse_safety, safety_tolerance);
-                                     
+
     num_errors += num_errors_safe;
-    
+
     if (num_errors_safe > 0) std::cout << "*** HOST: Safety errors: " << num_errors_safe << "\n";
     if (num_better_safety > 0) printf("HOST:    number of better safety values: %d\n", num_better_safety);
     if (num_worse_safety > 0) printf("HOST:    number of worse safety values: %d\n", num_worse_safety);
 
-    if(test_bvh)
-    {
-      num_better_safety = 0;
-      num_worse_safety = 0;
-      num_errors_safe_bvh = ValidateSafety(nrays, points, origStates, bvh_safeties, ref_safeties, debug, num_better_safety,
-                                      num_worse_safety, safety_tolerance);
+    if (test_bvh) {
+      num_better_safety   = 0;
+      num_worse_safety    = 0;
+      num_errors_safe_bvh = ValidateSafety(nrays, points, origStates, bvh_safeties, ref_safeties, debug,
+                                           num_better_safety, num_worse_safety, safety_tolerance);
       num_errors += num_errors_safe_bvh;
       if (num_errors_safe_bvh > 0) std::cout << "*** HOST: BVH safety errors: " << num_errors_safe_bvh << "\n";
       if (num_better_safety > 0) printf("HOST:    BVH number of better safety values: %d\n", num_better_safety);
@@ -595,12 +593,9 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
   if (!debug) {
     std::cout << "HOST: safety_solids: " << time_safety_solids << "  safety_solids_BVH: " << time_safety_solids_bvh
               << "  safety_surf: " << time_safety_surf;
-    if(test_bvh)
-    {
+    if (test_bvh) {
       std::cout << "  safety_surf_bvh: " << time_safety_surf_bvh << "\n";
-    }
-    else
-    {
+    } else {
       std::cout << "\n";
     }
   }
@@ -666,7 +661,7 @@ int testRaytracingHost(int nrays, Vector3D<Precision> *points, Vector3D<Precisio
 // in testRaytracing.cu
 int testRaytracingCUDA(int nrays, Vec3Dc const *points, Vec3Dc const *dirs, const SurfData &surfdata, bool debug,
                        bool accept_zeros = 0, int max_cross = vecgeom::kMaximumInt, bool test_bvh = false,
-                       bool validate_results = true);
+                       bool validate_results = true, bool bvh_single_step = false, int verbosity = 0);
 
 //==================================================================================
 int main(int argc, char *argv[])
@@ -681,6 +676,7 @@ int main(int argc, char *argv[])
   OPTION_BOOL(detect_overlaps, false);
   OPTION_BOOL(accept_zeros, false);
   OPTION_BOOL(test_bvh, false);
+  OPTION_BOOL(bvh_single_step, false);
   OPTION_BOOL(validate_results, true);
   OPTION_DOUBLE(mmunit, 1);
   OPTION_DOUBLE(safety_ratio, 0);
@@ -776,7 +772,7 @@ int main(int argc, char *argv[])
     std::cout << "Solid model GPU transfer time: " << time_transfer << " [s]\n";
     if (!errCUDA)
       errCUDA = testRaytracingCUDA(nrays, pointsc, dirsc, surfdata, debug, accept_zeros, max_cross, test_bvh,
-                                   validate_results);
+                                   validate_results, bvh_single_step, verbosity);
   }
 #endif
 

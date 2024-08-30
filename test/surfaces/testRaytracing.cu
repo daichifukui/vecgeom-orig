@@ -286,6 +286,62 @@ __device__ void PropagateRaySurfBVH(int i, Vector3D<Precision> const *points, Ve
   if (validate_results) length_over_crossings[i] = num_cross ? dist_tot / (num_cross + 1) : 0;
 }
 
+__device__ void PropagateRaySurfBVHSplit(int i, Vector3D<Precision> *points, Vector3D<Precision> const *dirs,
+                                         NavigationState *in_states, Precision *length_over_crossings,
+                                         const VPlacedVolume *world, const SurfData *surfdata, bool debug = false,
+                                         bool validate_results = true)
+{
+  if (in_states[i].IsOutside()) return;
+  if (debug) {
+    printf("PropagateRaysSurfBVHSplit debug ray %d:\n", i);
+    printf("   ");
+    in_states[i].Print();
+  }
+  NavigationState start_state = in_states[i];
+  NavigationState out_state;
+  int num_cross = 0;
+  vgbrep::CrossedSurface crossed_surf;
+  double dist_tot = 0;
+  auto &pt        = points[i];
+  auto const &dir = dirs[i];
+
+  Precision distance{0};
+  // USING THE BVH
+  distance =
+      vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, start_state, out_state, crossed_surf);
+
+  // // exiting framed surface marked as overlapping, need to relocate
+  // if (surfdata->IsFSOverlapping(crossed_surf.hit_surf) && crossed_surf.hit_surf.GetFSindex() != -1) {
+  //   vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt + distance * dir, dir, out_state,
+  //                                                         crossed_surf.exit_surf, distance);
+  // }
+  // if (crossed_surf.hit_surf.GetFSindex() == -1) {
+  //   // Extruding overlap detected, relocating to correct starting state
+  //   // Find true location for the crossing point
+  //   NavigationState true_state;
+  //   vgbrep::protonav::ReLocatePointIn<Precision, Real_t>(start_state, pt, dir, true_state, crossed_surf.exit_surf,
+  //                                                         /*distance=*/Precision(0.));
+
+  //   // Now replay to get correct distance
+  //   distance =
+  //       vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
+
+  //   assert(distance != 0 && distance != vecgeom::InfinityLength<Precision>() &&
+  //           "Distance after relocation shouldn't be 0 or infinity");
+  // }
+  if (debug) {
+    printf("     dist = %.16f  surf = %d\n", distance, crossed_surf.hit_surf.common_id);
+    printf("   ");
+    out_state.Print();
+  }
+  dist_tot += (num_cross + 1) * distance;
+  points[i] += distance * dir;
+  in_states[i] = out_state;
+  num_cross++;
+  // if (accept_zeros && distance < 1000 * vecgeom::kTolerance) num_cross--;
+  // if (validate_results) length_over_crossings[i] = num_cross ? dist_tot / (num_cross + 1) : 0;
+}
+
 //==================================================================================
 template <typename Navigator>
 __global__ void PropagateRaysSolid(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
@@ -323,6 +379,100 @@ __global__ void PropagateRaysSurfBVH(int nrays, Vector3D<Precision> const *point
   }
 }
 
+__global__ void PropagateRaysSurfBVHSplit(int nrays, int *alive_indices, Vector3D<Precision> *points,
+                                          Vector3D<Precision> const *dirs, NavigationState *in_states,
+                                          Precision *length_over_crossings, const VPlacedVolume *world,
+                                          const SurfData *surfdata, bool debug = false,
+                                          int max_cross = vecgeom::kMaximumInt, bool accept_zeros = false,
+                                          bool validate_results = true)
+{
+  for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < nrays; i += blockDim.x * gridDim.x) {
+    PropagateRaySurfBVHSplit(alive_indices[i], points, dirs, in_states, length_over_crossings, world, surfdata, debug,
+                             validate_results);
+  }
+}
+
+__global__ void checkInsideStatesKernel(int nrays, const vecgeom::NavStateTuple *in_states, bool *result)
+{
+  int i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i < nrays) {
+    if (!in_states[i].IsOutside()) {
+      *result = true;
+    }
+  }
+}
+
+__global__ void filterAliveRays(const NavigationState *in_states, const int *indices, int *alive_indices,
+                                int *alive_count, int nrays)
+{
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= nrays) return;
+
+  // Check the ray at index `indices[idx]`
+  int current_index = indices[idx];
+
+  if (!in_states[current_index].IsOutside()) {
+    int out_idx            = atomicAdd(alive_count, 1);
+    alive_indices[out_idx] = current_index; // Store the original index of the alive ray
+  }
+}
+
+void PropagateRaysSurfBVH(int initThreads, int nrays, Vector3D<Precision> *points, Vector3D<Precision> *dirs,
+                          NavigationState *in_states, Precision *length_over_crossings, const VPlacedVolume *world,
+                          const SurfData *surfdata, bool debug = false, int max_cross = vecgeom::kMaximumInt,
+                          bool accept_zeros = false, bool validate_results = true, int verbosity = 0)
+{
+
+  int *indices;
+  // initialize initial indices
+  cudaMalloc(&indices, nrays * sizeof(int));
+  std::vector<int> host_indices(nrays);
+  std::iota(host_indices.begin(), host_indices.end(), 0);
+  cudaMemcpy(indices, host_indices.data(), nrays * sizeof(int), cudaMemcpyHostToDevice);
+  int *alive_indices;
+  cudaMalloc(&alive_indices, nrays * sizeof(int));
+  int *alive_count;
+  cudaMalloc(&alive_count, sizeof(int));
+  cudaMemset(alive_count, 0, sizeof(int));
+
+  int host_alive_count = nrays;
+  int num_cross        = 0;
+  Stopwatch timer;
+  auto time_per_step = 0.f;
+
+  int initBlocks;
+
+  do {
+
+    initBlocks = (host_alive_count + initThreads - 1) / initThreads;
+    timer.Start();
+    PropagateRaysSurfBVHSplit<<<initBlocks, initThreads>>>(host_alive_count, indices, points, dirs, in_states,
+                                                           length_over_crossings, world, surfdata, false, max_cross,
+                                                           accept_zeros, validate_results);
+    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+
+    time_per_step = timer.Stop();
+    if (verbosity > 0)
+      std::cout << "istep: " << num_cross << " number of alive tracks: " << host_alive_count
+                << " time : " << time_per_step << std::endl;
+
+    cudaMemset(alive_count, 0, sizeof(int));
+    filterAliveRays<<<initBlocks, initThreads>>>(in_states, indices, alive_indices, alive_count, host_alive_count);
+    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    cudaMemcpy(&host_alive_count, alive_count, sizeof(int), cudaMemcpyDeviceToHost);
+    int *temp     = indices;
+    indices       = alive_indices;
+    alive_indices = temp;
+    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+
+    num_cross++;
+  } while (host_alive_count);
+
+  cudaFree(indices);
+  cudaFree(alive_indices);
+  cudaFree(alive_count);
+}
+
 //==================================================================================
 __global__ void ValidateTraversal(int nrays, Vector3D<Precision> const *points, Vector3D<Precision> const *dirs,
                                   NavigationState const *in_states, Precision *length_over_crossings,
@@ -352,7 +502,7 @@ __global__ void ValidateTraversal(int nrays, Vector3D<Precision> const *points, 
 //==================================================================================
 int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfData &surfdata, bool debug,
                        bool accept_zeros = 0, int max_cross = vecgeom::kMaximumInt, bool test_bvh = false,
-                       bool validate_results = true)
+                       bool validate_results = true, bool bvh_single_step = false, int verbosity = 0)
 {
   BrepCudaManager::Instance().TransferSurfData(surfdata);
   auto surfdata_D = BrepCudaManager::Instance().GetDevicePtr();
@@ -371,6 +521,9 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   Vec3D *dirs;
   BREP_CUDA_CHECK(cudaMalloc(&dirs, nrays * sizeof(Vec3D)));
   BREP_CUDA_CHECK(cudaMemcpy(dirs, dirsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
+  Vec3D *points_NC;
+  BREP_CUDA_CHECK(cudaMalloc(&points_NC, nrays * sizeof(Vec3D)));
+  BREP_CUDA_CHECK(cudaMemcpy(points_NC, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
   NavigationState *origStates;
   BREP_CUDA_CHECK(cudaMalloc(&origStates, nrays * sizeof(NavigationState)));
   NavigationState *outputStates;
@@ -551,6 +704,17 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   BREP_CUDA_CHECK(cudaDeviceSynchronize());
   auto time_traverse_surf_bvh = timer.Stop();
 
+  // Traversal for the surface model with BVH in split mode
+  NavigationState *BVH_split_states;
+  BREP_CUDA_CHECK(cudaMalloc(&BVH_split_states, nrays * sizeof(NavigationState)));
+  BREP_CUDA_CHECK(cudaMemcpy(BVH_split_states, origStates, nrays * sizeof(NavigationState), cudaMemcpyDeviceToDevice));
+
+  timer.Start();
+  if (bvh_single_step)
+    PropagateRaysSurfBVH(initThreads, nrays, points_NC, dirs, BVH_split_states, length_over_crossings_bvh, world_dev,
+                         surfdata_D, false, max_cross, accept_zeros, validate_results, verbosity);
+  auto time_traverse_surf_bvh_split = timer.Stop();
+
   if (validate_results) {
     ValidateTraversal<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings,
                                                    refLength_over_crossings, num_errors_dist_d, debug, world_dev,
@@ -572,10 +736,9 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   if (!debug) {
     std::cout << "CUDA: traverse_solids: " << time_traverse_solids
               << " traverse_solids_bvh: " << time_traverse_solids_bvh << "  traverse_surf: " << time_traverse_surf;
-    if (test_bvh)
-      std::cout << "  traverse_surf BVH: " << time_traverse_surf_bvh << "\n";
-    else
-      std::cout << "\n";
+    if (test_bvh) std::cout << "  traverse_surf BVH: " << time_traverse_surf_bvh;
+    if (bvh_single_step) std::cout << "  traverse_surf BVH split: " << time_traverse_surf_bvh_split;
+    std::cout << "\n";
   }
 
   num_errors += num_errors_dist + num_errors_dist_bvh;
@@ -590,6 +753,7 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   BREP_CUDA_CHECK(cudaFree(num_errors_dist_d));
   BREP_CUDA_CHECK(cudaFree(points));
   BREP_CUDA_CHECK(cudaFree(dirs));
+  BREP_CUDA_CHECK(cudaFree(points_NC));
   BREP_CUDA_CHECK(cudaFree(origStates));
   BREP_CUDA_CHECK(cudaFree(outputStates));
   BREP_CUDA_CHECK(cudaFree(outputStatesBVH));
