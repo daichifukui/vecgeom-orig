@@ -425,16 +425,17 @@ public:
   /// @param point_i Global point
   /// @param direction_i Global direction
   /// @param step Step to the next boundary
-  /// @param in_state Input state before crossing
-  /// @param out_state Output state after crossing
+  /// @param out_state Input state before crossing and output state after crossing
+  /// @param hit_FS Hit surface information
   template <typename Real_i>
   VECCORE_ATT_HOST_DEVICE static void RelocateToNextVolume(vecgeom::Vector3D<Real_i> const &point_i,
                                                            vecgeom::Vector3D<Real_i> const &direction_i, Real_i step,
-                                                           long hitsurf_index, vecgeom::NavigationState const &in_state,
+                                                           long hitsurf_index,
                                                            vecgeom::NavigationState &out_state, CrossedSurface &hit_FS)
   {
     auto const &surfdata = SurfData<Real_t>::Instance();
-    out_state            = in_state;
+    auto const in_state = out_state;
+    //out_state            = in_state;
     Real_t bvhstep_RT    = Real_t(step); // cast only once and use in later functions
     vecgeom::Vector3D<Real_t> point(point_i);
     vecgeom::Vector3D<Real_t> direction(direction_i);
@@ -528,14 +529,13 @@ public:
     auto bvhstep       = ComputeStepAndNextSurface(point_i, direction_i, in_state, out_state, hitsurf_index, stepmax);
     // If there is no physics step limitation, a surface must be found
     if (hitsurf_index < 0) {
-      out_state.SetBoundaryState(false);
       if (in_state.GetNavIndex() > 0 && stepmax == vecgeom::InfinityLength<Real_i>())
         hit_FS.Set(0, -1, 0); // frame_id = -1 indicates extruding overlap
       // This can happen if the exit point is outside the mother volume (extrusion)
       // To recover, one can return the mother state as output and a zero distance
       return stepmax;
     }
-    RelocateToNextVolume(point_i, direction_i, bvhstep, hitsurf_index, in_state, out_state, hit_FS);
+    RelocateToNextVolume(point_i, direction_i, bvhstep, hitsurf_index, out_state, hit_FS);
     return bvhstep;
   }
 
