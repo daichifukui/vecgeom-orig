@@ -1517,7 +1517,7 @@ void BrepHelper<Real_t>::FindConvexBooleanSurfaces()
 
         bool flip = localSurface.fLogicId < 0;
         flip ^= other_localSurface.fLogicId < 0;
-        Real_t tol = 10000 * vecgeom::kToleranceStrict<Real_t>;
+        Precision tol = 10000 * vecgeom::kToleranceStrict<Precision>;
         // Real_t tol = other_localSurface.fLogicId < 0 ? 10000 * vecgeom::kToleranceStrict<Real_t>
         //                                              : 10000 * vecgeom::kToleranceStrict<Real_t>;
         // auto const &other_surfaceTransform = fCPUdata.fLocalTrans[other_localSurface.fTrans];
@@ -1536,14 +1536,14 @@ void BrepHelper<Real_t>::FindConvexBooleanSurfaces()
         // transform bounding into frame of the surface to check against
         vecgeom::ABBoxManager<double>::Instance().TransformBoundingBox(other_lower, other_upper, inv_surfaceTransform);
         // define the 8 corner points of the bounding box
-        Vector3D<Real_t> corner1(other_lower.x(), other_lower.y(), other_lower.z());
-        Vector3D<Real_t> corner2(other_upper.x(), other_lower.y(), other_lower.z());
-        Vector3D<Real_t> corner3(other_lower.x(), other_upper.y(), other_lower.z());
-        Vector3D<Real_t> corner4(other_upper.x(), other_upper.y(), other_lower.z());
-        Vector3D<Real_t> corner5(other_lower.x(), other_lower.y(), other_upper.z());
-        Vector3D<Real_t> corner6(other_upper.x(), other_lower.y(), other_upper.z());
-        Vector3D<Real_t> corner7(other_lower.x(), other_upper.y(), other_upper.z());
-        Vector3D<Real_t> corner8(other_upper.x(), other_upper.y(), other_upper.z());
+        Vector3D<Precision> corner1(other_lower.x(), other_lower.y(), other_lower.z());
+        Vector3D<Precision> corner2(other_upper.x(), other_lower.y(), other_lower.z());
+        Vector3D<Precision> corner3(other_lower.x(), other_upper.y(), other_lower.z());
+        Vector3D<Precision> corner4(other_upper.x(), other_upper.y(), other_lower.z());
+        Vector3D<Precision> corner5(other_lower.x(), other_lower.y(), other_upper.z());
+        Vector3D<Precision> corner6(other_upper.x(), other_lower.y(), other_upper.z());
+        Vector3D<Precision> corner7(other_lower.x(), other_upper.y(), other_upper.z());
+        Vector3D<Precision> corner8(other_upper.x(), other_upper.y(), other_upper.z());
         // check for inside
         bool inside_c1 = localSurface.fSurface.Inside(corner1, fCPUdata, flip, tol);
         bool inside_c2 = localSurface.fSurface.Inside(corner2, fCPUdata, flip, tol);
