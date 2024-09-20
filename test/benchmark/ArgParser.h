@@ -2,6 +2,10 @@
 #include <iostream>
 #include <sstream>
 #include <vector>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+
 
 double getDoubleOpt(char **begin, char **end, const std::string &option, double defaultval)
 {
@@ -19,10 +23,30 @@ int getIntOpt(char **begin, char **end, const std::string &option, int defaultva
 {
   char **itr = std::find(begin, end, option);
   if (itr != end && ++itr != end) {
-    int ret;
-    sscanf(*itr, "%d", &ret);
-    return ret;
+    errno = 0;
+    char *endptr;
+    long value = strtol(*itr, &endptr, 10);  // Convert to long
+
+    // Check if conversion was successful and within range
+    if (endptr == *itr || *endptr != '\0') {
+      std::cout << "WARNING: Invalid number provided for option " << option << ", using default " << defaultval << "\n";
+      return defaultval;
+    }
+
+    if ((errno == ERANGE && (value == LONG_MAX || value == LONG_MIN)) || value > INT_MAX || value < INT_MIN) {
+      std::cout << "WARNING: Value out of range for option " << option << ", using ";
+      if (value > INT_MAX) {
+        std::cout << "INT_MAX (" << INT_MAX << ")\n";
+        return INT_MAX;
+      } else {
+        std::cout << "INT_MIN (" << INT_MIN << ")\n";
+        return INT_MIN;
+      }
+    }
+
+    return static_cast<int>(value);
   }
+  
   std::cout << "INFO: using default " << defaultval << " for option " << option << "\n";
   return defaultval;
 }
