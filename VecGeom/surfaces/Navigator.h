@@ -105,9 +105,9 @@ VECCORE_ATT_HOST_DEVICE bool IsExitingFrame(
 /// @param surf_index Output: Surface index of the topmost exited frame
 /// @param crossed_surf Output: Locator of the crossed framed surface, including the state after exiting
 /// @return A frame was exited
-template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool CheckFramesExiting(FSlocator &crossed_surf, bool frame_hit, Vector3D<Real_t> const &point,
-                                                Vector3D<Real_t> const &direction, Real_t distance,
+template <typename Real_t, typename Real_i>
+VECCORE_ATT_HOST_DEVICE bool CheckFramesExiting(FSlocator &crossed_surf, bool frame_hit, Vector3D<Real_i> const &point,
+                                                Vector3D<Real_i> const &direction, Real_i distance,
                                                 Vector3D<Real_t> const &onsurf, SurfData<Real_t> const &surfdata,
                                                 bool &exiting_scene, int &surf_index)
 {
@@ -138,9 +138,10 @@ VECCORE_ATT_HOST_DEVICE bool CheckFramesExiting(FSlocator &crossed_surf, bool fr
   auto onsurf_crt = onsurf;
   if (exiting_scene) {
     // Moving to a parent scene, we need to recompute the local point on surface
-    vecgeom::Transformation3DMP<Real_t> scene_trans;
+    vecgeom::Transformation3DMP<Real_i> scene_trans;
     state.SceneMatrix(scene_trans);
-    auto local_scene = scene_trans.Transform(point + distance * direction);
+    auto local_scene_DP = scene_trans.Transform(point + distance * direction);
+    vecgeom::Vector3D<Real_t>  local_scene = {static_cast<Real_t>(local_scene_DP[0]), static_cast<Real_t>(local_scene_DP[1]), static_cast<Real_t>(local_scene_DP[2])};
     onsurf_crt       = surf.fTrans.Transform(local_scene);
   }
 
@@ -637,9 +638,9 @@ VECCORE_ATT_HOST_DEVICE int ReLocatePointIn(vecgeom::NavigationState &starting_p
 /// @param onsurf_local Point propagated on the CS the side belongs to, in local CS coordinates
 /// @param out_frame Locator for the final hit frame
 /// @return A frame was hit flag. Fills hit_frame.frame_id and out_frame, pointing to the final state crossed into
-template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> const &point,
-                                     Vector3D<Real_t> const &direction, Real_t hit_dist,
+template <typename Real_t, typename Real_i>
+VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_i> const &point,
+                                     Vector3D<Real_i> const &direction, Real_i hit_dist,
                                      Vector3D<Real_t> const &onsurf_local, FSlocator &out_frame)
 {
   constexpr Real_t kPushDistance = 1000 * vecgeom::kTolerance;
@@ -648,7 +649,7 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
   unsigned short scene_id = 0, newscene_id = 0;
   bool is_scene            = in_state.GetSceneId(scene_id, newscene_id);
   auto in_navind           = in_state.GetNavIndex();
-  auto pushed_point        = std::is_same<Real_t, double>::value
+  vecgeom::Vector3D<Real_t> pushed_point        = std::is_same<Real_t, double>::value
                                  ? point + (hit_dist + kPushDistance) * direction
                                  : point + (hit_dist + vecgeom::kRelTolerance<Real_t>(hit_dist + point.Mag())) * direction;
   auto const &surf_crossed = surfdata.GetCommonSurface(hit_frame);
@@ -660,7 +661,7 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
   if (iframe < 0) return false;
   while (iframe >= 0) {
     auto const &framedsurf = surfdata.GetFramedSurface(out_frame);
-    // Update out_frame to point to the deppest frame being hit
+    // Update out_frame to point to the deepest frame being hit
     out_frame.state.SetLastExited();
     out_frame.state.SetBoundaryState(true);
     if (is_scene && out_frame.state.GetNavIndex() > 0)
@@ -680,7 +681,7 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
       // if the portal has no children, we are already in the final state, entering a scene volume
       if (!portal_side.HasChildren()) return true;
       // We need to do relocation on the portal, after recomputing onsurf
-      vecgeom::Transformation3DMP<Real_t> scene_trans;
+      vecgeom::Transformation3DMP<Real_i> scene_trans;
 
       // Is this a new scene
       is_scene = out_frame.state.GetSceneId(scene_id, newscene_id);
@@ -690,7 +691,9 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
         out_frame.state.SceneMatrix(scene_trans);
       }
 
-      auto local_scene = scene_trans.Transform(point + hit_dist * direction);
+      auto local_scene_DP = scene_trans.Transform(point + hit_dist * direction);
+      vecgeom::Vector3D<Real_t>  local_scene = {static_cast<Real_t>(local_scene_DP[0]), static_cast<Real_t>(local_scene_DP[1]), static_cast<Real_t>(local_scene_DP[2])};
+
       auto onsurf      = portal.fTrans.Transform(local_scene);
       iframe           = FindFrameOnEnteringSide(portal_side, out_frame.state, out_frame.state.GetNavIndex(), is_scene,
                                                  portal.IsSceneSurface(), onsurf, pushed_point, surfdata, out_frame.frame_id);
@@ -710,9 +713,9 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
 /// @param onsurf_local Point propagated on the CS the side belongs to, in local CS coordinates
 /// @param out_frame Locator for the final hit frame
 /// @return Fills hit_frame.frame_id and out_frame, pointing to the final state crossed into
-template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool ExitCS(FSlocator &hit_frame, bool is_hit, Vector3D<Real_t> const &point,
-                                    Vector3D<Real_t> const &direction, Real_t hit_dist,
+template <typename Real_t, typename Real_i>
+VECCORE_ATT_HOST_DEVICE bool ExitCS(FSlocator &hit_frame, bool is_hit, Vector3D<Real_i> const &point,
+                                    Vector3D<Real_i> const &direction, Real_i hit_dist,
                                     Vector3D<Real_t> const &onsurf_local, FSlocator &hit_FS, FSlocator &out_frame)
 {
   auto const &surfdata = SurfData<Real_t>::Instance();

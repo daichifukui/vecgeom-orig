@@ -23,14 +23,14 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE Real_t LocalLogicSafety(vecgeom::Ve
                                                                      SurfData<Real_t> const &surfdata,
                                                                      Real_t safe_max); // Temporarily non default
 
-template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> const &point,
-                                     Vector3D<Real_t> const &direction, Real_t hit_dist,
+template <typename Real_t, typename Real_i>
+VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_i> const &point,
+                                     Vector3D<Real_i> const &direction, Real_i hit_dist,
                                      Vector3D<Real_t> const &onsurf_local, FSlocator &out_frame);
 
-template <typename Real_t>
-VECCORE_ATT_HOST_DEVICE bool ExitCS(FSlocator &hit_frame, bool is_hit, Vector3D<Real_t> const &point,
-                                    Vector3D<Real_t> const &direction, Real_t hit_dist,
+template <typename Real_t, typename Real_i>
+VECCORE_ATT_HOST_DEVICE bool ExitCS(FSlocator &hit_frame, bool is_hit, Vector3D<Real_i> const &point,
+                                    Vector3D<Real_i> const &direction, Real_i hit_dist,
                                     Vector3D<Real_t> const &onsurf_local, FSlocator &hit_FS, FSlocator &out_frame);
 
 template <typename Real_t>
@@ -382,25 +382,26 @@ public:
 
     // casting point into Real_t (float in mixed precision) and using Real_t transformation for local points.
     // Since this is for a frame check, float is sufficient.
-    vecgeom::Vector3D<Real_t> point(point_i);
-    vecgeom::Vector3D<Real_t> direction(direction_i);
-    vecgeom::Transformation3DMP<Real_t> lv_trans;
-    in_state.TopMatrix(lv_trans);
-    auto localpoint = lv_trans.Transform(point);
-    auto localdir   = lv_trans.TransformDirection(direction);
+    // vecgeom::Vector3D<Real_t> point(point_i);
+    // vecgeom::Vector3D<Real_t> direction(direction_i);
+    // vecgeom::Transformation3DMP<Real_t> lv_trans;
+    // in_state.TopMatrix(lv_trans);
+    // auto localpoint = lv_trans.Transform(point);
+    // auto localdir   = lv_trans.TransformDirection(direction);
 
     // Draft: potentially one can still transform in double precision and then convert that point to single precision
     // (or even propagate the point and do the conversion later). To be tested in the future
     // if (localpoint.Length2() > Real_t(1e8)) {
-    //   vecgeom::Transformation3DMP<Real_i> lv_trans_DP;
-    //   in_state.TopMatrix(lv_trans_DP);
-    //   // precise point in Real_i (double) since this may be large values where rounding errors propagate to our
-    //   distance calculation auto localpoint = lv_trans_DP.Transform(point); auto localdir   =
-    //   lv_trans_DP.TransformDirection(direction);
+      vecgeom::Transformation3DMP<Real_i> lv_trans_DP;
+      in_state.TopMatrix(lv_trans_DP);
+      // precise point in Real_i (double) since this may be large values where rounding errors propagate to our
+      // distance calculation 
+      auto localpoint = lv_trans_DP.Transform(point_i); 
+      auto localdir   = lv_trans_DP.TransformDirection(direction_i);
 
-    //   localpoint = {static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
-    //   static_cast<Real_t>(localpoint[2])}; localdir = {static_cast<Real_t>(localdir[0]),
-    //   static_cast<Real_t>(localdir[1]), static_cast<Real_t>(localdir[2])};
+      localpoint = {static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+      static_cast<Real_t>(localpoint[2])};
+      localdir = {static_cast<Real_t>(localdir[0]), static_cast<Real_t>(localdir[1]), static_cast<Real_t>(localdir[2])};
     // }
 
     auto bvhstep = stepmax;
@@ -441,10 +442,21 @@ public:
     Real_t bvhstep_RT = Real_t(step); // cast only once and use in later functions
     vecgeom::Vector3D<Real_t> point(point_i);
     vecgeom::Vector3D<Real_t> direction(direction_i);
-    vecgeom::Transformation3DMP<Real_t> scene_trans;
+    // vecgeom::Transformation3DMP<Real_t> scene_trans;
+    // in_state.SceneMatrix(scene_trans);
+    // auto local_scene    = scene_trans.Transform(point);
+    // auto localdir_scene = scene_trans.TransformDirection(direction);
+
+    vecgeom::Transformation3DMP<Precision> scene_trans;
     in_state.SceneMatrix(scene_trans);
-    auto local_scene    = scene_trans.Transform(point);
-    auto localdir_scene = scene_trans.TransformDirection(direction);
+    // precise point in Real_i (double) since this may be large values where rounding errors propagate to our
+    // distance calculation 
+    auto local_scene_DP = scene_trans.Transform(point_i); 
+    auto localdir_scene_DP   = scene_trans.TransformDirection(direction_i);
+
+    vecgeom::Vector3D<Real_t>  local_scene = {static_cast<Real_t>(local_scene_DP[0]), static_cast<Real_t>(local_scene_DP[1]), static_cast<Real_t>(local_scene_DP[2])};
+    vecgeom::Vector3D<Real_t>  localdir_scene = {static_cast<Real_t>(localdir_scene_DP[0]), static_cast<Real_t>(localdir_scene_DP[1]), static_cast<Real_t>(localdir_scene_DP[2])};
+
     // Identify the common surface
     auto const &currentShell = surfdata.fShells[in_state.GetLogicalId()];
     Vector3D<Real_t> CS_local, CS_localdir, onsurf_crt;
@@ -461,7 +473,7 @@ public:
       CS_local             = CS_trans.Transform(local_scene);
       CS_localdir          = CS_trans.TransformDirection(localdir_scene);
       onsurf_crt           = CS_local + bvhstep_RT * CS_localdir;
-      ExitCS(hit_FS_tmp, /*is_hit=*/true, point, direction, bvhstep_RT, onsurf_crt, hit_FS.hit_surf, out_frame);
+      ExitCS(hit_FS_tmp, /*is_hit=*/true, point_i, direction_i, step, onsurf_crt, hit_FS.hit_surf, out_frame);
       hit_FS.exit_surf = hit_FS.hit_surf;
       out_state        = out_frame.state;
 
@@ -502,7 +514,7 @@ public:
 
       // Seek and cross entering frames
       FSlocator out_frame;
-      EnterCS(hit_FS.hit_surf, point, direction, bvhstep_RT, onsurf_crt, out_frame);
+      EnterCS(hit_FS.hit_surf, point_i, direction_i, step, onsurf_crt, out_frame);
       out_state = out_frame.state;
     }
 

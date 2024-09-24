@@ -222,6 +222,9 @@ struct AABBsurf {
     approach = (hit && tmin > vecgeom::kToleranceDist<Real_t>)
                    ? vecgeom::MakeMinusTolerantRel(tmin, 10 * vecgeom::kToleranceDist<Real_t>)
                    : Real_t(0);
+    // FIXME I think the version below was needed because something goes wrong in MP somewhere, but this needs to be debugged again, because it broke CMS.
+    // // we cannot use the kMakeMinusTolerant here, since it takes into account the sign, while we always want to subtract the relative tolerance
+    // approach = vecCore::math::Max(tmin - 10 * vecgeom::kToleranceDist<Real_t> * tmin - vecgeom::kToleranceDist<Real_t>, Real_t(0.));
     return hit;
   }
 
