@@ -243,7 +243,7 @@ public:
       // If the current distance is shorter than the distance to the node we can safely ignore it
       Real_t min{vecgeom::InfinityLength<Real_t>()}, max{-vecgeom::InfinityLength<Real_t>()};
       fNodes[id].ComputeIntersectionInvDir(blocalpoint, binvdir, min, max);
-      if (min > max || max < Real_t{0} || min >= bstep) {
+      if (min > max + vecgeom::kToleranceStrict<Real_t> || max < -vecgeom::kToleranceStrict<Real_t> || min >= bstep) { // tolerance needed for 0 steps
         continue;
       }
 

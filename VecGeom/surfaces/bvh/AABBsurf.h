@@ -217,7 +217,7 @@ struct AABBsurf {
   {
     Real_t tmin, tmax;
     ComputeIntersectionInvDir(point, invdir, tmin, tmax);
-    bool hit = tmin <= tmax && tmax >= Real_t(0) && tmin < step;
+    bool hit = tmin <= tmax + vecgeom::kToleranceStrict<Real_t> && tmax >= -vecgeom::kToleranceStrict<Real_t> && tmin < step;
     // note: to prevent errors in large geometries, the looser tolerance of kToleranceDist is needed
     approach = (hit && tmin > vecgeom::kToleranceDist<Real_t>)
                    ? vecgeom::MakeMinusTolerantRel(tmin, 10 * vecgeom::kToleranceDist<Real_t>)

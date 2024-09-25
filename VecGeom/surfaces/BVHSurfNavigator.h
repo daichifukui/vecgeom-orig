@@ -128,10 +128,8 @@ public:
       auto const &pvol_trans = surfdata.fPVolTrans[shell.fEnteringSurfacesPvolTrans[entering_index]];
       // Compute the transformation to the surface reference frame
       auto const &surf_trans = framed_surface->fTrans;
-      auto volume_trans      = surf_trans * pvol_trans;
 
       // Convert the point to surface coordinates
-      // surface_point = volume_trans.Transform(localpoint);
       surface_point = pvol_trans.Transform(localpoint);
       surface_point = surf_trans.Transform(surface_point);
 
@@ -399,8 +397,7 @@ public:
       auto localpoint = lv_trans_DP.Transform(point_i); 
       auto localdir   = lv_trans_DP.TransformDirection(direction_i);
 
-      localpoint = {static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
-      static_cast<Real_t>(localpoint[2])};
+      localpoint = {static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]), static_cast<Real_t>(localpoint[2])};
       localdir = {static_cast<Real_t>(localdir[0]), static_cast<Real_t>(localdir[1]), static_cast<Real_t>(localdir[2])};
     // }
 
@@ -451,8 +448,8 @@ public:
     in_state.SceneMatrix(scene_trans);
     // precise point in Real_i (double) since this may be large values where rounding errors propagate to our
     // distance calculation 
-    auto local_scene_DP = scene_trans.Transform(point_i); 
-    auto localdir_scene_DP   = scene_trans.TransformDirection(direction_i);
+    auto local_scene_DP    = scene_trans.Transform(point_i); 
+    auto localdir_scene_DP = scene_trans.TransformDirection(direction_i);
 
     vecgeom::Vector3D<Real_t>  local_scene = {static_cast<Real_t>(local_scene_DP[0]), static_cast<Real_t>(local_scene_DP[1]), static_cast<Real_t>(local_scene_DP[2])};
     vecgeom::Vector3D<Real_t>  localdir_scene = {static_cast<Real_t>(localdir_scene_DP[0]), static_cast<Real_t>(localdir_scene_DP[1]), static_cast<Real_t>(localdir_scene_DP[2])};
