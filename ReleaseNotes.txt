@@ -1,3 +1,33 @@
+Version 1.2.9             3rd Oct 2024
+======================================
+Shapes:
+- Polycone: added new definition of SafetyToOut() that uses the line segment
+  that forms the polycone boundary for calculation of the distance; fixes
+  fixes all known issues related to SafetToOut() function of Polycone.
+
+Configuration:
+- Updates in CI to move to cuda12 on alma9.
+- Added intelligent cmake defaults and removed "surprising" ccache usage.
+
+Version 1.2.8            13th May 2024
+======================================
+Overview:
+- Added logger classes with related documentation, contributed from Celeritas.
+
+Configuration:
+- Let CMake handle CMP0135 policy warnings from the use of ExternalProject
+  for builtin VecCore (feature compatible only with CMake 3.24 and newer).
+- Fixes for CI settings and updated package versions.
+- Fixed linking errors to Geant4 11.2 targets, for splitted G4Persistency
+  library.
+- Fixed compilation warnings on gcc-12.3 compiler.
+
+Shapes:
+- Fixed inconsistency in return values between theta() and phi() in
+  UnplacedTapezoid; added recalculation of fTheta and fPhi in a way similar
+  to Geant4 in TrapezoidStruct::CalculateCached() and just return the cached
+  values in UnplacedTapezoid for theta() and phi().
+
 Version 1.2.7            19th Dec 2023
 ======================================
 Shapes:
