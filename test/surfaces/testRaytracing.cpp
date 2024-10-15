@@ -690,6 +690,7 @@ int main(int argc, char *argv[])
   OPTION_INT(min_per_scene, 1000);
   OPTION_INT(ongpu, 1);
   OPTION_INT(max_cross, vecgeom::kMaximumInt);
+  OPTION_INT(nrepetitions, 1);
   OPTION_BOOL(detect_overlaps, false);
   OPTION_BOOL(accept_zeros, false);
   OPTION_BOOL(test_bvh, false);
@@ -729,98 +730,102 @@ int main(int argc, char *argv[])
   }
 
   vecgeom::logger().level(vecgeom::LogLevel::info);
-  Stopwatch timer;
-  // Load the geometry
-  timer.Start();
-  bool load = LoadGDML(gdml_name.c_str(), ongpu, min_per_scene, mmunit);
-  if (load > 0) return load;
-  auto time_load = timer.Stop();
-  std::cout << "Geometry loading: " << time_load << " [s]\n";
+  int errHost = 0;
+  int errCUDA = 0;
+  for (auto i = 0; i < nrepetitions; ++i) {
+    Stopwatch timer;
+    // Load the geometry
+    timer.Start();
+    bool load = LoadGDML(gdml_name.c_str(), ongpu, min_per_scene, mmunit);
+    if (load > 0) return load;
+    auto time_load = timer.Stop();
+    std::cout << "Geometry loading: " << time_load << " [s]\n";
 
-  BrepHelper::Instance().SetVerbosity(verbosity);
+    BrepHelper::Instance().SetVerbosity(verbosity);
 
-  timer.Start();
-  // Conversion to the surface model
-  if (!BrepHelper::Instance().Convert()) return 1;
-  auto time_surf_dist = timer.Stop();
-  BrepHelper::Instance().PrintSurfData();
-  std::cout << "Conversion time to surface model: " << time_surf_dist << " [s]\n";
+    timer.Start();
+    // Conversion to the surface model
+    if (!BrepHelper::Instance().Convert()) return 1;
+    auto time_surf_dist = timer.Stop();
+    BrepHelper::Instance().PrintSurfData();
+    std::cout << "Conversion time to surface model: " << time_surf_dist << " [s]\n";
 
-  // Generate random points and directions inside the setup
-  Vec3D *points, *dirs;
-  points = new Vec3D[nrays];
-  dirs   = new Vec3D[nrays];
-  Vec3D amin, amax;
-  auto world = GeoManager::Instance().GetWorld();
-  world->GetLogicalVolume()->GetUnplacedVolume()->Extent(amin, amax);
-  for (int i = 0; i < 3; i++) {
-    amin[i] = std::max(amin[i], min_world_3d[i]);
-    amax[i] = std::min(amax[i], max_world_3d[i]);
-  }
+    // Generate random points and directions inside the setup
+    Vec3D *points, *dirs;
+    points = new Vec3D[nrays];
+    dirs   = new Vec3D[nrays];
+    Vec3D amin, amax;
+    auto world = GeoManager::Instance().GetWorld();
+    world->GetLogicalVolume()->GetUnplacedVolume()->Extent(amin, amax);
+    for (int i = 0; i < 3; i++) {
+      amin[i] = std::max(amin[i], min_world_3d[i]);
+      amax[i] = std::min(amax[i], max_world_3d[i]);
+    }
 
-  if (use_TB_gun) {
-    amin.Set(0., 0., -700.);
-    amax.Set(0., 0., -700.);
-  }
+    if (use_TB_gun) {
+      amin.Set(0., 0., -700.);
+      amax.Set(0., 0., -700.);
+    }
 
-  Vec3D origin{0, 0, 0};
-  if (!use_provided_point) {
-    volumeUtilities::FillRandomPoints(amin, amax, points, nrays);
-    if (!use_TB_gun) {
-      volumeUtilities::FillRandomDirections(dirs, nrays);
+    Vec3D origin{0, 0, 0};
+    if (!use_provided_point) {
+      volumeUtilities::FillRandomPoints(amin, amax, points, nrays);
+      if (!use_TB_gun) {
+        volumeUtilities::FillRandomDirections(dirs, nrays);
+      } else {
+        // roughly the angles for the testbeam setup
+        Precision aMaxPhi   = 0;
+        Precision aMinPhi   = vecgeom::kTwoPi;
+        Precision aMaxTheta = 0;
+        Precision aMinTheta = atan2(20, 3200);
+        for (int i = 0; i < nrays; i++) {
+          Precision phi   = (aMaxPhi - aMinPhi) * RNG::Instance().uniform() + aMinPhi;
+          Precision theta = acos((cos(aMaxTheta) - cos(aMinTheta)) * RNG::Instance().uniform() + cos(aMinTheta));
+          dirs[i].Set(cos(phi) * sin(theta), sin(phi) * sin(theta), cos(theta));
+        }
+      }
     } else {
-      // roughly the angles for the testbeam setup
-      Precision aMaxPhi   = 0;
-      Precision aMinPhi   = vecgeom::kTwoPi;
-      Precision aMaxTheta = 0;
-      Precision aMinTheta = atan2(20, 3200);
-      for (int i = 0; i < nrays; i++) {
-        Precision phi   = (aMaxPhi - aMinPhi) * RNG::Instance().uniform() + aMinPhi;
-        Precision theta = acos((cos(aMaxTheta) - cos(aMinTheta)) * RNG::Instance().uniform() + cos(aMinTheta));
-        dirs[i].Set(cos(phi) * sin(theta), sin(phi) * sin(theta), cos(theta));
+      points[0] = point_3D;
+      dirs[0]   = direction_3D;
+    }
+
+    // UGLY: Use a points struct to avoid passing Vector3D to the cuda namespace
+    auto pointsc = new Vec3Dc[nrays];
+    auto dirsc   = new Vec3Dc[nrays];
+    for (auto i = 0; i < nrays; ++i) {
+      auto &pt  = pointsc[i];
+      auto &dir = dirsc[i];
+      for (auto j = 0; j < 3; ++j) {
+        pt[j]  = points[i][j]; // static_cast<Real_t>(points[i][j]);
+        dir[j] = dirs[i][j];   // static_cast<Real_t>(dirs[i][j]);
       }
     }
-  } else {
-    points[0] = point_3D;
-    dirs[0]   = direction_3D;
-  }
 
-  // UGLY: Use a points struct to avoid passing Vector3D to the cuda namespace
-  auto pointsc = new Vec3Dc[nrays];
-  auto dirsc   = new Vec3Dc[nrays];
-  for (auto i = 0; i < nrays; ++i) {
-    auto &pt  = pointsc[i];
-    auto &dir = dirsc[i];
-    for (auto j = 0; j < 3; ++j) {
-      pt[j]  = points[i][j]; // static_cast<Real_t>(points[i][j]);
-      dir[j] = dirs[i][j];   // static_cast<Real_t>(dirs[i][j]);
-    }
-  }
-
-  int errHost = testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps, accept_zeros, max_cross,
-                                   test_bvh, validate_results);
-  if (debug && errHost > 0) return errHost;
-  int errCUDA = 0;
+    errHost = testRaytracingHost(nrays, points, dirs, debug, safety_ratio, detect_overlaps, accept_zeros, max_cross,
+                                 test_bvh, validate_results);
+    if (debug && errHost > 0) return errHost;
+    errCUDA = 0;
 #ifdef VECGEOM_CUDA_INTERFACE
-  // Copy geometry to GPU
-  auto const &surfdata = BrepHelper::Instance().GetSurfData();
-  if (ongpu) {
-    timer.Start();
-    errCUDA            = LoadOnGPU(only_surf);
-    auto time_transfer = timer.Stop();
-    if (only_surf)
-      std::cout << "Navigation table transferred to GPU : " << time_transfer << " [s]\n";
-    else
-      std::cout << "Solid model transferred to GPU : " << time_transfer << " [s]\n";
-    if (!errCUDA)
-      errCUDA = testRaytracingCUDA(nrays, pointsc, dirsc, surfdata, debug, accept_zeros, max_cross, test_bvh,
-                                   validate_results, only_surf, bvh_single_step, bvh_split_step, verbosity);
-  }
+    // Copy geometry to GPU
+    auto const &surfdata = BrepHelper::Instance().GetSurfData();
+    if (ongpu) {
+      timer.Start();
+      errCUDA            = LoadOnGPU(only_surf);
+      auto time_transfer = timer.Stop();
+      if (only_surf)
+        std::cout << "Navigation table transferred to GPU : " << time_transfer << " [s]\n";
+      else
+        std::cout << "Solid model transferred to GPU : " << time_transfer << " [s]\n";
+      if (!errCUDA)
+        errCUDA = testRaytracingCUDA(nrays, pointsc, dirsc, surfdata, debug, accept_zeros, max_cross, test_bvh,
+                                     validate_results, only_surf, bvh_single_step, bvh_split_step, verbosity);
+    }
 #endif
 
-  // Clear surface data
-  BrepHelper::Instance().ClearData();
-  delete[] points;
-  delete[] dirs;
+    // Clear surface data
+    BrepHelper::Instance().ClearData();
+    delete[] points;
+    delete[] dirs;
+  }
   return errHost + errCUDA;
 }

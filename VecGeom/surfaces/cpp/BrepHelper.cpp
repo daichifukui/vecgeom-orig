@@ -33,7 +33,8 @@ void BrepHelper<Real_t>::ClearData()
   fCPUdata.Clear();
   // delete fSurfData;
   fSurfData->Clear();
-  fSurfData = nullptr;
+  // DO NOT DELETE the surface data, otherwise the helper cannot be reused
+  // fSurfData = nullptr;
 }
 
 template <typename Real_t>
