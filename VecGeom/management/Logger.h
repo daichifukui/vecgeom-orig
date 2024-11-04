@@ -50,6 +50,16 @@
  */
 #define VECGEOM_LOG_LOCAL(LEVEL) ::vecgeom::self_logger()(VECGEOM_CODE_PROVENANCE, ::vecgeom::LogLevel::LEVEL)
 
+// Allow VECGEOM_LOGto be present (but ignored) in device code
+#ifdef __CUDA_ARCH__
+#    undef VECGEOM_LOG
+#    define VECGEOM_LOG(LEVEL) ::vecgeom::NullLoggerMessage()
+#    undef VECGEOM_LOG_LOCAL
+#    define VECGEOM_LOG_LOCAL(LEVEL) ::vecgeom::NullLoggerMessage()
+#endif
+
+
+
 namespace vecgeom {
 
 //---------------------------------------------------------------------------//
