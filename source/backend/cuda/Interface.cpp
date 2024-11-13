@@ -10,6 +10,8 @@
 // includes CUDA Runtime
 #include <cuda_runtime.h>
 
+#include "VecGeom/management/Logger.h"
+
 // maybe you need also helpers
 //#include <helper_cuda.h>
 //#include <helper_functions.h> // helper utility functions
@@ -25,7 +27,7 @@ inline namespace cxx {
 cudaError_t CudaCheckError(const cudaError_t err)
 {
   if (err != cudaSuccess) {
-    printf("CUDA reported error with message: \"%s\"\n", cudaGetErrorString(err));
+    VECGEOM_LOG(error) << "CUDA call failed: " << cudaGetErrorString(err);
   }
   return err;
 }

@@ -8,6 +8,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 #include "VecGeom/navigation/SimpleABBoxSafetyEstimator.h"
+#include "VecGeom/management/Logger.h"
 #include <thread>
 #include <future>
 #include <random> // C++11 random numbers
@@ -207,7 +208,7 @@ FlatVoxelHashMap<int, false> *FlatVoxelManager::BuildSafetyVoxels(LogicalVolume 
         // delete points[t]; points[t] = nullptr;  // JA 2021.03.04 17:15 CEST ???
       } else {
         keyspertask[t] = nullptr;
-        std::cerr << " WARNING: Found 0 uncontained points for " << vol->GetName()
+        VECGEOM_LOG(warning) << "Found 0 uncontained points for " << vol->GetName()
                   << " -- expect problems in estimating safety. \n";
       }
     });

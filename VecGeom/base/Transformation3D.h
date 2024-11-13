@@ -13,6 +13,7 @@
 #ifdef VECGEOM_ENABLE_CUDA
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
+#include "VecGeom/management/Logger.h"
 
 #include <algorithm>
 #include <cmath>
@@ -473,11 +474,9 @@ public:
     double detxy = yx_ * zz_ - yz_ * zx_;
     double detxz = yx_ * zy_ - yy_ * zx_;
     double det   = xx_ * detxx - xy_ * detxy + xz_ * detxz;
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     if (det == 0) {
-      std::cerr << "Transform3D::inverse error: zero determinant" << std::endl;
+      VECGEOM_LOG(error) << "Transform3D::inverse failed: zero determinant";
     }
-#endif
     det = 1. / det;
     detxx *= det;
     detxy *= det;
