@@ -70,7 +70,7 @@ struct OrbImplementation {
   VECCORE_ATT_HOST_DEVICE
   static void Contains(UnplacedStruct_t const &orb, Vector3D<Real_v> const &point, Bool_v &inside)
   {
-    Bool_v unused, outside;
+    Bool_v unused(false), outside(false);
     GenericKernelForContainsAndInside<Real_v, Bool_v, false>(orb, point, unused, outside);
     inside = !outside;
   }

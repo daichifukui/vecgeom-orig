@@ -313,8 +313,8 @@ void GenTrapImplementation::ContainsGeneric(UnplacedStruct_t const &unplaced, Ve
                                             Bool_v &inside)
 {
   // Generic implementation for contains
-  Bool_v unused;
-  Bool_v outside;
+  Bool_v unused(false);
+  Bool_v outside(false);
   GenericKernelForContainsAndInside<Real_v, false>(unplaced, point, unused, outside);
   inside = !outside;
 }
