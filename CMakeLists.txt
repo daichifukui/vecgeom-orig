@@ -702,7 +702,7 @@ if(VECGEOM_ENABLE_CUDA)
     add_library(vecgeomcuda_objects $<TARGET_OBJECTS:vecgeomcuda_obj>)
     set_target_properties(vecgeomcuda_objects
       PROPERTIES
-        CUDA_RDC_LIBRARY_TYPE Shared 
+        CUDA_RDC_LIBRARY_TYPE Shared
         CUDA_RESOLVE_DEVICE_SYMBOLS OFF
         CUDA_RUNTIME_LIBRARY Shared)
     # Those are currently only used for exporting for use from
@@ -861,9 +861,13 @@ configure_package_config_file(VecGeomConfig.cmake.in
   INSTALL_DESTINATION "${CMAKE_INSTALL_CMAKEDIR}/VecGeom")
 
 # Install the VecGeom{Config,Version,Targets}.cmake
-install(FILES "${PROJECT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/VecGeomConfig.cmake"
-  "${PROJECT_BINARY_DIR}/VecGeomConfigVersion.cmake"
-  DESTINATION "${CMAKE_INSTALL_CMAKEDIR}/VecGeom" COMPONENT dev)
+install(
+  FILES
+    "${PROJECT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/VecGeomConfig.cmake"
+    "${PROJECT_BINARY_DIR}/VecGeomConfigVersion.cmake"
+    "${PROJECT_SOURCE_DIR}/cmake/modules/CudaRdcUtils.cmake"
+  DESTINATION "${CMAKE_INSTALL_CMAKEDIR}/VecGeom"
+)
 
 install(EXPORT VecGeomTargets
   NAMESPACE VecGeom::

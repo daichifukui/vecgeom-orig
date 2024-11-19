@@ -1,3 +1,15 @@
+Version 1.2.10           20th Nov 2024
+======================================
+Overview:
+- Improve logger output and fix warnings when using logger statements in 
+  CUDA-compiled code
+- Add cmake support for CUDA device linking in a multi-library environment
+
+Configuration:
+- Add CUDA_RDC CMake properties and script to allow multi-library linking with
+  CUDA relocatable device objects, needed to fix Athena+Celeritas+VecGeom
+- Do not build shared library when BUILD_SHARED_LIBS=OFF
+
 Version 1.2.9             3rd Oct 2024
 ======================================
 Shapes:
