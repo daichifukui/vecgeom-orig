@@ -395,26 +395,39 @@ public:
    * it computes only the safety instead of the intersection using a ray, so the logic is a bit simpler.
    */
   template <typename Navigator>
-  VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(Vector3D<Real_t> localpoint, Real_t safety) const
+  VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(Vector3D<Real_t> localpoint,
+                                               Real_t limit = vecgeom::InfinityLength<Real_t>()) const
   {
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
     stack[0] = 0;
 
+    auto safety = vecgeom::InfinityLength<Real_t>();
+
     do {
       const unsigned int id = *--ptr;
 
-      // If the current distance is shorter than the distance to the node we can safely ignore it
-      if (fNodes[id].Safety(localpoint) > safety) {
+      auto safety_node = fNodes[id].Safety(localpoint);
+      // If the distance to the current node is larger than the safety we can ignore it
+      if (safety_node >= safety) continue;
+      // Don't check daughters if the safety is larger than the accuracy limit
+      if (safety_node > limit) {
+        safety = safety_node;
         continue;
       }
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {
           const int prim = fPrimId[fOffset[id] + i];
-          if (fAABBs[prim].Safety(localpoint) < safety) {
-            const Real_t dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
-            if (dist < safety) safety = dist;
+          // compute safety to the aligned bounding box of the child
+          safety_node = fAABBs[prim].Safety(localpoint);
+          if (safety_node >= safety) continue;
+          if (safety_node > limit) {
+            safety = safety_node;
+            continue;
           }
+          // Looks like we need it accurate
+          const Real_t dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint, safety);
+          if (dist < safety) safety = dist;
         }
       } else {
         const unsigned int childL = 2 * id + 1;

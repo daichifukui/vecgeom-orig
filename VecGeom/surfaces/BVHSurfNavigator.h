@@ -103,10 +103,12 @@ public:
    * @param[in] lv_index Global index of a LogicalVolume
    * @param[in] index Index within the list of visible entering surfaces of the specified LogicalVolume
    * @param[in] localpoint Point in the local coordinates of the LV specified by @lv_index
+   * @param[in] limit Limit to which safety must be accurate. If larger, we can give a more approximate value.
    * @returns The safety to in to the Framed surface defined by @p lv_index and @p index for the point @p localpoint
    */
   VECCORE_ATT_HOST_DEVICE
-  static Real_t CandidateSafetyToIn(int lv_index, int index, Vector3D<Real_t> localpoint)
+  static Real_t CandidateSafetyToIn(int lv_index, int index, Vector3D<Real_t> localpoint,
+                                    Real_t limit = vecgeom::InfinityLength<Real_t>())
   {
     auto const &surfdata = vgbrep::SurfData<Real_t>::Instance();
     // Get the shell for this volume
@@ -165,6 +167,8 @@ public:
       return vecgeom::InfinityLength<Real_t>();
     }
 
+    // If the safety to the unplaced surface is already larger than the accurate limit, just return it
+    if (safety_surf > limit) return safety_surf;
     // Now compute the safety from the projection of the point on the surface to the frame
     safety_frame = safety_surf;
     // This function returns either the maximum of safety_surf and safety_frame, or the accurate safety
@@ -212,13 +216,14 @@ public:
   }
 
   template <typename BVH_t>
-  VECCORE_ATT_HOST_DEVICE static double TestBVHComputeSafety(BVH_t &bvh, Vector3D<Real_t> &localpoint, Real_t safety)
+  VECCORE_ATT_HOST_DEVICE static double TestBVHComputeSafety(BVH_t &bvh, Vector3D<Real_t> &localpoint, Real_t limit)
   {
-    return bvh.template ComputeSafety<BVHSurfNavigator>(localpoint, safety);
+    return bvh.template ComputeSafety<BVHSurfNavigator>(localpoint, limit);
   }
 
   VECCORE_ATT_HOST_DEVICE
-  static Precision ComputeSafety(Vector3D<Precision> const &point_i, vecgeom::NavigationState const &in_state)
+  static Real_t ComputeSafety(Vector3D<Precision> const &point_i, vecgeom::NavigationState const &in_state,
+                              Real_t limit = vecgeom::InfinityLength<Real_t>())
   {
     auto in_navind = in_state.GetNavIndex();
     if (in_navind == 0) return vecgeom::InfinityLength<Precision>();
@@ -237,9 +242,9 @@ public:
     vecgeom::Transformation3D lv_trans;
     in_state.TopMatrix(lv_trans);
     auto localpoint = lv_trans.Transform(point);
+    auto safety     = bvh.template ComputeSafety<BVHSurfNavigator<Real_t>>(localpoint, limit);
 
-    double safety{vecgeom::InfinityLength<Precision>()};
-    return bvh.template ComputeSafety<BVHSurfNavigator<Real_t>>(localpoint, safety);
+    return static_cast<Real_t>(safety);
   }
 
   /*
