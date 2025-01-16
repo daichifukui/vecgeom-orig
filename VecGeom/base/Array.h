@@ -121,6 +121,7 @@ VECCORE_ATT_HOST_DEVICE void Array<Type>::Allocate(const unsigned int initSize)
 #else
   fData = static_cast<Type *>(malloc(fSize * sizeof(Type))); // new Type[fSize];
 #endif
+  // std::uninitialized_default_construct_n(fData, fSize);
   fAllocated = true;
 }
 
@@ -128,6 +129,7 @@ template <typename Type>
 VECCORE_ATT_HOST_DEVICE void Array<Type>::Deallocate()
 {
   if (fAllocated) {
+    // std::destroy(fData, fData + fSize);
 #ifndef VECCORE_CUDA
     vecCore::AlignedFree(fData);
 #else
