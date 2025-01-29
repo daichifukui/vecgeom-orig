@@ -49,7 +49,7 @@ void GenerateNavigatorInstantiationFunction(std::ostream &ss, std::vector<std::s
 // to generate the CMakeFile in order to compile and link this
 void GenerateCMakeFile(std::ostream &ss)
 {
-  ss << "cmake_minimum_required(VERSION 3.1.0)\n";
+  ss << "cmake_minimum_required(VERSION 3.16)\n";
   ss << "find_package(VecGeom REQUIRED)\n";
   ss << "#it is allowed to set the compiler before project and language specification\n";
   ss << "set(CMAKE_C_COMPILER ${VECGEOM_C_COMPILER})\n";

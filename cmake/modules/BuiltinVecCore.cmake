@@ -10,7 +10,7 @@ function (build_external_project target globpattern ) #FOLLOWING ARGUMENTS are t
 
   #generate false dependency project
   set(CMAKE_LIST_CONTENT "
-      cmake_minimum_required(VERSION 3.16...3.27)
+      cmake_minimum_required(VERSION 3.16...3.31)
       project(BuiltinVecCore)
       include(ExternalProject)
       ExternalProject_add(${target}
