@@ -129,46 +129,16 @@ if(VECGEOM_BACKEND STREQUAL "scalar")
 elseif(VECGEOM_BACKEND STREQUAL "vc")
   set(VECGEOM_BACKEND "Vc")
 endif()
-
-# Configure backend for export to VecGeom's Config.h and setting up VecCore
-string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
-set(VECGEOM_${_BACKEND_UP} True)
 message(STATUS "Configuring with ${VECGEOM_BACKEND} backend")
-
-if("${VECGEOM_BACKEND}" STREQUAL "Vc")
-  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${VECGEOM_BACKEND})
-endif()
 
 # - Core
 option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
-# Check/Store an internal variable to check if we switch between builtin/external
-# - If we switch from builtin -> external, then we must reset VecCore_DIR later.
-# State might have changed...
-if(NOT (__BUILTIN_VECCORE_LAST STREQUAL VECGEOM_BUILTIN_VECCORE))
-  if(NOT VECGEOM_BUILTIN_VECCORE)
-    set(__BUILTIN_VECCORE_DISABLED ON)
-  endif()
-endif()
-set(__BUILTIN_VECCORE_LAST ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
 
 # - Precision
 option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
 
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
 cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "VECGEOM_ENABLE_CUDA" OFF)
-
-if(VECGEOM_ENABLE_CUDA)
-  enable_language(CUDA)
-  # Keep these checks coherent with the C++ compiler/standard
-  if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
-    if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 11)
-      message(FATAL_ERROR "CUDA 11 or newer required, found '${CMAKE_CUDA_COMPILER_VERSION}'")
-    endif()
-  else()
-    message(WARNING "Unsupported CUDA compiler '${CMAKE_CUDA_COMPILER_VERSION}', build will likely fail")
-  endif()
-  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
-endif()
 
 option(VECGEOM_NO_SPECIALIZATION "Disable specialization of volumes." ON)
 if((NOT VECGEOM_NO_SPECIALIZATION) AND VECGEOM_ENABLE_CUDA)
@@ -248,6 +218,16 @@ cmake_dependent_option(VECGEOM_TEST_COVERAGE "Enable coverage testing flags" OFF
 # Minimum version of VecCore we need.
 set(VecCore_VERSION "0.8.2")
 
+# Check/Store an internal variable to check if we switch between builtin/external
+# - If we switch from builtin -> external, then we must reset VecCore_DIR later.
+# State might have changed...
+if(NOT (__BUILTIN_VECCORE_LAST STREQUAL VECGEOM_BUILTIN_VECCORE))
+  if(NOT VECGEOM_BUILTIN_VECCORE)
+    set(__BUILTIN_VECCORE_DISABLED ON)
+  endif()
+endif()
+set(__BUILTIN_VECCORE_LAST ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
+
 # Enable/Disable build/use of builtin veccore
 if(VECGEOM_BUILTIN_VECCORE)
   include(BuiltinVecCore)
@@ -257,6 +237,13 @@ elseif(__BUILTIN_VECCORE_DISABLED)
   if(__vcd_is_builtin EQUAL 0)
     unset(VecCore_DIR CACHE)
   endif()
+endif()
+
+if(VECGEOM_BACKEND STREQUAL "Vc")
+  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${VECGEOM_BACKEND})
+endif()
+if(VECGEOM_ENABLE_CUDA)
+  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
 endif()
 
 # Find VecCore with selected components turned on (CUDA and backend)
@@ -373,6 +360,16 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${VECGEOM_CXX_FLAGS} ${VECGEOM_COMPILATI
 # - CUDA Compiler Flags/Settings for each build type
 #
 if(VECGEOM_ENABLE_CUDA)
+  enable_language(CUDA)
+  # Keep these checks coherent with the C++ compiler/standard
+  if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+    if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 11)
+      message(FATAL_ERROR "CUDA 11 or newer required, found '${CMAKE_CUDA_COMPILER_VERSION}'")
+    endif()
+  else()
+    message(WARNING "Unsupported CUDA compiler '${CMAKE_CUDA_COMPILER_VERSION}', build will likely fail")
+  endif()
+
   if(NOT DEFINED CMAKE_CUDA_STANDARD)
     vecgeom_set_default(CMAKE_CUDA_STANDARD ${CMAKE_CXX_STANDARD})
   endif()
@@ -631,6 +628,11 @@ math(EXPR _temp_version
 )
 string(SUBSTRING "${_temp_version}" 3 -1 _temp_version)
 set(VECGEOM_HEX_VERSION "0x${_temp_version}")
+
+# Configure backend for export to VecGeom's Config.h and setting up VecCore
+# NOTE: this sets VECGEOM_VC or VECGEOM_SCALAR
+string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
+set(VECGEOM_${_BACKEND_UP} TRUE)
 
 # - Configure settings and version headers
 configure_file(VecGeom/base/Config.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h @ONLY)
