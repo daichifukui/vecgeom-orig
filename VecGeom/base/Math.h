@@ -14,7 +14,7 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 #define VECGEOM_CONST static constexpr
 #endif
 
-#ifdef VECGEOM_FLOAT_PRECISION
+#ifdef VECGEOM_SINGLE_PRECISION
 using Precision                        = float;
 VECGEOM_CONST Precision kTolerance     = 1e-3;
 VECGEOM_CONST Precision kPushTolerance = 1e-3;
@@ -32,25 +32,63 @@ VECGEOM_CONST Precision kConeTolerance = 1e-7;
 VECGEOM_CONST Precision kFarAway       = 1e10;
 #endif
 
+// Tolerace distance constant specializations
+template <typename Real_t>
+constexpr Real_t kToleranceDist = Real_t(0);
+template <>
+inline constexpr double kToleranceDist<double> = double(1e-9);
+template <>
+inline constexpr float kToleranceDist<float> = float(1e-3);
+
+template <typename Real_t>
+constexpr Real_t kToleranceStrict = Real_t(0);
+template <>
+inline constexpr double kToleranceStrict<double> = double(1e-9);
+template <>
+inline constexpr float kToleranceStrict<float> = float(1e-6);
+
+template <typename Real_t>
+constexpr Real_t kToleranceDistSquared = Real_t(0);
+template <>
+inline constexpr double kToleranceDistSquared<double> = kToleranceDist<double> *kToleranceDist<double>;
+template <>
+inline constexpr float kToleranceDistSquared<float> = kToleranceDist<float> *kToleranceDist<float>;
+
+template <typename Real_t>
+constexpr Real_t kToleranceCone = Real_t(0);
+template <>
+inline constexpr double kToleranceCone<double> = double(1e-7);
+template <>
+inline constexpr float kToleranceCone<float> = float(1e-3);
+
+#ifdef VECGEOM_BVH_SINGLE
+  constexpr double kToleranceBVH = double(1e-4);
+#else
+  constexpr float kToleranceBVH = float(1e-9);
+#endif
+
 using namespace vecCore::math;
 
 VECGEOM_CONST Precision kAvogadro = 6.02214085774e23;
 VECGEOM_CONST Precision kEpsilon  = std::numeric_limits<Precision>::epsilon();
+template <typename Real_t>
+constexpr Real_t kEpsilonT = std::numeric_limits<Real_t>::epsilon();
 // VECGEOM_CONST Precision kInfinity         = std::numeric_limits<Precision>::infinity();
 // a special constant to indicate a "miss" length
-VECGEOM_CONST Precision kInfLength         = vecCore::NumericLimits<Precision>::Max();
-VECGEOM_CONST Precision kMaximum           = vecCore::NumericLimits<Precision>::Max();
-VECGEOM_CONST Precision kMinimum           = vecCore::NumericLimits<Precision>::Min();
-VECGEOM_CONST Precision kPi                = 3.14159265358979323846;
-VECGEOM_CONST Precision kHalfPi            = 0.5 * kPi;
-VECGEOM_CONST Precision kTwoPi             = 2. * kPi;
-VECGEOM_CONST Precision kTwoPiInv          = 1. / kTwoPi;
-VECGEOM_CONST Precision kDegToRad          = kPi / 180.;
-VECGEOM_CONST Precision kRadToDeg          = 180. / kPi;
-VECGEOM_CONST Precision kRadTolerance      = 1e-9;
-VECGEOM_CONST Precision kTiny              = 1e-30;
-VECGEOM_CONST Precision kHalfTolerance     = 0.5 * kTolerance;
-VECGEOM_CONST Precision kToleranceSquared  = kTolerance * kTolerance;
+VECGEOM_CONST Precision kInfLength        = vecCore::NumericLimits<Precision>::Max();
+VECGEOM_CONST Precision kMaximum          = vecCore::NumericLimits<Precision>::Max();
+VECGEOM_CONST int kMaximumInt             = vecCore::NumericLimits<int>::Max();
+VECGEOM_CONST Precision kMinimum          = vecCore::NumericLimits<Precision>::Min();
+VECGEOM_CONST Precision kPi               = 3.14159265358979323846;
+VECGEOM_CONST Precision kHalfPi           = 0.5 * kPi;
+VECGEOM_CONST Precision kTwoPi            = 2. * kPi;
+VECGEOM_CONST Precision kTwoPiInv         = 1. / kTwoPi;
+VECGEOM_CONST Precision kDegToRad         = kPi / 180.;
+VECGEOM_CONST Precision kRadToDeg         = 180. / kPi;
+VECGEOM_CONST Precision kRadTolerance     = 1e-9;
+VECGEOM_CONST Precision kTiny             = 1e-30;
+VECGEOM_CONST Precision kHalfTolerance    = 0.5 * kTolerance;
+VECGEOM_CONST Precision kToleranceSquared = kTolerance * kTolerance;
 
 template <typename T>
 struct Tiny {

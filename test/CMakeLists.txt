@@ -22,6 +22,34 @@ function(add_to_ctest EXECUTABLES)
   endforeach()
 endfunction()
 
+function(add_tests_for_files TEST_NAME)
+  set(COMMAND_ARGS)
+  set(GEOMS_ARGS)
+  set(COLLECTING_COMMAND_ARGS OFF)
+  set(COLLECTING_GEOMS_ARGS OFF)
+  # Loop through the arguments
+  foreach(ARG IN LISTS ARGN)
+    if(ARG STREQUAL "COMMAND")
+      set(COLLECTING_COMMAND_ARGS ON)
+      set(COLLECTING_GEOMS_ARGS OFF)
+    elseif(ARG STREQUAL "GEOMS")
+      set(COLLECTING_GEOMS_ARGS ON)
+      set(COLLECTING_COMMAND_ARGS OFF)
+    elseif(COLLECTING_COMMAND_ARGS)
+      list(APPEND COMMAND_ARGS "${ARG}")
+    elseif(COLLECTING_GEOMS_ARGS)
+      list(APPEND GEOMS_ARGS "${ARG}")
+    endif()
+  endforeach()
+  # Iterate over the file list
+  foreach(FILE ${GEOMS_ARGS})
+    # Get the file name without the path
+    get_filename_component(FILE_NAME ${FILE} NAME)
+    # Create a test with the command and the file name
+    add_test(NAME ${TEST_NAME}:${FILE_NAME} COMMAND ${COMMAND_ARGS} ${FILE})
+  endforeach()
+endfunction()
+
 # actual function for managing the download
 function(DOWNLOAD_IF_NOT_INSTALLED FILE_URL LOCALFILE TARGETPATH MD5HASH )
   set(FILENAME "${TARGETPATH}/${LOCALFILE}")
@@ -39,6 +67,15 @@ function(DOWNLOAD_IF_NOT_INSTALLED FILE_URL LOCALFILE TARGETPATH MD5HASH )
 
   message(STATUS "Downloading ${LOCALFILE}")
   file(DOWNLOAD ${FILE_URL} ${FILENAME} SHOW_PROGRESS EXPECTED_HASH MD5=${MD5HASH})
+endfunction()
+
+# Get all files in a directory
+function(get_files_in_directory DIR OUTPUT_VAR)
+    if(NOT IS_DIRECTORY ${DIR})
+        message(FATAL_ERROR "Directory does not exist: ${DIR}")
+    endif()
+    file(GLOB FILES_IN_DIR "${DIR}/*")
+    set(${OUTPUT_VAR} ${FILES_IN_DIR} PARENT_SCOPE)
 endfunction()
 ################################################################################
 
@@ -108,10 +145,44 @@ set(TEST_EXECUTABLES_CORE
   core/TestEarlyReturns.cpp
   core/CreateTessels.cpp
   core/CreateExtruded.cpp
-  core/TestGeoManager.cpp)
+  core/TestGeoManager.cpp
+  )
 
 if(VECGEOM_USE_INDEXEDNAVSTATES)
   list(APPEND TEST_EXECUTABLES_CORE core/TestNavigationState.cpp)
+endif()
+
+if (VECGEOM_USE_NAVINDEX OR VECGEOM_USE_NAVTUPLE)
+  list(APPEND TEST_EXECUTABLES_CORE surfaces/testLogic.cpp)
+  list(APPEND TEST_EXECUTABLES_CORE surfaces/testEM3.cpp)
+  list(APPEND TEST_EXECUTABLES_CORE surfaces/testTubeSurfaces.cpp)
+  list(APPEND TEST_EXECUTABLES_CORE surfaces/testTrdSurfaces.cpp)
+  list(APPEND TEST_EXECUTABLES_CORE surfaces/testEmbedding.cpp)
+
+  if (VECGEOM_GDML)
+    get_files_in_directory("${CMAKE_SOURCE_DIR}/test/gdml/gdmls/unit_tests" SURFACE_MODEL_TESTS)
+    if (VECGEOM_ENABLE_CUDA)
+      add_executable(testRaytracing surfaces/testRaytracing.cpp surfaces/testRaytracing.cu)
+      target_link_libraries(testRaytracing PUBLIC vecgeomcuda_static vgdml)
+      add_test(NAME testRaytracing COMMAND testRaytracing -gdml_name ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
+      add_tests_for_files(testRaytracing COMMAND testRaytracing -nrays 100000 -mmunit 0.1 -debug 1 -ongpu 1 -accept_zeros 1 -test_bvh 1 -gdml_name GEOMS ${SURFACE_MODEL_TESTS})
+      add_executable(testBVH surfaces/testBVH.cpp)
+      target_link_libraries(testBVH PUBLIC vecgeomcuda_static vgdml)
+    else()
+      add_executable(testRaytracing surfaces/testRaytracing.cpp)
+      target_link_libraries(testRaytracing PUBLIC vgdml)
+      add_test(NAME testRaytracing COMMAND testRaytracing -ongpu 0 -gdml_name ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
+      add_tests_for_files(testRaytracing COMMAND testRaytracing -nrays 100000 -mmunit 0.1 -debug 1 -ongpu 0 -accept_zeros 1 -test_bvh 1 -gdml_name GEOMS ${SURFACE_MODEL_TESTS})
+      add_executable(testBVH surfaces/testBVH.cpp)
+      target_link_libraries(testBVH PUBLIC vgdml)
+    endif()
+  endif()
+
+  if (VECGEOM_ENABLE_CUDA AND VECGEOM_GDML)
+    add_executable(testCUDA surfaces/testCUDA.cpp surfaces/testCUDA.cu)
+    target_link_libraries(testCUDA PUBLIC vecgeomcuda_static vgdml)
+    add_test(NAME testCUDA COMMAND testCUDA)
+  endif()
 endif()
 
 build_executables("${TEST_EXECUTABLES_CORE}")

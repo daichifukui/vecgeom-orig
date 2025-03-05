@@ -106,6 +106,10 @@ public:
   PolyconeHistorical *GetOriginalParameters() const { return fPolycone.GetOriginalParameters(); }
 
   VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  virtual ESolidType GetType() const override { return ESolidType::polycone; }
+
+  VECCORE_ATT_HOST_DEVICE
   PolyconeStruct<Precision> const &GetStruct() const { return fPolycone; }
   VECCORE_ATT_HOST_DEVICE
   unsigned int GetNz() const { return fPolycone.fNz; }
@@ -138,6 +142,18 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   Precision GetZAtPlane(int index) const { return fPolycone.GetZAtPlane(index); }
+
+  VECCORE_ATT_HOST_DEVICE
+  Precision GetRmin1AtSection(int index) const { return fPolycone.GetRmin1AtSection(index); }
+
+  VECCORE_ATT_HOST_DEVICE
+  Precision GetRmax1AtSection(int index) const { return fPolycone.GetRmax1AtSection(index); }
+
+  VECCORE_ATT_HOST_DEVICE
+  Precision GetRmin2AtSection(int index) const { return fPolycone.GetRmin2AtSection(index); }
+
+  VECCORE_ATT_HOST_DEVICE
+  Precision GetRmax2AtSection(int index) const { return fPolycone.GetRmax2AtSection(index); }
 
   Precision Capacity() const override
   {

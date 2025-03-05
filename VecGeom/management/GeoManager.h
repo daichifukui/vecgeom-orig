@@ -19,10 +19,11 @@
 #include <map>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
+inline namespace VECGEOM_IMPL_NAMESPACE {
 class UnplacedScaledShape;
 class Scale3D;
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * @brief A class serving as central registry for VecGeom geometries.
@@ -42,10 +43,11 @@ private:
   std::map<unsigned int, VPlacedVolume *> fPlacedVolumesMap;
   std::map<unsigned int, LogicalVolume *> fLogicalVolumesMap;
   std::map<VPlacedVolume const *, unsigned int> fVolumeToIndexMap;
-  std::vector<LogicalVolume*> fLogicalVolumesArray;
-  int fMaxDepth   = 0;     // maximum geometry depth
-  int fCacheDepth = 0;     // caching level for global transformations (0 = cache all)_
-  bool fIsClosed  = false; // geometry closed flag
+  std::vector<LogicalVolume *> fLogicalVolumesArray;
+  int fMaxDepth    = 0;     // maximum geometry depth
+  int fCacheDepth  = 0;     // caching level for global transformations (0 = cache all)_
+  int fMinPerScene = 1000;  // minimum number of touchables to trigger scene creation in tuple mode
+  bool fIsClosed   = false; // geometry closed flag
 
   /// Traverses the geometry tree of placed volumes and applies injected Visitor.
   template <typename Visitor>
@@ -92,6 +94,12 @@ public:
    */
   bool IsClosed() const { return fIsClosed; }
 
+  /**
+   * @brief Create a Index Hierarchy object
+   */
+  void CreateIndexHierarchy() const;
+  bool CheckIndexHierarchy() const;
+
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
   /// A factory template for unplaced shapes.
   template <typename UnplacedShape_t, typename... ArgTypes>
@@ -99,9 +107,10 @@ public:
 
   /// A factory for unplaced scaled shapes
   template <typename BaseShape_t, typename... ArgTypes>
-  static UnplacedScaledShape *MakeScaledInstance(const Scale3D &scale, ArgTypes... args)
+  static VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape *MakeScaledInstance(const VECGEOM_IMPL_NAMESPACE::Scale3D &scale,
+                                                                         ArgTypes... args)
   {
-    return Maker<UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
+    return Maker<VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
   }
 #endif
   /** Compactify memory space used by VecGeom geometry objects.
@@ -187,6 +196,8 @@ public:
 
   void RegisterLogicalVolume(LogicalVolume *const logical_volume);
 
+  void SetMinPerScene(int touchables) { fMinPerScene = touchables; }
+
   void DeregisterPlacedVolume(const int id);
 
   void DeregisterLogicalVolume(const int id);
@@ -202,10 +213,7 @@ public:
    */
   VPlacedVolume *FindPlacedVolume(char const *const label);
 
-  VECGEOM_FORCE_INLINE VPlacedVolume *GetPlacedVolume(const uint id)
-  {
-    return &gCompactPlacedVolBuffer[id];
-  }
+  VECGEOM_FORCE_INLINE VPlacedVolume *GetPlacedVolume(const uint id) const { return &gCompactPlacedVolBuffer[id]; }
 
   /**
    * \return Volume with passed id, or NULL is the id wasn't found.
@@ -218,10 +226,7 @@ public:
    */
   LogicalVolume *FindLogicalVolume(char const *const label);
 
-  VECGEOM_FORCE_INLINE LogicalVolume *GetLogicalVolume(const uint id)
-  {
-    return fLogicalVolumesArray[id];
-  }
+  VECGEOM_FORCE_INLINE LogicalVolume *GetLogicalVolume(const uint id) const { return fLogicalVolumesArray[id]; }
 
   /**
    * \return Id of logical volume with passed label, or -1 if not found
@@ -257,8 +262,9 @@ public:
   size_t GetTotalNodeCount() const { return fTotalNodeCount; }
 
   /// Creates the navigation index table, caching global transformations down to a given geometry depth
-#ifdef VECGEOM_USE_NAVINDEX
-  bool MakeNavIndexTable(int depth_limit = 0, bool validate = false) const;
+  /// min_per_scene is the minimum number of touchables to trigger scene creation for navigation tuples
+#if defined(VECGEOM_USE_NAVINDEX) || defined(VECGEOM_USE_NAVTUPLE)
+  bool MakeNavIndexTable(int depth_limit = 0, int min_per_scene = 1000, bool validate = true) const;
 #endif
 
 private:
@@ -312,7 +318,6 @@ UnplacedShape_t *GeoManager::MakeInstance(Argtypes... args)
   return Maker<UnplacedShape_t>::MakeInstance(args...);
 }
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_GEOMANAGER_H_

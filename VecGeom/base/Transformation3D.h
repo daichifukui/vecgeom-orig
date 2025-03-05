@@ -147,7 +147,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Transformation3D operator*(Transformation3D const &tf);
+  Transformation3D operator*(Transformation3D const &tf) const;
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -259,6 +259,15 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   bool IsIdentity() const { return fIdentity; }
+
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  bool IsXYRotation() const
+  {
+    return (fHasRotation && (std::abs(rzx_) < vecgeom::kTolerance) && (std::abs(rzy_) < vecgeom::kTolerance) &&
+            (std::abs(rxz_) < vecgeom::kTolerance) && (std::abs(ryz_) < vecgeom::kTolerance) &&
+            (std::abs(rzz_ - Precision(1.)) < vecgeom::kTolerance));
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -504,10 +513,7 @@ public:
   // Utility and CUDA
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const
-  {
-    return DevicePtr<cuda::Transformation3D>::SizeOf();
-  }
+  size_t DeviceSizeOf() const { return DevicePtr<cuda::Transformation3D>::SizeOf(); }
   DevicePtr<cuda::Transformation3D> CopyToGpu() const;
   DevicePtr<cuda::Transformation3D> CopyToGpu(DevicePtr<cuda::Transformation3D> const gpu_ptr) const;
   static void CopyManyToGpu(const std::vector<Transformation3D const *> &trafos,
@@ -525,30 +531,8 @@ public:
 
 }; // End class Transformation3D
 
-/*
 VECCORE_ATT_HOST_DEVICE
-Transformation3D::Transformation3D(Transformation3D const &other)
-    : fIdentity(false), fHasRotation(false), fHasTranslation(false)
-{
-  *this = other;
-}
-
-VECCORE_ATT_HOST_DEVICE
-Transformation3D &Transformation3D::operator=(Transformation3D const &rhs)
-{
-  copy(rhs.fTranslation, rhs.fTranslation + 3, fTranslation);
-  copy(rhs.fRotation, rhs.fRotation + 9, fRotation);
-  fIdentity       = rhs.fIdentity;
-  fHasTranslation = rhs.fHasTranslation;
-  fHasRotation    = rhs.fHasRotation;
-  return *this;
-}
-*/
-VECCORE_ATT_HOST_DEVICE
-bool Transformation3D::operator==(Transformation3D const &rhs) const
-{
-  return equal(&tx_, &tx_ + 12, &rhs.tx_);
-}
+bool Transformation3D::operator==(Transformation3D const &rhs) const { return equal(&tx_, &tx_ + 12, &rhs.tx_); }
 
 /**
  * Rotates a vector to this transformation's frame of reference.
@@ -679,7 +663,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<InputType> Transformation3
 
 VECCORE_ATT_HOST_DEVICE
 VECGEOM_FORCE_INLINE
-Transformation3D Transformation3D::operator*(Transformation3D const &rhs)
+Transformation3D Transformation3D::operator*(Transformation3D const &rhs) const
 {
   if (rhs.fIdentity) return Transformation3D(*this);
   return Transformation3D(tx_ * rhs.rxx_ + ty_ * rhs.ryx_ + tz_ * rhs.rzx_ + rhs.tx_, // tx

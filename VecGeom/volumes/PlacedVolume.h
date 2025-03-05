@@ -27,11 +27,11 @@ struct kCudaType<const cxx::VPlacedVolume *> {
   using type_t = const cuda::VPlacedVolume *;
 };
 #endif
+class GeoManager;
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedBox;
-class GeoManager;
 
 /*!
  * \brief A placed volume is a positioned logical volume.
@@ -51,7 +51,7 @@ class GeoManager;
  * far this is done or not.
  */
 class VPlacedVolume {
-  friend class GeoManager;
+  friend class vecgeom::GeoManager;
 
 private:
   unsigned int id_;  ///< Integer id
@@ -123,7 +123,7 @@ public:
   VECGEOM_FORCE_INLINE
   unsigned int id() const { return id_; }
 
-  /// Returns copy number.
+  /// Returns id of this placed volume in the mother volume list of daughters.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   int GetChildId() const { return ichild_; }

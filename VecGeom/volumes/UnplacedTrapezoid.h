@@ -366,11 +366,15 @@ public:
   VECGEOM_FORCE_INLINE
   Precision GetAlpha2() const { return vecCore::math::ATan(fTrap.fTanAlpha2); }
 
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  virtual ESolidType GetType() const override { return ESolidType::trapezoid; }
+
   // The next functions force upon the user insider knowledge about how the side planes should be used
   VECCORE_ATT_HOST_DEVICE
   TrapezoidStruct<Precision> const &GetStruct() const { return fTrap; }
 
-  // #ifndef VECGEOM_PLANESHELL_DISABLE
+  // #ifdef VECGEOM_PLANESHELL
   //   VECCORE_ATT_HOST_DEVICE
   //   VECGEOM_FORCE_INLINE
   //   PlaneShell<4,Precision> const *GetPlanes() const { return fTrap.GetPlanes(); }
@@ -403,7 +407,7 @@ private:
   bool MakePlanes();
 
 /// \brief Construct the four side planes from input corner points
-#ifndef VECGEOM_PLANESHELL_DISABLE
+#ifdef VECGEOM_PLANESHELL
   VECCORE_ATT_HOST_DEVICE
   bool MakeAPlane(Vector3D<Precision> const &p1, Vector3D<Precision> const &p2, Vector3D<Precision> const &p3,
                   Vector3D<Precision> const &p4, unsigned int iplane);

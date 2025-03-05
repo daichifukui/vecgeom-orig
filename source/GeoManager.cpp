@@ -6,6 +6,7 @@
 
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/NavIndexTable.h"
+#include "VecGeom/management/Logger.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/management/ABBoxManager.h"
@@ -14,6 +15,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoVisitor.h"
 #include "VecGeom/management/Logger.h"
+#include <VecGeom/volumes/VolumeTree.h>
 
 #include <dlfcn.h>
 #include <stdio.h>
@@ -21,9 +23,9 @@
 #include <vector>
 #include <set>
 #include <functional>
+#include <iomanip>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VPlacedVolume *GeoManager::gCompactPlacedVolBuffer = nullptr;
 NavIndex_t *GeoManager::gNavIndex                  = nullptr;
@@ -70,6 +72,7 @@ void GeoManager::DeregisterPlacedVolume(const int id)
 
 void GeoManager::CompactifyMemory()
 {
+  using UnplacedScaledShape = cxx::UnplacedScaledShape;
   // this function will compactify the memory a-posteriori
   // it might be worth investigating other methods that do this directly
   // ( for instance via specialized allocators )
@@ -213,39 +216,133 @@ void GeoManager::CloseGeometry()
 
   // Initialize the Logical Volumes array for efficient access by index
   fLogicalVolumesArray.resize(GetRegisteredVolumesCount());
-  for(uint i=0; i<GetRegisteredVolumesCount(); i++)
-  {
+  for (uint i = 0; i < GetRegisteredVolumesCount(); i++) {
     fLogicalVolumesArray[i] = fLogicalVolumesMap[i];
   }
 
   CompactifyMemory();
-  vecgeom::ABBoxManager::Instance().InitABBoxesForCompleteGeometry();
+  vecgeom::ABBoxManager<Precision>::Instance().InitABBoxesForCompleteGeometry();
+  CreateIndexHierarchy();
+  VolumeTree::Instance().fValid = true;
+
+  // if (CheckIndexHierarchy())
+  //   VolumeTree::Instance().fValid = true;
+  // else
+  //   VECGEOM_LOG(critical) << "Could not validate index hierarchy";
   fIsClosed = true;
 
-#ifdef VECGEOM_USE_NAVINDEX
+#if defined(VECGEOM_USE_NAVINDEX) || defined(VECGEOM_USE_NAVTUPLE)
   if (fCacheDepth == 0 || fCacheDepth > fMaxDepth) fCacheDepth = fMaxDepth;
-  MakeNavIndexTable(fCacheDepth);
-  // auto pretty_bytes = [](unsigned int bytes) {
-  //   char buf[50];
-  //   const char *suffixes[7] = {"Bytes", "KB", "MB", "GB", "TB", "PB", "EB"};
-  //   uint s                  = 0; // which suffix to use
-  //   double count            = bytes;
-  //   while (count >= 1024 && s++ < 7)
-  //     count /= 1024;
-
-  //   if (count - std::floor(count) == 0.0)
-  //     sprintf(buf, "%d %s", (int)count, suffixes[s]);
-  //   else
-  //     sprintf(buf, "%.1f %s", count, suffixes[s]);
-  //   std::string sbytes = buf;
-  //   return sbytes;
-  // };
-  // std::cerr << "\n============================================================================\n"
-  //           << "  Geometry closed in navigation index mode. The table size is "
-  //           << pretty_bytes(NavIndexTable::Instance()->GetTableSize()) << "\n  Transformation caching depth is "
-  //           << fCacheDepth << "\n"
-  //           << "============================================================================\n\n";
+  bool success = MakeNavIndexTable(fCacheDepth, fMinPerScene);
+  if (!success) {
+    VECGEOM_LOG(critical) << "GeoManager::CloseGeometry: The navigation table has errors";
+  }
 #endif
+}
+
+void GeoManager::CreateIndexHierarchy() const
+{
+  // Loop all defined logical volumes by index
+  auto &volTree = VolumeTree::Instance();
+  int nvol      = GetRegisteredVolumesCount();
+  int nplaced   = GetPlacedVolumesCount();
+
+  // Count number of PlacedId needed for children
+  int nplaced_children = 0;
+  for (int ivol = 0; ivol < nvol; ++ivol) {
+    auto lvol = GetLogicalVolume(ivol);
+    nplaced_children += lvol->GetDaughters().size();
+  }
+  if (nplaced_children > nplaced) {
+    VECGEOM_LOG(critical) << "Too many children placed volumes\n";
+  }
+  volTree.Allocate(nvol, nplaced, nplaced_children);
+  PlacedId *children = volTree.fChildren;
+
+  // Fill the logical volumes
+  for (int ivol = 0; ivol < nvol; ++ivol) {
+    auto lvol       = GetLogicalVolume(ivol);
+    auto solid_type = lvol->GetUnplacedVolume()->GetType();
+    assert(int(lvol->id()) == ivol); // id must be the index in the list
+    int nchildren = lvol->GetDaughters().size();
+    volTree.fLogical[ivol].Set(ivol, solid_type, nchildren, children);
+    children += nchildren;
+    assert(ivol == volTree.fLogical[ivol].fId && nchildren == volTree.fLogical[ivol].fNplaced);
+  }
+
+  // Fill the placed volumes
+  for (int iplaced = 0; iplaced < nplaced; ++iplaced) {
+    auto pvol = GetPlacedVolume(iplaced);
+    assert(int(pvol->id()) == iplaced); // id must be the index in the list
+    auto lvol = pvol->GetLogicalVolume();
+    int ivol  = lvol->id();
+    volTree.fPlaced[iplaced].Set(iplaced, pvol->GetCopyNo(), pvol->GetChildId(), volTree.fLogical[ivol]);
+  }
+
+  // Fill the children placed volumes
+  for (int ivol = 0; ivol < nvol; ++ivol) {
+    auto lvol = GetLogicalVolume(ivol);
+    for (size_t i = 0; i < lvol->GetDaughters().size(); ++i) {
+      int iplaced                         = (lvol->GetDaughters())[i]->id();
+      volTree.fLogical[ivol].fChildren[i] = volTree.fPlaced[iplaced];
+    }
+  }
+
+  // Set the world placed id
+  assert(fWorld);
+  volTree.fWorld = volTree.fPlaced[fWorld->id()];
+  VECGEOM_LOG(info) << "VolumeTree size is " << std::setprecision(5) << float(volTree.GetSize()) / (1024 * 1024)
+                    << " MBytes";
+}
+
+bool GeoManager::CheckIndexHierarchy() const
+{
+  auto &volTree = VolumeTree::Instance();
+  typedef std::function<bool(VPlacedVolume const *, PlacedId const &, NavStatePath *)> funcCheck_t;
+  funcCheck_t visitAndCheck = [&](VPlacedVolume const *pvol, PlacedId const &plvol, NavStatePath *state) {
+    // reset vol_visited before calling first time
+    state->Push(pvol);
+    auto lvol = pvol->GetLogicalVolume();
+    int ivol  = lvol->id();
+    assert(lvol == GetLogicalVolume(ivol));
+    int nchildren = lvol->GetDaughters().size();
+    int iplaced   = pvol->id();
+    assert(pvol == GetPlacedVolume(iplaced));
+    int ichild = pvol->GetChildId();
+    int icopy  = pvol->GetCopyNo();
+    // check the corresponding index elements
+    auto const &placed_id = volTree.fPlaced[iplaced];
+    bool success          = placed_id == plvol;
+    success &= placed_id.fId == iplaced;
+    success &= placed_id.fCopyNo == icopy;
+    success &= placed_id.fChildId == ichild;
+    auto const &logical_id = placed_id.fVolume;
+    success &= (logical_id.fId == ivol);
+    success &= logical_id.fNplaced == nchildren;
+    if (!success) {
+      VECGEOM_LOG(error) << "error for state: ";
+      state->Print();
+      success = placed_id == plvol;
+      success &= placed_id.fId == iplaced;
+      success &= placed_id.fCopyNo == icopy;
+      success &= placed_id.fChildId == ichild;
+      success &= (logical_id.fId == ivol);
+      success &= logical_id.fNplaced == nchildren;
+      return false;
+    }
+
+    for (int i = 0; i < nchildren; ++i) {
+      success = visitAndCheck(pvol->GetDaughters().operator[](i), placed_id.fVolume.fChildren[i], state);
+      if (!success) return false;
+    }
+    state->Pop();
+    return true;
+  };
+
+  NavStatePath *state = NavStatePath::MakeInstance(fMaxDepth);
+  auto success        = visitAndCheck(GeoManager::Instance().GetWorld(), volTree.fWorld, state);
+  if (!success) VECGEOM_LOG(critical) << "GeoMAnager::CheckIndexHierarchy failed";
+  return success;
 }
 
 void GeoManager::LoadGeometryFromSharedLib(std::string libname, bool close)
@@ -300,8 +397,8 @@ VPlacedVolume *GeoManager::FindPlacedVolume(char const *const label)
       } else {
         if (!multiple) {
           multiple = true;
-          std::cerr << "GeoManager::FindPlacedVolume: Multiple logical volumes with identifier \""
-                    << label << "\" found: [" << output->id() << "], ";
+          std::cerr << "GeoManager::FindPlacedVolume: Multiple logical volumes with identifier \"" << label
+                    << "\" found: [" << output->id() << "], ";
         } else {
           std::cerr << ", ";
         }
@@ -334,8 +431,8 @@ LogicalVolume *GeoManager::FindLogicalVolume(char const *const label)
       } else {
         if (!multiple) {
           multiple = true;
-          std::cerr << "GeoManager::FindLogicalVolume: Multiple logical volumes with identifier \""
-                    << label << "\" found: [" << output->id() << "], ";
+          std::cerr << "GeoManager::FindLogicalVolume: Multiple logical volumes with identifier \"" << label
+                    << "\" found: [" << output->id() << "], ";
         } else {
           std::cerr << ", ";
         }
@@ -384,14 +481,14 @@ void GeoManager::Clear()
   }
 }
 
-#ifdef VECGEOM_USE_NAVINDEX
-bool GeoManager::MakeNavIndexTable(int depth_limit, bool validate) const
+#if defined(VECGEOM_USE_NAVINDEX) || defined(VECGEOM_USE_NAVTUPLE)
+bool GeoManager::MakeNavIndexTable(int depth_limit, int min_per_scene, bool validate) const
 {
   if (gNavIndex) {
     std::cerr << "=== GeoManager::MakeNavIndexTable: navigation table already created\n";
     return false;
   }
-  bool success = NavIndexTable::Instance()->CreateTable(GetWorld(), getMaxDepth(), depth_limit);
+  bool success = NavIndexTable::Instance()->CreateTable(GetWorld(), getMaxDepth(), depth_limit, min_per_scene);
   if (success) {
     gNavIndex = NavIndexTable::Instance()->GetTable();
     NavIndexTable::Instance()->SetVolumeBuffer(gCompactPlacedVolBuffer);
@@ -460,5 +557,4 @@ __attribute__((noinline)) void GeoManager::getAllPathForLogicalVolume(LogicalVol
 template void GeoManager::getAllPathForLogicalVolume(LogicalVolume const *lvol, std::list<NavigationState *> &c) const;
 template void GeoManager::getAllPathForLogicalVolume(LogicalVolume const *lvol,
                                                      std::vector<NavigationState *> &c) const;
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

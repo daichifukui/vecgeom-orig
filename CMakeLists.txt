@@ -123,78 +123,95 @@ enum_option(VECGEOM_BACKEND DOC "Vector backend API to be used"
   VALUES ${VECGEOM_BACKENDS}
   CASE_INSENSITIVE)
 
-# Case adjustment because pass to VecCore components is
-if(VECGEOM_BACKEND STREQUAL "scalar")
-  set(VECGEOM_BACKEND "Scalar")
-elseif(VECGEOM_BACKEND STREQUAL "vc")
-  set(VECGEOM_BACKEND "Vc")
-endif()
-
-# Configure backend for export to VecGeom's Config.h and setting up VecCore
-string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
-set(VECGEOM_${_BACKEND_UP} True)
-message(STATUS "Configuring with ${VECGEOM_BACKEND} backend")
-
-if("${VECGEOM_BACKEND}" STREQUAL "Vc")
-  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${VECGEOM_BACKEND})
-endif()
-
-# - Core
+# External dependencies
 option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
-# Check/Store an internal variable to check if we switch between builtin/external
-# - If we switch from builtin -> external, then we must reset VecCore_DIR later.
-# State might have changed...
-if(NOT (__BUILTIN_VECCORE_LAST STREQUAL VECGEOM_BUILTIN_VECCORE))
-  if(NOT VECGEOM_BUILTIN_VECCORE)
-    set(__BUILTIN_VECCORE_DISABLED ON)
-  endif()
-endif()
-set(__BUILTIN_VECCORE_LAST ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
-
-# - Precision
-option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
-
-option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
-cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "VECGEOM_ENABLE_CUDA" OFF)
-
-if(VECGEOM_ENABLE_CUDA)
-  enable_language(CUDA)
-  # Keep these checks coherent with the C++ compiler/standard
-  if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
-    if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 11)
-      message(FATAL_ERROR "CUDA 11 or newer required, found '${CMAKE_CUDA_COMPILER_VERSION}'")
-    endif()
-  else()
-    message(WARNING "Unsupported CUDA compiler '${CMAKE_CUDA_COMPILER_VERSION}', build will likely fail")
-  endif()
-  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
-endif()
-
-option(VECGEOM_NO_SPECIALIZATION "Disable specialization of volumes." ON)
-if((NOT VECGEOM_NO_SPECIALIZATION) AND VECGEOM_ENABLE_CUDA)
-  message(STATUS "Forcing VECGEOM_NO_SPECIALIZATION to ON (required by VECGEOM_ENABLE_CUDA=ON)")
-  set(VECGEOM_NO_SPECIALIZATION ON CACHE BOOL "Disable specialization of volumes." FORCE)
-endif()
-option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
-option(VECGEOM_QUADRILATERAL_ACCELERATION "Enable SIMD vectorization when looping over quadrilaterals (in Polyhedron)." ON)
-option(VECGEOM_DISTANCE_DEBUG "Enable comparison of calculated distances againt ROOT/Geant4 behind the scenes" OFF)
-option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
-option(VECGEOM_USE_CACHED_TRANSFORMATIONS "Use cached transformations in navigation states" OFF)
-option(VECGEOM_USE_INDEXEDNAVSTATES "Use indices rather than volume pointers in NavigationState objects" ON)
-
-option(VECGEOM_USE_NAVINDEX "Use navigation index table and states" OFF)
-if((NOT VECGEOM_USE_NAVINDEX) AND VECGEOM_ENABLE_CUDA)
-  message(STATUS "Forcing VECGEOM_USE_NAVINDEX to ON (required by VECGEOM_ENABLE_CUDA=ON)")
-  set(VECGEOM_USE_NAVINDEX ON CACHE BOOL "Use navigation index table and states" FORCE)
-  set(VECGEOM_USE_INDEXEDNAVSTATES ON CACHE BOOL "Use indices rather than volume pointers in NavigationState objects" FORCE)
-endif()
-
-option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" OFF)
-option(VECGEOM_GDMLDEBUG "Enable additional debug information in GDML module" OFF)
-
 option(VECGEOM_EMBREE "Enable Intel Embree" OFF)
+option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
+option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" OFF)
 
+# Implementation options
+option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
+option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
+option(VECGEOM_USE_SURF "Enable surface model navigation on GPU" ON)
+
+# Precision and accuracy
+option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
 option(VECGEOM_FAST_MATH "Enable the -ffast-math compiler option in Release builds" OFF)
+
+# Quad acceleration requires VC
+cmake_dependent_option(VECGEOM_QUADRILATERAL_ACCELERATION
+  "Enable SIMD vectorization when looping over quadrilaterals (in Polyhedron)."
+  ON
+  "VECGEOM_VC"
+  OFF
+)
+
+# Special cuda-dependent volume specialization
+cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION
+  "Use specialized volumes for CUDA."
+  OFF
+  "VECGEOM_ENABLE_CUDA"
+  OFF
+)
+# CUDA cannot specialize most volumes
+cmake_dependent_option(VECGEOM_NO_SPECIALIZATION
+  "Disable specialization of volumes"
+  ON
+  "NOT VECGEOM_ENABLE_CUDA"
+  ON
+)
+
+# BVH option is only for surface geometry
+cmake_dependent_option(VECGEOM_BVH_SINGLE
+  "Enable using single precision for BVH traversal"
+  OFF
+  "VECGEOM_SURF"
+  OFF
+)
+
+# Navigation state may be:
+# - TUPLE: required for CUDA or surface models
+# - INDEX
+# - PATH: allows "cached transformation" option, "index option
+# Navigation tuple is REQUIRED for CUDA or SURFACE models
+cmake_dependent_option(VECGEOM_USE_NAVTUPLE
+  "Use navigation index table with tuple states"
+  OFF
+  "NOT VECGEOM_ENABLE_CUDA;NOT VECGEOM_USE_SURF"
+  ON
+)
+# Navigation index may be used if VECGEOM_USE_NAVTUPLE is not required
+cmake_dependent_option(VECGEOM_USE_NAVINDEX
+  "Use navigation index table and states"
+  OFF
+  "NOT VECGEOM_USE_NAVTUPLE"
+  ON
+)
+cmake_dependent_option(VECGEOM_USE_CACHED_TRANSFORMATIONS
+  "Use cached transformations in NavStatePath"
+  OFF
+  "NOT VECGEOM_USE_NAVINDEX; NOT VECGEOM_USE_NAVTUPLE"
+  OFF
+)
+cmake_dependent_option(VECGEOM_USE_INDEXEDNAVSTATES
+  "Use indices rather than volume pointers in NavStatePath"
+  ON
+  "NOT VECGEOM_USE_NAVINDEX; NOT VECGEOM_USE_NAVTUPLE"
+  ON
+)
+
+if(VECGEOM_USE_NAVTUPLE)
+  set(VECGEOM_NAVTUPLE_MAXDEPTH "4" CACHE STRING "Maximum depth of navigation tuple states")
+  message(STATUS "Enabled navigation state tuple navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
+elseif(VECGEOM_USE_NAVINDEX)
+  message(STATUS "Enabled navigation state index navigation")
+endif()
+
+if(VECGEOM_BVH_SINGLE)
+  message(STATUS "BVH navigation using single precision")
+else()
+  message(STATUS "BVH navigation using double precision")
+endif()
 
 ################################################################################
 # - Testing, unit, coverage, benchmarking, validation etc
@@ -205,26 +222,55 @@ include(CTest)
 cmake_dependent_option(VECGEOM_ROOT "Enable testing using ROOT" OFF "BUILD_TESTING" OFF)
 cmake_dependent_option(VECGEOM_GEANT4 "Enable testing using Geant4" OFF "BUILD_TESTING" OFF)
 
-cmake_dependent_option(VECGEOM_TEST_BENCHMARK "Enable benchmark/performance tests" OFF "BUILD_TESTING" OFF)
-cmake_dependent_option(VECGEOM_TEST_VALIDATION "Enable validation tests from CMS geometry" OFF "BUILD_TESTING" OFF)
+# Debug options
+cmake_dependent_option(VECGEOM_DISTANCE_DEBUG
+  "Enable comparison of calculated distances againt ROOT/Geant4 behind the scenes"
+  OFF
+  "VECGEOM_ROOT;VECGEOM_GEANT4"
+  OFF
+)
+cmake_dependent_option(VECGEOM_GDMLDEBUG
+  "Enable additional debug information in GDML module"
+  OFF
+  "VECGEOM_GDML"
+  OFF
+)
+
+cmake_dependent_option(VECGEOM_TEST_BENCHMARK
+  "Enable benchmark/performance tests" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_TEST_VALIDATION
+  "Enable validation tests from CMS geometry" OFF "BUILD_TESTING" OFF)
 
 # Static tests build/use clang-tidy, so require compile commands for VecGeom to be exported
-cmake_dependent_option(VECGEOM_TEST_STATIC_ANALYSIS "Enable static analysis tests on VecGeom" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_TEST_STATIC_ANALYSIS
+  "Enable static analysis tests on VecGeom" OFF "BUILD_TESTING" OFF)
 if(VECGEOM_TEST_STATIC_ANALYSIS)
   # static analysis test uses compile commands to run clang-tidy
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
 
 # Thought to now be obsolete
-cmake_dependent_option(VECGEOM_TEST_VTUNE "Enable use of Intel Vtune for profiling tests" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_TEST_VTUNE
+  "Enable use of Intel Vtune for profiling tests" OFF "BUILD_TESTING" OFF)
 
 # TODO: not completely set up. Will build VG+tests with correct flags/links, but no report gen.
-cmake_dependent_option(VECGEOM_TEST_COVERAGE "Enable coverage testing flags" OFF "BUILD_TESTING" OFF)
+cmake_dependent_option(VECGEOM_TEST_COVERAGE
+  "Enable coverage testing flags" OFF "BUILD_TESTING" OFF)
 
 
 ################################################################################
 # Minimum version of VecCore we need.
 set(VecCore_VERSION "0.8.2")
+
+# Check/Store an internal variable to check if we switch between builtin/external
+# - If we switch from builtin -> external, then we must reset VecCore_DIR later.
+# State might have changed...
+if(NOT (__BUILTIN_VECCORE_LAST STREQUAL VECGEOM_BUILTIN_VECCORE))
+  if(NOT VECGEOM_BUILTIN_VECCORE)
+    set(__BUILTIN_VECCORE_DISABLED ON)
+  endif()
+endif()
+set(__BUILTIN_VECCORE_LAST ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
 
 # Enable/Disable build/use of builtin veccore
 if(VECGEOM_BUILTIN_VECCORE)
@@ -235,6 +281,21 @@ elseif(__BUILTIN_VECCORE_DISABLED)
   if(__vcd_is_builtin EQUAL 0)
     unset(VecCore_DIR CACHE)
   endif()
+endif()
+
+# Case adjustment because pass to VecCore components is
+if(VECGEOM_BACKEND STREQUAL "scalar")
+  set(VECGEOM_BACKEND "Scalar")
+elseif(VECGEOM_BACKEND STREQUAL "vc")
+  set(VECGEOM_BACKEND "Vc")
+endif()
+message(STATUS "Configuring with ${VECGEOM_BACKEND} backend")
+
+if(VECGEOM_BACKEND STREQUAL "Vc")
+  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${VECGEOM_BACKEND})
+endif()
+if(VECGEOM_ENABLE_CUDA)
+  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
 endif()
 
 # Find VecCore with selected components turned on (CUDA and backend)
@@ -351,6 +412,16 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${VECGEOM_CXX_FLAGS} ${VECGEOM_COMPILATI
 # - CUDA Compiler Flags/Settings for each build type
 #
 if(VECGEOM_ENABLE_CUDA)
+  enable_language(CUDA)
+  # Keep these checks coherent with the C++ compiler/standard
+  if(CMAKE_CUDA_COMPILER_ID STREQUAL "NVIDIA")
+    if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 11)
+      message(FATAL_ERROR "CUDA 11 or newer required, found '${CMAKE_CUDA_COMPILER_VERSION}'")
+    endif()
+  else()
+    message(WARNING "Unsupported CUDA compiler '${CMAKE_CUDA_COMPILER_VERSION}', build will likely fail")
+  endif()
+
   if(NOT DEFINED CMAKE_CUDA_STANDARD)
     vecgeom_set_default(CMAKE_CUDA_STANDARD ${CMAKE_CXX_STANDARD})
   endif()
@@ -530,6 +601,8 @@ set(VECGEOM_CPPONLY_SRCS
   source/Logger.cpp
   source/LoggerMessage.cpp
   source/LoggerTypes.cpp
+  VecGeom/surfaces/cpp/LogicHelper.cpp
+  VecGeom/surfaces/cpp/BrepHelper.cpp
 )
 
 if(VECGEOM_EMBREE)
@@ -607,6 +680,11 @@ math(EXPR _temp_version
 )
 string(SUBSTRING "${_temp_version}" 3 -1 _temp_version)
 set(VECGEOM_HEX_VERSION "0x${_temp_version}")
+
+# Configure backend for export to VecGeom's Config.h and setting up VecCore
+# NOTE: this sets VECGEOM_VC or VECGEOM_SCALAR
+string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
+set(VECGEOM_${_BACKEND_UP} TRUE)
 
 # - Configure settings and version headers
 configure_file(VecGeom/base/Config.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h @ONLY)

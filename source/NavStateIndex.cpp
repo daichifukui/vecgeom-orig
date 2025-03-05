@@ -30,6 +30,23 @@ void NavStateIndex::DeltaTransformation(NavStateIndex const &other, Transformati
   delta.FixZeroes();
 }
 
+template <typename Real_t>
+VECCORE_ATT_HOST_DEVICE void NavStateIndex::DeltaTransformation(NavStateIndex const &other,
+                                                                Transformation3DMP<Real_t> &delta) const
+{
+  Transformation3DMP<Real_t> g2;
+  Transformation3DMP<Real_t> g1;
+  other.TopMatrix(g2);
+  this->TopMatrix(g1);
+  delta = g1.Inverse();
+  // Trans/rot properties already correctly set
+  // g2.SetProperties();
+  // delta.SetProperties();
+  delta.FixZeroes();
+  delta.MultiplyFromRight(g2);
+  delta.FixZeroes();
+}
+
 void NavStateIndex::GetPathAsListOfIndices(std::list<uint> &indices) const
 {
   indices.clear();
@@ -39,7 +56,7 @@ void NavStateIndex::GetPathAsListOfIndices(std::list<uint> &indices) const
   while (nav_ind > 1) {
     auto pvol = TopImpl(nav_ind);
     indices.push_front(pvol->GetChildId());
-    nav_ind = PopImpl(nav_ind);
+    PopImpl(nav_ind);
   }
   // Paths start always with 0
   indices.push_front(0);
@@ -49,11 +66,11 @@ VECCORE_ATT_HOST_DEVICE
 void NavStateIndex::Print() const
 {
   if (IsOutside()) {
-    printf("NavStateIndex: Outside setup\n");
+    printf("navInd=%u, id=%u, path=outside\n", fNavInd, GetId());
     return;
   }
   auto level = GetLevel();
-  printf("NavStateIndex: navInd=%u, level=%u/%u,  onBoundary=%s, path=<", fNavInd, level, GetMaxLevel(),
+  printf("navInd=%u, id=%u, level=%u/%u,  onBoundary=%s, path=<", fNavInd, GetId(), level, GetMaxLevel(),
          (fOnBoundary ? "true" : "false"));
   for (int i = 0; i < level + 1; ++i) {
 #ifndef VECCORE_CUDA

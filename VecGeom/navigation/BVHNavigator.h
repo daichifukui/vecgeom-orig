@@ -154,6 +154,16 @@ public:
     return (global_id == GetPlacedVolume(aLVIndex, index)->id());
   }
 
+  VECCORE_ATT_HOST_DEVICE
+  static long TestBVHCheckDaughterIntersections(const vecgeom::BVH &bvh, Vector3D<Precision> &localpoint,
+                                                Vector3D<Precision> &localdir, Precision &bvhstep)
+  {
+    long hitcandidate_index = -1;
+    long last_exited_id     = -1;
+    bvh.CheckDaughterIntersections<BVHNavigator>(localpoint, localdir, bvhstep, last_exited_id, hitcandidate_index);
+    return hitcandidate_index;
+  }
+
   /*
    * @param[in] aLVIndex Global index of a LogicalVolume
    * @param[in] index Index within the list of daughters of the specified LogicalVolume
@@ -329,11 +339,13 @@ private:
   }
 
 public:
-  // Computes the isotropic safety from the globalpoint.
+  // Computes the isotropic safety from the globalpoint. The safety must be accurate only below the provided limit.
   VECCORE_ATT_HOST_DEVICE
-  static Precision ComputeSafety(Vector3D<Precision> const &globalpoint, vecgeom::NavigationState const &state)
+  static Precision ComputeSafety(Vector3D<Precision> const &globalpoint, vecgeom::NavigationState const &state,
+                                 Precision limit = InfinityLength<Precision>())
   {
     Daughter pvol = state.Top();
+    if (pvol == nullptr) return kInfLength;
     vecgeom::Transformation3D m;
     state.TopMatrix(m);
     Vector3D<Precision> localpoint = m.Transform(globalpoint);
@@ -343,7 +355,7 @@ public:
 
     if (safety > 0 && pvol->GetDaughters().size() > 0) {
       auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
-      safety   = bvh->ComputeSafety<BVHNavigator>(localpoint, safety);
+      safety   = bvh->ComputeSafety<BVHNavigator>(localpoint, safety, limit);
     }
 
     return safety;
@@ -359,6 +371,7 @@ public:
                                                  vecgeom::NavigationState const &in_state,
                                                  vecgeom::NavigationState &out_state, Precision push = 0)
   {
+    if (in_state.Top() == nullptr) return kInfLength;
     // If we are on the boundary, push a bit more.
     if (in_state.IsOnBoundary()) {
       push += kBoundaryPush;
@@ -424,6 +437,7 @@ public:
                                             vecgeom::NavigationState const &in_state,
                                             vecgeom::NavigationState &out_state, Precision push = 0)
   {
+    if (in_state.Top() == nullptr) return kInfLength;
     // If we are on the boundary, push a bit more.
     if (in_state.IsOnBoundary()) {
       push += kBoundaryPush;
@@ -480,6 +494,7 @@ public:
                                                    Vector3D<Precision> const &globaldir, Precision step_limit,
                                                    vecgeom::NavigationState const &in_state)
   {
+    if (in_state.Top() == nullptr) return kInfLength;
     // calculate local point/dir from global point/dir
     Vector3D<Precision> localpoint;
     Vector3D<Precision> localdir;

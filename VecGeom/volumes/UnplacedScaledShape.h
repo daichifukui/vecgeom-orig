@@ -35,9 +35,7 @@ Scale(Shape_t vol, ... Scale)
   return SUnplacedScaleShabe<Shape_t>(scale, vol);
 }
 
-UnplacedScaledScale(UnplacedTube, scale)
-{
-  if (dynamic_cast<...>()) }
+UnplacedScaledScale(UnplacedTube, scale) { if (dynamic_cast<...>()) }
 
 template <typename BaseShape_t, Argtypes... Args>
 static UnplacedScaledShape *MakeScaledInstance(Scale3D scale, Argtypes... args)
@@ -138,6 +136,10 @@ public:
     // delete fScaled.fPlaced;
   }
 
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  virtual ESolidType GetType() const override { return ESolidType::scaled; }
+
   /// Getter for the generic scaled shape structure
   VECCORE_ATT_HOST_DEVICE
   ScaledShapeStruct<Precision> const &GetStruct() const { return fScaled; }
@@ -225,7 +227,7 @@ private:
   void SetPlaced(VPlacedVolume const *pvol) { fScaled.fPlaced = pvol; }
   void SetScale(Scale3D const &scale) { fScaled.fScale = scale; }
 
-  friend class GeoManager;
+  friend class vecgeom::GeoManager;
 };
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

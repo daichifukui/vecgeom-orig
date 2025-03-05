@@ -32,6 +32,8 @@ private:
   Type vec[3];
 
 public:
+  using value_type = Type;
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Vector3D(const Type a, const Type b, const Type c)
@@ -366,18 +368,41 @@ VECTOR3D_BINARY_OP(*, *=)
 VECTOR3D_BINARY_OP(/, /=)
 #undef VECTOR3D_BINARY_OP
 
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-bool operator==(Vector3D<Precision> const &lhs, Vector3D<Precision> const &rhs)
+template <typename Type>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool operator==(Vector3D<Type> const &lhs, Vector3D<Type> const &rhs)
 {
-  return Abs(lhs[0] - rhs[0]) < kTolerance && Abs(lhs[1] - rhs[1]) < kTolerance && Abs(lhs[2] - rhs[2]) < kTolerance;
+  return Abs(lhs[0] - rhs[0]) < kToleranceDist<Type> && Abs(lhs[1] - rhs[1]) < kToleranceDist<Type> &&
+         Abs(lhs[2] - rhs[2]) < kToleranceDist<Type>;
 }
 
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-bool operator!=(Vector3D<Precision> const &lhs, Vector3D<Precision> const &rhs)
+template <typename Type>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool operator!=(Vector3D<Type> const &lhs, Vector3D<Type> const &rhs)
 {
   return !(lhs == rhs);
+}
+
+template <typename Type>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool operator<(Vector3D<Type> const &lhs, Vector3D<Type> const &rhs)
+{
+  return lhs[0] < rhs[0] && lhs[1] < rhs[1] && lhs[2] < rhs[2];
+}
+
+template <typename Type>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool operator<=(Vector3D<Type> const &lhs, Vector3D<Type> const &rhs)
+{
+  return lhs[0] <= rhs[0] && lhs[1] <= rhs[1] && lhs[2] <= rhs[2];
+}
+
+template <typename Type>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool operator>(Vector3D<Type> const &lhs, Vector3D<Type> const &rhs)
+{
+  return lhs[0] > rhs[0] && lhs[1] > rhs[1] && lhs[2] > rhs[2];
+}
+
+template <typename Type>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool operator>=(Vector3D<Type> const &lhs, Vector3D<Type> const &rhs)
+{
+  return lhs[0] >= rhs[0] && lhs[1] >= rhs[1] && lhs[2] >= rhs[2];
 }
 
 template <typename Type>
@@ -388,10 +413,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<Type> operator-(Vector3D<T
 
 VECCORE_ATT_HOST_DEVICE
 VECGEOM_FORCE_INLINE
-Vector3D<bool> operator!(Vector3D<bool> const &vec)
-{
-  return Vector3D<bool>(!vec[0], !vec[1], !vec[2]);
-}
+Vector3D<bool> operator!(Vector3D<bool> const &vec) { return Vector3D<bool>(!vec[0], !vec[1], !vec[2]); }
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Weffc++"
@@ -419,6 +441,36 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void MaskedAssign(vecgeom::Vector3D
   vecCore::MaskedAssign(v[1], mask, val[1]);
   vecCore::MaskedAssign(v[2], mask, val[2]);
 }
+
+/// @brief Minimum between two vectors
+/// @tparam T Vector type
+/// @param v1 first vector
+/// @param v2 second vector
+/// @return Vector having the minimum of the two vector components
+inline namespace math {
+template <typename T>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecgeom::Vector3D<T> Min(vecgeom::Vector3D<T> const &v1,
+                                                                      vecgeom::Vector3D<T> const &v2)
+{
+  vecgeom::Vector3D<T> result(vecCore::math::Min(v1.x(), v2.x()), vecCore::math::Min(v1.y(), v2.y()),
+                              vecCore::math::Min(v1.z(), v2.z()));
+  return result;
+}
+
+/// @brief Maximum between two vectors
+/// @tparam T Vector type
+/// @param v1 first vector
+/// @param v2 second vector
+/// @return Vector having the maximum of the two vector components
+template <typename T>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecgeom::Vector3D<T> Max(vecgeom::Vector3D<T> const &v1,
+                                                                      vecgeom::Vector3D<T> const &v2)
+{
+  vecgeom::Vector3D<T> result(vecCore::math::Max(v1.x(), v2.x()), vecCore::math::Max(v1.y(), v2.y()),
+                              vecCore::math::Max(v1.z(), v2.z()));
+  return result;
+}
+} // namespace math
 } // namespace vecCore
 
 // for use in GEANT4
