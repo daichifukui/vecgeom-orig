@@ -44,6 +44,7 @@ private:
   int *fPrimId{nullptr};         ///< Child volume ids for each BVH node
   int *fOffset{nullptr};         ///< Offset in @c fPrimId for first child of each BVH node
   int *fNChild{nullptr};         ///< Number of children for each BVH node
+  int *fNextNodes{nullptr};      ///< index of next node: either sibling or parents sibling
   AABB<Real_t> *fNodes{nullptr}; ///< AABBs of BVH nodes
   AABB<Real_t> *fAABBs{nullptr}; ///< AABBs of children of the BVH root element
   int fDepth = 0;                ///< Depth of the BVH
@@ -51,8 +52,8 @@ private:
 public:
   // Default constructor
   BVH()
-      : fRootId(0), fRootNChild(0), fPrimId(nullptr), fOffset(nullptr), fNChild(nullptr), fNodes(nullptr),
-        fAABBs(nullptr), fDepth(0)
+      : fRootId(0), fRootNChild(0), fPrimId(nullptr), fOffset(nullptr), fNChild(nullptr), fNextNodes(nullptr),
+        fNodes(nullptr), fAABBs(nullptr), fDepth(0)
   {
   }
 
@@ -61,6 +62,7 @@ public:
   const int *GetPrimId() const { return fPrimId; };
   const int *GetOffset() const { return fOffset; };
   const int *GetNChild() const { return fNChild; };
+  const int *GetNextNodes() const { return fNextNodes; };
   const AABB<Real_t> *GetAABBs() const { return fAABBs; };
   const AABB<Real_t> *GetNodes() const { return fNodes; };
 
@@ -94,7 +96,7 @@ public:
    */
   VECCORE_ATT_DEVICE
   BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB<Real_t> *dAABBs, int *dOffset, int *NChild,
-      AABB<Real_t> *dNodes);
+      int *NextNodes, AABB<Real_t> *dNodes);
 
   /**
    * Setter for all member arrays. Used to update the pointers after a copy from host to device
@@ -105,13 +107,15 @@ public:
    * @param dNodes AABBs of BVH nodes
    */
   VECCORE_ATT_DEVICE
-  void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABB<Real_t> *dAABBs, AABB<Real_t> *dNodes)
+  void SetPointers(int *dPrimId, int *dOffset, int *dNChild, int *dNextNodes, AABB<Real_t> *dAABBs,
+                   AABB<Real_t> *dNodes)
   {
-    fPrimId = dPrimId;
-    fOffset = dOffset;
-    fNChild = dNChild;
-    fAABBs  = dAABBs;
-    fNodes  = dNodes;
+    fPrimId    = dPrimId;
+    fOffset    = dOffset;
+    fNChild    = dNChild;
+    fNextNodes = dNextNodes;
+    fAABBs     = dAABBs;
+    fNodes     = dNodes;
   }
 #endif
 
@@ -151,6 +155,81 @@ public:
    * if the sum of children in both leaves is the same as in the current node, as for leaf nodes, the
    * sum of children in the left+right child nodes will be less than for the current node.
    */
+  template <typename Navigator, typename Real_i>
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsSkipPointer(const Vector3D<Real_i> &localpoint,
+                                                                     const Vector3D<Real_i> &localdir, Real_i &step,
+                                                                     long const last_exited_id,
+                                                                     long &hitcandidate_index) const
+  {
+
+    int id = 0; // Start at root node
+
+    /* Calculate and reuse inverse direction to save on divisions */
+    Vector3D<Real_t> binvdir(static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[0]),
+                             static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[1]),
+                             static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[2]));
+    Vector3D<Real_t> blocalpoint(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+    Vector3D<Real_t> blocaldir(static_cast<Real_t>(localdir[0]), static_cast<Real_t>(localdir[1]),
+                               static_cast<Real_t>(localdir[2]));
+    Real_t bstep = static_cast<Real_t>(step);
+
+    while (id != -1) { // Traverse until no more nodes
+      // If the current distance is shorter than the distance to the node, we can safely ignore it
+      Real_t min{vecgeom::InfinityLength<Real_t>()}, max{-vecgeom::InfinityLength<Real_t>()};
+      fNodes[id].ComputeIntersectionInvDir(blocalpoint, binvdir, min, max);
+
+      if (min > max || max < Real_t{0.} || min >= step) {
+        id = fNextNodes[id]; // Skip to next node
+        continue;
+      }
+
+      if (fNChild[id] >= 0) { // Leaf node case
+        for (int i = 0; i < fNChild[id]; ++i) {
+          const int prim = fPrimId[fOffset[id] + i];
+          /* Check AABB first, then the element itself if needed */
+          Real_t approach;
+          if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
+            auto dist = Navigator::CandidateDistanceToIn(
+                fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
+            dist += static_cast<Real_i>(approach);
+            /* If distance to current child is smaller than current step, update step and hitcandidate */
+            if (dist < step &&
+                !(dist <= vecgeom::kToleranceDist<Real_i> && Navigator::SkipItem(fRootId, prim, last_exited_id))) {
+              step               = dist;
+              bstep              = static_cast<Real_t>(dist);
+              hitcandidate_index = prim;
+            }
+          }
+        }
+      } else { // Internal node case
+        const int childL = 2 * id + 1;
+        const int childR = 2 * id + 2;
+
+        Real_t tminL = vecgeom::InfinityLength<Real_t>(), tmaxL = -vecgeom::InfinityLength<Real_t>(),
+               tminR = vecgeom::InfinityLength<Real_t>(), tmaxR = -vecgeom::InfinityLength<Real_t>();
+
+        fNodes[childL].ComputeIntersectionInvDir(blocalpoint, binvdir, tminL, tmaxL);
+        fNodes[childR].ComputeIntersectionInvDir(blocalpoint, binvdir, tminR, tmaxR);
+
+        const bool traverseL = tminL <= tmaxL && tmaxL >= static_cast<Real_t>(0.0) && tminL < bstep;
+        const bool traverseR = tminR <= tmaxR && tmaxR >= static_cast<Real_t>(0.0) && tminR < bstep;
+
+        if (traverseL) {
+          id = childL;
+          continue;
+        }
+        if (traverseR) {
+          id = childR;
+          continue;
+        }
+      }
+
+      // Move to the next node using the precomputed skip pointer
+      id = fNextNodes[id];
+    }
+  }
+
   template <typename Navigator, typename Real_i>
   VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Real_i> &localpoint,
                                                           const Vector3D<Real_i> &localdir, Real_i &step,
@@ -240,6 +319,56 @@ public:
    * it computes only the safety instead of the intersection using a ray, so the logic is a bit simpler.
    */
   template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSafetySkipPointer(Vector3D<Precision> localpoint, Precision safety,
+                                                             Precision limit = InfinityLength<Precision>()) const
+  {
+
+    int id = 0; // Start at root node
+
+    while (id != -1) {
+
+      if (fNChild[id] >= 0) { // Leaf node case
+        for (int i = 0; i < fNChild[id]; ++i) {
+          const int prim = fPrimId[fOffset[id] + i];
+          if (fAABBs[prim].Safety(localpoint) < safety) {
+            auto safety_node = fAABBs[prim].Safety(localpoint);
+            // If the distance to the current node is larger than the safety, ignore it
+            if (safety_node >= safety) continue;
+            // Don't check daughters if the safety is larger than the accuracy limit
+            if (safety_node > limit) {
+              safety = safety_node;
+              continue;
+            }
+            const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
+            if (dist < safety) safety = dist;
+          }
+        }
+      } else { // Internal node case
+        const unsigned int childL = 2 * id + 1;
+        const unsigned int childR = 2 * id + 2;
+
+        const Precision safetyL = fNodes[childL].Safety(localpoint);
+        const Precision safetyR = fNodes[childR].Safety(localpoint);
+
+        // Visit left child first, then the right child (because of precomputed fNextNodes order)
+        if (safetyL < safety) {
+          id = childL;
+          continue;
+        }
+        if (safetyR < safety) {
+          id = childR;
+          continue;
+        }
+      }
+
+      // Move to the next node using the skip pointer (precomputed order)
+      id = fNextNodes[id];
+    }
+
+    return safety;
+  }
+
+  template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE Precision ComputeSafety(Vector3D<Precision> localpoint, Precision safety,
                                                   Precision limit = InfinityLength<Precision>()) const
   {
@@ -325,6 +454,49 @@ public:
         if (fNodes[childR].Contains(localpoint)) *ptr++ = childR;
       }
     } while (ptr > stack);
+
+    return false;
+  }
+
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE bool LevelLocateSkipPointer(long const exclude_item_id, Vector3D<Precision> const &localpoint,
+                                                      long &container_id, Vector3D<Precision> &daughterlocalpoint) const
+  {
+    int id = 0; // Start at root node
+
+    while (id != -1) {        // Continue traversal until we reach the end
+      if (fNChild[id] >= 0) { // Leaf node case
+        for (int i = 0; i < fNChild[id]; ++i) {
+          const int prim = fPrimId[fOffset[id] + i];
+          if (fAABBs[prim].Contains(localpoint)) {
+            if (!Navigator::SkipItem(fRootId, prim, exclude_item_id) &&
+                Navigator::CandidateContains(fRootId, prim, localpoint, daughterlocalpoint)) {
+              container_id = Navigator::ItemId(fRootId, prim);
+              return true;
+            }
+          }
+        }
+      } else { // Internal node case
+        const int childL = 2 * id + 1;
+        const int childR = 2 * id + 2;
+
+        // Check which child contains the point and traverse accordingly
+        const bool containsL = fNodes[childL].Contains(localpoint);
+        const bool containsR = fNodes[childR].Contains(localpoint);
+
+        if (containsL) {
+          id = childL;
+          continue;
+        }
+        if (containsR) {
+          id = childR;
+          continue;
+        }
+      }
+
+      // Move to the next node using the precomputed skip pointer
+      id = fNextNodes[id];
+    }
 
     return false;
   }

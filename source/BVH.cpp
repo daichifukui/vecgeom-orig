@@ -88,15 +88,17 @@ BVH<Real_t>::BVH(LogicalVolume const &volume, bool surfacesBVH, vgbrep::CPUsurfD
    * volumes, or roughly at most 4 children per leaf node. For example, for 1000 volumes, the
    * default depth would be log2(500) = 8.96 -> 8, with 2^8 - 1 = 511 nodes, and 256 leaf nodes.
    */
-  fDepth = std::min(depth ? depth : std::max(0, (int)std::log2(n / 2)), BVH_MAX_DEPTH);
+  fDepth = std::min(depth ? depth : std::max(1, (int)std::ceil(std::log2(n / 2))), BVH_MAX_DEPTH);
 
-  unsigned int nodes = (2 << fDepth) - 1;
+  unsigned int nodes = (1 << (fDepth + 1)) - 1;
 
-  fNChild = new int[nodes];
-  fOffset = new int[nodes];
-  fNodes  = new AABB<Real_t>[nodes];
+  fNChild    = new int[nodes];
+  fOffset    = new int[nodes];
+  fNextNodes = new int[nodes];
+  fNodes     = new AABB<Real_t>[nodes];
   std::fill(fNChild, fNChild + nodes, 0);
   std::fill(fOffset, fOffset + nodes, -1);
+  std::fill(fNextNodes, fNextNodes + nodes, -1);
 
   /* Recursively initialize BVH nodes starting at the root node */
   ComputeNodes(0, fPrimId, fPrimId + n, nodes, ConstructionAlgorithm::SurfaceAreaHeuristic);
@@ -109,9 +111,9 @@ BVH<Real_t>::BVH(LogicalVolume const &volume, bool surfacesBVH, vgbrep::CPUsurfD
 #ifdef VECGEOM_ENABLE_CUDA
 template <typename Real_t>
 VECCORE_ATT_DEVICE BVH<Real_t>::BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB<Real_t> *dAABBs,
-                                    int *dOffset, int *dNChild, AABB<Real_t> *dNodes)
+                                    int *dOffset, int *dNChild, int *dNextNodes, AABB<Real_t> *dNodes)
     : fRootId(volume->id()), fRootNChild(volume->GetDaughters().size()), fPrimId(dPrimId), fOffset(dOffset),
-      fNChild(dNChild), fNodes(dNodes), fAABBs(dAABBs), fDepth(depth)
+      fNChild(dNChild), fNextNodes(dNextNodes), fNodes(dNodes), fAABBs(dAABBs), fDepth(depth)
 {
 }
 #endif
@@ -145,6 +147,7 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
   int *dPrimId;
   int *dOffset;
   int *dNChild;
+  int *dNextNodes;
   cuda::AABB<Real_t> *dAABBs;
   cuda::AABB<Real_t> *dNodes;
 
@@ -156,14 +159,16 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
   CudaCheckError(CudaCopyToDevice((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int)));
   CudaCheckError(CudaCopyToDevice((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>)));
 
-  int nodes = (2 << fDepth) - 1;
+  unsigned int nodes = (1 << (fDepth + 1)) - 1;
 
   CudaCheckError(CudaMalloc((void **)&dOffset, nodes * sizeof(int)));
   CudaCheckError(CudaMalloc((void **)&dNChild, nodes * sizeof(int)));
+  CudaCheckError(CudaMalloc((void **)&dNextNodes, nodes * sizeof(int)));
   CudaCheckError(CudaMalloc((void **)&dNodes, nodes * sizeof(AABB<Real_t>)));
 
   CudaCheckError(CudaCopyToDevice((void *)dOffset, (void *)fOffset, nodes * sizeof(int)));
   CudaCheckError(CudaCopyToDevice((void *)dNChild, (void *)fNChild, nodes * sizeof(int)));
+  CudaCheckError(CudaCopyToDevice((void *)dNextNodes, (void *)fNextNodes, nodes * sizeof(int)));
   CudaCheckError(CudaCopyToDevice((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB<Real_t>)));
 
   // cuda::LogicalVolume const *dvolume = CudaManager::Instance().LookupLogical(&fLV).GetPtr();
@@ -177,7 +182,7 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
 
   DevicePtr<cuda::BVH<Real_t>> dBVH(addr);
 
-  dBVH.Construct(dvolume, fDepth, dPrimId, dAABBs, dOffset, dNChild, dNodes);
+  dBVH.Construct(dvolume, fDepth, dPrimId, dAABBs, dOffset, dNChild, dNextNodes, dNodes);
 
   return dBVH;
 }
@@ -193,6 +198,8 @@ void BVH<Real_t>::Clear()
   fOffset = nullptr;
   delete[] fNChild;
   fNChild = nullptr;
+  delete[] fNextNodes;
+  fNextNodes = nullptr;
   delete[] fNodes;
   fNodes = nullptr;
   delete[] fAABBs;
@@ -369,6 +376,27 @@ int *(*splittingFunction[])(const AABB<Real_t> * /*primitveAABBs*/, int * /*firs
 
 } // anonymous namespace
 
+int FindNextNode(unsigned int id, unsigned int totalNodes)
+{
+  // If the node is the root, return -1 (no parent to skip to)
+  if (id == 0) return -1;
+
+  // If the node is a left child, return the right sibling
+  if (id % 2 == 1) {
+    return id + 1; // Right sibling exists
+  }
+
+  // If the node is a right child, traverse up the tree
+  while (id % 2 == 0) {
+    id = (id - 1) / 2;      // Move to parent
+    if (id == 0) return -1; // If we reach the root, return -1
+  }
+
+  // Parent's right sibling
+  int nextNode = id + 1;
+  return (nextNode < totalNodes) ? nextNode : -1;
+}
+
 /*
  * BVH::ComputeNodes() initializes nodes of the BVH. It first computes the number of children that
  * belong to the current node based on the iterator range that is passed as input, as well as the
@@ -392,23 +420,51 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
   fOffset[id] = std::distance(fPrimId, first);
 
   // Node without children. Stop recursing here.
-  if (first == last) return;
+  if (first == last) {
+    fNextNodes[id] = FindNextNode(id, nodes);
+    return;
+  }
 
   fNodes[id] = fAABBs[*first];
   for (auto it = std::next(first); it != last; ++it)
     fNodes[id] = AABB<Real_t>::Union(fNodes[id], fAABBs[*it]);
 
+  auto leftChild  = 2 * id + 1;
+  auto rightChild = 2 * id + 2;
+
   // Only one child. No need to continue
-  if (std::next(first) == last) return;
+  if (std::distance(first, last) == 1) {
+    // Since it's binary, it must be left child
+    if (leftChild >= nodes) { // Prevents out-of-bounds access
+      fNextNodes[id] = FindNextNode(id, nodes);
+      return;
+    }
+
+    ComputeNodes(leftChild, first, last, nodes, constructionAlgorithm);
+    fNextNodes[id] = fNextNodes[leftChild]; // Ensure traversal continues
+    return;
+  }
 
   const auto algo = static_cast<unsigned int>(constructionAlgorithm);
-  assert(algo < sizeof(splittingFunction));
+  assert(algo < std::size(splittingFunction<Real_t>));
 
   int *pivot = splittingFunction<Real_t>[algo](fAABBs, first, last, fNodes[id]);
   assert(first <= pivot && pivot <= last);
 
-  ComputeNodes(2 * id + 1, first, pivot, nodes, constructionAlgorithm);
-  ComputeNodes(2 * id + 2, pivot, last, nodes, constructionAlgorithm);
+  ComputeNodes(leftChild, first, pivot, nodes, constructionAlgorithm);
+  ComputeNodes(rightChild, pivot, last, nodes, constructionAlgorithm);
+
+  // Set skip pointers (fNextNodes)
+  // Since the depth my restrict the nodes, there may be no nodes available for the children.
+  // Therefore, we can only access the fNextNodes if this is a valid node
+  if (leftChild < nodes) {
+    if (rightChild < nodes) {
+      fNextNodes[leftChild]  = rightChild;              // Left child jumps to right child
+      fNextNodes[rightChild] = FindNextNode(id, nodes); // Right child jumps up the tree
+    } else {
+      fNextNodes[leftChild] = FindNextNode(id, nodes); // Ensure traversal continues safely
+    }
+  }
 }
 
 } // namespace VECGEOM_IMPL_NAMESPACE
@@ -417,10 +473,10 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
 namespace cxx {
 
 template void DevicePtr<cuda::BVH<float>>::Construct(cuda::LogicalVolume const *, int, int *, cuda::AABB<float> *,
-                                                     int *, int *, cuda::AABB<float> *) const;
+                                                     int *, int *, int *, cuda::AABB<float> *) const;
 
 template void DevicePtr<cuda::BVH<double>>::Construct(cuda::LogicalVolume const *, int, int *, cuda::AABB<double> *,
-                                                      int *, int *, cuda::AABB<double> *) const;
+                                                      int *, int *, int *, cuda::AABB<double> *) const;
 } // namespace cxx
 #endif
 
