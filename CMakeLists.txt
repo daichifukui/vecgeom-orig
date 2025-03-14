@@ -129,10 +129,16 @@ option(VECGEOM_EMBREE "Enable Intel Embree" OFF)
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
 option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" ON)
 
+if(VECGEOM_ENABLE_CUDA)
+  set(_default_surf ON)
+else()
+  set(_default_surf OFF)
+endif()
+
 # Implementation options
 option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
 option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
-option(VECGEOM_USE_SURF "Enable surface model navigation on GPU" ON)
+option(VECGEOM_USE_SURF "Enable surface model navigation on GPU" ${_default_surf})
 
 # Precision and accuracy
 option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
@@ -169,43 +175,51 @@ cmake_dependent_option(VECGEOM_BVH_SINGLE
   ON
 )
 
-# Navigation state may be:
-# - TUPLE: required for CUDA or surface models
-# - INDEX
-# - PATH: allows "cached transformation" option, "index option
-# Navigation tuple is REQUIRED (?) for CUDA or SURFACE models
-cmake_dependent_option(VECGEOM_USE_NAVTUPLE
-  "Use navigation index table with tuple states"
-  OFF
-  "NOT VECGEOM_ENABLE_CUDA;NOT VECGEOM_USE_SURF"
-  ON
+set(_navstate_opts tuple index)
+if(NOT VECGEOM_SURF)
+  list(APPEND _navstate_opts path)
+endif()
+
+if(VECGEOM_SURF)
+  set(_navstate_default 0) # tuple
+elseif(VECGEOM_CUDA)
+  # Volume + GPU
+  set(_navstate_default 1) # index
+else()
+  # Volume + CPU
+  set(_navstate_default 2) # path
+endif()
+
+enum_option(VECGEOM_NAV DOC "Navigation state implementation"
+  TYPE STRING
+  VALUES ${_navstate_opts}
+  DEFAULT ${_navstate_default}
+  CASE_INSENSITIVE
 )
-# Navigation index may be used if VECGEOM_USE_NAVTUPLE is not required
-cmake_dependent_option(VECGEOM_USE_NAVINDEX
-  "Use navigation index table and states"
-  OFF
-  "NOT VECGEOM_USE_NAVTUPLE"
-  ON
-)
+
 cmake_dependent_option(VECGEOM_USE_CACHED_TRANSFORMATIONS
   "Use cached transformations in NavStatePath"
   OFF
-  "NOT VECGEOM_USE_NAVINDEX; NOT VECGEOM_USE_NAVTUPLE"
+  "VECGEOM_NAV STREQUAL \"path\""
   OFF
 )
 cmake_dependent_option(VECGEOM_USE_INDEXEDNAVSTATES
   "Use indices rather than volume pointers in NavStatePath"
   ON
-  "NOT VECGEOM_USE_NAVINDEX; NOT VECGEOM_USE_NAVTUPLE"
+  "VECGEOM_NAV STREQUAL \"path\""
   ON
 )
 
-if(VECGEOM_USE_NAVTUPLE)
+if(VECGEOM_NAV STREQUAL "tuple")
   if(DEFINED VECGEOM_NAVTUPLE_MAXDEPTH AND VECGEOM_NAVTUPLE_MAXDEPTH LESS 1)
     message(WARNING "VECGEOM_NAVTUPLE_MAXDEPTH requested value ${VECGEOM_NAVTUPLE_MAXDEPTH} while minimum allowed is 1")
     unset(VECGEOM_NAVTUPLE_MAXDEPTH CACHE)
   endif()
   set(VECGEOM_NAVTUPLE_MAXDEPTH "4" CACHE STRING "Maximum depth of navigation tuple states")
+else()
+  # Set to a valid value since it's needed for the code to compile even when not
+  # using navtuple
+  set(VECGEOM_NAVTUPLE_MAXDEPTH 1)
 endif()
 
 ################################################################################
@@ -228,11 +242,11 @@ if(VECGEOM_USE_SURF)
     "with BVH surface navigation using ${ColorBold}${_bvh_prec}${ColorReset} precision")
 endif()
 
-if(VECGEOM_USE_NAVTUPLE)
+if(VECGEOM_NAV STREQUAL "tuple")
   message(STATUS "Enabled navigation state tuple navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
-elseif(VECGEOM_USE_NAVINDEX)
+elseif(VECGEOM_NAV STREQUAL "index")
   message(STATUS "${Magenta}Enabled touchable indexing navigation - memory intensive${ColorReset}")
- else()
+else()
   message(STATUS "${Cyan}Enabled CPU-only touchable path navigation${ColorReset}")
 endif()
 
@@ -721,7 +735,16 @@ set(VECGEOM_HEX_VERSION "0x${_temp_version}")
 string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
 set(VECGEOM_${_BACKEND_UP} TRUE)
 
+set(VECGEOM_USE_NAVTUPLE FALSE)
+set(VECGEOM_USE_NAVINDEX FALSE)
+if(VECGEOM_NAV STREQUAL "tuple")
+  set(VECGEOM_USE_NAVTUPLE TRUE)
+elseif(VECGEOM_NAV STREQUAL "index")
+  set(VECGEOM_USE_NAVINDEX TRUE)
+endif()
+
 # - Configure settings and version headers
+message("VECGEOM_NAVTUPLE_MAXDEPTH=${VECGEOM_NAVTUPLE_MAXDEPTH}")
 configure_file(VecGeom/base/Config.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h @ONLY)
 configure_file(VecGeom/base/Version.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h @ONLY)
 
