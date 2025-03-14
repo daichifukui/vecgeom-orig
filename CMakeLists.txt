@@ -744,7 +744,6 @@ elseif(VECGEOM_NAV STREQUAL "index")
 endif()
 
 # - Configure settings and version headers
-message("VECGEOM_NAVTUPLE_MAXDEPTH=${VECGEOM_NAVTUPLE_MAXDEPTH}")
 configure_file(VecGeom/base/Config.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h @ONLY)
 configure_file(VecGeom/base/Version.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h @ONLY)
 
