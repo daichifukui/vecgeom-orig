@@ -127,7 +127,7 @@ enum_option(VECGEOM_BACKEND DOC "Vector backend API to be used"
 option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
 option(VECGEOM_EMBREE "Enable Intel Embree" OFF)
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
-option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" OFF)
+option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" ON)
 
 # Implementation options
 option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
@@ -166,14 +166,14 @@ cmake_dependent_option(VECGEOM_BVH_SINGLE
   "Enable using single precision for BVH traversal"
   OFF
   "VECGEOM_SURF"
-  OFF
+  ON
 )
 
 # Navigation state may be:
 # - TUPLE: required for CUDA or surface models
 # - INDEX
 # - PATH: allows "cached transformation" option, "index option
-# Navigation tuple is REQUIRED for CUDA or SURFACE models
+# Navigation tuple is REQUIRED (?) for CUDA or SURFACE models
 cmake_dependent_option(VECGEOM_USE_NAVTUPLE
   "Use navigation index table with tuple states"
   OFF
@@ -201,21 +201,46 @@ cmake_dependent_option(VECGEOM_USE_INDEXEDNAVSTATES
 )
 
 if(VECGEOM_USE_NAVTUPLE)
+  if(DEFINED VECGEOM_NAVTUPLE_MAXDEPTH AND VECGEOM_NAVTUPLE_MAXDEPTH LESS 1)
+    message(WARNING "VECGEOM_NAVTUPLE_MAXDEPTH requested value ${VECGEOM_NAVTUPLE_MAXDEPTH} while minimum allowed is 1")
+    unset(VECGEOM_NAVTUPLE_MAXDEPTH CACHE)
+  endif()
   set(VECGEOM_NAVTUPLE_MAXDEPTH "4" CACHE STRING "Maximum depth of navigation tuple states")
-  message(STATUS "Enabled navigation state tuple navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
-elseif(VECGEOM_USE_NAVINDEX)
-  message(STATUS "Enabled navigation state index navigation")
 endif()
 
-if(VECGEOM_BVH_SINGLE)
-  message(STATUS "BVH navigation using single precision")
+################################################################################
+# Echo options
+
+if(VECGEOM_USE_CUDA)
+  set(_cuda_enabled "enabled")
 else()
-  message(STATUS "BVH navigation using double precision")
+  set(_cuda_enabled "disabled")
+endif()
+message(STATUS "CUDA support ${ColorBold}${_cuda_enabled}${ColorReset}")
+
+if(VECGEOM_USE_SURF)
+  if(VECGEOM_BVH_SINGLE)
+    set(_bvh_prec single)
+  else()
+    set(_bvh_prec double)
+  endif()
+  message(STATUS "Surface model ${ColorBold}enabled${ColorReset} "
+    "with BVH surface navigation using ${ColorBold}${_bvh_prec}${ColorReset} precision")
+endif()
+
+if(VECGEOM_USE_NAVTUPLE)
+  message(STATUS "Enabled navigation state tuple navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
+elseif(VECGEOM_USE_NAVINDEX)
+  message(STATUS "${Magenta}Enabled touchable indexing navigation - memory intensive${ColorReset}")
+ else()
+  message(STATUS "${Cyan}Enabled CPU-only touchable path navigation${ColorReset}")
 endif()
 
 ################################################################################
 # - Testing, unit, coverage, benchmarking, validation etc
 include(CTest)
+
+option(VECGEOM_SANITIZER "Enable memory sanitizer." OFF)
 
 # ROOT/Geant4 options are strictly testing only, but the APIs they expose are in use in the wild.
 # We therefore retain names pending proper deprecation of the interfaces.
@@ -404,9 +429,15 @@ endif()
 message(STATUS "Compiling for ${_arch_up} SIMD architecture")
 
 # Combine/finalize flags.
-# TODO: Rationalize this or use add_compile_options as appropriate
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${VECGEOM_CXX_FLAGS} ${VECGEOM_COMPILATION_FLAGS}")
+if (VECGEOM_CXX_FLAGS OR VECGEOM_COMPILATION_FLAGS)
+  # TODO: use add_compile_options as appropriate
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${VECGEOM_CXX_FLAGS} ${VECGEOM_COMPILATION_FLAGS}")
+endif()
 
+if(VECGEOM_SANITIZER)
+  string(APPEND CMAKE_CXX_FLAGS " -fsanitize=address -fno-omit-frame-pointer -g")
+  string(APPEND CMAKE_EXE_LINKER_FLAGS " -fsanitize=address")
+endif()
 
 ################################################################################
 # - CUDA Compiler Flags/Settings for each build type
@@ -439,7 +470,7 @@ if(VECGEOM_ENABLE_CUDA)
   endif()
 
   string(APPEND CMAKE_CUDA_FLAGS_DEBUG " -G")
-  string(APPEND CMAKE_CUDA_FLAGS_RELWITHDEBINFO " -line-info")
+  string(APPEND CMAKE_CUDA_FLAGS_RELWITHDEBINFO " -lineinfo")
 
   # Pre CMake 3.18, we have to manually manage architecture flags, and can only
   # really support Nvidia compiler. Don't handle any other case
@@ -576,7 +607,6 @@ set(VECGEOM_COMMON_SRCS
   source/UnplacedBooleanVolume.cpp
   source/PlacedBooleanVolume.cpp
   source/Wedge.cpp
-  source/Wedge_Evolution.cpp
   source/ABBoxManager.cpp
   source/HybridManager2.cpp
   source/FlatVoxelManager.cpp
@@ -601,9 +631,14 @@ set(VECGEOM_CPPONLY_SRCS
   source/Logger.cpp
   source/LoggerMessage.cpp
   source/LoggerTypes.cpp
-  VecGeom/surfaces/cpp/LogicHelper.cpp
-  VecGeom/surfaces/cpp/BrepHelper.cpp
 )
+
+if(VECGEOM_USE_SURF)
+  list(APPEND VECGEOM_CPPONLY_SRCS
+    VecGeom/surfaces/cpp/LogicHelper.cpp
+    VecGeom/surfaces/cpp/BrepHelper.cpp
+  )
+endif()
 
 if(VECGEOM_EMBREE)
   list(APPEND VECGEOM_COMMON_SRCS source/EmbreeManager.cpp)
