@@ -173,18 +173,18 @@ cmake_dependent_option(VECGEOM_NO_SPECIALIZATION
 cmake_dependent_option(VECGEOM_BVH_SINGLE
   "Enable using single precision for BVH traversal"
   OFF
-  "VECGEOM_SURF"
+  "VECGEOM_USE_SURF"
   ON
 )
 
 set(_navstate_opts tuple index)
-if(NOT VECGEOM_SURF)
+if(NOT VECGEOM_USE_SURF)
   list(APPEND _navstate_opts path)
 endif()
 
-if(VECGEOM_SURF)
+if(VECGEOM_USE_SURF)
   set(_navstate_default 0) # tuple
-elseif(VECGEOM_CUDA)
+elseif(VECGEOM_USE_CUDA)
   # Volume + GPU
   set(_navstate_default 1) # index
 else()
@@ -227,22 +227,24 @@ endif()
 ################################################################################
 # Echo options
 
-if(VECGEOM_USE_CUDA)
-  set(_cuda_enabled "enabled")
-else()
-  set(_cuda_enabled "disabled")
-endif()
-message(STATUS "CUDA support ${ColorBold}${_cuda_enabled}${ColorReset}")
-
-if(VECGEOM_USE_SURF)
-  if(VECGEOM_BVH_SINGLE)
-    set(_bvh_prec single)
+macro(vecgeom_enabled_from_flag var flag)
+  if(${flag})
+    set(${var} "enabled")
   else()
-    set(_bvh_prec double)
+    set(${var} "disabled")
   endif()
-  message(STATUS "Surface model ${ColorBold}enabled${ColorReset} "
-    "with BVH surface navigation using ${ColorBold}${_bvh_prec}${ColorReset} precision")
+endmacro()
+vecgeom_enabled_from_flag(_enabled VECGEOM_USE_CUDA)
+message(STATUS "CUDA support ${ColorBold}${_enabled}${ColorReset}")
+
+if(VECGEOM_BVH_SINGLE)
+  set(_bvh_prec single)
+else()
+  set(_bvh_prec double)
 endif()
+vecgeom_enabled_from_flag(_enabled VECGEOM_USE_SURF)
+message(STATUS "Surface model ${ColorBold}${_enabled}${ColorReset} "
+  "with ${ColorBold}${_bvh_prec}${ColorReset}-precision BVH")
 
 if(VECGEOM_NAV STREQUAL "tuple")
   message(STATUS "Enabled navigation state tuple navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
