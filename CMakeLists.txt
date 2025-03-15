@@ -105,7 +105,10 @@ endif()
 
 ################################################################################
 # Configuration options
-# - ISA
+
+# Compiler flags
+option(VECGEOM_SANITIZER "Enable memory sanitizer." OFF)
+
 set(VECGEOM_ISAS empty)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "(i686|x86_64)")
   set(VECGEOM_ISAS sse2 sse3 ssse3 sse4.1 sse4.2 avx avx2 native empty)
@@ -116,7 +119,6 @@ enum_option(VECGEOM_VECTOR DOC "Vector instruction set to be used"
   VALUES ${VECGEOM_ISAS}
   CASE_INSENSITIVE)
 
-# - ISA Backend
 set(VECGEOM_BACKENDS scalar vc)
 enum_option(VECGEOM_BACKEND DOC "Vector backend API to be used"
   TYPE STRING
@@ -254,8 +256,6 @@ endif()
 # - Testing, unit, coverage, benchmarking, validation etc
 include(CTest)
 
-option(VECGEOM_SANITIZER "Enable memory sanitizer." OFF)
-
 # ROOT/Geant4 options are strictly testing only, but the APIs they expose are in use in the wild.
 # We therefore retain names pending proper deprecation of the interfaces.
 cmake_dependent_option(VECGEOM_ROOT "Enable testing using ROOT" OFF "BUILD_TESTING" OFF)
@@ -301,38 +301,29 @@ cmake_dependent_option(VECGEOM_TEST_COVERAGE
 # Minimum version of VecCore we need.
 set(VecCore_VERSION "0.8.2")
 
-# Check/Store an internal variable to check if we switch between builtin/external
-# - If we switch from builtin -> external, then we must reset VecCore_DIR later.
-# State might have changed...
-if(NOT (__BUILTIN_VECCORE_LAST STREQUAL VECGEOM_BUILTIN_VECCORE))
-  if(NOT VECGEOM_BUILTIN_VECCORE)
-    set(__BUILTIN_VECCORE_DISABLED ON)
-  endif()
-endif()
-set(__BUILTIN_VECCORE_LAST ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL "Builtin VecCore marker")
-
-# Enable/Disable build/use of builtin veccore
+# Use an internal variable to check if we switch between builtin and external
 if(VECGEOM_BUILTIN_VECCORE)
   include(BuiltinVecCore)
-elseif(__BUILTIN_VECCORE_DISABLED)
+elseif(VECGEOM_BUILTIN_VECCORE_PREV)
+  # - If we switch from builtin -> external, then we must reset VecCore_DIR
   # Unset VecCore_DIR if it points inside our build directory
   string(FIND "${VecCore_DIR}" "${PROJECT_BINARY_DIR}" __vcd_is_builtin)
   if(__vcd_is_builtin EQUAL 0)
     unset(VecCore_DIR CACHE)
   endif()
 endif()
+set(VECGEOM_BUILTIN_VECCORE_PREV ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL
+  "Builtin VecCore marker")
 
-# Case adjustment because pass to VecCore components is
+# Adjust case
 if(VECGEOM_BACKEND STREQUAL "scalar")
   set(VECGEOM_BACKEND "Scalar")
 elseif(VECGEOM_BACKEND STREQUAL "vc")
   set(VECGEOM_BACKEND "Vc")
+  list(APPEND VecCore_COMPONENTS ${VECGEOM_BACKEND})
 endif()
 message(STATUS "Configuring with ${VECGEOM_BACKEND} backend")
 
-if(VECGEOM_BACKEND STREQUAL "Vc")
-  set(VecCore_COMPONENTS ${VecCore_COMPONENTS} ${VECGEOM_BACKEND})
-endif()
 if(VECGEOM_ENABLE_CUDA)
   set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
 endif()
