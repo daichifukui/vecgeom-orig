@@ -140,8 +140,14 @@ endif()
 # Implementation options
 option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
 option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
-option(VECGEOM_USE_SURF "Enable surface model navigation on GPU" ${_default_surf})
-option(VECGEOM_BVH_SINGLE "Enable using single precision for BVH traversal" ON)
+option(VECGEOM_USE_SURF "Enable surface model navigation" ${_default_surf})
+
+if(VECGEOM_USE_SURF)
+  set(_default_bvh_single ON)
+else()
+  set(_default_bvh_single OFF)
+endif()
+option(VECGEOM_BVH_SINGLE "Use single precision for BVH traversal" ${_default_bvh_single})
 
 # Precision and accuracy
 option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
