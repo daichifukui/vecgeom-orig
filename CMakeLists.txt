@@ -141,6 +141,7 @@ endif()
 option(VECGEOM_PLANESHELL "Enable the use of PlaneShell class for the trapezoid." ON)
 option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
 option(VECGEOM_USE_SURF "Enable surface model navigation on GPU" ${_default_surf})
+option(VECGEOM_BVH_SINGLE "Enable using single precision for BVH traversal" ON)
 
 # Precision and accuracy
 option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
@@ -166,14 +167,6 @@ cmake_dependent_option(VECGEOM_NO_SPECIALIZATION
   "Disable specialization of volumes"
   ON
   "NOT VECGEOM_ENABLE_CUDA"
-  ON
-)
-
-# BVH option is only for surface geometry
-cmake_dependent_option(VECGEOM_BVH_SINGLE
-  "Enable using single precision for BVH traversal"
-  OFF
-  "VECGEOM_USE_SURF"
   ON
 )
 

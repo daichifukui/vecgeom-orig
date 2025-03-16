@@ -93,6 +93,6 @@ with_GDML_ROOT:
      - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
    script:
      - mkdir build && cd build
-     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVECGEOM_NAV="path" -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON 
+     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVECGEOM_NAV="path" -DVECGEOM_USE_SURF=OFF -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON 
        # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
      - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
