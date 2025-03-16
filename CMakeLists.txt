@@ -244,14 +244,14 @@ if(VECGEOM_USE_SURF)
 else()
   set(_model "volume")
 endif()
-message(STATUS "Using ${ColorBold}${_model}${ColorReset} with ${ColorBold}${_bvh_prec}${ColorReset} precision BVH")
+message(STATUS "Using ${ColorBold}${_model}${ColorReset} geometry model with ${ColorBold}${_bvh_prec}${ColorReset} precision BVH")
 
 if(VECGEOM_NAV STREQUAL "tuple")
-  message(STATUS "Enabled navigation state tuple navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
+  message(STATUS "Using ${ColorBold}tuple state${ColorReset} navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
 elseif(VECGEOM_NAV STREQUAL "index")
-  message(STATUS "${Magenta}Enabled touchable indexing navigation - memory intensive${ColorReset}")
+  message(STATUS "Using ${Magenta}touchable indexing${ColorReset} navigation: memory intensive")
 else()
-  message(STATUS "${Cyan}Enabled CPU-only touchable path navigation${ColorReset}")
+  message(STATUS "Using CPU-only ${Cyan}touchable path${ColorReset} navigation")
 endif()
 
 ################################################################################
