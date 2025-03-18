@@ -139,6 +139,7 @@ if(VecGeom_Geant4_FOUND)
 endif()
 
 # Include our target definitions
+include("${VECGEOM_CMAKE_DIR}/CudaRdcUtils.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/VecGeomTargets.cmake")
 
 # Setup VECGEOM_LIBRARIES so that it should "work" for consumers
