@@ -9,9 +9,11 @@ macro(build_executables EXECUTABLES)
   foreach(EXECUTABLE ${EXECUTABLES})
     get_filename_component(TARGET_NAME ${EXECUTABLE} NAME_WE)
     add_executable(${TARGET_NAME} ${EXECUTABLE})
-    target_link_libraries(${TARGET_NAME} PUBLIC
-      $<IF:$<BOOL:${VECGEOM_ENABLE_CUDA}>,vecgeomcuda_static,>
-      VecGeomTest)
+    set(_exec_libs VecGeomTest)
+    if(VECGEOM_ENABLE_CUDA)
+       list(PREPEND _exec_libs vecgeomcuda)
+    endif()
+    cuda_rdc_target_link_libraries(${TARGET_NAME} PUBLIC ${_exec_libs})
   endforeach()
 endmacro()
 
@@ -161,12 +163,19 @@ if(VECGEOM_ROOT)
     list(APPEND TEST_EXECUTABLES_ROOT core/EmbreeManagerTest.cpp)
   endif()
 
+
+  if(VECGEOM_ENABLE_CUDA)
+    list(APPEND _test_nav_src core/TestNavigationStatePool.cu)
+    list(APPEND _test_nav_libs vecgeomcuda)
+  endif()
+  if(VECGEOM_ROOT)
+    list(APPEND _test_nav_libs VecGeomTest)
+  endif()
   add_executable(TestNavigationStatePool
     core/TestNavigationStatePool.cpp
-    $<$<BOOL:VECGEOM_ENABLE_CUDA>:core/TestNavigationStatePool.cu>)
-  target_link_libraries(TestNavigationStatePool PRIVATE
-    $<IF:$<BOOL:${VECGEOM_ENABLE_CUDA}>,vecgeomcuda_static,vecgeom>
-    $<$<BOOL:${VECGEOM_ROOT}>:VecGeomTest>)
+    ${_test_nav_src})
+  cuda_rdc_target_link_libraries(TestNavigationStatePool PRIVATE
+    vecgeom ${_test_nav_libs})
   add_test(NAME TestNavigationStatePool COMMAND TestNavigationStatePool)
 
   # - separate list for ROOT UNIT tests
@@ -268,7 +277,7 @@ endif()
 # - CUDA tests
 if(VECGEOM_ENABLE_CUDA)
   add_executable(MapTest cuda/MapTest.cpp cuda/MapTest.cu)
-  target_link_libraries(MapTest PUBLIC vecgeomcuda_static)
+  cuda_rdc_target_link_libraries(MapTest PUBLIC vecgeomcuda_static)
   add_test(NAME MapTest COMMAND MapTest)
 
   if(VECGEOM_GDML)
@@ -276,9 +285,9 @@ if(VECGEOM_ENABLE_CUDA)
     add_executable(MapTestClass cuda/MapTestClass.cpp cuda/MapTestClass.cu)
     add_executable(GeometryTest cuda/GeometryTest.cpp cuda/GeometryTest.cu)
 
-    target_link_libraries(BVHTest      PUBLIC vecgeomcuda_static vgdml)
-    target_link_libraries(MapTestClass PUBLIC vecgeomcuda_static vgdml)
-    target_link_libraries(GeometryTest PUBLIC vecgeomcuda_static vgdml)
+    cuda_rdc_target_link_libraries(BVHTest      PUBLIC vecgeomcuda_static vgdml)
+    cuda_rdc_target_link_libraries(MapTestClass PUBLIC vecgeomcuda_static vgdml)
+    cuda_rdc_target_link_libraries(GeometryTest PUBLIC vecgeomcuda_static vgdml)
 
     add_test(NAME BVHTest      COMMAND BVHTest ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
     add_test(NAME GeometryTest-Device-trackML COMMAND GeometryTest ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)

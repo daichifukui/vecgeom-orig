@@ -145,6 +145,26 @@ option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throug
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
 cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "VECGEOM_ENABLE_CUDA" OFF)
 
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VECGEOM_ENABLE_CUDA)
+include(CudaRdcUtils)
+else()
+function(cuda_rdc_add_library)
+   add_library(${ARGV})
+endfunction()
+function(cuda_rdc_target_include_directories)
+   target_include_directories(${ARGV})
+endfunction()
+function(cuda_rdc_target_link_libraries)
+   target_link_libraries(${ARGV})
+endfunction()
+function(cuda_rdc_install)
+   install(${ARGV})
+endfunction()
+function(cuda_rdc_set_target_properties)
+   set_target_properties(${ARGV})
+endfunction()
+endif()
+
 if(VECGEOM_ENABLE_CUDA)
   enable_language(CUDA)
   # Keep these checks coherent with the C++ compiler/standard
@@ -642,117 +662,25 @@ endif()
 
 # build the CUDA version of the library
 if(VECGEOM_ENABLE_CUDA)
-  set(__vg_cuda_liblist "vecgeomcuda_obj;vecgeomcuda_static;vecgeomcuda")
-  # 1. OBJECT library to perform the actual (separable) compilation once
-  #    PIC so it can go into a shared lib
-  add_library(vecgeomcuda_obj OBJECT ${VECGEOM_CUDA_SRCS})
-  set_target_properties(vecgeomcuda_obj
-    PROPERTIES
-      POSITION_INDEPENDENT_CODE ON
-      CUDA_SEPARABLE_COMPILATION ON)
-
-  # 2. STATIC library composed of the object library objects
-  #    This is the library that consumers should link to unless they
-  #    have to use shared libs and know what they are doing
-  add_library(vecgeomcuda_static STATIC $<TARGET_OBJECTS:vecgeomcuda_obj>)
-  set_target_properties(vecgeomcuda_static
-    PROPERTIES
-      CUDA_RDC_LIBRARY_TYPE Static
-  )
-
-  # 3. SHARED library composed of the object library objects
-  #    This is the same library as produced by the old, hacked, FindCUDA module
-  #    It is:
-  #    - Linked to the CUDA Shared runtime (so clients must also use this)
-  #    - Internally device linked so that non-CUDA consumers can, in principle,
-  #      link to this without needing to device-compile
-  #    - CUDA consumers (i.e. use __device__ code from VecGeom) can still link
-  #      to this library but must add `vecgeomcuda_static` to any device link step
-  #      for example:
-  #
-  #      ```cmake
-  #      add_library(MyLib MyLib.cu)
-  #      target_link_libraries(MyLib vecgeomcuda)
-  #      target_link_options(MyLib $<DEVICE_LINK:vecgeomcuda_static>)
-  #      ```
-  #
-  #      It is the consumer's responsibility to hide or forward any device linking
-  #      requirements. This is the case if `MyLib` exposes device code.
-
-  # The CUDA_RDC properties are defines and used in the CudaRdcUtils cmake script.
-  # See https://github.com/pcanal/CudaRDCExercise for a reference implementation.
-  set(__vg_cuda_rdc_props
-    CUDA_RDC_FINAL_LIBRARY vecgeomcuda
-    CUDA_RDC_MIDDLE_LIBRARY vecgeomcuda_objects (or static)
-    CUDA_RDC_STATIC_LIBRARY vecgeomcuda ${_staticsuf}
-    CUDA_RDC_OBJECT_LIBRARY vecgeom_obj
-  )
-
-  add_library(vecgeomcuda $<TARGET_OBJECTS:vecgeomcuda_obj>)
-  if (BUILD_SHARED_LIBS)
-    set_target_properties(vecgeomcuda
-      PROPERTIES
-        CUDA_RDC_LIBRARY_TYPE Final
-        CUDA_RESOLVE_DEVICE_SYMBOLS ON
-        CUDA_RUNTIME_LIBRARY Shared)
-    # Library without the nvlink steps, this should be used for linking
-    # whenever additional cuda might be added.
-    list(APPEND __vg_cuda_liblist vecgeomcuda_objects)
-    add_library(vecgeomcuda_objects $<TARGET_OBJECTS:vecgeomcuda_obj>)
-    set_target_properties(vecgeomcuda_objects
-      PROPERTIES
-        CUDA_RDC_LIBRARY_TYPE Shared
-        CUDA_RESOLVE_DEVICE_SYMBOLS OFF
-        CUDA_RUNTIME_LIBRARY Shared)
-    # Those are currently only used for exporting for use from
-    # dependent products.
-    set(__vg_cuda_rdc_props
-      CUDA_RDC_FINAL_LIBRARY VecGeom::vecgeomcuda
-      CUDA_RDC_MIDDLE_LIBRARY VecGeom::vecgeomcuda_objects
-      CUDA_RDC_STATIC_LIBRARY VecGeom::vecgeomcuda_static
-      CUDA_RDC_OBJECT_LIBRARY vecgeom_obj
-    )
-  else()
-    set_target_properties(vecgeomcuda
-      PROPERTIES
-        CUDA_RDC_LIBRARY_TYPE Final
-        CUDA_RESOLVE_DEVICE_SYMBOLS ON
-        CUDA_RUNTIME_LIBRARY Static)
-    set(__vg_cuda_rdc_props
-      CUDA_RDC_FINAL_LIBRARY VecGeom::vecgeomcuda
-      CUDA_RDC_MIDDLE_LIBRARY VecGeom::vecgeomcuda_static
-      CUDA_RDC_STATIC_LIBRARY VecGeom::vecgeomcuda_static
-      CUDA_RDC_OBJECT_LIBRARY vecgeom_obj
-    )
-  endif()
-
-  # Apply usage requirements to OBJECT, STATIC, SHARED targets
-  # Required so that OBJECT library compiles correctly and that STATIC/SHARED
-  # forward Usage Requirements to their consumers. Can be simplified from CMake 3.21
-  # with support for linking OBJECT libraries.
-  set_target_properties(vecgeom PROPERTIES ${__vg_cuda_rdc_props}
-    EXPORT_PROPERTIES "CUDA_RDC_LIBRARY_TYPE;CUDA_RDC_FINAL_LIBRARY;CUDA_RDC_MIDDLE_LIBRARY;CUDA_RDC_STATIC_LIBRARY"
-  )
-  foreach(__vg_cuda_target ${__vg_cuda_liblist})
-    target_include_directories(${__vg_cuda_target}
+  cuda_rdc_add_library(vecgeomcuda ${VECGEOM_CUDA_SRCS})
+  cuda_rdc_target_include_directories(vecgeomcuda
       PUBLIC
         $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-    target_link_libraries(${__vg_cuda_target} PUBLIC VecCore::VecCore vecgeom)
-    set_target_properties(${__vg_cuda_target} PROPERTIES ${__vg_cuda_rdc_props}
-      EXPORT_PROPERTIES "CUDA_RDC_LIBRARY_TYPE;CUDA_RDC_FINAL_LIBRARY;CUDA_RDC_MIDDLE_LIBRARY;CUDA_RDC_STATIC_LIBRARY"
-    )
+  cuda_rdc_target_link_libraries(vecgeomcuda PUBLIC VecCore::VecCore vecgeom)
+  cuda_rdc_add_library(VecGeom::vecgeomcuda ALIAS vecgeomcuda)
 
-    # - Suppress stack size warnings from a couple of functions
-    # NB: currently identified as needed at device link step, but this only works on
-    # CMake 3.18 and newer (for DEVICE_LINK)
-    # TODO: find workaround for earlier versions
-    # TODO: Check at CUDA compilation step
-    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18.0)
-      target_link_options(${__vg_cuda_target} PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
-    endif()
-  endforeach()
+  # - Suppress stack size warnings from a couple of functions
+  # NB: currently identified as needed at device link step, but this only works on
+  # CMake 3.18 and newer (for DEVICE_LINK)
+  # TODO: find workaround for earlier versions
+  # TODO: Check at CUDA compilation step
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18.0)
+    # To do: add cuda_rdc_target_link_options
+    target_link_options(vecgeomcuda PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
+    target_link_options(vecgeomcuda_final PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
+  endif()
 endif()
 
 # build the libraries for GDML persistency
@@ -780,10 +708,7 @@ install(FILES
 install(TARGETS vecgeom EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 if(VECGEOM_ENABLE_CUDA)
-  install(TARGETS vecgeomcuda vecgeomcuda_static EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-  if(BUILD_SHARED_LIBS)
-    install(TARGETS vecgeomcuda_objects EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-  endif()
+  cuda_rdc_install(TARGETS vecgeomcuda EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 endif()
 
 # CMake support files
