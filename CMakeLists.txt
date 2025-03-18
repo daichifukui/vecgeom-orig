@@ -146,7 +146,7 @@ option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
 cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION "Use specialized volumes for CUDA." OFF "VECGEOM_ENABLE_CUDA" OFF)
 
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VECGEOM_ENABLE_CUDA)
-include(CudaRdcUtils)
+include("${PROJECT_SOURCE_DIR}/cmake/external/CudaRdcUtils.cmake")
 else()
 function(cuda_rdc_add_library)
    add_library(${ARGV})
@@ -789,7 +789,7 @@ install(
   FILES
     "${PROJECT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/VecGeomConfig.cmake"
     "${PROJECT_BINARY_DIR}/VecGeomConfigVersion.cmake"
-    "${PROJECT_SOURCE_DIR}/cmake/modules/CudaRdcUtils.cmake"
+    "${PROJECT_SOURCE_DIR}/cmake/external/CudaRdcUtils.cmake"
   DESTINATION "${CMAKE_INSTALL_CMAKEDIR}/VecGeom"
 )
 
