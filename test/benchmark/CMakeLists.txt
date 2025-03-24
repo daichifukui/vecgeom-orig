@@ -41,10 +41,6 @@ set(TEST_EXECUTABLES_BENCHMARK
 
 build_executables("${TEST_EXECUTABLES_BENCHMARK}")
 
-if(VECGEOM_ENABLE_CUDA)
-  target_link_libraries(NavigationBenchmark PUBLIC vecgeomcuda)
-endif()
-
 if(VECGEOM_GDML)
   build_executables(${PROJECT_SOURCE_DIR}/test/benchmark/TestNavIndex.cpp)
   if(VECGEOM_ENABLE_CUDA)
