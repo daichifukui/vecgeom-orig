@@ -5,9 +5,6 @@
 #
 #    \license Distributed under the Apache license 2.0
 # Executable for Backend/Frontend/Middleware/Schema types
-if(VECGEOM_ENABLE_CUDA)
-  set(_exec_extra_libs vecgeomcuda)
-endif()
 foreach(_vgdml_test TestXercesBackend TestXercesFrontend TestXercesMiddleware ReadMiddlewareData
                     TestVGDMLAuxiliary TestVGDMLNavigation TestVGDMLVolumeAuxiliaryInfo)
   add_executable(${_vgdml_test} ${_vgdml_test}/${_vgdml_test}.cpp)

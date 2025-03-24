@@ -618,11 +618,12 @@ set(VECGEOM_HEX_VERSION "0x${_temp_version}")
 configure_file(VecGeom/base/Config.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h @ONLY)
 configure_file(VecGeom/base/Version.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h @ONLY)
 
-add_library(vecgeom
+cuda_rdc_add_library(vecgeom
   ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h
   ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h
   ${VECGEOM_COMMON_SRCS}
-  ${VECGEOM_CPPONLY_SRCS})
+  ${VECGEOM_CPPONLY_SRCS}
+  ${VECGEOM_CUDA_SRCS})
 target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 
 # Add compile options that vecgeom clients must compile their code using Vecgeom
@@ -644,32 +645,33 @@ if(VECGEOM_ENABLE_CUDA AND __VECGEOM_CUDA_COMPILE_OPTIONS)
   target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=${__VECGEOM_CUDA_COMPILE_OPTIONS}>)
 endif()
 
-target_include_directories(vecgeom PUBLIC
+cuda_rdc_target_include_directories(vecgeom PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
   $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_link_libraries(vecgeom
+cuda_rdc_target_link_libraries(vecgeom
   PUBLIC ${VECGEOM_LIBRARIES_EXTERNAL}
   PRIVATE ${CMAKE_DL_LIBS})
 
 if(VECGEOM_ROOT)
-  target_link_libraries(vecgeom PUBLIC ROOT::Geom)
+  cuda_rdc_target_link_libraries(vecgeom PUBLIC ROOT::Geom)
 endif()
 
 if(VECGEOM_GEANT4)
-  target_link_libraries(vecgeom PUBLIC Geant4::G4geometry)
+  cuda_rdc_target_link_libraries(vecgeom PUBLIC Geant4::G4geometry)
 endif()
 
 # build the CUDA version of the library
 if(VECGEOM_ENABLE_CUDA)
-  cuda_rdc_add_library(vecgeomcuda ${VECGEOM_CUDA_SRCS})
-  cuda_rdc_target_include_directories(vecgeomcuda
+  cuda_rdc_target_include_directories(vecgeom
       PUBLIC
         $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-  cuda_rdc_target_link_libraries(vecgeomcuda PUBLIC VecCore::VecCore vecgeom)
-  cuda_rdc_add_library(VecGeom::vecgeomcuda ALIAS vecgeomcuda)
+  cuda_rdc_target_link_libraries(vecgeom PUBLIC VecCore::VecCore)
+  # Ensure that the CUDA_RDC_.*_LIBRARY property are using a name
+  # that is valid for users of VecGeom
+  cuda_rdc_add_library(VecGeom::vecgeom ALIAS vecgeom)
 
   # - Suppress stack size warnings from a couple of functions
   # NB: currently identified as needed at device link step, but this only works on
@@ -678,8 +680,8 @@ if(VECGEOM_ENABLE_CUDA)
   # TODO: Check at CUDA compilation step
   if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18.0)
     # To do: add cuda_rdc_target_link_options
-    target_link_options(vecgeomcuda PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
-    target_link_options(vecgeomcuda_final PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
+    target_link_options(vecgeom PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
+    target_link_options(vecgeom_final PUBLIC "$<DEVICE_LINK:SHELL: -Xnvlink --suppress-stack-size-warning>")
   endif()
 endif()
 
@@ -705,11 +707,7 @@ install(FILES
     ${PROJECT_BINARY_DIR}/VecGeom/base/Version.h
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/VecGeom/base")
 
-install(TARGETS vecgeom EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-
-if(VECGEOM_ENABLE_CUDA)
-  cuda_rdc_install(TARGETS vecgeomcuda EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-endif()
+cuda_rdc_install(TARGETS vecgeom EXPORT VecGeomTargets DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 # CMake support files
 include(CMakePackageConfigHelpers)

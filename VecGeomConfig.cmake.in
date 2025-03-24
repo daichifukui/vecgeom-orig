@@ -148,6 +148,9 @@ set(VECGEOM_LIBRARIES VecGeom::vecgeom)
 if(TARGET VecGeom::vecgeomcuda)
   list(APPEND VECGEOM_LIBRARIES VecGeom::vecgeomcuda)
   set(VECGEOM_CUDA_STATIC_LIBRARY VecGeom::vecgeomcuda_static)
+else()
+  # For backward compatibility
+  add_library(VecGeom::vecgeomcuda ALIAS VecGeom::vecgeom)
 endif()
 
 check_required_components(VecGeom)
