@@ -60,7 +60,7 @@ if(VECGEOM_GEANT4)
   if(TARGET Geant4::G4persistency)
     list(APPEND _extra_libs Geant4::G4persistency)
   else()
-    list(APPEND _extra_libs Geant4::G4gdml>)
+    list(APPEND _extra_libs Geant4::G4gdml)
   endif()
 endif()
 cuda_rdc_target_link_libraries(VecGeomTest
