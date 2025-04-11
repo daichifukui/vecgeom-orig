@@ -151,6 +151,11 @@ if(TARGET VecGeom::vecgeomcuda)
 else()
   # For backward compatibility
   add_library(VecGeom::vecgeomcuda ALIAS VecGeom::vecgeom)
+  if(TARGET VecGeom::vecgeom_static)
+    add_library(VecGeom::vecgeomcuda_static ALIAS VecGeom::vecgeom_static)
+  else()
+    add_library(VecGeom::vecgeomcuda_static ALIAS VecGeom::vecgeom)
+  endif()
 endif()
 
 check_required_components(VecGeom)
