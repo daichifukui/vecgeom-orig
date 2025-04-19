@@ -115,7 +115,7 @@ public:
                                  const Precision stepMax = kInfLength) const override
   {
 #ifndef VECCORE_CUDA
-    VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to DistanceToIn ");
+    VECGEOM_VALIDATE(direction.IsNormalized(), << " direction not normalized in call to DistanceToIn ");
 #endif
     Precision output(kInfLength);
     Transformation3D const *tr = this->GetTransformation();
@@ -132,7 +132,7 @@ public:
                                         const Precision stepMax = kInfLength) const override
   {
 #ifndef VECCORE_CUDA
-    VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to PlacedDistanceToOut ");
+    VECGEOM_VALIDATE(direction.IsNormalized(), << " direction not normalized in call to PlacedDistanceToOut ");
 #endif
     Transformation3D const *tr = this->GetTransformation();
     Precision output(-1.);

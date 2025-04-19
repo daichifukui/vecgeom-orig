@@ -209,7 +209,7 @@ struct AlignedAllocator {
       VECGEOM_ASSERT(((unsigned long)result % alignment == 0));
       return result;
     }
-    VECGEOM_ASSERT(0 && "No space left to allocate in buffer");
+    VECGEOM_VALIDATE(0, << "No space left to allocate in buffer");
     return nullptr;
   }
 };
@@ -221,7 +221,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Type *AlignedAllocate(size_t size)
   return static_cast<Type *>(vecCore::AlignedAlloc(kAlignmentBoundary, sizeof(Type) * size));
 #else
   Type *ptr = new Type[size];
-  VECGEOM_ASSERT(ptr != nullptr && "Error: Memory allocation failed! If on GPU, consider increasing the heap size on GPU with "
+  VECGEOM_VALIDATE(ptr != nullptr, << "Error: Memory allocation failed! If on GPU, consider increasing the heap size on GPU with "
                            "CudaDeviceSetHeapLimit(new_size)");
   return ptr;
 #endif

@@ -515,7 +515,7 @@ bool TestTubs()
   //                                    ,
   //
   //    );
-  //   VECGEOM_ASSERT( ApproxEqual<Precision>(Dist,0.) && " DO not larger than 0 ");
+  //   VECGEOM_VALIDATE( ApproxEqual<Precision>(Dist,0.), << " DO not larger than 0 ");
 
   Tube_t testTube("testTube", 0., 5., 5., 0., 2 * kPi);
   Vec_t pOutZ(2., 0., 6.);

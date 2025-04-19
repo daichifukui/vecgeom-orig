@@ -28,7 +28,7 @@ __global__ void kernel_visitDeviceGeometry(const vecgeom::cuda::VPlacedVolume *v
     for (int i = current.vol->GetDaughters().size() - 1; i >= 0; --i) {
       auto daughter = current.vol->GetDaughters()[i];
       *stackp++ = VolumeData{daughter, current.depth + 1};
-      VECGEOM_ASSERT(stackp - volumeStack < sizeof(volumeStack)/sizeof(VolumeData) && "Volume stack size exhausted");
+      VECGEOM_VALIDATE(stackp - volumeStack < sizeof(volumeStack)/sizeof(VolumeData), << "Volume stack size exhausted");
     }
   }
 }

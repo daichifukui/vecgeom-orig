@@ -539,7 +539,7 @@ VECCORE_ATT_HOST_DEVICE int ReLocatePointIn(vecgeom::NavigationState &starting_p
   // }
 
   currentvolume = path.TopId();
-  VECGEOM_ASSERT(currentvolume >= 0 && " currentvolume is nullptr in overlap detection! Most likely due to incorrect path!");
+  VECGEOM_VALIDATE(currentvolume >= 0, << " currentvolume is nullptr in overlap detection! Most likely due to incorrect path!");
   is_boolean = placedId(currentvolume).fVolume.fSolidType == ESolidType::boolean;
 
   if (!is_boolean) {
@@ -554,7 +554,7 @@ VECCORE_ATT_HOST_DEVICE int ReLocatePointIn(vecgeom::NavigationState &starting_p
   }
 
   currentvolume = path.TopId();
-  VECGEOM_ASSERT(currentvolume >= 0 && " currentvolume is nullptr in overlap detection! This might due to incorrect path "
+  VECGEOM_VALIDATE(currentvolume >= 0, << " currentvolume is nullptr in overlap detection! This might due to incorrect path "
                                "or due to a surface previously being falsely flagged as overlapping!");
   is_boolean = placedId(currentvolume).fVolume.fSolidType == ESolidType::boolean;
 

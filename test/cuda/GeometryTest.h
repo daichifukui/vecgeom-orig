@@ -38,7 +38,7 @@ struct GeometryInfo {
 
     vecgeom::Vector3D<vecgeom::Precision> aminv, amaxv;
     unplaced->GetBBox(aminv, amaxv);
-    VECGEOM_ASSERT((amaxv - aminv).Mag() > 0 && "Bounding box size must be positive");
+    VECGEOM_VALIDATE((amaxv - aminv).Mag() > 0, << "Bounding box size must be positive");
     for (auto i = 0; i < 3; ++i) {
       amin[i] = aminv[i];
       amax[i] = amaxv[i];

@@ -51,7 +51,7 @@ struct AllocTrait<T *> {
   static T **Allocate(size_t nElems)
   {
     T **ptr = new T *[nElems];
-    VECGEOM_ASSERT(ptr != nullptr && "Error: Memory allocation failed! If on GPU, consider increasing the heap size on GPU "
+    VECGEOM_VALIDATE(ptr != nullptr, << "Error: Memory allocation failed! If on GPU, consider increasing the heap size on GPU "
                              "with CudaDeviceSetHeapLimit(new_size)");
     return ptr;
   }
@@ -89,7 +89,7 @@ public:
   VectorBase(size_t maxsize, AlignedAllocator &a) : fSize(maxsize), fMemorySize(maxsize)
   {
     fData = a.aligned_alloc<Type>(maxsize, alignof(Type));
-    VECGEOM_ASSERT(fData != nullptr && "insufficient space in buffer");
+    VECGEOM_VALIDATE(fData != nullptr, << "insufficient space in buffer");
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -225,7 +225,7 @@ public:
   void reserve(size_t newsize)
   {
     if (newsize > fMemorySize) {
-      VECGEOM_ASSERT((fAllocated || (fMemorySize == 0)) && "Trying to increase a pre-allocated vector");
+      VECGEOM_VALIDATE((fAllocated || (fMemorySize == 0)), << "Trying to increase a pre-allocated vector");
       // Allocate an array of elements of size newsize, constructed in place
       Type *newdata = Internal::AllocTrait<Type>::Allocate(newsize);
       // Copy existing elements into the new array

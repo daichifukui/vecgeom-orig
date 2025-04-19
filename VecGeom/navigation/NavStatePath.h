@@ -70,7 +70,7 @@ struct Index2PVolumeConverter {
 #else
     // this is the case when we compile with nvcc for host side
     // (failed previously due to undefined symbol vecgeom::cuda::GeoManager::gCompactPlacedVolBuffer)
-    VECGEOM_ASSERT(false && "reached unimplement code");
+    VECGEOM_VALIDATE(false, << "reached unimplement code");
     (void)index; // avoid unused parameter warning.
     return nullptr;
 #endif

@@ -67,7 +67,7 @@ void Benchmarker::SetWorld(VPlacedVolume const *const world)
 
 void Benchmarker::SetPoolMultiplier(const unsigned poolMultiplier)
 {
-  VECGEOM_ASSERT(poolMultiplier >= 1 && "Pool multiplier for benchmarker must be >= 1.");
+  VECGEOM_VALIDATE(poolMultiplier >= 1, << "Pool multiplier for benchmarker must be >= 1.");
   fPoolMultiplier = poolMultiplier;
 }
 

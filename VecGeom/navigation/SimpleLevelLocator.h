@@ -74,7 +74,7 @@ template <bool IsAssemblyAware, bool ModifyState>
     /*     return true; */
     /*   } */
     /* } */
-    VECGEOM_ASSERT(false && "not implemented yet");
+    VECGEOM_VALIDATE(false, << "not implemented yet");
   } else {
     //
     const auto transf            = nextvolume->GetTransformation();

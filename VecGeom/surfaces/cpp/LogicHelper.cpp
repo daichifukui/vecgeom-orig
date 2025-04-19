@@ -174,7 +174,7 @@ void insert_jumps(LogicExpressionCPU &logic)
     else if (logic[i] == land || logic[i] == lor) {
       auto d = depth;
       auto j = i + 1;
-      VECGEOM_ASSERT(j + 1 < logic.size() && "cannot end expression with an operator");
+      VECGEOM_VALIDATE(j + 1 < logic.size(), << "cannot end expression with an operator");
       // scan for next operator at the same depth or end parenthesis
       while (++j < logic.size()) {
         if (logic[j] == lplus) {

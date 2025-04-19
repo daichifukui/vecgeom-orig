@@ -44,14 +44,14 @@ public:
   static VECGEOM_FORCE_INLINE Daughter GetPlacedVolume(int aLVIndex, int index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    VECGEOM_ASSERT(vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes != nullptr && "Logical volumes not copied to device");
+    VECGEOM_VALIDATE(vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes != nullptr, << "Logical volumes not copied to device");
     return vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes[aLVIndex].GetDaughters()[index];
 #else
 #ifndef VECCORE_CUDA
     return vecgeom::GeoManager::Instance().GetLogicalVolume(aLVIndex)->GetDaughters()[index];
 #else
     // this is the case when we compile with nvcc for host side
-    VECGEOM_ASSERT(false && "reached unimplement code");
+    VECGEOM_VALIDATE(false, << "reached unimplement code");
     (void)index; // avoid unused parameter warning.
     (void)aLVIndex;
     return nullptr;
@@ -67,14 +67,14 @@ public:
   static VECGEOM_FORCE_INLINE vecgeom::VPlacedVolume *GetPlacedVolume(int global_index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    VECGEOM_ASSERT(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr && "Placed volumes not copied to device");
+    VECGEOM_VALIDATE(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr, << "Placed volumes not copied to device");
     return &vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer[global_index];
 #else
 #ifndef VECCORE_CUDA
     return vecgeom::GeoManager::Instance().GetPlacedVolume(global_index);
 #else
     // this is the case when we compile with nvcc for host side
-    VECGEOM_ASSERT(false && "reached unimplement code");
+    VECGEOM_VALIDATE(false, << "reached unimplement code");
     (void)global_index; // avoid unused parameter warning.
     return nullptr;
 #endif

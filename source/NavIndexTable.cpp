@@ -280,7 +280,7 @@ NavIndex_t BuildNavIndexVisitor::apply(NavStatePath *state, int level, NavIndex_
 
   // Write current level in next byte
   auto content_ddt = (unsigned char *)(&fNavInd[fCurrent + 5]);
-  VECGEOM_ASSERT(level < std::numeric_limits<unsigned char>::max() && "fatal: geometry deph more than 255 not supported");
+  VECGEOM_VALIDATE(level < std::numeric_limits<unsigned char>::max(), << "unsupported geometry depth: " << level << " > 255");
   *content_ddt = (unsigned char)level;
 
   // Write number of daughters in next 2 bytes

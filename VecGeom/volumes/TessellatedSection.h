@@ -87,7 +87,7 @@ protected:
     fMaxExtent[2] = fZ + fDz;
     // Check if we can create a Tessellated cluster
     size_t nfacets = fFacets.size();
-    VECGEOM_ASSERT(nfacets <= fNfacets && "Cannot add extra facets to section");
+    VECGEOM_VALIDATE(nfacets <= fNfacets, << "Cannot add extra facets to section");
     if (nfacets % kVecSize == 0 || nfacets == fNfacets) {
       size_t istart      = nfacets - (nfacets - 1) % kVecSize - 1;
       size_t i           = 0;
@@ -137,7 +137,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   TessellatedSection(int nfacets, T zmin, T zmax) : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin))
   {
-    VECGEOM_ASSERT(zmax >= zmin && "zmin is greater than zmax");
+    VECGEOM_VALIDATE(zmax >= zmin, << "zmin is greater than zmax");
     if (fDz < kTolerance) {
       fSameZ = true;
       fDz    = 0.;

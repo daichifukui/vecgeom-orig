@@ -217,7 +217,7 @@ VPlacedVolume *VUnplacedVolume::PlaceVolume(char const *const label, LogicalVolu
 void VUnplacedVolume::CopyBBoxesToGpu(const std::vector<VUnplacedVolume const *> &volumes,
                                       const std::vector<DevicePtr<cuda::VUnplacedVolume>> &gpu_ptrs)
 {
-  VECGEOM_ASSERT(volumes.size() == gpu_ptrs.size() && "Unequal CPU/GPU vectors for copying bounding boxes.");
+  VECGEOM_VALIDATE(volumes.size() == gpu_ptrs.size(), << "Unequal CPU/GPU vectors for copying bounding boxes.");
   // Copy boxes data in a contiguous array, box icrt starting at index 6*icrt
   std::vector<Precision> boxesData(6 * gpu_ptrs.size());
   int icrt = 0;

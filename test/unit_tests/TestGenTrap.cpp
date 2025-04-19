@@ -44,20 +44,20 @@ bool TestGenTrap()
   // (a*a+a*b+b*b)*h/3
   volCheck1 = (1. / 3) * (6 * 6 + 4 * 6 + 4 * 4) * 10;
   // std::cout << "volume1= " << vol << "   volCheck= " << volCheck1 << std::endl;
-  VECGEOM_ASSERT(ApproxEqual<Precision>(vol, volCheck1) && "vol != volCheck1");
+  VECGEOM_VALIDATE(ApproxEqual<Precision>(vol, volCheck1), << "vol != volCheck1");
 
   vol       = trap2.Capacity();
   volCheck2 = (1. / 3) * (6 * 6 + 3.9 * 6 + 3.9 * 3.9) * 10;
   // std::cout << "volume2= " << vol << "   should be in range: ( " << volCheck1 << ", " << volCheck2 << ")" <<
   // std::endl;
-  VECGEOM_ASSERT(vol < volCheck1 && vol > volCheck2 && "vol not between (volCheck2, volCheck1)");
+  VECGEOM_VALIDATE(vol < volCheck1 && vol > volCheck2, << "vol not between (volCheck2, volCheck1)");
 
   // Check surface area
 
   surf      = trap1.SurfaceArea();
   surfCheck = 6 * 6 + 4 * 4 + 4 * 0.5 * (6 + 4) * std::sqrt(10 * 10 + 1 * 1);
   // std::cout << "surface1= " << surf << "   surfCheck= " << surfCheck << std::endl;
-  VECGEOM_ASSERT(ApproxEqual<Precision>(surf, surfCheck) && "surf != surfcheck");
+  VECGEOM_VALIDATE(ApproxEqual<Precision>(surf, surfCheck), << "surf != surfcheck");
 
   surf = trap2.SurfaceArea();
   // std::cout << "surface2= " << surf << std::endl;

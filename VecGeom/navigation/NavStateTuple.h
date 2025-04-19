@@ -66,7 +66,7 @@ struct NavTuple {
   VECCORE_ATT_HOST_DEVICE
   NavIndex_t operator[](uint i) const
   {
-    VECGEOM_ASSERT(i < MAX_DEPTH && "NavTuple::operator[] out of range");
+    VECGEOM_VALIDATE(i < MAX_DEPTH, << "NavTuple::operator[] out of range");
     return (i < MAX_DEPTH) ? fNavInd[i] : 0;
   }
 
@@ -129,7 +129,7 @@ struct NavTuple {
   void Push(NavIndex_t value)
   {
     if (!IsOutside()) fLevel++;
-    VECGEOM_ASSERT(fLevel < MAX_DEPTH && "NavTuple::Push out of range");
+    VECGEOM_VALIDATE(fLevel < MAX_DEPTH, << "NavTuple::Push out of range");
     if (fLevel < MAX_DEPTH) fNavInd[fLevel] = value;
   }
 
@@ -137,7 +137,7 @@ struct NavTuple {
   VECCORE_ATT_HOST_DEVICE
   void Set(NavIndex_t value)
   {
-    VECGEOM_ASSERT(fLevel < MAX_DEPTH && "NavTuple::Set out of range");
+    VECGEOM_VALIDATE(fLevel < MAX_DEPTH, << "NavTuple::Set out of range");
     if (fLevel < MAX_DEPTH) fNavInd[fLevel] = value;
   }
 
@@ -145,7 +145,7 @@ struct NavTuple {
   VECCORE_ATT_HOST_DEVICE
   NavIndex_t Top() const
   {
-    VECGEOM_ASSERT(fLevel < MAX_DEPTH && "NavTuple::Top out of range");
+    VECGEOM_VALIDATE(fLevel < MAX_DEPTH, << "NavTuple::Top out of range");
     return (fLevel < MAX_DEPTH) ? fNavInd[fLevel] : 0;
   }
 };
@@ -438,7 +438,7 @@ public:
   {
     int level_max = GetLevelImpl(nav_tuple);
     int up        = level_max - level;
-    VECGEOM_ASSERT(up >= 0 && "called GetNavIndexImpl for level larger than current level");
+    VECGEOM_VALIDATE(up >= 0, << "called GetNavIndexImpl for level larger than current level");
     NavIndex_t mother = nav_tuple.Top();
     while (up--) {
       mother = NavInd(mother);
@@ -564,7 +564,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   static void ReadTransformation(NavIndex_t nav_ind, Transformation3D &trans)
   {
-    VECGEOM_ASSERT(trans.IsIdentity() && "ReadTransformation: destination must be an identity");
+    VECGEOM_VALIDATE(trans.IsIdentity(), << "ReadTransformation: destination must be an identity");
     auto record       = NavIndAddr(nav_ind);
     auto content_lhtr = reinterpret_cast<const unsigned char *>(record + 6);
     bool has_trans    = *(content_lhtr + 2) > 0;
@@ -582,7 +582,7 @@ public:
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ReadTransformation(NavIndex_t nav_ind,
                                                                               Transformation3DMP<Real_t> &trans)
   {
-    VECGEOM_ASSERT(trans.IsIdentity() && "ReadTransformation: destination must be an identity");
+    VECGEOM_VALIDATE(trans.IsIdentity(), << "ReadTransformation: destination must be an identity");
     auto record       = NavIndAddr(nav_ind);
     auto content_lhtr = reinterpret_cast<const unsigned char *>(record + 6);
     bool has_trans    = *(content_lhtr + 2) > 0;

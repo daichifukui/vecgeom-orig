@@ -256,7 +256,7 @@ VECGEOM_FORCE_INLINE void FillBiasedDirections(VPlacedVolume const &volume, Trac
                                   : IsHittingAnyDaughter(points[track], dirs[track], *volume.GetLogicalVolume());
       if (isHitting) crosscheckhits++;
     }
-    VECGEOM_ASSERT(crosscheckhits == n_hits && "problem with hit count == 0");
+    VECGEOM_VALIDATE(crosscheckhits == n_hits, << "problem with hit count == 0");
     (void)crosscheckhits; // silence set but not unused warnings when asserts are disabled
   }
 
@@ -329,7 +329,7 @@ VECGEOM_FORCE_INLINE void FillBiasedDirections(VPlacedVolume const &volume, Trac
                                   : IsHittingAnyDaughter(points[p], dirs[p], *volume.GetLogicalVolume());
       if (isHitting) crosscheckhits++;
     }
-    VECGEOM_ASSERT(crosscheckhits == n_hits && "problem with hit count");
+    VECGEOM_VALIDATE(crosscheckhits == n_hits, << "problem with hit count");
     (void)crosscheckhits; // silence set but not unused warnings when asserts are disabled
   }
 

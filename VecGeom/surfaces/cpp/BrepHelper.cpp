@@ -278,7 +278,7 @@ WindowMask<double> BrepHelper<Real_t>::GetPlanarFrameExtent(
     break;
   }
   default:
-    VECGEOM_ASSERT(0 && "Not implemented");
+    VECGEOM_VALIDATE(0, << "Not implemented");
   }
 
   // This part updates extent

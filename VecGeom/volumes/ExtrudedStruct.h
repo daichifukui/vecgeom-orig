@@ -118,7 +118,7 @@ public:
     for (size_t i = 1; i < (size_t)nsections; ++i) {
       fZPlanes[i] = sections[i].fOrigin.z();
       // Make sure sections are defined in increasing order
-      VECGEOM_ASSERT(fZPlanes[i] >= fZPlanes[i - 1] && "Extruded sections not defined in increasing Z order");
+      VECGEOM_VALIDATE(fZPlanes[i] >= fZPlanes[i - 1], << "Extruded sections not defined in increasing Z order");
       if (fZPlanes[i] - fZPlanes[i - 1] < kTolerance) degenerated = true;
     }
 #ifndef VECGEOM_ENABLE_CUDA
@@ -205,7 +205,7 @@ public:
         i2++;
         i3 = (i3 + 1) % vtx.size();
         counter++;
-        VECGEOM_ASSERT(counter < nvertices && "Triangulation failed");
+        VECGEOM_VALIDATE(counter < nvertices, << "Triangulation failed");
         (void)counter; // silence unused variable warnings in release builds
       }
       bool good = true;

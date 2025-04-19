@@ -210,7 +210,7 @@ protected:
                                                                               Vector3D<T> const &localdir, T step_limit)
   {
     T step;
-    VECGEOM_ASSERT(pvol != nullptr && "currentvolume is null in navigation");
+    VECGEOM_VALIDATE(pvol != nullptr, << "currentvolume is null in navigation");
     step = pvol->DistanceToOut(localpoint, localdir, step_limit);
     vecCore::MaskedAssign(step, step < T(0.), T(0.));
     return step;
@@ -433,7 +433,7 @@ protected:
     if (out_state.Top() == in_state.Top()) {
       GlobalLocator::RelocatePointFromPathForceDifferent(pointafterboundary, out_state);
 #ifdef CHECK_RELOCATION_ERRORS
-      VECGEOM_ASSERT(in_state.Distance(out_state) != 0 && " error relocating when leaving ");
+      VECGEOM_VALIDATE(in_state.Distance(out_state) != 0, << " error relocating when leaving ");
 #endif
     } else {
       // continue directly further down ( next volume should have been stored in out_state already )
@@ -442,7 +442,7 @@ protected:
       GlobalLocator::LocateGlobalPoint(nextvol, nextvol->GetTransformation()->Transform(pointafterboundary), out_state,
                                        false);
 #ifdef CHECK_RELOCATION_ERRORS
-      VECGEOM_ASSERT(in_state.Distance(out_state) != 0 && " error relocating when entering ");
+      VECGEOM_VALIDATE(in_state.Distance(out_state) != 0, << " error relocating when entering ");
 #endif
       return;
     }

@@ -94,7 +94,7 @@ public:
     size_t needed = SizeOf(nvalues);
     char *ptr     = new char[needed];
     if (!ptr) return 0;
-    VECGEOM_ASSERT((((unsigned long long)ptr) % alignof(Cont)) == 0 && "alignment error");
+    VECGEOM_VALIDATE((((unsigned long long)ptr) % alignof(Cont)) == 0, << "alignment error");
     Cont *obj                         = new (ptr) Cont(nvalues, params...);
     obj->GetVariableData().fSelfAlloc = true;
     return obj;
@@ -110,7 +110,7 @@ public:
     if (!addr) {
       return MakeInstance(nvalues, params...);
     } else {
-      VECGEOM_ASSERT((((unsigned long long)addr) % alignof(Cont)) == 0 && "addr does not satisfy alignment");
+      VECGEOM_VALIDATE((((unsigned long long)addr) % alignof(Cont)) == 0, << "addr does not satisfy alignment");
       Cont *obj                         = new (addr) Cont(nvalues, params...);
       obj->GetVariableData().fSelfAlloc = false;
       return obj;
