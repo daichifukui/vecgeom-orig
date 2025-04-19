@@ -150,21 +150,21 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
 
   if (!addr) throw std::logic_error("Cannot copy BVH into a null pointer!");
 
-  CudaCheckError(CudaMalloc((void **)&dPrimId, fRootNChild * sizeof(int)));
-  CudaCheckError(CudaMalloc((void **)&dAABBs, fRootNChild * sizeof(AABB<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&dPrimId, fRootNChild * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&dAABBs, fRootNChild * sizeof(AABB<Real_t>)));
 
-  CudaCheckError(CudaCopyToDevice((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int)));
-  CudaCheckError(CudaCopyToDevice((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>)));
 
   int nodes = (2 << fDepth) - 1;
 
-  CudaCheckError(CudaMalloc((void **)&dOffset, nodes * sizeof(int)));
-  CudaCheckError(CudaMalloc((void **)&dNChild, nodes * sizeof(int)));
-  CudaCheckError(CudaMalloc((void **)&dNodes, nodes * sizeof(AABB<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&dOffset, nodes * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&dNChild, nodes * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&dNodes, nodes * sizeof(AABB<Real_t>)));
 
-  CudaCheckError(CudaCopyToDevice((void *)dOffset, (void *)fOffset, nodes * sizeof(int)));
-  CudaCheckError(CudaCopyToDevice((void *)dNChild, (void *)fNChild, nodes * sizeof(int)));
-  CudaCheckError(CudaCopyToDevice((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dOffset, (void *)fOffset, nodes * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dNChild, (void *)fNChild, nodes * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB<Real_t>)));
 
   // cuda::LogicalVolume const *dvolume = CudaManager::Instance().LookupLogical(&fLV).GetPtr();
   cuda::LogicalVolume const *dvolume =

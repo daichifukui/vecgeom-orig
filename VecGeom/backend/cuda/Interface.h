@@ -50,7 +50,7 @@ __global__ void ConstructArrayOnGpu(DataClass *gpu_ptr, size_t nElements, ArgsTy
  * \param params    Array(s) of constructor parameters for each object.
  */
 template <typename DataClass, typename... ArgsTypes>
-__global__ void ConstructManyOnGpu_kernel(size_t nElements, DataClass **gpu_ptrs, const ArgsTypes *... params)
+__global__ void ConstructManyOnGpu_kernel(size_t nElements, DataClass **gpu_ptrs, const ArgsTypes *...params)
 {
   const size_t tid = threadIdx.x + blockIdx.x * blockDim.x;
 
@@ -70,23 +70,6 @@ __global__ void CopyBBoxesToGpu(size_t nElements, DataClass **raw_ptrs, Precisio
   }
 }
 
-template <typename DataClass, typename... ArgsTypes>
-void Generic_CopyToGpu(DataClass *const gpu_ptr, ArgsTypes... params)
-{
-  ConstructOnGpu<<<1, 1>>>(gpu_ptr, params...);
-}
-
-} // namespace cuda
-
-#else
-
-namespace cuda {
-
-template <typename Type>
-Type *AllocateOnDevice();
-template <typename DataClass, typename... ArgsTypes>
-void Generic_CopyToGpu(DataClass *const gpu_ptr, ArgsTypes... params);
-
 } // namespace cuda
 
 #endif
@@ -97,41 +80,12 @@ namespace cxx {
 inline namespace cxx {
 #endif
 
-cudaError_t CudaCheckError(const cudaError_t err);
-
-cudaError_t CudaCheckError();
-
-void CudaAssertError(const cudaError_t err);
-
-void CudaAssertError();
-
-cudaError_t CudaMalloc(void **ptr, unsigned size);
-
-cudaError_t CudaCopyToDevice(void *tgt, void const *src, unsigned size);
-
-cudaError_t CudaCopyFromDevice(void *tgt, void const *src, unsigned size);
-
-cudaError_t CudaCopyFromDeviceAsync(void *tgt, void const * src, unsigned size, cudaStream_t stream);
-
-cudaError_t CudaFree(void *ptr);
-
-cudaError_t CudaDeviceSetStackLimit(unsigned size);
-
-cudaError_t CudaDeviceSetHeapLimit(unsigned size);
-
-template <typename Type>
-Type *AllocateOnDevice()
-{
-  Type *ptr;
-  vecgeom::cxx::CudaAssertError(vecgeom::cxx::CudaMalloc((void **)&ptr, sizeof(Type)));
-  return ptr;
-}
 
 template <typename Type>
 Type *AllocateOnGpu(const unsigned int size)
 {
   Type *ptr;
-  vecgeom::cxx::CudaAssertError(CudaMalloc((void **)&ptr, size));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&ptr, size));
   return ptr;
 }
 
@@ -144,13 +98,13 @@ Type *AllocateOnGpu()
 template <typename Type>
 void FreeFromGpu(Type *const ptr)
 {
-  vecgeom::cxx::CudaAssertError(CudaFree(ptr));
+  VECGEOM_DEVICE_API_CALL(Free(ptr));
 }
 
 template <typename Type>
 void CopyToGpu(Type const *const src, Type *const tgt, const unsigned size)
 {
-  vecgeom::cxx::CudaAssertError(CudaCopyToDevice(tgt, src, size));
+  VECGEOM_DEVICE_API_CALL(CopyToDevice(tgt, src, size));
 }
 
 template <typename Type>
@@ -162,7 +116,7 @@ void CopyToGpu(Type const *const src, Type *const tgt)
 template <typename Type>
 void CopyFromGpu(Type const *const src, Type *const tgt, const unsigned size)
 {
-  vecgeom::cxx::CudaAssertError(CudaCopyFromDevice(tgt, src, size));
+  VECGEOM_DEVICE_API_CALL(CopyFromDevice(tgt, src, size));
 }
 
 class DevicePtrBase {
@@ -240,9 +194,7 @@ public:
   {
   }
 
-  ~DevicePtrBase()
-  { /* does not own content per se */
-  }
+  ~DevicePtrBase() { /* does not own content per se */ }
 
   void Malloc(unsigned long size)
   {
@@ -259,7 +211,7 @@ class DevicePtr;
 template <typename Type, typename Derived = DevicePtr<Type>>
 class DevicePtrImpl : public DevicePtrBase {
 protected:
-  DevicePtrImpl(const DevicePtrImpl & /* orig */) = default;
+  DevicePtrImpl(const DevicePtrImpl & /* orig */)          = default;
   DevicePtrImpl &operator=(const DevicePtrImpl & /*orig*/) = default;
   DevicePtrImpl()                                          = default;
   explicit DevicePtrImpl(void *input) : DevicePtrBase(input) {}
@@ -301,7 +253,7 @@ public:
     return tmp;
   }
 
-  Derived operator+(const size_t& rhs)
+  Derived operator+(const size_t &rhs)
   {
     Derived tmp(*(Derived *)this);
     tmp.Increment(rhs);
@@ -318,8 +270,8 @@ public:
 template <typename Type>
 class DevicePtr : public DevicePtrImpl<Type> {
 public:
-  DevicePtr()                  = default;
-  DevicePtr(const DevicePtr &) = default;
+  DevicePtr()                                 = default;
+  DevicePtr(const DevicePtr &)                = default;
   DevicePtr &operator=(const DevicePtr &orig) = default;
 
   // should be taking a DevicePtr<void*>
@@ -378,8 +330,8 @@ public:
 template <typename Type>
 class DevicePtr<const Type> : private DevicePtrImpl<const Type> {
 public:
-  DevicePtr()                  = default;
-  DevicePtr(const DevicePtr &) = default;
+  DevicePtr()                                 = default;
+  DevicePtr(const DevicePtr &)                = default;
   DevicePtr &operator=(const DevicePtr &orig) = default;
 
   // should be taking a DevicePtr<void*>
@@ -451,7 +403,7 @@ namespace CudaInterfaceHelpers {
  */
 template <typename Arg_t, typename... Args_t>
 void allocateAndCopyToGpu(std::unordered_map<const void *, void *> &cpuToGpuMapping, std::size_t nElement,
-                          const Arg_t *toCopy, const Args_t *... restToCopy)
+                          const Arg_t *toCopy, const Args_t *...restToCopy)
 {
   const auto nByte         = sizeof(toCopy[0]) * nElement;
   const void *hostMem      = toCopy;
@@ -475,7 +427,7 @@ void allocateAndCopyToGpu(std::unordered_map<const void *, void *> &cpuToGpuMapp
  * \param  params   Array(s) of constructor parameters with one entry for each object.
  */
 template <class DataClass, class DevPtr_t, typename... Args_t>
-void ConstructManyOnGpu(std::size_t nElement, const DevPtr_t *gpu_ptrs, const Args_t *... params)
+void ConstructManyOnGpu(std::size_t nElement, const DevPtr_t *gpu_ptrs, const Args_t *...params)
 #ifdef VECCORE_CUDA
 {
   using namespace CudaInterfaceHelpers;
@@ -486,8 +438,8 @@ void ConstructManyOnGpu(std::size_t nElement, const DevPtr_t *gpu_ptrs, const Ar
   allocateAndCopyToGpu(cpuToGpuMem, nElement, raw_gpu_ptrs.data(), params...);
 
   ConstructManyOnGpu_kernel<<<128, 32>>>(raw_gpu_ptrs.size(),
-                                  static_cast<decltype(raw_gpu_ptrs.data())>(cpuToGpuMem[raw_gpu_ptrs.data()]),
-                                  static_cast<decltype(params)>(cpuToGpuMem[params])...);
+                                         static_cast<decltype(raw_gpu_ptrs.data())>(cpuToGpuMem[raw_gpu_ptrs.data()]),
+                                         static_cast<decltype(params)>(cpuToGpuMem[params])...);
 
   for (const auto &memCpu_memGpu : cpuToGpuMem) {
     FreeFromGpu(memCpu_memGpu.second);

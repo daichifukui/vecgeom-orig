@@ -10,6 +10,7 @@
 #ifdef VECGEOM_ENABLE_CUDA
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/base/Vector.h"

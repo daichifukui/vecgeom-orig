@@ -2,9 +2,8 @@
 /// \author Johannes de Fine Licht (johannes.definelicht@cern.ch)
 #include "VecGeom/base/Transformation3D.h"
 
-#ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/backend/cuda/Interface.h"
-#endif
+#include "VecGeom/base/Assert.h"
+#include "VecGeom/base/Assert.h"
 
 #ifdef VECGEOM_ROOT
 #include "TGeoMatrix.h"
@@ -427,7 +426,7 @@ DevicePtr<cuda::Transformation3D> Transformation3D::CopyToGpu(DevicePtr<cuda::Tr
 {
 
   gpu_ptr.Construct(tx_, ty_, tz_, rxx_, ryx_, rzx_, rxy_, ryy_, rzy_, rxz_, ryz_, rzz_);
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
   return gpu_ptr;
 }
 

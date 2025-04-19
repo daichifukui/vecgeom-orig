@@ -3,6 +3,7 @@
 
 #include "Benchmarker.h"
 
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/base/Transformation3D.h"
@@ -2136,7 +2137,7 @@ void Benchmarker::FreeAligned(Type *const distance)
 #ifdef VECGEOM_CUDA_INTERFACE
 void Benchmarker::GetVolumePointers(std::list<DevicePtr<cuda::VPlacedVolume>> &volumesGpu)
 {
-  CudaAssertError(CudaDeviceSetStackLimit(8192));
+  VECGEOM_DEVICE_API_CALL(DeviceSetStackLimit(8192));
   CudaManager::Instance().LoadGeometry(GetWorld());
   CudaManager::Instance().Synchronize();
   for (std::list<VolumePointers>::const_iterator v = fVolumes.begin(); v != fVolumes.end(); ++v) {

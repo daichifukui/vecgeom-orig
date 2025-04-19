@@ -2,6 +2,8 @@
 #include <iostream>
 #include <string>
 
+
+#include "VecGeom/base/Assert.h"
 #include "test/benchmark/ArgParser.h"
 #include <VecGeom/volumes/LogicalVolume.h>
 #include <VecGeom/management/GeoManager.h>
@@ -61,9 +63,9 @@ int LoadOnGPU(bool only_surf)
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
   // Set higher stack limit to allow depper CSG for the solids model
-  CudaAssertError(CudaDeviceSetStackLimit(8192));
+  VECGEOM_DEVICE_API_CALL(DeviceSetStackLimit(8192));
   // set higher heap limit to allow solid model to dynamically allocate on GPU during init for large geometries
-  CudaAssertError(CudaDeviceSetHeapLimit(512 * 1024 * 1024));
+  VECGEOM_DEVICE_API_CALL(DeviceSetHeapLimit(512 * 1024 * 1024));
   auto &cudaManager = vecgeom::cxx::CudaManager::Instance();
   if (only_surf) {
     cudaManager.SynchronizeNavigationTable();

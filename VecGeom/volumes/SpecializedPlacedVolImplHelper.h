@@ -5,6 +5,7 @@
 #include "VecGeom/base/SOA3D.h"
 
 #include <algorithm>
+#include "VecGeom/base/Assert.h"
 
 #ifdef VECGEOM_DISTANCE_DEBUG
 #include "VecGeom/volumes/utilities/ResultComparator.h"
@@ -136,7 +137,7 @@ public:
     Transformation3D const *tr = this->GetTransformation();
     Precision output(-1.);
     Specialization::template DistanceToOut<>(*this->GetUnplacedStruct(), tr->Transform(point),
-                                           tr->TransformDirection(direction), stepMax, output);
+                                             tr->TransformDirection(direction), stepMax, output);
 
 #ifdef VECGEOM_DISTANCE_DEBUG
     DistanceComparator::CompareDistanceToOut(this, output, this->GetTransformation()->Transform(point),
@@ -164,7 +165,7 @@ public:
   {
     DevicePtr<CudaType_t<ThisClass_t>> gpu_ptr(in_gpu_ptr);
     gpu_ptr.Construct(logical_volume, transform, this->id(), this->GetCopyNo(), this->GetChildId());
-    CudaAssertError();
+    VECGEOM_DEVICE_API_CALL(GetLastError);
     // Need to go via the void* because the regular c++ compilation
     // does not actually see the declaration for the cuda version
     // (and thus can not determine the inheritance).

@@ -13,6 +13,7 @@
 
 #include "GeometryTest.h"
 
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/CudaManager.h"
@@ -87,22 +88,22 @@ int main(int argc, char **argv)
   if (std::strstr(filename, "cms-run3.gdml") || std::strstr(filename, "cms2018.gdml"))
   {
       printf("Setting stack size to 8704\n");
-      CudaAssertError(CudaDeviceSetStackLimit(8 * 1024 + 512)); // default=8KB
+      VECGEOM_DEVICE_API_CALL(DeviceSetStackLimit(8 * 1024 + 512)); // default=8KB
   }
 
   if (std::strstr(filename, "cms-hllhc.gdml")) {
       printf("Setting heap size to 9MB\n");
-      CudaAssertError(CudaDeviceSetHeapLimit(9 * 1024 * 1024)); // default=8MB
+      VECGEOM_DEVICE_API_CALL(DeviceSetHeapLimit(9 * 1024 * 1024)); // default=8MB
   }
 
   // user-requested stack or heap size
   if (stacksize != 8 * 1024) {   // default=8KB
       printf("Setting stack size to %i\n", stacksize);
-      CudaAssertError(CudaDeviceSetStackLimit(stacksize));
+      VECGEOM_DEVICE_API_CALL(DeviceSetStackLimit(stacksize));
   }
   if (heapsize != 8 * 1024 * 1024) {  // default=8MB
       printf("Setting heap size to %i\n", heapsize);
-      CudaAssertError(CudaDeviceSetHeapLimit(heapsize));
+      VECGEOM_DEVICE_API_CALL(DeviceSetHeapLimit(heapsize));
   }
 
   if (!geoManager.IsClosed()) errx(1, "Geometry not closed");

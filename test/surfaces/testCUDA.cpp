@@ -1,3 +1,5 @@
+
+#include "VecGeom/base/Assert.h"
 #include <VecGeom/management/GeoManager.h>
 #include <VecGeom/management/BVHManager.h>
 #include <VecGeom/navigation/NewSimpleNavigator.h>
@@ -143,7 +145,7 @@ int main(int argc, char *argv[])
   TestHost(vpos, vdir);
 
   // Transfer geometry, needed to get the NavStateIndices...
-  CudaAssertError(CudaDeviceSetStackLimit(8192));
+  VECGEOM_DEVICE_API_CALL(DeviceSetStackLimit(8192));
   auto &cudaManager = vecgeom::CudaManager::Instance();
   cudaManager.LoadGeometry(GeoManager::Instance().GetWorld());
   cudaManager.Synchronize();

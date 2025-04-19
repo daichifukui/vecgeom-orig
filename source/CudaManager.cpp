@@ -3,6 +3,7 @@
 
 #include "VecGeom/management/CudaManager.h"
 
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/backend/cuda/Interface.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Stopwatch.h"
@@ -365,13 +366,13 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
 
   GpuAddress gpu_address;
   gpu_address.Allocate(totalSize);
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   // store this address for later access (on the host)
   fPlacedVolumeBufferOnDevice = DevicePtr<vecgeom::cuda::VPlacedVolume>(gpu_address);
   // this address has to be made known globally to the device side
   vecgeom::cuda::InitDeviceCompactPlacedVolBufferPtr(gpu_address.GetPtr());
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   allocated_memory_.push_back(gpu_address);
 
@@ -418,20 +419,20 @@ void CudaManager::AllocateGeometry()
   }
 
   AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_);
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   // the allocation for placed volumes is a bit different (due to compact buffer treatment), so we call a specialized
   // function
   AllocatePlacedVolumesOnCoproc(); // for placed volumes
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   // allocate the navigation index table (if any) on the coprocessor
   AllocateNavIndexOnCoproc();
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   // this we should only do if not using inplace transformations
   AllocateCollectionOnCoproc("transformations", transformations_);
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   {
     if (verbose_ > 2) std::cerr << "Allocating daughter lists...";
@@ -456,7 +457,7 @@ void CudaManager::AllocateGeometry()
     if (verbose_ > 2) std::cerr << " OK\n";
   }
 
-  CudaAssertError();
+  VECGEOM_DEVICE_API_CALL(GetLastError);
 
   if (verbose_ > 2) {
     std::cerr << " geometry OK: #elems in alloc_mem=" << allocated_memory_.size() << ", mem_map=" << memory_map_.size()
