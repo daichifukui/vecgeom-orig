@@ -31,7 +31,7 @@ using namespace vecgeom;
 void visitVolumes(const VPlacedVolume *volume, GeometryInfo *geoData, std::size_t &volCounter,
                   const std::size_t nGeoData, unsigned int depth)
 {
-  assert(volCounter < nGeoData);
+  VECGEOM_ASSERT(volCounter < nGeoData);
   geoData[volCounter++] = GeometryInfo{depth, *volume};
 
   for (const VPlacedVolume *daughter : volume->GetDaughters()) {

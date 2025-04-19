@@ -141,7 +141,7 @@ VPlacedVolume const *LogicalVolume::PlaceDaughter(LogicalVolume *const volume,
 void LogicalVolume::PlaceDaughter(VPlacedVolume *const placed)
 {
   int ichild = fDaughters->size();
-  assert(placed->GetChildId() < 0 &&
+  VECGEOM_ASSERT(placed->GetChildId() < 0 &&
          "===FFF=== LogicalVolume::PlaceDaughter: Not allowed to add the same placed volume twice - make a copy first");
   placed->SetChildId(ichild);
   fDaughters->push_back(placed);

@@ -334,7 +334,7 @@ int *surfaceAreaHeuristic(const AABB<Real_t> *primitiveBoxes, int *begin, int *e
     for (int *splitObject = begin; splitObject < end; ++splitObject) {
       const auto left  = surfaceSweep[splitObject - begin].first / totSurfArea;
       const auto right = surfaceSweep[splitObject - begin].second / totSurfArea;
-      assert(left <= 1. && right <= 1.);
+      VECGEOM_ASSERT(left <= 1. && right <= 1.);
 
       const auto splitMetric = left * std::distance(begin, splitObject) + right * std::distance(splitObject, end) +
                                0.1 * abs(nObj / 2 - std::distance(begin, splitObject) / nObj); // Prefer balanced splits
@@ -402,10 +402,10 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
   if (std::next(first) == last) return;
 
   const auto algo = static_cast<unsigned int>(constructionAlgorithm);
-  assert(algo < std::size(splittingFunction<Real_t>));
+  VECGEOM_ASSERT(algo < std::size(splittingFunction<Real_t>));
 
   int *pivot = splittingFunction<Real_t>[algo](fAABBs, first, last, fNodes[id]);
-  assert(first <= pivot && pivot <= last);
+  VECGEOM_ASSERT(first <= pivot && pivot <= last);
 
   ComputeNodes(2 * id + 1, first, pivot, nodes, constructionAlgorithm);
   ComputeNodes(2 * id + 2, pivot, last, nodes, constructionAlgorithm);

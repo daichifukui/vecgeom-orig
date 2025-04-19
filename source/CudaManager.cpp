@@ -46,13 +46,13 @@ CudaManager::CudaManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
 
 VPlacedVolume const *CudaManager::world() const
 {
-  assert(world_ != nullptr);
+  VECGEOM_ASSERT(world_ != nullptr);
   return world_;
 }
 
 vecgeom::cuda::VPlacedVolume const *CudaManager::world_gpu() const
 {
-  // assert(world_gpu_ != nullptr);
+  // VECGEOM_ASSERT(world_gpu_ != nullptr);
   return world_gpu_;
 }
 
@@ -67,7 +67,7 @@ void CopyUnplacedVolumes(std::vector<vecgeom::cxx::VUnplacedVolume const *> &&vo
                          std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::VUnplacedVolume>> &&devPtrs)
 {
   using vecgeom::cxx::VUnplacedVolume;
-  assert(volumesToCopy.size() == devPtrs.size());
+  VECGEOM_ASSERT(volumesToCopy.size() == devPtrs.size());
 
   std::unordered_map<std::type_index, std::pair<std::vector<VUnplacedVolume const *>,
                                                 std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::VUnplacedVolume>>>>
@@ -360,7 +360,7 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
   size_t totalSize = 0;
   // calculate total size of buffer on GPU to hold the GPU copies of the collection
   for (unsigned int i = 0; i < size; ++i) {
-    assert(&GeoManager::gCompactPlacedVolBuffer[i] != nullptr);
+    VECGEOM_ASSERT(&GeoManager::gCompactPlacedVolBuffer[i] != nullptr);
     totalSize += (&GeoManager::gCompactPlacedVolBuffer[i])->DeviceSizeOf();
   }
 
@@ -508,7 +508,7 @@ typename CudaManager::GpuAddress CudaManager::Lookup(Type const *const key) cons
 {
   const CpuAddress cpu_address = ToCpuAddress(key);
   const auto iter              = memory_map_.find(cpu_address);
-  assert(iter != memory_map_.end());
+  VECGEOM_ASSERT(iter != memory_map_.end());
   return iter->second;
 }
 
@@ -517,7 +517,7 @@ typename CudaManager::GpuAddress CudaManager::Lookup(DevicePtr<Type> key) const
 {
   GpuAddress gpu_address(key);
   const auto iter = gpu_memory_map_.find(gpu_address);
-  assert(iter != gpu_memory_map_.end());
+  VECGEOM_ASSERT(iter != gpu_memory_map_.end());
   return iter->second;
 }
 
@@ -579,10 +579,10 @@ void CudaManager::CopyPlacedVolumes() const
 
     // check (assert) that everything is ok concerning the order of placed volume objects
     // also asserts that sizeof(vecgeom::cxx::VPlacedVolume) == sizeof(vecgeom::cuda::VPlacedVolume)
-    assert((size_t)(pvol) ==
+    VECGEOM_ASSERT((size_t)(pvol) ==
            (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
 #ifdef VECGEOM_ENABLE_CUDA
-    assert((size_t)(LookupPlaced(pvol).GetPtr()) ==
+    VECGEOM_ASSERT((size_t)(LookupPlaced(pvol).GetPtr()) ==
            (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
 #endif
   }

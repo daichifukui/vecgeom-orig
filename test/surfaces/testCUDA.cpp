@@ -126,7 +126,7 @@ int main(int argc, char *argv[])
   OPTION_VECTOR(pos, zero);
   OPTION_VECTOR(dir, zero);
   OPTION_STRING(gdml_name, "");
-  assert(pos.size() == 3 && dir.size() == 3);
+  VECGEOM_ASSERT(pos.size() == 3 && dir.size() == 3);
   // transform to Vec3D for further handling
   Vec3D vpos = {pos[0], pos[1], pos[2]};
   Vec3D vdir = {dir[0], dir[1], dir[2]};

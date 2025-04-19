@@ -115,7 +115,7 @@ public:
                                  const Precision stepMax = kInfLength) const override
   {
 #ifndef VECCORE_CUDA
-    assert(direction.IsNormalized() && " direction not normalized in call to DistanceToIn ");
+    VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to DistanceToIn ");
 #endif
     Precision output(kInfLength);
     Transformation3D const *tr = this->GetTransformation();
@@ -132,7 +132,7 @@ public:
                                         const Precision stepMax = kInfLength) const override
   {
 #ifndef VECCORE_CUDA
-    assert(direction.IsNormalized() && " direction not normalized in call to PlacedDistanceToOut ");
+    VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to PlacedDistanceToOut ");
 #endif
     Transformation3D const *tr = this->GetTransformation();
     Precision output(-1.);
@@ -194,9 +194,9 @@ public:
                      std::vector<DevicePtr<cuda::Transformation3D>> const &transforms,
                      std::vector<DevicePtr<cuda::VPlacedVolume>> const &in_gpu_ptrs) const override
   {
-    assert(host_volumes.size() == logical_volumes.size());
-    assert(host_volumes.size() == transforms.size());
-    assert(host_volumes.size() == in_gpu_ptrs.size());
+    VECGEOM_ASSERT(host_volumes.size() == logical_volumes.size());
+    VECGEOM_ASSERT(host_volumes.size() == transforms.size());
+    VECGEOM_ASSERT(host_volumes.size() == in_gpu_ptrs.size());
 
     std::vector<decltype(std::declval<ThisClass_t>().id())> ids;
     std::vector<decltype(std::declval<ThisClass_t>().GetCopyNo())> copyNos;

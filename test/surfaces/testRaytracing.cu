@@ -243,7 +243,7 @@ __device__ void PropagateRaySurf(int i, Vector3D<Precision> const *points, Vecto
 
       // Now replay to get correct distance
       distance = vgbrep::protonav::ComputeStepAndHit<Precision, Real_t>(pt, dir, true_state, out_state, crossed_surf);
-      assert(distance != 0 && distance != vecgeom::InfinityLength<Precision>() &&
+      VECGEOM_ASSERT(distance != 0 && distance != vecgeom::InfinityLength<Precision>() &&
              "Distance after relocation shouldn't be 0 or infinity");
     }
     if (debug) {
@@ -303,7 +303,7 @@ __device__ void PropagateRaySurfBVH(int i, Vector3D<Precision> const *points, Ve
       distance =
           vgbrep::protonav::BVHSurfNavigator<Real_t>::ComputeStepAndHit(pt, dir, true_state, out_state, crossed_surf);
 
-      assert(distance != 0 && distance != vecgeom::InfinityLength<Precision>() &&
+      VECGEOM_ASSERT(distance != 0 && distance != vecgeom::InfinityLength<Precision>() &&
              "Distance after relocation shouldn't be 0 or infinity");
     }
     if (debug) {

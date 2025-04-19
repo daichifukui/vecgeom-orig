@@ -447,7 +447,7 @@ DevicePtr<cuda::Transformation3D> Transformation3D::CopyToGpu() const
 void Transformation3D::CopyManyToGpu(const std::vector<Transformation3D const *> &trafos,
                                      const std::vector<DevicePtr<cuda::Transformation3D>> &gpu_ptrs)
 {
-  assert(trafos.size() == gpu_ptrs.size());
+  VECGEOM_ASSERT(trafos.size() == gpu_ptrs.size());
 
   // Memory for constructor data
   // Store it as

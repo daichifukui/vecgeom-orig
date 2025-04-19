@@ -59,14 +59,14 @@ public:
   VECCORE_ATT_HOST_DEVICE
   NavigationState *operator[](int i)
   {
-    assert(i < fCapacity);
+    VECGEOM_ASSERT(i < fCapacity);
     return GetNavigationState(i, fBuffer, fDepth);
   }
 
   VECCORE_ATT_HOST_DEVICE
   NavigationState const *operator[](int i) const
   {
-    assert(i < fCapacity);
+    VECGEOM_ASSERT(i < fCapacity);
     return GetNavigationState(i, fBuffer, fDepth);
   }
 
