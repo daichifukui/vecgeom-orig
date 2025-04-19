@@ -683,11 +683,11 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
     // Locating the global points with solid model + BVH
     timer.Start();
     LocateSolidsBVH<<<initBlocks, initThreads>>>(points, outputStates, world_dev, config);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_locate_solids_bvh = timer.Stop();
 
     ResetStates<<<initBlocks, initThreads>>>(config.nrays, outputStates);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   }
 
   // Locating the global points with surface model
@@ -852,10 +852,10 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
   timer.Start();
   if (config.bvh_split_step) {
     // reset points and in_states, as they were changed by the single step kernel above
-    BREP_CUDA_CHECK(
-        cudaMemcpy(BVH_single_states, origStates, config.nrays * sizeof(NavigationState), cudaMemcpyDeviceToDevice));
-    BREP_CUDA_CHECK(cudaMemcpy(points_NC, pointsh, config.nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(
+        Memcpy(BVH_single_states, origStates, config.nrays * sizeof(NavigationState), cudaMemcpyDeviceToDevice));
+    VECGEOM_DEVICE_API_CALL(Memcpy(points_NC, pointsh, config.nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     PropagateRaysSurfBVHSplit(initThreads, points_NC, dirs, BVH_single_states, length_over_crossings_bvh, false,
                               config);
@@ -907,12 +907,12 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
     BREP_CUDA_CHECK(cudaFree(num_errors_dist_d));
     BREP_CUDA_CHECK(cudaFree(num_errors_dist_bvh_d));
   }
-  BREP_CUDA_CHECK(cudaFree(points));
-  BREP_CUDA_CHECK(cudaFree(dirs));
-  BREP_CUDA_CHECK(cudaFree(points_NC));
-  BREP_CUDA_CHECK(cudaFree(origStates));
-  BREP_CUDA_CHECK(cudaFree(outputStates));
-  BREP_CUDA_CHECK(cudaFree(outputStatesBVH));
+  VECGEOM_DEVICE_API_CALL(Free(points));
+  VECGEOM_DEVICE_API_CALL(Free(dirs));
+  VECGEOM_DEVICE_API_CALL(Free(points_NC));
+  VECGEOM_DEVICE_API_CALL(Free(origStates));
+  VECGEOM_DEVICE_API_CALL(Free(outputStates));
+  VECGEOM_DEVICE_API_CALL(Free(outputStatesBVH));
   if (config.validate_results) // These arrays will be nullptr if we are not doing validation
   {
     BREP_CUDA_CHECK(cudaFree(refSafeties));
