@@ -80,6 +80,28 @@
 #endif
 
 /*!
+ * \def VECGEOM_UNLIKELY(condition)
+ *
+ * Mark the result of this condition to be "unlikely".
+ *
+ * This asks the compiler to move the section of code to a "cold" part of the
+ * instructions, improving instruction locality. It should be used primarily
+ * for error checking conditions.
+ */
+#if defined(__clang__) || defined(__GNUC__)
+// GCC and Clang support the same builtin
+#define VECGEOM_UNLIKELY(COND) __builtin_expect(!!(COND), 0)
+#else
+// No other compilers seem to have a similar builtin
+#define VECGEOM_UNLIKELY(COND) (COND)
+#endif
+
+/*!
+ * \def VECGEOM_ASSERT
+ *
+ * Internal debug assertion macro. This replaces standard \c assert usage.
+ */
+/*!
  * \def VECGEOM_NOT_CONFIGURED
  *
  * Assert if the code point is reached because an optional feature is disabled.
@@ -110,10 +132,10 @@
 
 #if !defined(__HIP__) && !defined(__CUDA_ARCH__)
 // Throw in host code
-#define VECGEOM_DEBUG_THROW_(MSG, WHICH) throw ::vecgeom::make_debug_error(#WHICH, MSG, __FILE__, __LINE__)
+#define VECGEOM_DEBUG_THROW_(MSG, WHICH) throw ::vecgeom::make_debug_error(WHICH, MSG, __FILE__, __LINE__)
 #elif defined(__CUDA_ARCH__) && !defined(NDEBUG)
 // Use the assert macro for CUDA when supported
-#define VECGEOM_DEBUG_THROW_(MSG, WHICH) assert(false && sizeof(#WHICH ": " MSG))
+#define VECGEOM_DEBUG_THROW_(MSG, WHICH) assert(false && sizeof(WHICH ": " MSG))
 #else
 // Use a special device function to emulate assertion failure if HIP
 // (assertion from multiple threads simultaeously can cause unexpected device
@@ -123,9 +145,28 @@
 
 #define VECGEOM_DEBUG_FAIL(MSG, WHICH) \
   do {                                 \
-    VECGEOM_DEBUG_THROW_(MSG, WHICH);  \
+    VECGEOM_DEBUG_THROW_(MSG, #WHICH);  \
     ::vecgeom::unreachable();          \
   } while (0)
+#define VECGEOM_DEBUG_ASSERT_(COND, WHICH) \
+  do {                                   \
+    if (VECGEOM_UNLIKELY(!(COND))) {       \
+      VECGEOM_DEBUG_THROW_(#COND, #WHICH);  \
+    }                                    \
+  } while (0)
+#define VECGEOM_NOASSERT_(COND) \
+  do {                        \
+    if (false && (COND)) {    \
+    }                         \
+  } while (0)
+
+#if (VECGEOM_DEBUG && !VECGEOM_DEVICE_COMPILE) || (VECGEOM_DEVICE_DEBUG && VECGEOM_DEVICE_COMPILE)
+#define VECGEOM_ASSERT(COND) VECGEOM_DEBUG_ASSERT_(COND, internal)
+#define VECGEOM_ASSERT_UNREACHABLE() VECGEOM_DEBUG_FAIL("unreachable code point encountered", unreachable)
+#else
+#define VECGEOM_ASSERT(COND) VECGEOM_NOASSERT_(COND)
+#define VECGEOM_ASSERT_UNREACHABLE() ::vecgeom::unreachable()
+#endif
 
 #if !VECGEOM_DEVICE_COMPILE
 #define VECGEOM_RUNTIME_THROW(WHICH, WHAT, COND) \
@@ -167,7 +208,7 @@
   do {                                                                                                             \
     using ErrT_   = VECGEOM_DEVICE_API_SYMBOL(Error_t);                                                            \
     ErrT_ result_ = VECGEOM_DEVICE_API_SYMBOL(STMT);                                                               \
-    if (result_ != VECGEOM_DEVICE_API_SYMBOL(Success)) {                                                           \
+    if (VECGEOM_UNLIKELY(result_ != VECGEOM_DEVICE_API_SYMBOL(Success))) {                                           \
       result_ = VECGEOM_DEVICE_API_SYMBOL(GetLastError)();                                                         \
       VECGEOM_RUNTIME_THROW(VECGEOM_DEVICE_PLATFORM_UPPER_STR, VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(result_), \
                             #STMT);                                                                                \
