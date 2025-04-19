@@ -26,7 +26,11 @@ namespace vecgeom {
                                                     char const *file, int line)
 {
   std::string msg;
-  msg += which;
+  if (which) {
+    msg += which;
+  } else {
+    msg += "unknown";
+  }
   msg += " error: ";
   msg += what;
   msg += ": ";

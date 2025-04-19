@@ -21,8 +21,12 @@
 
 #ifndef __CUDA_ARCH__
 #include <stdexcept>
+#include <sstream>
+#else
+#include <cassert>
 #endif
 
+// NOTE: if we want more debug granularity, these could be defined via CMake config in the future
 #ifdef NDEBUG
 #define VECGEOM_DEBUG 0
 #define VECGEOM_DEVICE_DEBUG 0
@@ -129,13 +133,27 @@
  * may force the code to exit uncermoniously if the point is encountered,
  * rather than continuing on with undefined behavior).
  */
+/*!
+ * \def VECGEOM_VALIDATE
+ *
+ * Always-on runtime assertion macro. This can check user input and input data
+ * consistency, and will raise std::runtime_error on failure with a descriptive error
+ * message that is streamed as the second argument. This macro cannot be used
+ * in \c __device__ -annotated code.
+ *
+ * An always-on debug-type assertion without a detailed message can be
+ * constructed by omitting the stream (but leaving the comma):
+ * \code
+    VECGEOM_VALIDATE(file_stream,);
+ * \endcode
+ */
 
 #if !defined(__HIP__) && !defined(__CUDA_ARCH__)
 // Throw in host code
-#define VECGEOM_DEBUG_THROW_(MSG, WHICH) throw ::vecgeom::make_debug_error(WHICH, MSG, __FILE__, __LINE__)
+#define VECGEOM_DEBUG_THROW_(MSG, WHICH) throw ::vecgeom::make_debug_error(#WHICH, MSG, __FILE__, __LINE__)
 #elif defined(__CUDA_ARCH__) && !defined(NDEBUG)
 // Use the assert macro for CUDA when supported
-#define VECGEOM_DEBUG_THROW_(MSG, WHICH) assert(false && sizeof(WHICH ": " MSG))
+#define VECGEOM_DEBUG_THROW_(MSG, WHICH) assert(false && sizeof(#WHICH ": " MSG))
 #else
 // Use a special device function to emulate assertion failure if HIP
 // (assertion from multiple threads simultaeously can cause unexpected device
@@ -145,19 +163,19 @@
 
 #define VECGEOM_DEBUG_FAIL(MSG, WHICH) \
   do {                                 \
-    VECGEOM_DEBUG_THROW_(MSG, #WHICH);  \
+    VECGEOM_DEBUG_THROW_(MSG, WHICH);  \
     ::vecgeom::unreachable();          \
   } while (0)
 #define VECGEOM_DEBUG_ASSERT_(COND, WHICH) \
-  do {                                   \
+  do {                                     \
     if (VECGEOM_UNLIKELY(!(COND))) {       \
-      VECGEOM_DEBUG_THROW_(#COND, #WHICH);  \
-    }                                    \
+      VECGEOM_DEBUG_THROW_(#COND, WHICH);  \
+    }                                      \
   } while (0)
 #define VECGEOM_NOASSERT_(COND) \
-  do {                        \
-    if (false && (COND)) {    \
-    }                         \
+  do {                          \
+    if (false && (COND)) {      \
+    }                           \
   } while (0)
 
 #if (VECGEOM_DEBUG && !VECGEOM_DEVICE_COMPILE) || (VECGEOM_DEVICE_DEBUG && VECGEOM_DEVICE_COMPILE)
@@ -170,13 +188,26 @@
 
 #if !VECGEOM_DEVICE_COMPILE
 #define VECGEOM_RUNTIME_THROW(WHICH, WHAT, COND) \
-  throw ::vecgeom::make_runtime_error(WHICH, WHAT, COND, __FILE__, __LINE__)
+  throw ::vecgeom::make_runtime_error(#WHICH, WHAT, COND, __FILE__, __LINE__)
 #elif VECGEOM_DEBUG
 #define VECGEOM_RUNTIME_THROW(WHICH, WHAT, COND) \
   VECGEOM_DEBUG_FAIL("Runtime errors cannot be thrown from device code", unreachable);
 #else
 // Avoid printf statements which can add substantially to local memory
 #define VECGEOM_RUNTIME_THROW(WHICH, WHAT, COND) ::vecgeom::unreachable()
+#endif
+
+#if !VECGEOM_DEVICE_COMPILE
+#define VECGEOM_VALIDATE(COND, MSG)                                           \
+  do {                                                                        \
+    if (VECGEOM_UNLIKELY(!(COND))) {                                          \
+      std::ostringstream vg_runtime_msg_;                                     \
+      vg_runtime_msg_ MSG;                                                    \
+      VECGEOM_RUNTIME_THROW("runtime", vg_runtime_msg_.str().c_str(), #COND); \
+    }                                                                         \
+  } while (0)
+#else
+#define VECGEOM_VALIDATE(COND, MSG) VECGEOM_RUNTIME_THROW(nullptr, "", #COND)
 #endif
 
 #define VECGEOM_NOT_CONFIGURED(WHAT) VECGEOM_RUNTIME_THROW("not configured", WHAT, nullptr)
@@ -208,7 +239,7 @@
   do {                                                                                                             \
     using ErrT_   = VECGEOM_DEVICE_API_SYMBOL(Error_t);                                                            \
     ErrT_ result_ = VECGEOM_DEVICE_API_SYMBOL(STMT);                                                               \
-    if (VECGEOM_UNLIKELY(result_ != VECGEOM_DEVICE_API_SYMBOL(Success))) {                                           \
+    if (VECGEOM_UNLIKELY(result_ != VECGEOM_DEVICE_API_SYMBOL(Success))) {                                         \
       result_ = VECGEOM_DEVICE_API_SYMBOL(GetLastError)();                                                         \
       VECGEOM_RUNTIME_THROW(VECGEOM_DEVICE_PLATFORM_UPPER_STR, VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(result_), \
                             #STMT);                                                                                \
