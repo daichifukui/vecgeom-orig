@@ -530,7 +530,7 @@ void PropagateRaysSurfBVH(int initThreads, int nrays, Vector3D<Precision> *point
     PropagateRaysSurfBVHSingle<<<initBlocks, initThreads>>>(host_alive_count, indices, points, dirs, in_states,
                                                             length_over_crossings, false, max_cross, accept_zeros,
                                                             validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     time_per_step = timer.Stop();
     if (verbosity > 3) {
@@ -540,9 +540,9 @@ void PropagateRaysSurfBVH(int initThreads, int nrays, Vector3D<Precision> *point
 
     cudaMemset(alive_count, 0, sizeof(int));
     filterAliveRays<<<initBlocks, initThreads>>>(in_states, indices, alive_indices, alive_count, host_alive_count);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     cudaMemcpy(&host_alive_count, alive_count, sizeof(int), cudaMemcpyDeviceToHost);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     // Swap pointers so that indices now points to the new alive_indices for the next iteration
     std::swap(indices, alive_indices);
@@ -596,11 +596,11 @@ void PropagateRaysSurfBVHSplit(int initThreads, int nrays, Vector3D<Precision> *
     ComputeStepAndNextSurfaces<<<Blocks, initThreads>>>(host_alive_count, indices, points, dirs, in_states,
                                                         hitcandidate_index, distances, length_over_crossings, false,
                                                         max_cross, validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     RelocateToNextVolumes<<<Blocks, initThreads>>>(host_alive_count, indices, points, dirs, in_states,
                                                    hitcandidate_index, distances, length_over_crossings, false,
                                                    max_cross, validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_per_step = timer.Stop();
     if (verbosity > 3) {
       std::cout << "istep: " << num_cross << " number of alive tracks: " << host_alive_count
@@ -609,9 +609,9 @@ void PropagateRaysSurfBVHSplit(int initThreads, int nrays, Vector3D<Precision> *
 
     cudaMemset(alive_count, 0, sizeof(int));
     filterAliveRays<<<Blocks, initThreads>>>(in_states, indices, alive_indices, alive_count, host_alive_count);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     cudaMemcpy(&host_alive_count, alive_count, sizeof(int), cudaMemcpyDeviceToHost);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     // Swap pointers so that indices now points to the new alive_indices for the next iteration
     std::swap(indices, alive_indices);
@@ -644,20 +644,20 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
 
   // Allocate/copy data on device
   Vec3D *points;
-  BREP_CUDA_CHECK(cudaMalloc(&points, nrays * sizeof(Vec3D)));
-  BREP_CUDA_CHECK(cudaMemcpy(points, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
+  VECGEOM_DEVICE_API_CALL(Malloc(&points, nrays * sizeof(Vec3D)));
+  VECGEOM_DEVICE_API_CALL(Memcpy(points, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
   Vec3D *dirs;
-  BREP_CUDA_CHECK(cudaMalloc(&dirs, nrays * sizeof(Vec3D)));
-  BREP_CUDA_CHECK(cudaMemcpy(dirs, dirsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
+  VECGEOM_DEVICE_API_CALL(Malloc(&dirs, nrays * sizeof(Vec3D)));
+  VECGEOM_DEVICE_API_CALL(Memcpy(dirs, dirsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
   Vec3D *points_NC;
-  BREP_CUDA_CHECK(cudaMalloc(&points_NC, nrays * sizeof(Vec3D)));
-  BREP_CUDA_CHECK(cudaMemcpy(points_NC, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
+  VECGEOM_DEVICE_API_CALL(Malloc(&points_NC, nrays * sizeof(Vec3D)));
+  VECGEOM_DEVICE_API_CALL(Memcpy(points_NC, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
   NavigationState *origStates;
-  BREP_CUDA_CHECK(cudaMalloc(&origStates, nrays * sizeof(NavigationState)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&origStates, nrays * sizeof(NavigationState)));
   NavigationState *outputStates;
-  BREP_CUDA_CHECK(cudaMalloc(&outputStates, nrays * sizeof(NavigationState)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&outputStates, nrays * sizeof(NavigationState)));
   NavigationState *outputStatesBVH;
-  BREP_CUDA_CHECK(cudaMalloc(&outputStatesBVH, nrays * sizeof(NavigationState)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&outputStatesBVH, nrays * sizeof(NavigationState)));
   Precision *refSafeties{nullptr};
   Precision *safeties{nullptr};
   Precision *bvhSafeties{nullptr};
@@ -667,12 +667,12 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
 
   if (only_surf) debug = false;
   if (validate_results) {
-    BREP_CUDA_CHECK(cudaMalloc(&refSafeties, nrays * sizeof(Precision)));
-    BREP_CUDA_CHECK(cudaMalloc(&safeties, nrays * sizeof(Precision)));
-    BREP_CUDA_CHECK(cudaMalloc(&bvhSafeties, nrays * sizeof(Precision)));
-    BREP_CUDA_CHECK(cudaMalloc(&refLength_over_crossings, nrays * sizeof(Precision)));
-    BREP_CUDA_CHECK(cudaMalloc(&length_over_crossings, nrays * sizeof(Precision)));
-    BREP_CUDA_CHECK(cudaMalloc(&length_over_crossings_bvh, nrays * sizeof(Precision)));
+    VECGEOM_DEVICE_API_CALL(Malloc(&refSafeties, nrays * sizeof(Precision)));
+    VECGEOM_DEVICE_API_CALL(Malloc(&safeties, nrays * sizeof(Precision)));
+    VECGEOM_DEVICE_API_CALL(Malloc(&bvhSafeties, nrays * sizeof(Precision)));
+    VECGEOM_DEVICE_API_CALL(Malloc(&refLength_over_crossings, nrays * sizeof(Precision)));
+    VECGEOM_DEVICE_API_CALL(Malloc(&length_over_crossings, nrays * sizeof(Precision)));
+    VECGEOM_DEVICE_API_CALL(Malloc(&length_over_crossings_bvh, nrays * sizeof(Precision)));
   }
 
   constexpr int initThreads = 32;
@@ -689,28 +689,28 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   int num_errors_dist     = 0;
   int num_errors_dist_bvh = 0;
   int *num_errors_d, *num_better_safety_d, *num_worse_safety_d, *num_errors_dist_d, *num_errors_dist_bvh_d;
-  BREP_CUDA_CHECK(cudaMalloc(&num_errors_d, sizeof(int)));
-  BREP_CUDA_CHECK(cudaMalloc(&num_better_safety_d, sizeof(int)));
-  BREP_CUDA_CHECK(cudaMalloc(&num_worse_safety_d, sizeof(int)));
-  BREP_CUDA_CHECK(cudaMalloc(&num_errors_dist_d, sizeof(int)));
-  BREP_CUDA_CHECK(cudaMalloc(&num_errors_dist_bvh_d, sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&num_errors_d, sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&num_better_safety_d, sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&num_worse_safety_d, sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&num_errors_dist_d, sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc(&num_errors_dist_bvh_d, sizeof(int)));
 
   // Locating the global points with solid model
   if (!only_surf) {
     auto world_dev = vecgeom::cxx::CudaManager::Instance().world_gpu();
     timer.Start();
     LocateSolids<<<initBlocks, initThreads>>>(nrays, points, origStates, world_dev);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_locate_solids = timer.Stop();
 
     // Locating the global points with solid model + BVH
     timer.Start();
     LocateSolidsBVH<<<initBlocks, initThreads>>>(nrays, points, outputStates, world_dev);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_locate_solids_bvh = timer.Stop();
 
     ResetStates<<<initBlocks, initThreads>>>(nrays, outputStates);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   }
 
   // Locating the global points with surface model
@@ -719,28 +719,28 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
     LocateSurf<<<initBlocks, initThreads>>>(nrays, points, origStates);
   else
     LocateSurf<<<initBlocks, initThreads>>>(nrays, points, outputStates);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   time_locate_surf = timer.Stop();
 
   // Locating the global points with surface model + BVH
   timer.Start();
   if (test_bvh) LocateSurfBVH<<<initBlocks, initThreads>>>(nrays, points, outputStatesBVH);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   time_locate_surf_bvh = timer.Stop();
 
   if (!only_surf) {
     // Corectness for locating points
     ValidateLocate<<<initBlocks, initThreads>>>(nrays, origStates, outputStates, num_errors_d);
-    BREP_CUDA_CHECK(cudaMemcpy(&num_errors, num_errors_d, sizeof(int), cudaMemcpyDeviceToHost));
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(Memcpy(&num_errors, num_errors_d, sizeof(int), cudaMemcpyDeviceToHost));
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     if (num_errors > 0) std::cout << "CUDA: Point locate errors: " << num_errors << "\n";
 
     // Validate BVH Locate
     if (test_bvh) {
       ValidateLocate<<<initBlocks, initThreads>>>(nrays, origStates, outputStatesBVH, num_errors_d);
-      BREP_CUDA_CHECK(cudaMemcpy(&num_errors_bvh_loc, num_errors_d, sizeof(int), cudaMemcpyDeviceToHost));
-      BREP_CUDA_CHECK(cudaDeviceSynchronize());
+      VECGEOM_DEVICE_API_CALL(Memcpy(&num_errors_bvh_loc, num_errors_d, sizeof(int), cudaMemcpyDeviceToHost));
+      VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
       if (num_errors_bvh_loc > 0) std::cout << "CUDA: BVH point locate errors: " << num_errors_bvh_loc << "\n";
     }
   }
@@ -762,35 +762,35 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
     // Safety for solids model (reference)
     timer.Start();
     ComputeSafetiesSolid<<<initBlocks, initThreads>>>(nrays, points, origStates, refSafeties, validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_safety_solids = timer.Stop();
 
     // Safety for solids model with BVH
     timer.Start();
     ComputeSafetiesSolidBVH<<<initBlocks, initThreads>>>(nrays, points, origStates, safeties, validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_safety_solids_bvh = timer.Stop();
   }
 
   // Safety for surface model
   timer.Start();
   ComputeSafetiesSurf<<<initBlocks, initThreads>>>(nrays, points, origStates, safeties, validate_results);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   time_safety_surf = timer.Stop();
 
   timer.Start();
   if (test_bvh)
     ComputeSafetiesSurfBVH<<<initBlocks, initThreads>>>(nrays, points, origStates, bvhSafeties, validate_results);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   time_safety_surf_bvh = timer.Stop();
 
   if (!only_surf) {
     if (validate_results) {
       ValidateSafety<<<initBlocks, initThreads>>>(nrays, safeties, refSafeties, num_better_safety_d,
                                                   num_worse_safety_d);
-      BREP_CUDA_CHECK(cudaMemcpy(&num_better_safety, num_better_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
-      BREP_CUDA_CHECK(cudaMemcpy(&num_worse_safety, num_worse_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
-      BREP_CUDA_CHECK(cudaDeviceSynchronize());
+      VECGEOM_DEVICE_API_CALL(Memcpy(&num_better_safety, num_better_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
+      VECGEOM_DEVICE_API_CALL(Memcpy(&num_worse_safety, num_worse_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
+      VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
       if (num_better_safety > 0) std::cout << "CUDA:    number of better safety values: " << num_better_safety << "\n";
       if (num_worse_safety > 0) std::cout << "CUDA:    number of worse safety values: " << num_worse_safety << "\n";
@@ -798,14 +798,14 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
       if (test_bvh) {
         // Init counters
         num_better_safety = num_worse_safety = 0;
-        BREP_CUDA_CHECK(cudaMemcpy(num_better_safety_d, &num_better_safety, sizeof(int), cudaMemcpyHostToDevice));
-        BREP_CUDA_CHECK(cudaMemcpy(num_worse_safety_d, &num_worse_safety, sizeof(int), cudaMemcpyHostToDevice));
+        VECGEOM_DEVICE_API_CALL(Memcpy(num_better_safety_d, &num_better_safety, sizeof(int), cudaMemcpyHostToDevice));
+        VECGEOM_DEVICE_API_CALL(Memcpy(num_worse_safety_d, &num_worse_safety, sizeof(int), cudaMemcpyHostToDevice));
 
         ValidateSafety<<<initBlocks, initThreads>>>(nrays, bvhSafeties, refSafeties, num_better_safety_d,
                                                     num_worse_safety_d);
-        BREP_CUDA_CHECK(cudaMemcpy(&num_better_safety, num_better_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
-        BREP_CUDA_CHECK(cudaMemcpy(&num_worse_safety, num_worse_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
-        BREP_CUDA_CHECK(cudaDeviceSynchronize());
+        VECGEOM_DEVICE_API_CALL(Memcpy(&num_better_safety, num_better_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
+        VECGEOM_DEVICE_API_CALL(Memcpy(&num_worse_safety, num_worse_safety_d, sizeof(int), cudaMemcpyDeviceToHost));
+        VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
         if (num_better_safety > 0)
           std::cout << "CUDA:    BVH number of better safety values: " << num_better_safety << "\n";
@@ -833,14 +833,14 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
     timer.Start();
     PropagateRaysSolid<LoopNavigator><<<initBlocks, initThreads>>>(
         nrays, points, dirs, origStates, refLength_over_crossings, max_cross, accept_zeros, validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_traverse_solids = timer.Stop();
 
     // Traversal for solids model with BVH
     timer.Start();
     PropagateRaysSolid<BVHNavigator><<<initBlocks, initThreads>>>(
         nrays, points, dirs, origStates, length_over_crossings, max_cross, accept_zeros, validate_results);
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
     time_traverse_solids_bvh = timer.Stop();
   }
 
@@ -848,7 +848,7 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   timer.Start();
   PropagateRaysSurf<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings, surfdata_D,
                                                  false, max_cross, accept_zeros, validate_results);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   time_traverse_surf = timer.Stop();
 
   // Traversal for the surface model with BVH
@@ -856,13 +856,13 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   if (test_bvh)
     PropagateRaysSurfBVH<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings_bvh,
                                                       surfdata_D, false, max_cross, accept_zeros, validate_results);
-  BREP_CUDA_CHECK(cudaDeviceSynchronize());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   time_traverse_surf_bvh = timer.Stop();
 
   // Traversal for the surface model with BVH in single step mode
   NavigationState *BVH_single_states;
-  BREP_CUDA_CHECK(cudaMalloc(&BVH_single_states, nrays * sizeof(NavigationState)));
-  BREP_CUDA_CHECK(cudaMemcpy(BVH_single_states, origStates, nrays * sizeof(NavigationState), cudaMemcpyDeviceToDevice));
+  VECGEOM_DEVICE_API_CALL(Malloc(&BVH_single_states, nrays * sizeof(NavigationState)));
+  VECGEOM_DEVICE_API_CALL(Memcpy(BVH_single_states, origStates, nrays * sizeof(NavigationState), cudaMemcpyDeviceToDevice));
 
   // Traversal for the surface model with BVH in a single step mode, each step is done in a separate kernel launch.
   timer.Start();
@@ -878,8 +878,8 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
     // reset points and in_states, as they were changed by the single step kernel above
     BREP_CUDA_CHECK(
         cudaMemcpy(BVH_single_states, origStates, nrays * sizeof(NavigationState), cudaMemcpyDeviceToDevice));
-    BREP_CUDA_CHECK(cudaMemcpy(points_NC, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(Memcpy(points_NC, pointsh, nrays * sizeof(Vec3D), cudaMemcpyHostToDevice));
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     PropagateRaysSurfBVHSplit(initThreads, nrays, points_NC, dirs, BVH_single_states, length_over_crossings_bvh, false,
                               max_cross, accept_zeros, validate_results, verbosity);
@@ -891,15 +891,15 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
     ValidateTraversal<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings,
                                                    refLength_over_crossings, num_errors_dist_d, debug, world_dev,
                                                    surfdata_D, max_cross, /*use_bvh=*/false, accept_zeros);
-    BREP_CUDA_CHECK(cudaMemcpy(&num_errors_dist, num_errors_dist_d, sizeof(int), cudaMemcpyDeviceToHost));
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(Memcpy(&num_errors_dist, num_errors_dist_d, sizeof(int), cudaMemcpyDeviceToHost));
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     if (test_bvh)
       ValidateTraversal<<<initBlocks, initThreads>>>(nrays, points, dirs, origStates, length_over_crossings_bvh,
                                                      refLength_over_crossings, num_errors_dist_bvh_d, debug, world_dev,
                                                      surfdata_D, max_cross, /*use_bvh=*/true, accept_zeros);
-    BREP_CUDA_CHECK(cudaMemcpy(&num_errors_dist_bvh, num_errors_dist_bvh_d, sizeof(int), cudaMemcpyDeviceToHost));
-    BREP_CUDA_CHECK(cudaDeviceSynchronize());
+    VECGEOM_DEVICE_API_CALL(Memcpy(&num_errors_dist_bvh, num_errors_dist_bvh_d, sizeof(int), cudaMemcpyDeviceToHost));
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
     if (num_errors_dist > 0 || num_errors_dist_bvh > 0)
       std::cout << "CUDA: traversal errors looper: " << num_errors_dist
@@ -924,25 +924,25 @@ int testRaytracingCUDA(int nrays, Vec3Dc const *pointsc, Vec3Dc const *dirsc, co
   if (!only_surf) {
     num_errors += num_errors_dist + num_errors_dist_bvh;
     if (num_errors > 0) printf("CUDA: num_erros = %d / %d\n", num_errors, nrays);
-    BREP_CUDA_CHECK(cudaFree(num_errors_d));
-    BREP_CUDA_CHECK(cudaFree(num_better_safety_d));
-    BREP_CUDA_CHECK(cudaFree(num_worse_safety_d));
-    BREP_CUDA_CHECK(cudaFree(num_errors_dist_d));
-    BREP_CUDA_CHECK(cudaFree(num_errors_dist_bvh_d));
+    VECGEOM_DEVICE_API_CALL(Free(num_errors_d));
+    VECGEOM_DEVICE_API_CALL(Free(num_better_safety_d));
+    VECGEOM_DEVICE_API_CALL(Free(num_worse_safety_d));
+    VECGEOM_DEVICE_API_CALL(Free(num_errors_dist_d));
+    VECGEOM_DEVICE_API_CALL(Free(num_errors_dist_bvh_d));
   }
-  BREP_CUDA_CHECK(cudaFree(points));
-  BREP_CUDA_CHECK(cudaFree(dirs));
-  BREP_CUDA_CHECK(cudaFree(points_NC));
-  BREP_CUDA_CHECK(cudaFree(origStates));
-  BREP_CUDA_CHECK(cudaFree(outputStates));
-  BREP_CUDA_CHECK(cudaFree(outputStatesBVH));
+  VECGEOM_DEVICE_API_CALL(Free(points));
+  VECGEOM_DEVICE_API_CALL(Free(dirs));
+  VECGEOM_DEVICE_API_CALL(Free(points_NC));
+  VECGEOM_DEVICE_API_CALL(Free(origStates));
+  VECGEOM_DEVICE_API_CALL(Free(outputStates));
+  VECGEOM_DEVICE_API_CALL(Free(outputStatesBVH));
   if (validate_results) // These arrays will be nullptr if we are not doing validation
   {
-    BREP_CUDA_CHECK(cudaFree(refSafeties));
-    BREP_CUDA_CHECK(cudaFree(safeties));
-    BREP_CUDA_CHECK(cudaFree(refLength_over_crossings));
-    BREP_CUDA_CHECK(cudaFree(length_over_crossings));
-    BREP_CUDA_CHECK(cudaFree(length_over_crossings_bvh));
+    VECGEOM_DEVICE_API_CALL(Free(refSafeties));
+    VECGEOM_DEVICE_API_CALL(Free(safeties));
+    VECGEOM_DEVICE_API_CALL(Free(refLength_over_crossings));
+    VECGEOM_DEVICE_API_CALL(Free(length_over_crossings));
+    VECGEOM_DEVICE_API_CALL(Free(length_over_crossings_bvh));
   }
   if (only_surf) return 0;
   return num_errors;
