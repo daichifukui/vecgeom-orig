@@ -5,6 +5,7 @@
 #define VECGEOM_BASE_TYPEMAP_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/base/Assert.h"
 
 #include <map>
 
