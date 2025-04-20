@@ -233,7 +233,7 @@ inline void NavStatePool::CopyToGpu()
   // copy
   vecgeom::CopyToGpu((void *)fBuffer, fGPUPointer, fCapacity * NavigationState::SizeOfInstanceAlignAware(fDepth));
   // CudaAssertError( cudaMemcpy(fGPUPointer, (void*)fBuffer, fCapacity*NavigationState::SizeOf(fDepth),
-  // cudaMemcpyHostToDevice) );
+  // VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)) );
 
   // modify back pointers
   for (int i = 0; i < fCapacity; ++i) {
