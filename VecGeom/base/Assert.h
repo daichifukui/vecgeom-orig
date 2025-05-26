@@ -45,11 +45,12 @@
  *
  * Add a prefix "hip" or "cuda" to a code token.
  */
-#if VECGEOM_USE_CUDA
+#if defined(VECGEOM_ENABLE_CUDA)
 #define VECGEOM_DEVICE_PLATFORM cuda
 #define VECGEOM_DEVICE_PLATFORM_UPPER_STR "CUDA"
 #define VECGEOM_DEVICE_API_SYMBOL(TOK) cuda##TOK
-#elif VECGEOM_USE_HIP
+#elif defined(VECGEOM_ENABLE_HIP)
+// NOTE: not yet implemented
 #define VECGEOM_DEVICE_PLATFORM hip
 #define VECGEOM_DEVICE_PLATFORM_UPPER_STR "HIP"
 #define VECGEOM_DEVICE_API_SYMBOL(TOK) hip##TOK
@@ -234,7 +235,7 @@
  * declaration enforces this when CUDA/HIP are disabled, and the absence of
  * \c VECGEOM_DEVICE_API_SYMBOL enforces when enabled.
  */
-#if VECGEOM_USE_CUDA || VECGEOM_USE_HIP
+#if defined(VECGEOM_ENABLE_CUDA) || defined(VECGEOM_ENABLE_HIP)
 #define VECGEOM_DEVICE_API_CALL(STMT)                                                                              \
   do {                                                                                                             \
     using ErrT_   = VECGEOM_DEVICE_API_SYMBOL(Error_t);                                                            \
