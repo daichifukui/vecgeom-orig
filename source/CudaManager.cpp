@@ -366,13 +366,13 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
 
   GpuAddress gpu_address;
   gpu_address.Allocate(totalSize);
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // store this address for later access (on the host)
   fPlacedVolumeBufferOnDevice = DevicePtr<vecgeom::cuda::VPlacedVolume>(gpu_address);
   // this address has to be made known globally to the device side
   vecgeom::cuda::InitDeviceCompactPlacedVolBufferPtr(gpu_address.GetPtr());
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   allocated_memory_.push_back(gpu_address);
 
@@ -419,20 +419,20 @@ void CudaManager::AllocateGeometry()
   }
 
   AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_);
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // the allocation for placed volumes is a bit different (due to compact buffer treatment), so we call a specialized
   // function
   AllocatePlacedVolumesOnCoproc(); // for placed volumes
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // allocate the navigation index table (if any) on the coprocessor
   AllocateNavIndexOnCoproc();
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // this we should only do if not using inplace transformations
   AllocateCollectionOnCoproc("transformations", transformations_);
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   {
     if (verbose_ > 2) std::cerr << "Allocating daughter lists...";
@@ -457,7 +457,7 @@ void CudaManager::AllocateGeometry()
     if (verbose_ > 2) std::cerr << " OK\n";
   }
 
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 
   if (verbose_ > 2) {
     std::cerr << " geometry OK: #elems in alloc_mem=" << allocated_memory_.size() << ", mem_map=" << memory_map_.size()
@@ -579,11 +579,11 @@ void CudaManager::CopyPlacedVolumes() const
 
     // check (assert) that everything is ok concerning the order of placed volume objects
     // also asserts that sizeof(vecgeom::cxx::VPlacedVolume) == sizeof(vecgeom::cuda::VPlacedVolume)
-    VECGEOM_ASSERT((size_t)(pvol) ==
-           (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
+    VECGEOM_ASSERT((size_t)(pvol) == (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) +
+                                         sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
 #ifdef VECGEOM_ENABLE_CUDA
     VECGEOM_ASSERT((size_t)(LookupPlaced(pvol).GetPtr()) ==
-           (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
+                   (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
 #endif
   }
 

@@ -104,7 +104,7 @@ public:
 
   ~NavStatePool()
   {
-#ifdef VECGEOM_CUDA_INTERFACE
+#if defined(VECGEOM_CUDA_INTERFACE) && defined(VECCORE_CUDA)
     VECGEOM_DEVICE_API_CALL(Free(fGPUPointer));
 #endif
     delete[] fBuffer;

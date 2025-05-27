@@ -145,7 +145,7 @@ int main(int argc, char *argv[])
   TestHost(vpos, vdir);
 
   // Transfer geometry, needed to get the NavStateIndices...
-  VECGEOM_DEVICE_API_CALL(DeviceSetStackLimit(8192));
+  VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
   auto &cudaManager = vecgeom::CudaManager::Instance();
   cudaManager.LoadGeometry(GeoManager::Instance().GetWorld());
   cudaManager.Synchronize();

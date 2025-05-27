@@ -250,7 +250,7 @@ public:
   {
     DevicePtr<CudaType_t<Derived>> gpu_ptr(in_gpu_ptr);
     gpu_ptr.Construct(params...);
-    VECGEOM_DEVICE_API_CALL(GetLastError);
+    VECGEOM_DEVICE_API_CALL(GetLastError());
     // Need to go via the void* because the regular c++ compilation
     // does not actually see the declaration for the cuda version
     // (and thus can not determine the inheritance).

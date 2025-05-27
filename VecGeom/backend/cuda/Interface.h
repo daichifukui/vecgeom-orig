@@ -80,7 +80,6 @@ namespace cxx {
 inline namespace cxx {
 #endif
 
-
 template <typename Type>
 Type *AllocateOnGpu(const unsigned int size)
 {
@@ -104,7 +103,7 @@ void FreeFromGpu(Type *const ptr)
 template <typename Type>
 void CopyToGpu(Type const *const src, Type *const tgt, const unsigned size)
 {
-  VECGEOM_DEVICE_API_CALL(CopyToDevice(tgt, src, size));
+  VECGEOM_DEVICE_API_CALL(Memcpy(tgt, src, size, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
 }
 
 template <typename Type>
@@ -116,7 +115,7 @@ void CopyToGpu(Type const *const src, Type *const tgt)
 template <typename Type>
 void CopyFromGpu(Type const *const src, Type *const tgt, const unsigned size)
 {
-  VECGEOM_DEVICE_API_CALL(CopyFromDevice(tgt, src, size));
+  VECGEOM_DEVICE_API_CALL(Memcpy(tgt, src, size, VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost)));
 }
 
 class DevicePtrBase {
@@ -148,12 +147,12 @@ protected:
 
   void MemcpyToDevice(const void *what, unsigned long nbytes)
   {
-    if (nbytes) vecgeom::cxx::CudaAssertError(vecgeom::cxx::CudaCopyToDevice(fPtr, what, nbytes));
+    if (nbytes) VECGEOM_DEVICE_API_CALL(Memcpy(fPtr, what, nbytes, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
   }
 
   void MemcpyToHostAsync(void *where, unsigned long nbytes, cudaStream_t stream)
   {
-    vecgeom::cxx::CudaAssertError(vecgeom::cxx::CudaCopyFromDeviceAsync(where, fPtr, nbytes, stream));
+    VECGEOM_DEVICE_API_CALL(MemcpyAsync(where, fPtr, nbytes, VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost), stream));
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -161,7 +160,7 @@ protected:
 
   void Free()
   {
-    vecgeom::cxx::CudaAssertError(vecgeom::cxx::CudaFree((void *)fPtr));
+    VECGEOM_DEVICE_API_CALL(Free((void *)fPtr));
 #ifdef DEBUG_DEVICEPTR
     fAllocatedSize = 0;
 #endif
@@ -198,7 +197,7 @@ public:
 
   void Malloc(unsigned long size)
   {
-    vecgeom::cxx::CudaAssertError(vecgeom::cxx::CudaMalloc((void **)&fPtr, size));
+    VECGEOM_DEVICE_API_CALL(Malloc((void **)&fPtr, size));
 #ifdef DEBUG_DEVICEPTR
     fAllocatedSize = size;
 #endif
@@ -445,7 +444,7 @@ void ConstructManyOnGpu(std::size_t nElement, const DevPtr_t *gpu_ptrs, const Ar
     FreeFromGpu(memCpu_memGpu.second);
   }
 
-  CudaCheckError();
+  VECGEOM_DEVICE_API_CALL(GetLastError());
 }
 #else
     ;
@@ -467,7 +466,7 @@ void CopyBBoxesToGpuImpl(std::size_t nElement, const DevPtr_t *gpu_ptrs, Precisi
 
   CopyToGpu(boxes_data, boxes_data_gpu, nByteBoxes);
   CopyToGpu(raw_gpu_ptrs.data(), raw_gpu_ptrs_gpu, nByteVolumes);
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
   CopyBBoxesToGpu<DataClass><<<128, 32>>>(raw_gpu_ptrs.size(), raw_gpu_ptrs_gpu, boxes_data_gpu);
 

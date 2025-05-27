@@ -153,8 +153,10 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dPrimId, fRootNChild * sizeof(int)));
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dAABBs, fRootNChild * sizeof(AABB<Real_t>)));
 
-  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int)));
-  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(Memcpy((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int),
+                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+  VECGEOM_DEVICE_API_CALL(Memcpy((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>),
+                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
 
   int nodes = (2 << fDepth) - 1;
 
@@ -162,9 +164,12 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dNChild, nodes * sizeof(int)));
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dNodes, nodes * sizeof(AABB<Real_t>)));
 
-  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dOffset, (void *)fOffset, nodes * sizeof(int)));
-  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dNChild, (void *)fNChild, nodes * sizeof(int)));
-  VECGEOM_DEVICE_API_CALL(CopyToDevice((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(
+      Memcpy((void *)dOffset, (void *)fOffset, nodes * sizeof(int), VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+  VECGEOM_DEVICE_API_CALL(
+      Memcpy((void *)dNChild, (void *)fNChild, nodes * sizeof(int), VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+  VECGEOM_DEVICE_API_CALL(Memcpy((void *)dNodes, (void *)fNodes, nodes * sizeof(AABB<Real_t>),
+                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
 
   // cuda::LogicalVolume const *dvolume = CudaManager::Instance().LookupLogical(&fLV).GetPtr();
   cuda::LogicalVolume const *dvolume =

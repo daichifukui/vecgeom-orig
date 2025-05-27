@@ -258,10 +258,12 @@ namespace vecgeom {
 // FUNCTION DECLARATIONS
 //---------------------------------------------------------------------------//
 
+#if !defined(__HIP__) && !defined(__CUDA_ARCH__)
 [[nodiscard]] std::logic_error make_debug_error(char const *which, char const *condition, char const *file, int line);
 
 [[nodiscard]] std::runtime_error make_runtime_error(char const *which, char const *what, char const *condition,
                                                     char const *file, int line);
+#endif
 
 //---------------------------------------------------------------------------//
 // INLINE FUNCTION DEFINITIONS

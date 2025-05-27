@@ -622,7 +622,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedron::CopyToGpu(DevicePtr<cuda::V
   rminGpu.Deallocate();
   rmaxGpu.Deallocate();
 
-  VECGEOM_DEVICE_API_CALL(GetLastError);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
   return gpupolyhedra;
 }
 
