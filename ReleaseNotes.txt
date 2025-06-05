@@ -1,3 +1,12 @@
+Version 1.2.11           5th Jun 2025
+======================================
+Configuration:
+- Fix warnings/errors on clang and gcc
+- Update veccore to 0.8.2
+- Fix read-after-free crash
+- Create only a single vecgeom library even when using CUDA
+- Use CudaRdcUtils to improve downstream linking with CUDA
+
 Version 1.2.10           20th Nov 2024
 ======================================
 Overview:
