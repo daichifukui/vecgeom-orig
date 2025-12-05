@@ -311,7 +311,7 @@ public:
       const unsigned int id = *--ptr;
 
       // We can safely ignore nodes that are farther than the current safety
-      if (fNodes[id].Safety(localpoint) > safety) continue;
+      // if (fNodes[id].Safety(localpoint) > safety) continue;
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {
@@ -326,9 +326,9 @@ public:
               continue;
             }
             const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
-            if (dist > -vecgeom::kToleranceDist<Precision>) {
-              if (dist < safety) safety = dist;
-            }
+            // if (dist > -vecgeom::kToleranceDist<Precision>) {
+            if (dist < safety) safety = dist;
+            // }
           }
         }
       } else {
@@ -460,9 +460,7 @@ public:
     unsigned int stack[BVH_MAX_DEPTH] = {0}, *ptr = &stack[1];
 
     /* Calculate and reuse inverse direction to save on divisions */
-    Vector3D<Real_t> invlocaldir(static_cast<Real_t>(1.0 / NonZero(localdir[0])),
-                                 static_cast<Real_t>(1.0 / NonZero(localdir[1])),
-                                 static_cast<Real_t>(1.0 / NonZero(localdir[2])));
+    Vector3D<Real_t> invlocaldir(1.0 / NonZero(localdir[0]), 1.0 / NonZero(localdir[1]), 1.0 / NonZero(localdir[2]));
 
     do {
       unsigned int id = *--ptr; /* pop next node id to be checked from the stack */
