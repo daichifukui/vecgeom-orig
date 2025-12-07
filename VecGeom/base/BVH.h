@@ -326,9 +326,7 @@ public:
               continue;
             }
             const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
-            if (dist > -vecgeom::kToleranceDist<Precision>) {
-              if (dist < safety) safety = dist;
-            }
+            if (dist < safety) safety = dist;
           }
         }
       } else {
