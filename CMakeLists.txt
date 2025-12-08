@@ -50,13 +50,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 11 CACHE STRING "C++ ISO Standard")
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
-# Use ccache if available ( to avoid recompilation on branch switches )
-find_program(CCACHE_FOUND ccache)
-if(CCACHE_FOUND)
-  message(STATUS "found ccache")
-  set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ccache)
-  set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ccache)
-endif()
+# NOTE: to use ccache, user should specify -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
 # - Basic library settings
 # Build statics with Position Independent Code
