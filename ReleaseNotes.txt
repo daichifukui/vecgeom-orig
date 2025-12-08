@@ -1,3 +1,11 @@
+Version 1.1.21         8th December 2025
+======================================
+Overview:
+- Provide backport of correct ccache usage to v1.1.x branch. This removes
+  global setting of ccache variables from within VecGeom, which does not work
+  for later ccache versions.
+
+
 Version 1.1.20         30th March 2022
 ======================================
 Overview:
