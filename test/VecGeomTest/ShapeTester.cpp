@@ -2398,7 +2398,14 @@ Precision ShapeTester<VPlacedVolume>::CallDistanceToOut(const VPlacedVolume *vol
 {
   Precision dist               = vol->DistanceToOut(point, dir);
   Vector3D<Precision> hitpoint = point + dist * dir;
-  vol->Normal(hitpoint, normal);
+  bool valid = vol->Normal(hitpoint, normal);
+  if (!valid)
+  {
+    int nError{1};
+    ReportError(&nError, point, normal, 1.,
+                "CDTO: Normal at hit point is not valid");
+  }
+
   convex = vol->GetUnplacedVolume()->IsConvex();
   return dist;
 }
