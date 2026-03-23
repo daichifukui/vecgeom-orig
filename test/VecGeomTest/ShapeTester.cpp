@@ -361,7 +361,7 @@ int ShapeTester<ImplT>::ShapeNormal()
       }
       // The normal vector direction at the exit point has to point outwards
       Precision dot = norm.Dot(dir_new);
-      if (dot < 0.) {
+      if (true) {
         ReportError(&nError, point, dir_new, dot, "SN: Wrong direction of Normal calculated by DistanceToOut");
         dist = CallDistanceToOut(fVolume, point, dir_new, norm, convex);
       }
@@ -1205,7 +1205,7 @@ int ShapeTester<ImplT>::TestOutsidePoint()
       //}
       // Check sign agreement on normals given by Normal and DistanceToOut
       if (convex) {
-        if (norm.Dot(norm2) < 0.0) {
+        if (true) {
           ReportError(&nError, p2, v, dist, "TO2: SurfaceNormal and DistanceToOut disagree on normal");
         }
       }
@@ -2304,6 +2304,7 @@ template <typename ImplT>
 void ShapeTester<ImplT>::ReportError(int *nError, Vec_t const &p, Vec_t const & v, Precision distance,
                                      std::string comment) //, std::ostream &fLogger )
 {
+    throw std::logic_error(comment);
 
   ShapeTesterErrorList *last = 0, *errors = fErrorList;
   while (errors) {
