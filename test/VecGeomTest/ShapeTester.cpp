@@ -2301,7 +2301,7 @@ int ShapeTester<ImplT>::RunMethod(ImplT const *testVolume, std::string fMethod1)
 // times already.
 //
 template <typename ImplT>
-void ShapeTester<ImplT>::ReportError(int *nError, Vec_t &p, Vec_t &v, Precision distance,
+void ShapeTester<ImplT>::ReportError(int *nError, Vec_t const &p, Vec_t const & v, Precision distance,
                                      std::string comment) //, std::ostream &fLogger )
 {
 
@@ -2394,7 +2394,7 @@ int ShapeTester<ImplT>::CountErrors() const
 
 template <>
 Precision ShapeTester<VPlacedVolume>::CallDistanceToOut(const VPlacedVolume *vol, const Vec_t &point, const Vec_t &dir,
-                                                        Vec_t &normal, bool convex) const
+                                                        Vec_t &normal, bool convex)
 {
   Precision dist               = vol->DistanceToOut(point, dir);
   Vector3D<Precision> hitpoint = point + dist * dir;

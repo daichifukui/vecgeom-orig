@@ -142,7 +142,7 @@ private:
   int TestMethodAll();
 
   // This was needed because of different signature in VecGeom vs. USolids
-  Precision CallDistanceToOut(ImplT const *vol, const Vec_t &point, const Vec_t &dir, Vec_t &normal, bool convex) const;
+  Precision CallDistanceToOut(ImplT const *vol, const Vec_t &point, const Vec_t &dir, Vec_t &normal, bool convex);
 
   template <typename Type>
   inline Type RandomRange(Type min, Type max)
@@ -179,7 +179,7 @@ private:
 protected:
   Vec_t GetRandomPoint() const;
   double GaussianRandom(const double cutoff) const;
-  void ReportError(int *nError, Vec_t &p, Vec_t &v, Precision distance,
+  void ReportError(int *nError, Vec_t const &p, Vec_t const &v, Precision distance,
                    std::string comment); //, std::ostream &fLogger );
   void ClearErrors();
   int CountErrors() const;
