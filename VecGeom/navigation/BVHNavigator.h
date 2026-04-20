@@ -794,21 +794,27 @@ public:
     // if already outside, don't do anything
     if (state.IsOutside()) return;
 
-    // Push the point across the boundary before relocating from the original
-    // state, which has not been pre-adjusted to a containing mother volume.
-    Vector3D<Precision> pushed = globalpoint + kBoundaryPush * globaldir;
-
-    // Calculate local point from global point.
-    vecgeom::Transformation3D m;
-    state.TopMatrix(m);
-    Vector3D<Precision> localpoint = m.Transform(pushed);
-
     auto *nextvolume = nextvolumeid >= 0 ? GetPlacedVolume(static_cast<int>(nextvolumeid)) : nullptr;
     if (!nextvolume) {
+      // Push across the boundary before relocating from the original state,
+      // which has not been pre-adjusted to a containing mother volume.
+      Vector3D<Precision> pushed = globalpoint + kBoundaryPush * globaldir;
+
+      vecgeom::Transformation3D m;
+      state.TopMatrix(m);
+      Vector3D<Precision> localpoint = m.Transform(pushed);
+
       RelocatePoint(localpoint, state);
     } else {
+      // For known daughter entry, keep the boundary point and mimic the legacy
+      // relocation path: push the daughter to the state and descend from there.
+      vecgeom::Transformation3D m;
+      state.TopMatrix(m);
+      Vector3D<Precision> localpoint = m.Transform(globalpoint);
+
+      state.Push(nextvolume);
       localpoint = nextvolume->GetTransformation()->Transform(localpoint);
-      LocatePointIn(nextvolume, localpoint, state, false);
+      LocatePointInNavState(localpoint, state, false);
     }
 
     if (state.Top() != nullptr) {
