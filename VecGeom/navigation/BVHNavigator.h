@@ -414,7 +414,73 @@ private:
       if (hitcandidate_index >= 0) {
         // A child was hit within the step_limit
         step         = Max(0., step);
-        hitcandidate = pvol->GetLogicalVolume()->GetDaughters()[hitcandidate_index];
+        hitcandidate = GetPlacedVolume(pvol->GetLogicalVolume()->id(), hitcandidate_index);
+        out_state.SetBoundaryState(true);
+        return step;
+      }
+    }
+
+    // Is geometry further away than physics step?
+    if (step >= step_limit) {
+      // Then this is a phyics step and we don't need to do anything.
+      out_state.SetBoundaryState(false);
+      return step_limit;
+    }
+
+    // Otherwise it is a geometry step and we push the point to the boundary.
+    out_state.SetBoundaryState(true);
+    return step;
+  }
+
+  // Computes a step in the current volume from the localpoint into localdir,
+  // taking step_limit into account. If a volume is hit, the function calls
+  // out_state.SetBoundaryState(true) and nextvolumeid is set to the hit
+  // daughter volume id, or kept at -1 if the current volume is left.
+  VECCORE_ATT_HOST_DEVICE
+  static Precision ComputeStepAndHitId(Vector3D<Precision> const &localpoint, Vector3D<Precision> const &localdir,
+                                       Precision step_limit, vecgeom::NavigationState const &in_state,
+                                       vecgeom::NavigationState &out_state, long &nextvolumeid)
+  {
+    in_state.CopyTo(&out_state);
+    nextvolumeid = -1;
+    // Just return unchanged current state if the step limit is null or invalid
+    if (step_limit <= 0) return 0.;
+
+    Precision step          = step_limit;
+    Daughter pvol           = in_state.Top();
+    long hitcandidate_index = -1;
+    long last_exited_id     = -1;
+
+    // need to calc DistanceToOut first
+    step = pvol->DistanceToOut(localpoint, localdir, step_limit);
+    // This should never happen as DistanceToOut should never return infinity (TBC)
+    if (step == vecgeom::kInfLength) step = 0.;
+    // Most solids ignore step_limit
+    step = Min(step, step_limit);
+    // Boundary very close or already outside
+    if (step < kTolerance) {
+      step = Max(0., step);
+      // Even if the point is outside the volume, we have to set the boundary flag to force relocation
+      out_state.SetBoundaryState(true);
+      return step;
+    }
+
+    // Now distance to children
+    if (pvol->GetDaughters().size() > 0) {
+      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
+
+      hitcandidate_index = -1;
+      // id is an uint, however we use a long in order to be able to fit the full uint range, and -1 in case there is
+      // no last exited volume in the navigation state.
+      last_exited_id = -1;
+
+      bvh->CheckDaughterIntersections<BVHNavigator, Precision>(localpoint, localdir, step, last_exited_id,
+                                                               hitcandidate_index);
+
+      if (hitcandidate_index >= 0) {
+        // A child was hit within the step_limit
+        step         = Max(0., step);
+        nextvolumeid = static_cast<long>(ItemId(pvol->GetLogicalVolume()->id(), hitcandidate_index));
         out_state.SetBoundaryState(true);
         return step;
       }
@@ -622,6 +688,51 @@ public:
   }
 
   // Computes a step from the globalpoint (which must be in the current volume)
+  // into globaldir, taking step_limit into account. If a volume is hit, the
+  // function calls out_state.SetBoundaryState(true) and returns the next placed
+  // volume id in nextvolumeid if entering a daughter, or -1 if leaving the
+  // current volume. Unlike ComputeStepAndNextVolume, the path stored in
+  // out_state remains equal to in_state and relocation is fully deferred.
+  VECCORE_ATT_HOST_DEVICE
+  static Precision ComputeStepAndNextVolumeId(Vector3D<Precision> const &globalpoint,
+                                              Vector3D<Precision> const &globaldir, Precision step_limit,
+                                              vecgeom::NavigationState const &in_state,
+                                              vecgeom::NavigationState &out_state, long &nextvolumeid,
+                                              Precision push = 0)
+  {
+    nextvolumeid = -1;
+    if (in_state.Top() == nullptr) return kInfLength;
+    // If we are on the boundary, push a bit more.
+    if (in_state.IsOnBoundary()) {
+      push += kBoundaryPush;
+    }
+    if (step_limit < push) {
+      // Go as far as the step limit says, assuming there is no boundary.
+      // TODO: Does this make sense?
+      in_state.CopyTo(&out_state);
+      if (step_limit > kTolerance) out_state.SetBoundaryState(false);
+      return step_limit;
+    }
+    step_limit -= push;
+
+    // calculate local point/dir from global point/dir
+    Vector3D<Precision> localpoint;
+    Vector3D<Precision> localdir;
+    vecgeom::Transformation3D m;
+    in_state.TopMatrix(m);
+    localpoint = m.Transform(globalpoint);
+    localdir   = m.TransformDirection(globaldir);
+
+    // Avoid computing the distance from boundary by pushing the point.
+    Precision step =
+        ComputeStepAndHitId(localpoint + push * localdir, localdir, step_limit, in_state, out_state, nextvolumeid);
+    // step correction with the push distance
+    step += (step > 0.) * push;
+
+    return step;
+  }
+
+  // Computes a step from the globalpoint (which must be in the current volume)
   // into globaldir, taking step_limit into account.
   VECCORE_ATT_HOST_DEVICE
   static Precision ComputeStepToApproachNextVolume(Vector3D<Precision> const &globalpoint,
@@ -652,9 +763,10 @@ public:
     // if already outside, don't do anything
     if (state.IsOutside()) return;
 
-    // Push the point inside the next volume.
-    // A.G. This should not be needed now since LocatePointIn is boundary-aware
-    Vector3D<Precision> pushed = globalpoint /* + kBoundaryPush * globaldir*/;
+    // Push the point across the boundary before relocating from the original
+    // state. Unlike RelocateToNextVolume, this path has not been pre-adjusted
+    // to a containing mother volume yet.
+    Vector3D<Precision> pushed = globalpoint + kBoundaryPush * globaldir;
 
     // Calculate local point from global point.
     vecgeom::Transformation3D m;
@@ -663,6 +775,41 @@ public:
 
     // passing the state to check in + the local point in the reference frame of the state
     LocatePointInNavState(localpoint, state, false, state.GetLastExited());
+
+    if (state.Top() != nullptr) {
+      while (state.Top()->IsAssembly()) {
+        state.Pop();
+      }
+      VECGEOM_ASSERT(!state.Top()->GetLogicalVolume()->GetUnplacedVolume()->IsAssembly());
+    }
+  }
+
+  // Relocate a state returned from ComputeStepAndNextVolumeId using the
+  // deferred next volume id. The state is expected to still describe the
+  // current volume path before the boundary crossing.
+  VECCORE_ATT_HOST_DEVICE
+  static void RelocateToNextVolumeByID(Vector3D<Precision> const &globalpoint, Vector3D<Precision> const &globaldir,
+                                       long nextvolumeid, vecgeom::NavigationState &state)
+  {
+    // if already outside, don't do anything
+    if (state.IsOutside()) return;
+
+    // Push the point across the boundary before relocating from the original
+    // state, which has not been pre-adjusted to a containing mother volume.
+    Vector3D<Precision> pushed = globalpoint + kBoundaryPush * globaldir;
+
+    // Calculate local point from global point.
+    vecgeom::Transformation3D m;
+    state.TopMatrix(m);
+    Vector3D<Precision> localpoint = m.Transform(pushed);
+
+    auto *nextvolume = nextvolumeid >= 0 ? GetPlacedVolume(static_cast<int>(nextvolumeid)) : nullptr;
+    if (!nextvolume) {
+      RelocatePoint(localpoint, state);
+    } else {
+      localpoint = nextvolume->GetTransformation()->Transform(localpoint);
+      LocatePointIn(nextvolume, localpoint, state, false);
+    }
 
     if (state.Top() != nullptr) {
       while (state.Top()->IsAssembly()) {
