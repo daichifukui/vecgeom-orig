@@ -794,27 +794,31 @@ public:
     // if already outside, don't do anything
     if (state.IsOutside()) return;
 
+    vecgeom::Transformation3D m;
+    state.TopMatrix(m);
+    Vector3D<Precision> localpoint  = m.Transform(globalpoint);
+    Vector3D<Precision> localdir    = m.TransformDirection(globaldir);
+    Vector3D<Precision> transformed = localpoint + kBoundaryPush * localdir;
+
     auto *nextvolume = nextvolumeid >= 0 ? GetPlacedVolume(static_cast<int>(nextvolumeid)) : nullptr;
     if (!nextvolume) {
-      // Push across the boundary before relocating from the original state,
-      // which has not been pre-adjusted to a containing mother volume.
-      Vector3D<Precision> pushed = globalpoint + kBoundaryPush * globaldir;
-
-      vecgeom::Transformation3D m;
-      state.TopMatrix(m);
-      Vector3D<Precision> localpoint = m.Transform(pushed);
-
-      RelocatePoint(localpoint, state);
+      // Recreate the half-cooked exit state that ComputeStepAndNextVolume used
+      // to build eagerly, but only once relocation is actually requested.
+      vecgeom::VPlacedVolume const *currentmother = state.Top();
+      do {
+        state.SetLastExited();
+        state.Pop();
+        transformed   = currentmother->GetTransformation()->InverseTransform(transformed);
+        currentmother = state.Top();
+      } while (currentmother &&
+               (currentmother->IsAssembly() || currentmother->GetUnplacedVolume()->Inside(transformed) != kInside));
     } else {
-      // For known daughter entry, keep the boundary point and mimic the legacy
-      // relocation path: push the daughter to the state and descend from there.
-      vecgeom::Transformation3D m;
-      state.TopMatrix(m);
-      Vector3D<Precision> localpoint = m.Transform(globalpoint);
-
       state.Push(nextvolume);
-      localpoint = nextvolume->GetTransformation()->Transform(localpoint);
-      LocatePointInNavState(localpoint, state, false);
+      transformed = nextvolume->GetTransformation()->Transform(transformed);
+    }
+
+    if (state.Top() != nullptr) {
+      LocatePointInNavState(transformed, state, false, state.GetLastExited());
     }
 
     if (state.Top() != nullptr) {
