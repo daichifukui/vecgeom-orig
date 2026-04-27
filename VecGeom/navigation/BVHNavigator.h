@@ -805,20 +805,28 @@ public:
       // Recreate the half-cooked exit state that ComputeStepAndNextVolume used
       // to build eagerly, but only once relocation is actually requested.
       vecgeom::VPlacedVolume const *currentmother = state.Top();
+      vecgeom::VPlacedVolume const *skip          = nullptr;
       do {
+        skip = currentmother;
         state.SetLastExited();
         state.Pop();
         transformed   = currentmother->GetTransformation()->InverseTransform(transformed);
         currentmother = state.Top();
       } while (currentmother &&
                (currentmother->IsAssembly() || currentmother->GetUnplacedVolume()->Inside(transformed) != kInside));
-    } else {
-      state.Push(nextvolume);
-      transformed = nextvolume->GetTransformation()->Transform(transformed);
-    }
 
-    if (state.Top() != nullptr) {
-      LocatePointInNavState(transformed, state, false, state.GetLastExited());
+      if (state.Top() != nullptr) {
+        LocatePointInNavState(transformed, state, false, skip);
+      }
+    } else {
+      Vector3D<Precision> nextlocal = nextvolume->GetTransformation()->Transform(transformed);
+      if (state.Top()->IndexOf(nextvolume) >= 0 &&
+          nextvolume->GetUnplacedVolume()->Inside(nextlocal) != kOutside) {
+        state.Push(nextvolume);
+        LocatePointInNavState(nextlocal, state, false);
+      } else {
+        LocatePointInNavState(transformed, state, false);
+      }
     }
 
     if (state.Top() != nullptr) {
