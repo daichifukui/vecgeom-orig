@@ -763,10 +763,9 @@ public:
     // if already outside, don't do anything
     if (state.IsOutside()) return;
 
-    // Push the point across the boundary before relocating from the original
-    // state. Unlike RelocateToNextVolume, this path has not been pre-adjusted
-    // to a containing mother volume yet.
-    Vector3D<Precision> pushed = globalpoint + kBoundaryPush * globaldir;
+    // Push the point inside the next volume.
+    // A.G. This should not be needed now since LocatePointIn is boundary-aware
+    Vector3D<Precision> pushed = globalpoint /* + kBoundaryPush * globaldir*/;
 
     // Calculate local point from global point.
     vecgeom::Transformation3D m;
@@ -796,12 +795,12 @@ public:
 
     vecgeom::Transformation3D m;
     state.TopMatrix(m);
-    Vector3D<Precision> localpoint  = m.Transform(globalpoint);
-    Vector3D<Precision> localdir    = m.TransformDirection(globaldir);
-    Vector3D<Precision> transformed = localpoint + kBoundaryPush * localdir;
+    Vector3D<Precision> localpoint = m.Transform(globalpoint);
+    Vector3D<Precision> localdir   = m.TransformDirection(globaldir);
 
     auto *nextvolume = nextvolumeid >= 0 ? GetPlacedVolume(static_cast<int>(nextvolumeid)) : nullptr;
     if (!nextvolume) {
+      Vector3D<Precision> transformed = localpoint + kBoundaryPush * localdir;
       // Recreate the half-cooked exit state that ComputeStepAndNextVolume used
       // to build eagerly, but only once relocation is actually requested.
       vecgeom::VPlacedVolume const *currentmother = state.Top();
@@ -819,14 +818,10 @@ public:
         LocatePointInNavState(transformed, state, false, skip);
       }
     } else {
-      Vector3D<Precision> nextlocal = nextvolume->GetTransformation()->Transform(transformed);
-      if (state.Top()->IndexOf(nextvolume) >= 0 &&
-          nextvolume->GetUnplacedVolume()->Inside(nextlocal) != kOutside) {
-        state.Push(nextvolume);
-        LocatePointInNavState(nextlocal, state, false);
-      } else {
-        LocatePointInNavState(transformed, state, false);
-      }
+      auto const *exclude = state.GetLastExited();
+      state.Push(nextvolume);
+      Vector3D<Precision> transformed = nextvolume->GetTransformation()->Transform(localpoint);
+      LocatePointInNavState(transformed, state, false, exclude);
     }
 
     if (state.Top() != nullptr) {
