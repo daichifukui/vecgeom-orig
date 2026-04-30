@@ -800,28 +800,29 @@ public:
 
     auto *nextvolume = nextvolumeid >= 0 ? GetPlacedVolume(static_cast<int>(nextvolumeid)) : nullptr;
     if (!nextvolume) {
-      Vector3D<Precision> transformed = localpoint + kBoundaryPush * localdir;
+      Vector3D<Precision> pushed     = localpoint + kBoundaryPush * localdir;
+      Vector3D<Precision> unpushed   = localpoint;
       // Recreate the half-cooked exit state that ComputeStepAndNextVolume used
-      // to build eagerly, but only once relocation is actually requested.
+      // to build eagerly, but only once relocation is actually requested. The
+      // pushed point is only used to decide how far to climb; the descent below
+      // uses the unpushed boundary point, matching RelocateToNextVolume.
       vecgeom::VPlacedVolume const *currentmother = state.Top();
-      vecgeom::VPlacedVolume const *skip          = nullptr;
       do {
-        skip = currentmother;
         state.SetLastExited();
         state.Pop();
-        transformed   = currentmother->GetTransformation()->InverseTransform(transformed);
+        pushed        = currentmother->GetTransformation()->InverseTransform(pushed);
+        unpushed      = currentmother->GetTransformation()->InverseTransform(unpushed);
         currentmother = state.Top();
       } while (currentmother &&
-               (currentmother->IsAssembly() || currentmother->GetUnplacedVolume()->Inside(transformed) != kInside));
+               (currentmother->IsAssembly() || currentmother->GetUnplacedVolume()->Inside(pushed) != kInside));
 
       if (state.Top() != nullptr) {
-        LocatePointInNavState(transformed, state, false, skip);
+        LocatePointInNavState(unpushed, state, false, state.GetLastExited());
       }
     } else {
-      auto const *exclude = state.GetLastExited();
       state.Push(nextvolume);
       Vector3D<Precision> transformed = nextvolume->GetTransformation()->Transform(localpoint);
-      LocatePointInNavState(transformed, state, false, exclude);
+      LocatePointInNavState(transformed, state, false, state.GetLastExited());
     }
 
     if (state.Top() != nullptr) {
