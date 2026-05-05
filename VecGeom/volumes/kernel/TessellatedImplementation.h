@@ -100,10 +100,10 @@ struct TessellatedImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &tessellated,
-                                                                        Vector3D<Real_v> const &point,
-                                                                        Vector3D<Real_v> const &direction,
-                                                                        Real_v const &stepMax, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInNoConv(UnplacedStruct_t const &tessellated,
+                                                                              Vector3D<Real_v> const &point,
+                                                                              Vector3D<Real_v> const &direction,
+                                                                              Real_v const &stepMax, Real_v &distance)
   {
     distance = InfinityLength<Real_v>();
 
@@ -130,10 +130,27 @@ struct TessellatedImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tessellated,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &tessellated,
+                                                                        Vector3D<Real_v> const &point,
+                                                                        Vector3D<Real_v> const &direction,
+                                                                        Real_v const &stepMax, Real_v &distance)
+  {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+    Inside_t inside;
+    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    if (inside == kInside) {
+      distance = Real_v(-1.);
+      return;
+    }
+#endif
+    DistanceToInNoConv<Real_v>(tessellated, point, direction, stepMax, distance);
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutNoConv(UnplacedStruct_t const &tessellated,
+                                                                               Vector3D<Real_v> const &point,
+                                                                               Vector3D<Real_v> const &direction,
+                                                                               Real_v const &stepMax, Real_v &distance)
   {
     distance = InfinityLength<Real_v>();
 
@@ -145,6 +162,17 @@ struct TessellatedImplementation {
       const bool wrong_orientation = sp < 0.; // coming from inside the dot product must be positive
       if (wrong_orientation) {
         return false;
+      }
+      const auto plane_dist = (point - facet.fVertices[0]).Dot(facet.fNormal);
+      // Accept t=0 for grazing exit rays that start numerically on the facet but can be missed by triangle
+      // intersection.
+      if (sp > 0. && vecCore::math::Abs(plane_dist) < kTolerance) {
+        const auto safety_sq = facet.template SafetySq<Real_v>(point);
+        if (safety_sq < kTolerance * kTolerance) {
+          distance     = Real_v(0.);
+          ctx.step_max = 0.f;
+          return true;
+        }
       }
       // the -kHalfTolerance is to get 0 if we are on surface
       const auto this_dist = facet.Distance(point, direction, -kHalfTolerance); // /*, CAN GIVE EPSILON*/);
@@ -159,8 +187,26 @@ struct TessellatedImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(UnplacedStruct_t const &tessellated,
-                                                                      Vector3D<Real_v> const &point, Real_v &safety)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tessellated,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const &stepMax, Real_v &distance)
+  {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+    Inside_t inside;
+    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    if (inside == kOutside) {
+      distance = Real_v(-1.);
+      return;
+    }
+#endif
+    DistanceToOutNoConv<Real_v>(tessellated, point, direction, stepMax, distance);
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToInNoConv(UnplacedStruct_t const &tessellated,
+                                                                            Vector3D<Real_v> const &point,
+                                                                            Real_v &safety)
   {
     int isurf;
 
@@ -179,19 +225,9 @@ struct TessellatedImplementation {
 
     constexpr bool approxSafety = true; // can return early (without detailed safety, but never 0)
     const Real_v safetysq       = SafetySq<Real_v, approxSafety, double>(tessellated, point, isurf, upper_limit_sq);
-    safety          = vecCore::math::Sqrt(safetysq);
+    safety                      = vecCore::math::Sqrt(safetysq);
 
-    // if a best surface was identified, we can check if we are on the wrong side
-    // to satisfy VecGeom shape conventions. Works for points close the the surface but not deeply wrong
-    if (isurf != -1) {
-      const auto &v0  = tessellated.fFacets[isurf].fVertices[0];
-      const auto &n   = tessellated.fFacets[isurf].fNormal;
-      bool wrong_side = n.Dot(point - v0) < 0;
-      if (wrong_side) {
-        safety = -1.;
-      }
-    }
-
+    // Keep the NoConv helper unsigned; public wrappers own wrong-side conventions.
     // safety on boundary should be zero --> see ShapeTester
     if (safety < kTolerance) {
       safety = 0.;
@@ -199,16 +235,36 @@ struct TessellatedImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(UnplacedStruct_t const &tessellated,
-                                                                       Vector3D<Real_v> const &point, Real_v &safety)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(UnplacedStruct_t const &tessellated,
+                                                                      Vector3D<Real_v> const &point, Real_v &safety)
+  {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+    Inside_t inside;
+    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    if (inside == kInside) {
+      safety = Real_v(-1.);
+      return;
+    }
+    // Surface-point safety is defined as zero; avoid the expensive BVH safety query in this case.
+    if (inside == kSurface) {
+      safety = Real_v(0.);
+      return;
+    }
+#endif
+    SafetyToInNoConv<Real_v>(tessellated, point, safety);
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOutNoConv(UnplacedStruct_t const &tessellated,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Real_v &safety)
   {
     int isurf;
-    // Real_v upper_limit_sq = InfinityLength<Real_v>();
     // get a quick upper limit from the min-distance to fixed set of anchor points on the surface
     // --> this limits BVH search from the start
     // TODO: this should also be vectorizable on the CPU
 
-    float upper_limit_sq = InfinityLength<float>(); // std::numeric_limits<float>::max();
+    float upper_limit_sq = InfinityLength<float>();
     const float px = point.x(), py = point.y(), pz = point.z();
     for (int i = 0; i < TessellatedRuntimeStruct<float>::N; ++i) {
       float dx       = tessellated.fTestPoints_x[i] - px;
@@ -220,20 +276,33 @@ struct TessellatedImplementation {
 
     constexpr bool approxSafety = true;
     Real_v safetysq             = SafetySq<Real_v, approxSafety, double>(tessellated, point, isurf, upper_limit_sq);
-    safety          = vecCore::math::Sqrt(safetysq);
+    safety                      = vecCore::math::Sqrt(safetysq);
 
-    if (isurf != -1) {
-      const auto &v0  = tessellated.fFacets[isurf].fVertices[0];
-      const auto &n   = tessellated.fFacets[isurf].fNormal;
-      bool wrong_side = n.Dot(point - v0) > 0.;
-      if (wrong_side) {
-        safety = -1.;
-      }
-    }
+    // Keep the NoConv helper unsigned; public wrappers own wrong-side conventions.
     // safety on boundary should be zero --> see ShapeTester
     if (safety < kTolerance) {
       safety = 0.;
     }
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(UnplacedStruct_t const &tessellated,
+                                                                       Vector3D<Real_v> const &point, Real_v &safety)
+  {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+    Inside_t inside;
+    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    if (inside == kOutside) {
+      safety = Real_v(-1.);
+      return;
+    }
+    // Surface-point safety is defined as zero; avoid the expensive BVH safety query in this case.
+    if (inside == kSurface) {
+      safety = Real_v(0.);
+      return;
+    }
+#endif
+    SafetyToOutNoConv<Real_v>(tessellated, point, safety);
   }
 
   template <typename Real_v>

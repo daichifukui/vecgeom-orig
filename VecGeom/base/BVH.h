@@ -437,7 +437,7 @@ public:
       const unsigned int id = *--ptr;
 
       // We can safely ignore nodes that are farther than the current safety
-      if (fNodes[id].SafetySqr(localpoint) > safety) continue;
+      if (fNodes[id].SafetySqr(localpoint) > safety * safety) continue;
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {

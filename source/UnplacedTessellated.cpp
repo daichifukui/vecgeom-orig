@@ -232,11 +232,14 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::
   auto final_gpu_ptr = CopyToGpuImpl<UnplacedTessellated>(in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr);
 
   // (c) finally copy the non-pointer data of TessellatedRuntimestruct (do not want to initialize on GPU)
-  constexpr std::size_t tsl_struct_offset = offsetof(UnplacedTessellated, fTessellatedRuntime);
-  constexpr std::size_t bvh_offset_in_tsl =
-      offsetof(decltype(UnplacedTessellated::fTessellatedRuntime), fBVH); // offset to first pointer data
+  const auto *this_bytes              = reinterpret_cast<const char *>(this);
+  const auto *tsl_bytes               = reinterpret_cast<const char *>(&fTessellatedRuntime);
+  const std::size_t tsl_struct_offset = static_cast<std::size_t>(tsl_bytes - this_bytes);
+  // Copy only the non-pointer prefix so the GPU facet/BVH pointers set by Construct() stay intact.
+  constexpr std::size_t first_pointer_offset_in_tsl =
+      offsetof(decltype(UnplacedTessellated::fTessellatedRuntime), fFacets);
   vecgeom::CopyToGpu((char *)this + tsl_struct_offset, (char *)(in_gpu_ptr.GetPtr()) + tsl_struct_offset,
-                     bvh_offset_in_tsl);
+                     first_pointer_offset_in_tsl);
 
   return final_gpu_ptr;
 }

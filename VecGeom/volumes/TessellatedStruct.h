@@ -178,8 +178,8 @@ private:
       Vector3D<double> minExtent(kInfinityDbl);
       Vector3D<double> maxExtent(-kInfinityDbl);
       auto facet = fFacets[i];
-      for (size_t i = 0; i < NVERT; ++i) {
-        auto &vertex = facet->fVertices[i];
+      for (size_t j = 0; j < NVERT; ++j) {
+        auto &vertex = facet->fVertices[j];
         minExtent    = Min(minExtent, vertex);
         maxExtent    = Max(maxExtent, vertex);
       }

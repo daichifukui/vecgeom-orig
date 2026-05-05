@@ -401,7 +401,6 @@ set(SHAPE_CONTRACT_DISABLED_CTEST_CASE_FAMILIES
   sphere_section:distance_to_in
   sphere_section:hit_consistency
   sphere_section:surface
-  tessellated_orb:surface
   torus2_general:hit_consistency
   torus2_general:surface
   extruded_multilayer:surface
@@ -599,9 +598,7 @@ add_test(NAME TestTrap COMMAND TestTrap)
 add_test(NAME TestTrd COMMAND TestTrd)
 add_test(NAME TestTube COMMAND TestTube)
 add_test(NAME TestVECGEOM-601 COMMAND TestVECGEOM-601)
-if(NOT VECGEOM_ENABLE_CUDA)
-  add_test(NAME TestTessellated COMMAND TestTessellated)
-endif()
+add_test(NAME TestTessellated COMMAND TestTessellated)
 
 ################################################################################
 # - CUDA tests
