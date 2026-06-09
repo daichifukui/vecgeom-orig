@@ -599,7 +599,7 @@ public:
     Precision step =
         ComputeStepAndHit(localpoint + push * localdir, localdir, step_limit, in_state, out_state, hitcandidate);
     // step correction with the push distance
-    step += (step > 0.) * push;
+    step += push;
 
     if (out_state.IsOnBoundary()) {
       if (!hitcandidate) {
