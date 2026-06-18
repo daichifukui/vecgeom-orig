@@ -55,7 +55,14 @@ enum class BVH<Real_t>::ConstructionAlgorithm : unsigned int {
  * the original child number (i.e. the id stored in fPrimId, not by a node id of the tree itself).
  */
 template <typename Real_t>
-BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth) : fRootId(rootID)
+BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth)
+    : BVH(rootID, ptrAABB, nChild, nullptr, depth)
+{
+}
+
+template <typename Real_t>
+BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int depth)
+    : fRootId(rootID)
 {
   VECGEOM_VALIDATE(nChild > 0, << "Cannot construct BVH for volume with no children!");
 
@@ -65,9 +72,16 @@ BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth
   for (int i = 0; i < nChild; ++i)
     fAABBs[i] = AABB<Real_t>(ptrAABB[2 * i], ptrAABB[2 * i + 1]);
 
-  /* Initialize map of primitive ids (i.e. child volume ids) as {0, 1, 2, ...}. */
+  /* Initialize map of primitive ids (i.e. bounding-box ids) as {0, 1, 2, ...}. */
   fPrimId = new int[nChild];
   std::iota(fPrimId, fPrimId + nChild, 0);
+
+  fBoxToDaughter = new int[nChild];
+  if (boxToDaughter) {
+    std::copy(boxToDaughter, boxToDaughter + nChild, fBoxToDaughter);
+  } else {
+    std::iota(fBoxToDaughter, fBoxToDaughter + nChild, 0);
+  }
 
   /*
    * If depth = 0, choose depth dynamically based on the number of child volumes, up to the fixed
@@ -95,15 +109,23 @@ BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth
 
 template <typename Real_t>
 BVH<Real_t>::BVH(LogicalVolume const &vol, Vector3D<Precision> *ptrAABB, int nChild, int depth)
-    : BVH(vol.id(), ptrAABB, nChild, depth)
+    : BVH(vol.id(), ptrAABB, nChild, nullptr, depth)
+{
+}
+
+template <typename Real_t>
+BVH<Real_t>::BVH(LogicalVolume const &vol, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter,
+                 int depth)
+    : BVH(vol.id(), ptrAABB, nChild, boxToDaughter, depth)
 {
 }
 
 #ifdef VECGEOM_ENABLE_CUDA
 template <typename Real_t>
-VECCORE_ATT_DEVICE BVH<Real_t>::BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB<Real_t> *dAABBs,
-                                    int *dOffset, int *dNChild, AABB<Real_t> *dNodes)
-    : fRootId(volume->id()), fRootNChild(volume->GetDaughters().size()), fDepth(depth), fPrimId(dPrimId),
+VECCORE_ATT_DEVICE BVH<Real_t>::BVH(LogicalVolume const *volume, int nChild, int depth, int *dPrimId,
+                                    int *dBoxToDaughter, AABB<Real_t> *dAABBs, int *dOffset, int *dNChild,
+                                    AABB<Real_t> *dNodes)
+    : fRootId(volume->id()), fRootNChild(nChild), fDepth(depth), fPrimId(dPrimId), fBoxToDaughter(dBoxToDaughter),
       fOffset(dOffset), fNChild(dNChild), fNodes(dNodes), fAABBs(dAABBs)
 {
 }
@@ -136,6 +158,7 @@ template <typename Real_t>
 DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
 {
   int *dPrimId;
+  int *dBoxToDaughter;
   int *dOffset;
   int *dNChild;
   cuda::AABB<Real_t> *dAABBs;
@@ -144,9 +167,12 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
   if (!addr) throw std::logic_error("Cannot copy BVH into a null pointer!");
 
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dPrimId, fRootNChild * sizeof(int)));
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&dBoxToDaughter, fRootNChild * sizeof(int)));
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dAABBs, fRootNChild * sizeof(AABB<Real_t>)));
 
   VECGEOM_DEVICE_API_CALL(Memcpy((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int),
+                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+  VECGEOM_DEVICE_API_CALL(Memcpy((void *)dBoxToDaughter, (void *)fBoxToDaughter, fRootNChild * sizeof(int),
                                  VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
   VECGEOM_DEVICE_API_CALL(Memcpy((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>),
                                  VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
@@ -175,7 +201,7 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
 
   DevicePtr<cuda::BVH<Real_t>> dBVH(addr);
 
-  dBVH.Construct(dvolume, fDepth, dPrimId, dAABBs, dOffset, dNChild, dNodes);
+  dBVH.Construct(dvolume, fRootNChild, fDepth, dPrimId, dBoxToDaughter, dAABBs, dOffset, dNChild, dNodes);
 
   return dBVH;
 }
@@ -187,6 +213,8 @@ void BVH<Real_t>::Clear()
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
   delete[] fPrimId;
   fPrimId = nullptr;
+  delete[] fBoxToDaughter;
+  fBoxToDaughter = nullptr;
   delete[] fOffset;
   fOffset = nullptr;
   delete[] fNChild;
@@ -414,11 +442,11 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
 #ifdef VECCORE_CUDA
 namespace cxx {
 
-template void DevicePtr<cuda::BVH<float>>::Construct(cuda::LogicalVolume const *, int, int *, cuda::AABB<float> *,
-                                                     int *, int *, cuda::AABB<float> *) const;
+template void DevicePtr<cuda::BVH<float>>::Construct(cuda::LogicalVolume const *, int, int, int *, int *,
+                                                     cuda::AABB<float> *, int *, int *, cuda::AABB<float> *) const;
 
-template void DevicePtr<cuda::BVH<double>>::Construct(cuda::LogicalVolume const *, int, int *, cuda::AABB<double> *,
-                                                      int *, int *, cuda::AABB<double> *) const;
+template void DevicePtr<cuda::BVH<double>>::Construct(cuda::LogicalVolume const *, int, int, int *, int *,
+                                                      cuda::AABB<double> *, int *, int *, cuda::AABB<double> *) const;
 } // namespace cxx
 #endif
 

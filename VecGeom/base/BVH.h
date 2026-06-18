@@ -62,6 +62,7 @@ private:
   int fRootNChild = 0;           ///< Number of children of the root element
   int fDepth      = 0;           ///< Depth of the BVH
   int *fPrimId{nullptr};         ///< Child volume ids for each BVH node
+  int *fBoxToDaughter{nullptr};  ///< Map from bounding-box ids to daughter volume ids
   int *fOffset{nullptr};         ///< Offset in @c fPrimId for first child of each BVH node
   int *fNChild{nullptr};         ///< Number of children for each BVH node
   AABB<Real_t> *fNodes{nullptr}; ///< AABBs of BVH nodes
@@ -70,15 +71,17 @@ private:
 public:
   // Default constructor
   BVH()
-      : fRootId(0), fRootNChild(0), fDepth(0), fPrimId(nullptr), fOffset(nullptr), fNChild(nullptr), fNodes(nullptr),
-        fAABBs(nullptr)
+      : fRootId(0), fRootNChild(0), fDepth(0), fPrimId(nullptr), fBoxToDaughter(nullptr), fOffset(nullptr),
+        fNChild(nullptr), fNodes(nullptr), fAABBs(nullptr)
   {
   }
 
   uint GetRootId() const { return fRootId; }
   int GetRootNChild() const { return fRootNChild; };
+  VECCORE_ATT_HOST_DEVICE int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
   int GetDepth() const { return fDepth; };
   const int *GetPrimId() const { return fPrimId; };
+  const int *GetBoxToDaughter() const { return fBoxToDaughter; };
   const int *GetOffset() const { return fOffset; };
   const int *GetNChild() const { return fNChild; };
   const AABB<Real_t> *GetAABBs() const { return fAABBs; };
@@ -97,6 +100,9 @@ public:
    */
   BVH(LogicalVolume const &volume, Vector3D<Precision> *ptrAABB, int nChild, int depth = 0);
 
+  BVH(LogicalVolume const &volume, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter,
+      int depth = 0);
+
   /**
    * Constructor.
    * @param ptrAABB Container of AABBs for this volume
@@ -106,6 +112,8 @@ public:
    * When a fixed depth is chosen, it cannot be larger than @p BVH_MAX_DEPTH.
    */
   BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth = 0);
+
+  BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int depth = 0);
 
   /** Destructor. */
   ~BVH() { Clear(); }
@@ -123,13 +131,20 @@ public:
    * @param dNodes AABBs of BVH nodes
    */
   VECCORE_ATT_HOST_DEVICE
-  void Set(int id, int nchild, int depth, int *dPrimId, vecgeom::AABB<Real_t> *dAABBs, int *dOffset, int *dNChild,
-           vecgeom::AABB<Real_t> *dNodes)
+  void Set(int id, int nchild, int depth, int *dPrimId, int *dBoxToDaughter, vecgeom::AABB<Real_t> *dAABBs,
+           int *dOffset, int *dNChild, vecgeom::AABB<Real_t> *dNodes)
   {
     fRootId     = id;
     fRootNChild = nchild;
     fDepth      = depth;
-    SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes);
+    SetPointers(dPrimId, dBoxToDaughter, dOffset, dNChild, dAABBs, dNodes);
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  void Set(int id, int nchild, int depth, int *dPrimId, vecgeom::AABB<Real_t> *dAABBs, int *dOffset,
+           int *dNChild, vecgeom::AABB<Real_t> *dNodes)
+  {
+    Set(id, nchild, depth, dPrimId, nullptr, dAABBs, dOffset, dNChild, dNodes);
   }
 
   /**
@@ -141,13 +156,21 @@ public:
    * @param dNodes AABBs of BVH nodes
    */
   VECCORE_ATT_HOST_DEVICE
+  void SetPointers(int *dPrimId, int *dBoxToDaughter, int *dOffset, int *dNChild, AABB<Real_t> *dAABBs,
+                   AABB<Real_t> *dNodes)
+  {
+    fPrimId        = dPrimId;
+    fBoxToDaughter = dBoxToDaughter;
+    fOffset        = dOffset;
+    fNChild        = dNChild;
+    fAABBs         = dAABBs;
+    fNodes         = dNodes;
+  }
+
+  VECCORE_ATT_HOST_DEVICE
   void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABB<Real_t> *dAABBs, AABB<Real_t> *dNodes)
   {
-    fPrimId = dPrimId;
-    fOffset = dOffset;
-    fNChild = dNChild;
-    fAABBs  = dAABBs;
-    fNodes  = dNodes;
+    SetPointers(dPrimId, nullptr, dOffset, dNChild, dAABBs, dNodes);
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
@@ -162,8 +185,8 @@ public:
    * @param dNodes AABBs of BVH nodes
    */
   VECCORE_ATT_DEVICE
-  BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB<Real_t> *dAABBs, int *dOffset, int *NChild,
-      AABB<Real_t> *dNodes);
+  BVH(LogicalVolume const *volume, int nChild, int depth, int *dPrimId, int *dBoxToDaughter, AABB<Real_t> *dAABBs,
+      int *dOffset, int *NChild, AABB<Real_t> *dNodes);
 
   /**
    * Constructor for GPU. Takes as input pre-constructed BVH buffers.
@@ -177,10 +200,10 @@ public:
    * @param dNodes AABBs of BVH nodes
    */
   VECCORE_ATT_HOST_DEVICE
-  BVH(int id, int nchild, int depth, int *dPrimId, vecgeom::AABB<Real_t> *dAABBs, int *dOffset, int *dNChild,
-      vecgeom::AABB<Real_t> *dNodes)
-      : fRootId(id), fRootNChild(nchild), fDepth(depth), fPrimId(dPrimId), fOffset(dOffset), fNChild(dNChild),
-        fNodes(dNodes), fAABBs(dAABBs)
+  BVH(int id, int nchild, int depth, int *dPrimId, int *dBoxToDaughter, vecgeom::AABB<Real_t> *dAABBs,
+      int *dOffset, int *dNChild, vecgeom::AABB<Real_t> *dNodes)
+      : fRootId(id), fRootNChild(nchild), fDepth(depth), fPrimId(dPrimId), fBoxToDaughter(dBoxToDaughter),
+        fOffset(dOffset), fNChild(dNChild), fNodes(dNodes), fAABBs(dAABBs)
   {
   }
 
@@ -210,6 +233,8 @@ public:
     // fOffset
     size += nodes * sizeof(int);
     // fPrimId
+    size += fRootNChild * sizeof(int);
+    // fBoxToDaughter
     size += fRootNChild * sizeof(int);
     return size;
   }
@@ -271,11 +296,12 @@ public:
 
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
           if (last_exited_id >= 0 && Navigator::SkipItem(fRootId, prim, last_exited_id)) continue;
           /* Check AABB first, then the element itself if needed */
           Real_t approach{Real_t(0.)};
-          if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
+          if (fAABBs[boxId].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
             auto dist = Navigator::CandidateDistanceToIn(
                 fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
             // Only compensate with the approach distance if the distance is positive (i.e. not a wrong-side error)
@@ -442,9 +468,10 @@ public:
       if (fNChild[id] >= 0) {
         // Leaf node: fNChild stores the number of primitive volumes/surfaces.
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
-          if (fAABBs[prim].Safety(localpoint) < safety) {
-            auto safety_leaf = fAABBs[prim].Safety(localpoint);
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
+          if (fAABBs[boxId].Safety(localpoint) < safety) {
+            auto safety_leaf = fAABBs[boxId].Safety(localpoint);
             // If the distance to the current node is larger than the safety we can ignore it
             if (safety_leaf >= safety) continue;
             // Don't check primitives if the safety is larger than the accuracy limit
@@ -653,8 +680,9 @@ public:
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
-          if (fAABBs[prim].Contains(localpoint)) {
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
+          if (fAABBs[boxId].Contains(localpoint)) {
             if (!Navigator::SkipItem(fRootId, prim, exclude_item_id) &&
                 Navigator::CandidateContains(fRootId, prim, localpoint, path)) {
               container_id = Navigator::ItemId(fRootId, prim);
@@ -695,8 +723,9 @@ public:
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
-          if (fAABBs[prim].Contains(localpoint)) {
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
+          if (fAABBs[boxId].Contains(localpoint)) {
             if (Navigator::SkipItem(fRootId, prim, exclude_item_id)) continue;
             auto inside = Navigator::CandidateInside(fRootId, prim, localpoint, daughterlocalpoint);
             if (inside != kOutside) {
@@ -749,9 +778,10 @@ public:
       if (fNChild[id] >= 0) {
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
-          int prim = fPrimId[fOffset[id] + i];
+          int boxId = fPrimId[fOffset[id] + i];
+          int prim  = GetDaughterId(boxId);
           /* Check vecgeom::AABB first, then the element itself if needed */
-          if (fAABBs[prim].IntersectInvDir(localpoint, invlocaldir, step)) {
+          if (fAABBs[boxId].IntersectInvDir(localpoint, invlocaldir, step)) {
             const auto dist = Navigator::CandidateApproachSolid(fRootId, prim, localpoint, localdir);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step && !(dist <= 0.0 && Navigator::SkipItem(fRootId, prim, last_exited_id))) step = dist;
@@ -842,10 +872,11 @@ public:
         total_visited_leaves++;
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
           /* Check AABB first, then the element itself if needed */
           Real_t approach;
-          if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
+          if (fAABBs[boxId].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
             auto dist = Navigator::CandidateDistanceToIn(
                 fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
             dist += static_cast<Real_i>(approach);
