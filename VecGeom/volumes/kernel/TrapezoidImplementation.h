@@ -98,11 +98,10 @@ struct TrapezoidImplementation {
 
   /// @brief Classify a local point as inside, outside, or surface.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Inside_t Integer-like type used for `EInside` values.
   /// @param unplaced Trapezoid data.
   /// @param point Local point to classify.
   /// @param[out] inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &unplaced,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

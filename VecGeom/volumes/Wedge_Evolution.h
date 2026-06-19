@@ -1,5 +1,5 @@
 /*
- * Wedge.h
+ * Wedge_Evolution.h
  *
  *  Created on: 09.10.2014
  *      Author: swenzel
@@ -125,33 +125,32 @@ public:
 
   // very important:
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Contains(Vector3D<Real_v> const &point) const;
+  VECCORE_ATT_HOST_DEVICE bool Contains(Vector3D<Real_v> const &point) const;
 
   VECCORE_ATT_HOST_DEVICE bool Contains(Vector3D<Precision> const &point) const;
 
   // GL note: for tubes, use of TubeImpl::PointInCyclicalSector outperformed next two methods in vector mode
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> ContainsWithBoundary(Vector3D<Real_v> const &point) const;
+  VECCORE_ATT_HOST_DEVICE bool ContainsWithBoundary(Vector3D<Real_v> const &point) const;
 
   VECCORE_ATT_HOST_DEVICE bool ContainsWithBoundary(Vector3D<Precision> const &point) const;
 
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> ContainsWithoutBoundary(Vector3D<Real_v> const &point) const;
+  VECCORE_ATT_HOST_DEVICE bool ContainsWithoutBoundary(Vector3D<Real_v> const &point) const;
 
   VECCORE_ATT_HOST_DEVICE bool ContainsWithoutBoundary(Vector3D<Precision> const &point) const;
 
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE Inside_t Inside(Vector3D<Real_v> const &point) const;
 
-  template <typename Inside_t>
-  VECCORE_ATT_HOST_DEVICE Inside_t Inside(Vector3D<Precision> const &point) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_t Inside(Vector3D<Precision> const &point) const;
 
   // static function determining if input points are on a plane surface which is part of a wedge
   // ( given by along and normal )
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE static vecCore::Mask_v<Real_v> IsOnSurfaceGeneric(Vector3D<Precision> const &alongVector,
-                                                                            Vector3D<Precision> const &normalVector,
-                                                                            Vector3D<Real_v> const &point);
+  VECCORE_ATT_HOST_DEVICE static bool IsOnSurfaceGeneric(Vector3D<Precision> const &alongVector,
+                                                         Vector3D<Precision> const &normalVector,
+                                                         Vector3D<Real_v> const &point);
 
   VECCORE_ATT_HOST_DEVICE static bool IsOnSurfaceGeneric(Vector3D<Precision> const &alongVector,
                                                          Vector3D<Precision> const &normalVector,
@@ -166,8 +165,7 @@ public:
    * this implementation will be used by "IsPointOnSurfaceAndMovingOut()" function.
    */
   template <typename Real_v, bool ForStartPhi>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> IsOnSurfaceGeneric(
-      Vector3D<Real_v> const &point) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const;
 
   /* Function Name : IsPointOnSurfaceAndMovingOut<Real_v, ForStartPhi, MovingOut>
    *
@@ -188,8 +186,8 @@ public:
    * Very useful for DistanceToIn and DistanceToOut.
    */
   template <typename Real_v, bool ForStartPhi, bool MovingOut>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> IsPointOnSurfaceAndMovingOut(
-      Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOut(Vector3D<Real_v> const &point,
+                                                                                 Vector3D<Real_v> const &dir) const;
 
   VECCORE_ATT_HOST_DEVICE
   bool IsOnSurface1(Vector3D<Precision> const &point) const
@@ -236,9 +234,8 @@ public:
   // use completelyinside + completelyoutside
 
   template <typename Real_v, bool ForInside>
-  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(
-      Vector3D<Real_v> const &localPoint, typename vecCore::Mask_v<Real_v> &completelyinside,
-      typename vecCore::Mask_v<Real_v> &completelyoutside) const;
+  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Real_v> const &localPoint,
+                                                                 bool &completelyinside, bool &completelyoutside) const;
 
   template <bool ForInside>
   VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Precision> const &localPoint,
@@ -256,8 +253,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<Precision> Wedge::GetNorma
 }
 
 template <typename Real_v, bool ForStartPhi, bool MovingOut>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Wedge::IsPointOnSurfaceAndMovingOut(
-    Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::IsPointOnSurfaceAndMovingOut(Vector3D<Real_v> const &point,
+                                                                                      Vector3D<Real_v> const &dir) const
 {
 
   const Real_v minPhiBoundaryMotion(1.e-12);
@@ -269,8 +266,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> We
 }
 
 template <typename Real_v, bool ForStartPhi>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Wedge::IsOnSurfaceGeneric(
-    Vector3D<Real_v> const &point) const
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
 {
 
   if (ForStartPhi)
@@ -279,21 +275,18 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> We
     return IsOnSurfaceGeneric<Real_v>(fAlongVector2, fNormalVector2, point);
 }
 
-template <typename Real_v, typename Inside_t>
+template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE Inside_t Wedge::Inside(Vector3D<Real_v> const &point) const
 {
-  using Bool_v       = vecCore::Mask_v<Real_v>;
-  using InsideBool_v = vecCore::Mask_v<Inside_t>;
-  Bool_v completelyinside, completelyoutside;
+  bool completelyinside = false, completelyoutside = false;
   GenericKernelForContainsAndInside<Real_v, true>(point, completelyinside, completelyoutside);
   Inside_t inside(EInside::kSurface);
-  vecCore::MaskedAssign(inside, (InsideBool_v)completelyoutside, Inside_t(EInside::kOutside));
-  vecCore::MaskedAssign(inside, (InsideBool_v)completelyinside, Inside_t(EInside::kInside));
+  if (completelyoutside) inside = Inside_t(EInside::kOutside);
+  if (completelyinside) inside = Inside_t(EInside::kInside);
   return inside;
 }
 
-template <typename Inside_t>
-VECCORE_ATT_HOST_DEVICE Inside_t Wedge::Inside(Vector3D<Precision> const &point) const
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_t Wedge::Inside(Vector3D<Precision> const &point) const
 {
   bool completelyinside  = false;
   bool completelyoutside = false;
@@ -305,11 +298,9 @@ VECCORE_ATT_HOST_DEVICE Inside_t Wedge::Inside(Vector3D<Precision> const &point)
 }
 
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Wedge::ContainsWithBoundary(
-    Vector3D<Real_v> const &point) const
+VECCORE_ATT_HOST_DEVICE bool Wedge::ContainsWithBoundary(Vector3D<Real_v> const &point) const
 {
-  typedef typename vecCore::Mask_v<Real_v> Bool_v;
-  Bool_v completelyinside, completelyoutside;
+  bool completelyinside = false, completelyoutside = false;
   GenericKernelForContainsAndInside<Real_v, true>(point, completelyinside, completelyoutside);
   return !completelyoutside;
 }
@@ -325,11 +316,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::ContainsWithBoundary(Ve
 }
 
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Wedge::ContainsWithoutBoundary(
-    Vector3D<Real_v> const &point) const
+VECCORE_ATT_HOST_DEVICE bool Wedge::ContainsWithoutBoundary(Vector3D<Real_v> const &point) const
 {
-  typedef typename vecCore::Mask_v<Real_v> Bool_v;
-  Bool_v completelyinside, completelyoutside;
+  bool completelyinside = false, completelyoutside = false;
   GenericKernelForContainsAndInside<Real_v, true>(point, completelyinside, completelyoutside);
   return completelyinside;
 }
@@ -343,11 +332,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::ContainsWithoutBoundary
 }
 
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Wedge::Contains(Vector3D<Real_v> const &point) const
+VECCORE_ATT_HOST_DEVICE bool Wedge::Contains(Vector3D<Real_v> const &point) const
 {
-  typedef typename vecCore::Mask_v<Real_v> Bool_v;
-  Bool_v unused(false);
-  Bool_v outside(false);
+  bool unused  = false;
+  bool outside = false;
   GenericKernelForContainsAndInside<Real_v, false>(point, unused, outside);
   return !outside;
 }
@@ -362,9 +350,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::Contains(Vector3D<Preci
 
 // Implementation follows
 template <typename Real_v, bool ForInside>
-VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(
-    Vector3D<Real_v> const &localPoint, typename vecCore::Mask_v<Real_v> &completelyinside,
-    typename vecCore::Mask_v<Real_v> &completelyoutside) const
+VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(Vector3D<Real_v> const &localPoint,
+                                                                      bool &completelyinside,
+                                                                      bool &completelyoutside) const
 {
 
   // this part of the code assumes some symmetry knowledge and is currently only
@@ -387,9 +375,8 @@ VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(
   if (ForInside) {
     // TODO: see if the compiler optimizes across these function calls since
     // a couple of multiplications inside IsOnSurfaceGeneric are already done previously
-    typename vecCore::Mask_v<Real_v> onSurface =
-        Wedge::IsOnSurfaceGeneric<Real_v>(fAlongVector1, fNormalVector1, localPoint) ||
-        Wedge::IsOnSurfaceGeneric<Real_v>(fAlongVector2, fNormalVector2, localPoint);
+    bool onSurface = Wedge::IsOnSurfaceGeneric<Real_v>(fAlongVector1, fNormalVector1, localPoint) ||
+                     Wedge::IsOnSurfaceGeneric<Real_v>(fAlongVector2, fNormalVector2, localPoint);
     completelyoutside &= !onSurface;
     completelyinside = !onSurface && !completelyoutside;
   }
@@ -440,15 +427,15 @@ VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(Vector3D<P
 }
 
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Wedge::IsOnSurfaceGeneric(
-    Vector3D<Precision> const &alongVector, Vector3D<Precision> const &normalVector, Vector3D<Real_v> const &point)
+VECCORE_ATT_HOST_DEVICE bool Wedge::IsOnSurfaceGeneric(Vector3D<Precision> const &alongVector,
+                                                       Vector3D<Precision> const &normalVector,
+                                                       Vector3D<Real_v> const &point)
 {
   // on right side of half plane ??
-  typedef typename vecCore::Mask_v<Real_v> Bool_v;
-  Bool_v condition1 = alongVector.x() * point.x() + alongVector.y() * point.y() >= Real_v(0.);
-  if (vecCore::MaskEmpty(condition1)) return Bool_v(false);
+  bool condition1 = alongVector.x() * point.x() + alongVector.y() * point.y() >= Real_v(0.);
+  if (!condition1) return false;
   // within the right distance to the plane ??
-  Bool_v condition2 = Abs(normalVector.x() * point.x() + normalVector.y() * point.y()) < kTolerance;
+  bool condition2 = Abs(normalVector.x() * point.x() + normalVector.y() * point.y()) < kTolerance;
   return condition1 && condition2;
 }
 

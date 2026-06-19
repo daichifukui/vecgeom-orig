@@ -132,7 +132,7 @@ struct PolyhedronStruct {
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                    Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(phiDelta < kTwoPi),
-        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle<kScalar>(phiStart)),
+        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle(phiStart)),
         fPhiDelta((phiDelta > kTwoPi) ? kTwoPi : phiDelta), fPhiWedge(fPhiDelta, fPhiStart),
         fZSegments(zPlaneCount - 1), fZPlanes(zPlaneCount), fRMin(zPlaneCount), fRMax(zPlaneCount), fSameZ(zPlaneCount),
         fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true),
@@ -146,7 +146,7 @@ struct PolyhedronStruct {
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                    Precision const zPlanes[], Precision const rMin[], Precision const rMax[], AlignedAllocator &a)
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(phiDelta < kTwoPi),
-        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle<kScalar>(phiStart)),
+        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle(phiStart)),
         fPhiDelta((phiDelta > kTwoPi) ? kTwoPi : phiDelta), fPhiWedge(fPhiDelta, fPhiStart),
         fZSegments(zPlaneCount - 1, a), fZPlanes(zPlaneCount, a), fRMin(zPlaneCount, a), fRMax(zPlaneCount, a),
         fSameZ(zPlaneCount, a), fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
@@ -159,7 +159,7 @@ struct PolyhedronStruct {
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
                    Precision const r[], Precision const z[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(phiDelta < kTwoPi),
-        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle<kScalar>(phiStart)),
+        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle(phiStart)),
         fPhiDelta((phiDelta > kTwoPi) ? kTwoPi : phiDelta), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(), fZPlanes(),
         fRMin(), fRMax(), fSameZ(), fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
         fContinuousInSlope(true), fConvexityPossible(true), fEqualRmax(true)
@@ -471,7 +471,7 @@ struct PolyhedronStruct {
 
     // Compute the cylindrical coordinate phi along which the corners are placed
     if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) phiDelta = kTwoPi;
-    phiStart = NormalizeAngle<kScalar>(phiStart);
+    phiStart = NormalizeAngle(phiStart);
     if (phiDelta > kTwoPi) phiDelta = kTwoPi;
     Precision sidePhi = phiDelta / sideCount;
 
@@ -479,7 +479,7 @@ struct PolyhedronStruct {
       if (!fHasPhiCutout && side == sideCount) {
         side = 0;
       }
-      return NormalizeAngle<kScalar>(phiStart + side * sidePhi);
+      return NormalizeAngle(phiStart + side * sidePhi);
     };
 
     for (int i = 0, iMax = sideCount + 1; i < iMax; ++i) {
@@ -640,7 +640,7 @@ struct PolyhedronStruct {
 
     // Compute the cylindrical coordinate phi along which the corners are placed
     if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) phiDelta = kTwoPi;
-    phiStart = NormalizeAngle<kScalar>(phiStart);
+    phiStart = NormalizeAngle(phiStart);
     if (phiDelta > kTwoPi) phiDelta = kTwoPi;
     Precision sidePhi = phiDelta / sideCount;
 
@@ -648,7 +648,7 @@ struct PolyhedronStruct {
       if (!fHasPhiCutout && side == sideCount) {
         side = 0;
       }
-      return NormalizeAngle<kScalar>(phiStart + side * sidePhi);
+      return NormalizeAngle(phiStart + side * sidePhi);
     };
 
     for (int i = 0, iMax = sideCount + 1; i < iMax; ++i) {

@@ -46,12 +46,12 @@ struct ParaboloidImplementation {
   /// @param paraboloid Cached unplaced paraboloid data.
   /// @param point Point in the local solid frame.
   /// @param inside Output flag set to true unless the point is outside.
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &paraboloid,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
     bool unused(false), outside(false);
-    GenericKernelForContainsAndInside<Real_v, bool, false>(paraboloid, point, unused, outside);
+    GenericKernelForContainsAndInside<Real_v, false>(paraboloid, point, unused, outside);
     inside = !outside;
   }
 
@@ -59,13 +59,13 @@ struct ParaboloidImplementation {
   /// @param paraboloid Cached unplaced paraboloid data.
   /// @param point Point in the local solid frame.
   /// @param inside Output classification as `EInside`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &paraboloid,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
 
     bool completelyinside, completelyoutside;
-    GenericKernelForContainsAndInside<Real_v, bool, true>(paraboloid, point, completelyinside, completelyoutside);
+    GenericKernelForContainsAndInside<Real_v, true>(paraboloid, point, completelyinside, completelyoutside);
     inside = EInside::kSurface;
     if (completelyoutside) inside = Inside_t(EInside::kOutside);
     if (completelyinside) inside = Inside_t(EInside::kInside);
@@ -77,13 +77,13 @@ struct ParaboloidImplementation {
   /// @param completelyinside Output true for points strictly inside all bounds.
   /// @param completelyoutside Output true for points outside at least one bound.
   /// @tparam ForInside Whether the strict-inside predicate is required.
-  template <typename Real_v, typename Bool_v, bool ForInside>
+  template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &paraboloid, Vector3D<Real_v> const &point, Bool_v &completelyinside,
-      Bool_v &completelyoutside)
+      UnplacedStruct_t const &paraboloid, Vector3D<Real_v> const &point, bool &completelyinside,
+      bool &completelyoutside)
   {
-    completelyinside  = Bool_v(false);
-    completelyoutside = Bool_v(false);
+    completelyinside  = false;
+    completelyoutside = false;
 
     Real_v rho2       = point.Perp2();
     Real_v paraRho2   = paraboloid.fK1 * point.z() + paraboloid.fK2;
@@ -448,8 +448,9 @@ struct ParaboloidImplementation {
   /// side normal at cap/side edges. The parabolic normal is constructed only
   /// when needed; axis points use the side normal limit.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(
-      UnplacedStruct_t const &paraboloid, Vector3D<Real_v> const &point, typename vecCore::Mask_v<Real_v> &valid)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(UnplacedStruct_t const &paraboloid,
+                                                                                    Vector3D<Real_v> const &point,
+                                                                                    bool &valid)
   {
     Vector3D<Real_v> normal(0., 0., 0.);
     Real_v nsurf(0.);

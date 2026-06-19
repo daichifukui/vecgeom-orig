@@ -7,9 +7,9 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/Box.h"
-//#include "VecGeom/volumes/Orb.h"
-#include "VecGeom/volumes/ThetaCone.h"
-//#include "ApproxEqual.h"
+// #include "VecGeom/volumes/Orb.h"
+#include "VecGeom/volumes/ThetaCone_Evolution.h"
+// #include "ApproxEqual.h"
 
 #include <cmath>
 
@@ -44,87 +44,91 @@ bool TestThetaCone()
   Vec_t vxmz(1 / std::sqrt(2.0), 0, -1 / std::sqrt(2.0));
   Vec_t px(30, 0, 0), py(0, 30, 0), pz(0, 0, 30);
 
+  auto inside = [](ThetaCone const &thetaCone, Vec_t const &point) {
+    return thetaCone.template Inside<Precision>(point);
+  };
+
   ThetaCone tc(0, PI / 3);
-  // VECGEOM_ASSERT(tc.Inside<kScalar>(vz)==vecgeom::EInside::kSurface); //Need a check only when fStheta=0 otherwise
+  // Need a check only when fStheta=0 otherwise
   // should be OK
-  VECGEOM_ASSERT(tc.Inside<kScalar>(vz) ==
+  VECGEOM_ASSERT(inside(tc, vz) ==
                  vecgeom::EInside::kInside); // This point is resolved now, The point should be inside point
   // not the surface point
 
-  VECGEOM_ASSERT(tc.Inside<kScalar>(vmz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc, vmz) == vecgeom::EInside::kOutside);
 
-  VECGEOM_ASSERT(tc.Inside<kScalar>(vx) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(vmx) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(vy) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(vmy) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(Vec_t(1, 0, 1)) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(Vec_t(0, 1, 1)) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(Vec_t(0, std::sqrt(3), 1)) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(Vec_t(-std::sqrt(3), 0, 1)) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc.Inside<kScalar>(Vec_t(-std::sqrt(3), 0, -1)) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc, vx) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc, vmx) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc, vy) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc, vmy) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc, Vec_t(1, 0, 1)) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc, Vec_t(0, 1, 1)) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc, Vec_t(0, std::sqrt(3), 1)) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc, Vec_t(-std::sqrt(3), 0, 1)) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc, Vec_t(-std::sqrt(3), 0, -1)) == vecgeom::EInside::kOutside);
 
   // Testing Contains function
-  VECGEOM_ASSERT(!tc.Contains<kScalar>(vx));
-  VECGEOM_ASSERT(!tc.Contains<kScalar>(vmx));
-  VECGEOM_ASSERT(!tc.Contains<kScalar>(vy));
-  VECGEOM_ASSERT(!tc.Contains<kScalar>(vmy));
-  VECGEOM_ASSERT(tc.Contains<kScalar>(Vec_t(1, 0, 1)));
-  VECGEOM_ASSERT(tc.Contains<kScalar>(Vec_t(-1, 0, 1)));
-  VECGEOM_ASSERT(!tc.Contains<kScalar>(Vec_t(0, 2, 1)));
-  VECGEOM_ASSERT(tc.Contains<kScalar>(Vec_t(0, -1, 1)));
+  VECGEOM_ASSERT(!tc.Contains<Precision>(vx));
+  VECGEOM_ASSERT(!tc.Contains<Precision>(vmx));
+  VECGEOM_ASSERT(!tc.Contains<Precision>(vy));
+  VECGEOM_ASSERT(!tc.Contains<Precision>(vmy));
+  VECGEOM_ASSERT(tc.Contains<Precision>(Vec_t(1, 0, 1)));
+  VECGEOM_ASSERT(tc.Contains<Precision>(Vec_t(-1, 0, 1)));
+  VECGEOM_ASSERT(!tc.Contains<Precision>(Vec_t(0, 2, 1)));
+  VECGEOM_ASSERT(tc.Contains<Precision>(Vec_t(0, -1, 1)));
 
   ThetaCone tc2(2 * PI / 3, PI / 3);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(vz) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(-vz) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(vx) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(vmx) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(vy) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(vmy) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(Vec_t(1, 0, -1)) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(Vec_t(0, 1, -1)) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(Vec_t(0, std::sqrt(3), -1)) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(Vec_t(-std::sqrt(3), 0, -1)) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc2.Inside<kScalar>(Vec_t(-std::sqrt(3), 0, 1)) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc2, vz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc2, -vz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc2, vx) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc2, vmx) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc2, vy) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc2, vmy) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc2, Vec_t(1, 0, -1)) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc2, Vec_t(0, 1, -1)) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc2, Vec_t(0, std::sqrt(3), -1)) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc2, Vec_t(-std::sqrt(3), 0, -1)) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc2, Vec_t(-std::sqrt(3), 0, 1)) == vecgeom::EInside::kOutside);
 
   ThetaCone tc3(0, 2 * PI / 3);
-  VECGEOM_ASSERT(tc3.Inside<kScalar>(vz) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc3.Inside<kScalar>(vx) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc3.Inside<kScalar>(vy) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc3.Inside<kScalar>(-vz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc3, vz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc3, vx) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc3, vy) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc3, -vz) == vecgeom::EInside::kOutside);
 
   ThetaCone tc4(PI / 3, 2 * PI / 3);
-  VECGEOM_ASSERT(tc4.Inside<kScalar>(vz) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc4.Inside<kScalar>(vx) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc4.Inside<kScalar>(vy) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc4.Inside<kScalar>(-vz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc4, vz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc4, vx) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc4, vy) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc4, -vz) == vecgeom::EInside::kInside);
 
   ThetaCone tc5(0, 0.50 * PI);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(vz) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(vmz) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(vx) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(vmx) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(vy) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(vmy) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(pz) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(-pz) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(px) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(-px) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(py) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc5.Inside<kScalar>(-py) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, vz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc5, vmz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc5, vx) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, vmx) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, vy) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, vmy) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, pz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc5, -pz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc5, px) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, -px) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, py) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc5, -py) == vecgeom::EInside::kSurface);
 
   ThetaCone tc6(0.50 * PI, 0.50 * PI);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(vz) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(vmz) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(vx) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(vmx) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(vy) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(vmy) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(pz) == vecgeom::EInside::kOutside);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(-pz) == vecgeom::EInside::kInside);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(px) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(-px) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(py) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(tc6.Inside<kScalar>(-py) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, vz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc6, vmz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc6, vx) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, vmx) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, vy) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, vmy) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, pz) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(inside(tc6, -pz) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(inside(tc6, px) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, -px) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, py) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(inside(tc6, -py) == vecgeom::EInside::kSurface);
 
   return true;
 }

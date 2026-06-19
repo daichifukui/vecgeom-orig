@@ -9,6 +9,7 @@
 
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/TessellatedStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
@@ -75,11 +76,10 @@ struct TessellatedImplementation {
   /// tolerance-expanded bounding box and an early surface test based on the
   /// perpendicular distance to a hit facet along the cached test direction.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Inside_t Integer-like type used for `EInside` values.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local point to classify.
   /// @param[out] inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &tessellated,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
@@ -196,7 +196,7 @@ struct TessellatedImplementation {
   {
 #ifndef VECGEOM_NO_WRONGSIDE_CONV
     Inside_t inside;
-    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    Inside<Real_v>(tessellated, point, inside);
     if (inside == kInside) {
       distance = Real_v(-1.);
       return;
@@ -279,7 +279,7 @@ struct TessellatedImplementation {
   {
 #ifndef VECGEOM_NO_WRONGSIDE_CONV
     Inside_t inside;
-    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    Inside<Real_v>(tessellated, point, inside);
     if (inside == kOutside) {
       distance = Real_v(-1.);
       return;
@@ -340,7 +340,7 @@ struct TessellatedImplementation {
   {
 #ifndef VECGEOM_NO_WRONGSIDE_CONV
     Inside_t inside;
-    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    Inside<Real_v>(tessellated, point, inside);
     if (inside == kInside) {
       safety = Real_v(-1.);
       return;
@@ -406,7 +406,7 @@ struct TessellatedImplementation {
   {
 #ifndef VECGEOM_NO_WRONGSIDE_CONV
     Inside_t inside;
-    Inside<Real_v, Inside_t>(tessellated, point, inside);
+    Inside<Real_v>(tessellated, point, inside);
     if (inside == kOutside) {
       safety = Real_v(-1.);
       return;

@@ -44,6 +44,7 @@ The table below shows the available CMake options for VecGeom that may be used t
 |Option|Default|Description|
 |------|:-----:|-----------|
 |VECGEOM_BACKEND|scalar|Vector backend API to be used (scalar/vc)|
+|VECGEOM_ALIGNEDBASE_ALIGNMENT_OVERRIDE|auto|Override the host vector-backend alignment used by `AlignedBase`; only needed for cross-compilation when the configure-time probe cannot run|
 |VECGEOM_BUILTIN_VECCORE|OFF|Build VecCore and its dependencies from source|
 |VECGEOM_CUDA_VOLUME_SPECIALIZATION|OFF|Use specialized volumes for CUDA|
 |VECGEOM_DISTANCE_DEBUG|OFF|Enable comparison of calculated distances against ROOT/Geant4 behind the scenes|
@@ -66,6 +67,11 @@ The table below shows the available CMake options for VecGeom that may be used t
 |VECGEOM_NAVTABLE_RECOMMEND|OFF|Run extra count-only navigation table passes to recommend `VECGEOM_NAV` and tuple depth|
 |VECGEOM_NAVTUPLE_MAXDEPTH|4|Maximum depth for navigation tuple states|
 |VECGEOM_VECTOR|sse2 if x86|Vector instruction set to be used|
+
+For non-scalar backends, VecGeom normally determines the `AlignedBase` alignment
+by compiling and running a host probe for the selected vector backend. When
+cross-compiling, set `VECGEOM_ALIGNEDBASE_ALIGNMENT_OVERRIDE` explicitly to the
+alignment required by the target host vector backend.
 
 The following options are available for enabling, building, and running tests:
 

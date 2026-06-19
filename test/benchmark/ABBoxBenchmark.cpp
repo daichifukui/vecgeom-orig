@@ -18,7 +18,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/Box.h"
 #include "VecGeomTest/Benchmarker.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 #include "VecGeom/management/GeoManager.h"
 #include "ArgParser.h"
@@ -76,8 +76,7 @@ template <typename stream>
 stream &operator<<(stream &s, std::list<BoxIdDistancePair_t> const &list)
 {
   for (auto i : list) {
-    s << "(" << i.first << "," << i.second << ")"
-      << " ";
+    s << "(" << i.first << "," << i.second << ")" << " ";
   }
   return s;
 }
@@ -88,7 +87,7 @@ __attribute__((noinline)) int benchNoCachingNoVector(Vector3D<Precision> const &
                                                      ,
                                                      Container_t &hitlist
 #endif
-                                                     );
+);
 
 __attribute__((noinline)) int benchCachingNoVector(Vector3D<Precision> const &point, Vector3D<Precision> const &dir,
                                                    std::vector<Vector3D<Precision>> const &
@@ -96,7 +95,7 @@ __attribute__((noinline)) int benchCachingNoVector(Vector3D<Precision> const &po
                                                    ,
                                                    Container_t &hitlist
 #endif
-                                                   );
+);
 
 __attribute__((noinline)) int benchCachingAndVector(Vector3D<Precision> const &point, Vector3D<Precision> const &dir,
                                                     Vector3D<kVc::precision_v> const *, int number
@@ -104,7 +103,7 @@ __attribute__((noinline)) int benchCachingAndVector(Vector3D<Precision> const &p
                                                     ,
                                                     Container_t &hitlist
 #endif
-                                                    );
+);
 
 #define N 20        // boxes per dimension
 #define SZ 10000    // samplesize
@@ -126,7 +125,7 @@ int main()
   std::vector<Vector3D<Precision>> corners(2 * numberofboxes);
 
   // setup SOA form of boxes -- the memory layout should probably rather be SOA6D
-  Vector3D<kVc::precision_v> *VcCorners = new Vector3D<kVc::precision_v>[ 2 * numberofboxes / kVc::precision_v::Size ];
+  Vector3D<kVc::precision_v> *VcCorners = new Vector3D<kVc::precision_v>[2 * numberofboxes / kVc::precision_v::Size];
 
   int counter1 = 0;
   int counter2 = 0;
@@ -197,7 +196,7 @@ int main()
                                  ,
                                  hitlist
 #endif
-                                 );
+    );
 #ifdef SORTHITBOXES
     sort(hitlist, HitBoxComparatorFunctor());
     meanfurthestdistance += hitlist.back().second;
@@ -217,7 +216,7 @@ int main()
                                    ,
                                    hitlist
 #endif
-                                   );
+    );
 #ifdef SORTHITBOXES
     sort(hitlist, HitBoxComparatorFunctor());
     meanfurthestdistance += hitlist.back().second;
@@ -238,7 +237,7 @@ int main()
                                   ,
                                   hitlist
 #endif
-                                  );
+    );
 #ifdef SORTHITBOXES
     sort(hitlist, HitBoxComparatorFunctor());
     meanfurthestdistance += hitlist.back().second;
@@ -257,7 +256,7 @@ int benchNoCachingNoVector(Vector3D<Precision> const &point, Vector3D<Precision>
                            ,
                            Container_t &hitlist
 #endif
-                           )
+)
 {
 #ifdef INNERTIMER
   Stopwatch timer;
@@ -289,7 +288,7 @@ int benchCachingNoVector(Vector3D<Precision> const &point, Vector3D<Precision> c
                          ,
                          Container_t &hitlist
 #endif
-                         )
+)
 {
 #ifdef INNERTIMER
   Stopwatch timer;
@@ -307,8 +306,8 @@ int benchCachingNoVector(Vector3D<Precision> const &point, Vector3D<Precision> c
   // do a big switch statement here
   // int code = 2 << size[0] + 2 << size[1] + 2 << size[2];
   for (auto box = 0; box < vecsize; ++box) {
-    double distance = BoxImplementation<translation::kIdentity, rotation::kIdentity>::IntersectCachedKernel2<kScalar>(
-        &corners[2 * box], point, invdir, sign[0], sign[1], sign[2], 0, vecgeom::kInfLength);
+    double distance = ABBoxImplementation::IntersectCachedKernel2<kScalar>(&corners[2 * box], point, invdir, sign[0],
+                                                                           sign[1], sign[2], 0, vecgeom::kInfLength);
     if (distance < vecgeom::kInfLength) {
       hitcount++;
 #ifdef SORTHITBOXES
@@ -317,29 +316,6 @@ int benchCachingNoVector(Vector3D<Precision> const &point, Vector3D<Precision> c
     }
   }
 
-//    switch( size[0] + size[1] + size[2] ){
-//    case 0: {
-//        for( auto box = 0; box < vecsize; ++box ){
-//        double distance = BoxImplementation<translation::kIdentity,
-//        rotation::kIdentity>::IntersectCachedKernel<kScalar,0,0,0>(
-//           &corners[2*box],
-//           point,
-//           invdir,
-//           0, vecgeom::kInfLength );
-//           if( distance < vecgeom::kInfLength ) hitcount++;
-//         }       break; }
-//    case 3: {
-//        for( auto box = 0; box < vecsize; ++box ){
-//                double distance = BoxImplementation<translation::kIdentity,
-//                rotation::kIdentity>::IntersectCachedKernel<kScalar,1,1,1>(
-//                   &corners[2*box],
-//                   point,
-//                   invdir,
-//                   0, vecgeom::kInfLength );
-//                   if( distance < vecgeom::kInfLength ) hitcount++;
-//                 }       break; }
-//    default : std::cerr << "DEFAULT CALLED\n";
-//    }
 #ifdef INNERTIMER
   timer.Stop();
   std::cerr << "# CACHED hitting " << hitcount << "\n";
@@ -354,7 +330,7 @@ int benchCachingAndVector(Vector3D<Precision> const &point, Vector3D<Precision> 
                           ,
                           Container_t &hitlist
 #endif
-                          )
+)
 {
 #ifdef INNERTIMER
   Stopwatch timer;
@@ -369,9 +345,8 @@ int benchCachingAndVector(Vector3D<Precision> const &point, Vector3D<Precision> 
   sign[1] = invdir.y() < 0;
   sign[2] = invdir.z() < 0;
   for (auto box = 0; box < vecsize; ++box) {
-    kVc::precision_v distance =
-        BoxImplementation<translation::kIdentity, rotation::kIdentity>::IntersectCachedKernel2<kVc>(
-            &corners[2 * box], point, invdir, sign[0], sign[1], sign[2], 0, vecgeom::kInfLength);
+    kVc::precision_v distance = ABBoxImplementation::IntersectCachedKernel2<kVc>(
+        &corners[2 * box], point, invdir, sign[0], sign[1], sign[2], 0, vecgeom::kInfLength);
     kVc::bool_v hit = distance < vecgeom::kInfLength;
     // std::cerr << hit << "\n";
     // this is Vc specific
@@ -385,35 +360,6 @@ int benchCachingAndVector(Vector3D<Precision> const &point, Vector3D<Precision> 
     }
 #endif
   }
-// interpret as binary number and do a switch statement
-// do a big switch statement here
-//    switch( size[0] + size[1] + size[2] ){
-//    case 0: {
-//        for( auto box = 0; box < vecsize; ++box ){
-//        kVc::precision_v distance = BoxImplementation<translation::kIdentity,
-//        rotation::kIdentity>::IntersectCachedKernel<kVc,0,0,0>(
-//           &corners[2*box],
-//           point,
-//           invdir,
-//           0, vecgeom::kInfLength );
-//           kVc::bool_v hit = distance < vecgeom::kInfLength;
-//           //std::cerr << hit << "\n";
-//           hitcount += hit.count();
-//        }       break; }
-//    case 3: {
-//        for( auto box = 0; box < vecsize; ++box ){
-//          kVc::precision_v distance = BoxImplementation<translation::kIdentity,
-//          rotation::kIdentity>::IntersectCachedKernel<kVc,1,1,1>(
-//          &corners[2*box],
-//          point,
-//          invdir,
-//          0, vecgeom::kInfLength );
-//          kVc::bool_v hit = distance < vecgeom::kInfLength;
-//          //std::cerr << hit << "\n";
-//          hitcount += hit.count();
-//    }       break; }
-//    default : std::cerr << "DEFAULT CALLED\n";
-//    }
 #ifdef INNERTIMER
   timer.Stop();
   std::cerr << "# VECTOR hitting " << hitcount << "\n";

@@ -42,31 +42,29 @@ struct EllipticalTubeImplementation {
 
   /// @brief Test whether a local point is contained in or on the elliptical tube.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Bool_t Boolean-like output type.
   /// @param ellipticaltube Cached elliptical tube data.
   /// @param point Local point to test.
   /// @param inside Set to true unless @p point is outside the tolerated surface.
-  template <typename Real_v, typename Bool_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &ellipticaltube,
-                                                                    Vector3D<Real_v> const &point, Bool_t &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
     bool unused = false, outside = false;
-    GenericKernelForContainsAndInside<Real_v, bool, false>(ellipticaltube, point, unused, outside);
+    GenericKernelForContainsAndInside<Real_v, false>(ellipticaltube, point, unused, outside);
     inside = !outside;
   }
 
   /// @brief Classify a local point as inside, outside, or surface.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Inside_t Integer-like type used for `EInside` values.
   /// @param ellipticaltube Cached elliptical tube data.
   /// @param point Local point to classify.
   /// @param inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &ellipticaltube,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
     bool completelyinside = false, completelyoutside = false;
-    GenericKernelForContainsAndInside<Real_v, bool, true>(ellipticaltube, point, completelyinside, completelyoutside);
+    GenericKernelForContainsAndInside<Real_v, true>(ellipticaltube, point, completelyinside, completelyoutside);
     inside = Inside_t(EInside::kSurface);
     if (completelyoutside) inside = Inside_t(EInside::kOutside);
     if (completelyinside) inside = Inside_t(EInside::kInside);
@@ -74,7 +72,6 @@ struct EllipticalTubeImplementation {
 
   /// @brief Compute strict inside/outside flags for point classification.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Bool_t Boolean-like output type.
   /// @tparam ForInside When true, also compute the strict-inside flag.
   /// @param ellipticaltube Cached elliptical tube data.
   /// @param point Local point to classify.
@@ -84,10 +81,10 @@ struct EllipticalTubeImplementation {
   /// @details
   /// The radial part is evaluated after scaling the cross-section to a circle;
   /// the maximum of radial excess and z-slab excess determines classification.
-  template <typename Real_v, typename Bool_t, bool ForInside>
+  template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &ellipticaltube, Vector3D<Real_v> const &point, Bool_t &completelyinside,
-      Bool_t &completelyoutside)
+      UnplacedStruct_t const &ellipticaltube, Vector3D<Real_v> const &point, bool &completelyinside,
+      bool &completelyoutside)
   {
     Real_v x      = point.x() * ellipticaltube.fSx;
     Real_v y      = point.y() * ellipticaltube.fSy;

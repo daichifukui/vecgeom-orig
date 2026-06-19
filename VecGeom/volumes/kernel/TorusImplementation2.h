@@ -242,8 +242,6 @@ struct TorusImplementation2 {
                                                                          Vector3D<Real_v> const &dir,
                                                                          Real_v const & /*stepMax*/, Real_v &distance)
   {
-    using Inside_v = vecCore::Index_v<Real_v>;
-
     bool hasphi  = (torus.dphi() < kTwoPi);
     bool hasrmin = (torus.rmin() > 0);
     Real_v rtor  = torus.rtor();
@@ -269,15 +267,15 @@ struct TorusImplementation2 {
     }
 
     //=== Use InsideKernel() for a quick check, and if outside --> return -1
-    Inside_v locus;
-    TorusImplementation2::InsideKernel<Real_v, Inside_v>(torus, point, locus);
-    if (locus == Inside_v(EInside::kOutside)) {
+    int locus = EInside::kOutside;
+    TorusImplementation2::InsideKernel<Real_v>(torus, point, locus);
+    if (locus == EInside::kOutside) {
       distance = Real_v(-1.);
       return;
     }
     bool skipZeroOuterBoundary = false;
     bool skipZeroInnerBoundary = false;
-    if (locus == Inside_v(EInside::kSurface)) {
+    if (locus == EInside::kSurface) {
       bool radialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
                         IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir) ||
                         (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
@@ -339,7 +337,7 @@ struct TorusImplementation2 {
       }
     }
 
-    if (distance >= kInfLength) distance = (locus == Inside_v(EInside::kSurface)) ? Real_v(0.) : Real_v(-1.);
+    if (distance >= kInfLength) distance = (locus == EInside::kSurface) ? Real_v(0.) : Real_v(-1.);
   }
 
   /// @brief Classification helper used by `Contains` variants.
@@ -474,7 +472,7 @@ struct TorusImplementation2 {
   /// @param torus Torus runtime data.
   /// @param point Query point.
   /// @param[out] inside VecGeom inside code.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void InsideKernel(UnplacedStruct_t const &torus,
                                                                         Vector3D<Real_v> const &point, Inside_t &inside)
   {
@@ -753,11 +751,11 @@ struct TorusImplementation2 {
   /// @param torus Torus runtime data.
   /// @param point Query point.
   /// @param[out] inside VecGeom inside code.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &torus,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
-    TorusImplementation2::InsideKernel<Real_v, Inside_t>(torus, point, inside);
+    TorusImplementation2::InsideKernel<Real_v>(torus, point, inside);
   }
 
   /// @brief Compute distance from an exterior point to the torus boundary.
@@ -787,15 +785,13 @@ struct TorusImplementation2 {
     bool hasphi                            = torus.dphi() < vecgeom::kTwoPi;
     bool hasrmin                           = torus.rmin() > 0.;
 
-    using Inside_v = vecCore::Index_v<Real_v>;
-
     ////////First naive implementation
     distance = kInfLength;
 
     // Check Bounding Cylinder first
     bool inBounds                = false;
     bool done                    = false;
-    Inside_v inside              = Inside_v(EInside::kOutside);
+    int inside                   = EInside::kOutside;
     Real_v tubeDistance          = kInfLength;
     bool skipZeroSurfaceBoundary = false;
 
@@ -828,11 +824,11 @@ struct TorusImplementation2 {
     if (inBounds) {
       tubeDistance = Real_v(0.);
       // Check points on the wrong side (inside torus)
-      TorusImplementation2::InsideKernel<Real_v, Inside_v>(torus, point, inside);
-      if (inside == Inside_v(EInside::kInside)) {
+      TorusImplementation2::InsideKernel<Real_v>(torus, point, inside);
+      if (inside == EInside::kInside) {
         done     = true;
         distance = Real_v(-1.);
-      } else if (inside == Inside_v(EInside::kSurface)) {
+      } else if (inside == EInside::kSurface) {
         bool radialEntry = IsOnRadialSurfaceAndMoving<Real_v, false, false>(torus, point, direction) ||
                            (hasrmin && IsOnRadialSurfaceAndMoving<Real_v, true, false>(torus, point, direction));
         bool radialTangentEntry =

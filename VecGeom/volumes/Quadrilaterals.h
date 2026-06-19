@@ -343,6 +343,10 @@ struct AcceleratedDistanceToIn {
 };
 
 #if defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
+using QuadrilateralsVectorReal          = vecgeom::VectorBackend::Real_v;
+using QuadrilateralsVectorBool          = vecCore::Mask_v<QuadrilateralsVectorReal>;
+constexpr int kQuadrilateralsVectorSize = vecCore::VectorSize<QuadrilateralsVectorReal>();
+
 template <>
 struct AcceleratedDistanceToIn<Precision> {
 
@@ -355,39 +359,40 @@ struct AcceleratedDistanceToIn<Precision> {
   {
 
     // Explicitly vectorize over quadrilaterals using Vc
-    for (; i <= n - kVectorSize; i += kVectorSize) {
-      Vector3D<VcPrecision> plane(VcPrecision(planes.GetNormals().x() + i), VcPrecision(planes.GetNormals().y() + i),
-                                  VcPrecision(planes.GetNormals().z() + i));
-      VcPrecision dPlane(&planes.GetDistances()[0] + i);
-      VcPrecision distanceTest = plane.Dot(point) + dPlane;
+    for (; i <= n - kQuadrilateralsVectorSize; i += kQuadrilateralsVectorSize) {
+      Vector3D<QuadrilateralsVectorReal> plane(QuadrilateralsVectorReal(planes.GetNormals().x() + i),
+                                               QuadrilateralsVectorReal(planes.GetNormals().y() + i),
+                                               QuadrilateralsVectorReal(planes.GetNormals().z() + i));
+      QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
+      QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
 
       // Check if the point is in front of/behind the plane according to the template parameter
-      VcBool valid = Flip<behindPlanesT>::FlipSign(distanceTest) > -kTolerance;
+      QuadrilateralsVectorBool valid = Flip<behindPlanesT>::FlipSign(distanceTest) > -kTolerance;
       if (vecCore::MaskEmpty(valid)) continue;
 
-      VcPrecision directionProjection = plane.Dot(direction);
+      QuadrilateralsVectorReal directionProjection = plane.Dot(direction);
       // Match the scalar path: reject grazing rays with only numerical
       // wrong-side projection so DistanceToIn does not report a zero hit.
       valid &= Flip<!behindPlanesT>::FlipSign(directionProjection) > kTolerance;
       if (vecCore::MaskEmpty(valid)) continue;
-      VcPrecision tiny = Vc::copysign(VcPrecision(1E-20), directionProjection);
+      QuadrilateralsVectorReal tiny = CopySign(QuadrilateralsVectorReal(1E-20), directionProjection);
       distanceTest /= -(directionProjection + tiny);
-      Vector3D<VcPrecision> intersection = Vector3D<VcPrecision>(direction) * distanceTest + point;
+      Vector3D<QuadrilateralsVectorReal> intersection =
+          Vector3D<QuadrilateralsVectorReal>(direction) * distanceTest + point;
 
       for (int j = 0; j < 4; ++j) {
-        Vector3D<VcPrecision> sideVector(VcPrecision(sideVectors[j].GetNormals().x() + i),
-                                         VcPrecision(sideVectors[j].GetNormals().y() + i),
-                                         VcPrecision(sideVectors[j].GetNormals().z() + i));
-        VcPrecision dSide(&sideVectors[j].GetDistances()[i]);
+        Vector3D<QuadrilateralsVectorReal> sideVector(QuadrilateralsVectorReal(sideVectors[j].GetNormals().x() + i),
+                                                      QuadrilateralsVectorReal(sideVectors[j].GetNormals().y() + i),
+                                                      QuadrilateralsVectorReal(sideVectors[j].GetNormals().z() + i));
+        QuadrilateralsVectorReal dSide(&sideVectors[j].GetDistances()[i]);
         valid &= sideVector.Dot(intersection) + dSide >= -kTolerance;
-        // Where is your god now
         if (vecCore::MaskEmpty(valid)) goto distanceToInVcContinueOuter;
       }
       // If a hit is found, the algorithm can return, since only one side can
       // be hit for a convex set of quadrilaterals
-      distanceTest(!valid) = InfinityLength<Precision>();
-      distance             = Max(distanceTest.min(), Precision(0.));
-      i                    = n;
+      vecCore::MaskedAssign(distanceTest, !valid, QuadrilateralsVectorReal(InfinityLength<Precision>()));
+      distance = Max(vecCore::ReduceMin(distanceTest), Precision(0.));
+      i        = n;
       return;
     // Continue label of outer loop
     distanceToInVcContinueOuter:;
@@ -495,15 +500,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
 {
 
   // Explicitly vectorize over quadrilaterals using Vc
-  for (; i <= n - kVectorSize; i += kVectorSize) {
-    Vector3D<VcPrecision> plane(VcPrecision(planes.GetNormals().x() + i), VcPrecision(planes.GetNormals().y() + i),
-                                VcPrecision(planes.GetNormals().z() + i));
-    VcPrecision dPlane(&planes.GetDistances()[0] + i);
-    VcPrecision distanceTest = plane.Dot(point) + dPlane;
+  for (; i <= n - kQuadrilateralsVectorSize; i += kQuadrilateralsVectorSize) {
+    Vector3D<QuadrilateralsVectorReal> plane(QuadrilateralsVectorReal(planes.GetNormals().x() + i),
+                                             QuadrilateralsVectorReal(planes.GetNormals().y() + i),
+                                             QuadrilateralsVectorReal(planes.GetNormals().z() + i));
+    QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
+    QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
     // Check if the point is behind the plane
-    VcBool valid = distanceTest < kTolerance;
+    QuadrilateralsVectorBool valid = distanceTest < kTolerance;
     if (vecCore::MaskEmpty(valid)) continue;
-    VcPrecision directionProjection = plane.Dot(direction);
+    QuadrilateralsVectorReal directionProjection = plane.Dot(direction);
     // Because the point is behind the plane, the direction must be along the
     // normal. Use sign here so tolerated surface exits are not skipped.
     valid &= directionProjection > 0.;
@@ -514,24 +520,24 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
 
     if (zMin == zMax) { // need a careful treatment in case of degenerate Z planes
       // in this case need proper hit detection
-      Vector3D<VcPrecision> intersection = Vector3D<VcPrecision>(direction) * distanceTest + point;
+      Vector3D<QuadrilateralsVectorReal> intersection =
+          Vector3D<QuadrilateralsVectorReal>(direction) * distanceTest + point;
       for (int j = 0; j < 4; ++j) {
-        Vector3D<VcPrecision> sideVector(VcPrecision(sideVectors[j].GetNormals().x() + i),
-                                         VcPrecision(sideVectors[j].GetNormals().y() + i),
-                                         VcPrecision(sideVectors[j].GetNormals().z() + i));
-        VcPrecision dSide(&sideVectors[j].GetDistances()[i]);
+        Vector3D<QuadrilateralsVectorReal> sideVector(QuadrilateralsVectorReal(sideVectors[j].GetNormals().x() + i),
+                                                      QuadrilateralsVectorReal(sideVectors[j].GetNormals().y() + i),
+                                                      QuadrilateralsVectorReal(sideVectors[j].GetNormals().z() + i));
+        QuadrilateralsVectorReal dSide(&sideVectors[j].GetDistances()[i]);
         valid &= sideVector.Dot(intersection) + dSide >= -kTolerance;
-        // Where is your god now
         if (vecCore::MaskEmpty(valid)) goto distanceToOutVcContinueOuter;
       }
     } else {
-      VcPrecision zProjection = distanceTest * direction[2] + point[2];
+      QuadrilateralsVectorReal zProjection = distanceTest * direction[2] + point[2];
       valid &= zProjection >= zMin - kTolerance && zProjection < zMax + kTolerance;
     }
   distanceToOutVcContinueOuter:
     if (vecCore::MaskEmpty(valid)) continue;
-    distanceTest(!valid) = InfinityLength<Precision>();
-    distance             = distanceTest.min();
+    vecCore::MaskedAssign(distanceTest, !valid, QuadrilateralsVectorReal(InfinityLength<Precision>()));
+    distance = vecCore::ReduceMin(distanceTest);
   }
   distance = Max(Precision(0.), distance);
   return;

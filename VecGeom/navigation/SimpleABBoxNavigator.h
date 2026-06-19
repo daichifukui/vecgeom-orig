@@ -8,6 +8,7 @@
 #ifndef NAVIGATION_SIMPLEABBOXNAVIGATOR_H_
 #define NAVIGATION_SIMPLEABBOXNAVIGATOR_H_
 
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VNavigator.h"
 #include "SimpleABBoxSafetyEstimator.h"
 #include "VecGeom/management/ABBoxManager.h"
@@ -27,7 +28,7 @@ private:
   {
   }
 
-  // convert index to physical daugher
+  // convert index to physical daughter
   VPlacedVolume const *LookupDaughter(LogicalVolume const *lvol, int id) const
   {
     VECGEOM_VALIDATE(id >= 0, << "access with negative index");
@@ -66,7 +67,7 @@ private:
     using Float_v = ABBoxManager<Precision>::Float_v;
     using Bool_v  = vecCore::Mask_v<Float_v>;
     for (size_t box = 0; box < vecsize; ++box) {
-      Float_v distance = BoxImplementation::IntersectCachedKernel2<Float_v, float>(
+      Float_v distance = ABBoxImplementation::IntersectCachedKernel2<Float_v, float>(
           &corners[2 * box], pfloat, invdirfloat, sign[0], sign[1], sign[2], 0, InfinityLength<float>());
       Bool_v hit = distance < InfinityLength<float>();
       if (!vecCore::MaskEmpty(hit)) {

@@ -8,7 +8,7 @@
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/shapetypes/TubeTypes.h"
 #include "VecGeom/volumes/TubeStruct.h"
-#include "VecGeom/volumes/Wedge.h"
+#include "VecGeom/volumes/Wedge_Evolution.h"
 #include <cstdio>
 
 namespace vecgeom {

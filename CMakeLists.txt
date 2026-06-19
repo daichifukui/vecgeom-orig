@@ -517,6 +517,14 @@ elseif(NOT ${_arch_lo} MATCHES empty)
 endif()
 message(STATUS "Compiling for ${_arch_up} SIMD architecture")
 
+# Configure backend macros early: Config.h is also needed by the host alignment
+# probe before the final library configuration step.
+string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
+set(VECGEOM_${_BACKEND_UP} TRUE)
+
+include(DetermineAlignedBaseAlignment)
+vecgeom_determine_alignedbase_alignment(VECGEOM_ALIGNEDBASE_ALIGNMENT)
+
 # Combine/finalize flags.
 if (VECGEOM_CXX_FLAGS OR VECGEOM_COMPILATION_FLAGS)
   # TODO: use add_compile_options as appropriate
@@ -698,7 +706,6 @@ set(VECGEOM_COMMON_SRCS
   source/PlacedSphere.cpp
   source/UnplacedBooleanVolume.cpp
   source/PlacedBooleanVolume.cpp
-  source/Wedge.cpp
   source/ABBoxManager.cpp
   source/HybridManager2.cpp
   source/FlatVoxelManager.cpp
@@ -802,9 +809,7 @@ string(SUBSTRING "${_temp_version}" 3 -1 _temp_version)
 set(VECGEOM_HEX_VERSION "0x${_temp_version}")
 
 # Configure backend for export to VecGeom's Config.h and setting up VecCore
-# NOTE: this sets VECGEOM_VC or VECGEOM_SCALAR
-string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
-set(VECGEOM_${_BACKEND_UP} TRUE)
+# NOTE: VECGEOM_VC or VECGEOM_SCALAR was set before the alignment probe above.
 
 set(VECGEOM_USE_NAVTUPLE FALSE)
 set(VECGEOM_USE_NAVINDEX FALSE)

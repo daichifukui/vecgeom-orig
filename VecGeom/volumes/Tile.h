@@ -397,8 +397,7 @@ struct Tile {
 
     Vector3D<T> safety_outbound = InfinityLength<T>();
     for (size_t ivert = 0; ivert < NVERT; ++ivert) {
-      safety_outbound[ivert] =
-          DistanceToLineSegmentSquared<kScalar>(fVertices[ivert], fVertices[(ivert + 1) % NVERT], point);
+      safety_outbound[ivert] = DistanceToLineSegmentSquared(fVertices[ivert], fVertices[(ivert + 1) % NVERT], point);
     }
     return (safety_outbound.Min());
   }

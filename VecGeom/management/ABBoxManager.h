@@ -18,7 +18,6 @@
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/base/Transformation3D.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
 
 #ifdef VECGEOM_USE_SURF
 #include "VecGeom/surfaces/SurfData.h" // still need this for the init bvh function, then we can cut this
@@ -88,7 +87,7 @@ public:
     *upperc = Vector3D<Precision>(upper.x() + 1E-3, upper.y() + 1E-3, upper.z() + 1E-3);
   }
 
-  /** Splitted Aligned bounding boxes
+  /** Split aligned bounding boxes
    *
    *  This function will calculate the "numOfSlices" num of aligned bounding
    *  boxes of "numOfSlices" divisions of Bounding box of Placed Volume
@@ -150,7 +149,7 @@ public:
     // Actual Stuff of slicing
     for (int i = 0; i < numOfSlices; i++) {
       // TODO :  Try to create sliced placed box.
-      // Needs to modifiy translation parameters, without touching rotation
+      // Needs to modify translation parameters, without touching rotation
       // parameters
 
       Transformation3D transf2;

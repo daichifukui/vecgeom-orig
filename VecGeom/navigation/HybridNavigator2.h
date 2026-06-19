@@ -13,10 +13,10 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/base/Transformation3D.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include "VecGeom/management/HybridManager2.h"
 #include "VecGeom/navigation/VNavigator.h"
 #include "VecGeom/navigation/HybridSafetyEstimator.h"
@@ -123,13 +123,13 @@ private:
     constexpr auto kVS          = vecCore::VectorSize<HybridManager2::Float_v>();
     auto const *nodeToDaughters = accstructure.fNodeToDaughters;
     for (size_t index = 0, nodeindex = 0; index < size_t(size) * 2; index += 2 * (kVS + 1), nodeindex += kVS) {
-      HybridManager2::Float_v distance = BoxImplementation::IntersectCachedKernel2<HybridManager2::Float_v, float>(
+      HybridManager2::Float_v distance = ABBoxImplementation::IntersectCachedKernel2<HybridManager2::Float_v, float>(
           &boxes_v[index], point, invdir, sign.x(), sign.y(), sign.z(), 0, maxstep);
       auto hit = distance < maxstep;
       if (!vecCore::MaskEmpty(hit)) {
         for (size_t i = 0 /*hit.firstOne()*/; i < kVS; ++i) {
           if (vecCore::MaskLaneAt(hit, i)) {
-            distance = BoxImplementation::IntersectCachedKernel2<HybridManager2::Float_v, float>(
+            distance = ABBoxImplementation::IntersectCachedKernel2<HybridManager2::Float_v, float>(
                 &boxes_v[index + 2 * (i + 1)], point, invdir, sign.x(), sign.y(), sign.z(), 0, maxstep);
             auto hit1 = distance < maxstep;
             if (!vecCore::MaskEmpty(hit1)) {

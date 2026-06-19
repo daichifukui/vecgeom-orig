@@ -51,13 +51,12 @@ struct HypeImplementation {
 
   /// @brief Test whether a local point is contained in or on the Hype.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Bool_t Boolean output type.
   /// @param hype Hype runtime data.
   /// @param point Local point to test.
   /// @param[out] inside Set to true unless the point is completely outside.
-  template <typename Real_v, typename Bool_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &hype,
-                                                                    Vector3D<Real_v> const &point, Bool_t &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
     bool unused(false), outside(false);
     GenericKernelForContainsAndInside<Real_v, false>(hype, point, unused, outside);
@@ -66,11 +65,10 @@ struct HypeImplementation {
 
   /// @brief Classify a local point as inside, outside, or surface.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Inside_t Integer-like type used for `EInside` values.
   /// @param hype Hype runtime data.
   /// @param point Local point to classify.
   /// @param[out] inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &hype,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

@@ -13,8 +13,8 @@
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Transformation3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include <string>
 #include <ostream>
 
@@ -199,7 +199,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   Precision ApproachSolid(Vector3D<Precision> const &point, Vector3D<Precision> const &invDir) const
   {
-    Precision distance = BoxImplementation::IntersectCachedKernel2<Precision, Precision>(
+    Precision distance = ABBoxImplementation::IntersectCachedKernel2<Precision, Precision>(
         fBBox, point, invDir, invDir.x() < 0, invDir.y() < 0, invDir.z() < 0, 0, kInfLength);
     return vecCore::math::Max(distance, Precision(0));
   }

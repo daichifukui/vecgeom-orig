@@ -47,7 +47,7 @@ public:
   Vector3D<T> fMaxExtent;               ///< Maximum extent
   bool fConvex = false;                 ///< Convexity of the cluster with respect to the solid it belongs to
 
-  /// Deafult constructor.
+  /// Default constructor.
   VECCORE_ATT_HOST_DEVICE
   TessellatedCluster()
   {
@@ -499,11 +499,37 @@ public:
     return true;
   }
 
+  /// Squared point-to-edge distance for vector lanes selected by @p mask.
+  VECGEOM_FORCE_INLINE
+  static Real_v DistanceToLineSegmentSquaredMasked(Vector3D<Real_v> const &corner0, Vector3D<Real_v> const &corner1,
+                                                   Vector3D<Real_v> const &point, vecCore::Mask_v<Real_v> const &mask)
+  {
+    using Bool_v = vecCore::Mask_v<Real_v>;
+
+    Real_v result = InfinityLength<Real_v>();
+
+    Vector3D<Real_v> line       = corner1 - corner0;
+    Vector3D<Real_v> projection = point - corner0;
+    Real_v dot0                 = projection.Dot(line);
+    Bool_v condition            = dot0 <= 0 && mask;
+    vecCore__MaskedAssignFunc(result, condition, (point - corner0).Mag2());
+    if (vecCore::MaskFull(condition && mask)) return result;
+
+    Real_v dot1 = line.Mag2();
+    condition   = dot1 <= dot0 && mask;
+    vecCore__MaskedAssignFunc(result, condition, (point - corner1).Mag2());
+    condition = result < kInfLength;
+    if (vecCore::MaskFull(condition && mask)) return result;
+
+    // Remaining active lanes project onto the segment interior.
+    vecCore__MaskedAssignFunc(result, !condition && mask, Real_v(((corner0 + (dot0 / dot1) * line) - point).Mag2()));
+    return result;
+  }
+
   /// Compute safety squared from point to closest facet.
   /// @param [in] point Point position
   /// @param [out] isurf Closest facet index
   template <bool ToIn>
-  VECCORE_ATT_HOST_DEVICE
   T SafetySq(Vector3D<Real_v> const &point, int &isurf) const
   {
     using Bool_v = vecCore::Mask<Real_v>;
@@ -536,7 +562,7 @@ public:
     Vector3D<Real_v> safetyv_outbound = InfinityLength<Real_v>();
     for (size_t ivert = 0; ivert < NVERT; ++ivert) {
       safetyv_outbound[ivert] =
-          DistanceToLineSegmentSquared2(fVertices[ivert], fVertices[(ivert + 1) % NVERT], point, !withinBound);
+          DistanceToLineSegmentSquaredMasked(fVertices[ivert], fVertices[(ivert + 1) % NVERT], point, !withinBound);
     }
     Real_v safety_outv = safetyv_outbound.Min();
     vecCore::MaskedAssign(safetyv, !withinBound, safety_outv);

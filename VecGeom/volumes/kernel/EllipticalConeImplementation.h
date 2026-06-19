@@ -42,31 +42,29 @@ struct EllipticalConeImplementation {
 
   /// @brief Tests whether a point is not outside the elliptical cone.
   /// @tparam Real_v Scalar floating-point type used by the query.
-  /// @tparam Bool_t Scalar boolean output type.
   /// @param ellipticalcone Cached unplaced cone data.
   /// @param point Point in local coordinates.
   /// @param[out] inside Set to true for inside or surface points.
-  template <typename Real_v, typename Bool_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &ellipticalcone,
-                                                                    Vector3D<Real_v> const &point, Bool_t &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
     bool unused = false, outside = false;
-    GenericKernelForContainsAndInside<Real_v, bool, false>(ellipticalcone, point, unused, outside);
+    GenericKernelForContainsAndInside<Real_v, false>(ellipticalcone, point, unused, outside);
     inside = !outside;
   }
 
   /// @brief Classifies a point against the elliptical cone.
   /// @tparam Real_v Scalar floating-point type used by the query.
-  /// @tparam Inside_t Scalar inside-code output type.
   /// @param ellipticalcone Cached unplaced cone data.
   /// @param point Point in local coordinates.
   /// @param[out] inside Set to `kInside`, `kSurface`, or `kOutside`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &ellipticalcone,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
     bool completelyinside = false, completelyoutside = false;
-    GenericKernelForContainsAndInside<Real_v, bool, true>(ellipticalcone, point, completelyinside, completelyoutside);
+    GenericKernelForContainsAndInside<Real_v, true>(ellipticalcone, point, completelyinside, completelyoutside);
     inside = Inside_t(EInside::kSurface);
     if (completelyoutside) inside = Inside_t(EInside::kOutside);
     if (completelyinside) inside = Inside_t(EInside::kInside);
@@ -74,16 +72,15 @@ struct EllipticalConeImplementation {
 
   /// @brief Shared scalar classification predicate for `Contains` and `Inside`.
   /// @tparam Real_v Scalar floating-point type used by the query.
-  /// @tparam Bool_t Scalar boolean output type.
   /// @tparam ForInside Whether the inside classification band is required.
   /// @param ellipticalcone Cached unplaced cone data.
   /// @param point Point in local coordinates.
   /// @param[out] completelyinside Set when the point is inside beyond tolerance.
   /// @param[out] completelyoutside Set when the point is outside beyond tolerance.
-  template <typename Real_v, typename Bool_t, bool ForInside>
+  template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &ellipticalcone, Vector3D<Real_v> const &point, Bool_t &completelyinside,
-      Bool_t &completelyoutside)
+      UnplacedStruct_t const &ellipticalcone, Vector3D<Real_v> const &point, bool &completelyinside,
+      bool &completelyoutside)
   {
     Real_v px     = point.x() * ellipticalcone.invDx;
     Real_v py     = point.y() * ellipticalcone.invDy;

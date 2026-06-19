@@ -9,8 +9,6 @@
 #define VECGEOM_SPHERESTRUCT_H_
 
 #include "VecGeom/volumes/Wedge_Evolution.h"
-//#include "VecGeom/volumes/Wedge.h"
-//#include "VecGeom/volumes/ThetaCone.h"
 #include "VecGeom/volumes/ThetaCone_Evolution.h"
 #include "VecGeom/base/Global.h"
 
@@ -220,7 +218,7 @@ struct SphereStruct {
   // VECGEOM_FORCE_INLINE
   void SetStartPhiAngle(Precision newSPhi, bool compute = true)
   {
-    // Flag 'compute' can be used to explicitely avoid recomputation of
+    // Flag 'compute' can be used to explicitly avoid recomputation of
     // trigonometry in case SetDeltaPhiAngle() is invoked afterwards
 
     CheckSPhiAngle(newSPhi);
@@ -307,7 +305,7 @@ struct SphereStruct {
   VECGEOM_FORCE_INLINE
   SphereStruct() {}
 
-  //#ifndef VECCORE_CUDA
+  // #ifndef VECCORE_CUDA
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void CalcCapacity()
@@ -356,7 +354,7 @@ struct SphereStruct {
       }
     }
   }
-  //#endif
+  // #endif
 };
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

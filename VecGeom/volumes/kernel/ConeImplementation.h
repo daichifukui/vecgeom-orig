@@ -240,21 +240,19 @@ struct ConeImplementation {
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &cone,
-                                                                    Vector3D<Real_v> const &point,
-                                                                    typename vecCore::Mask_v<Real_v> &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
-    typedef typename vecCore::Mask_v<Real_v> Bool_v;
-    Bool_v unused(false);
-    Bool_v outside(false);
+    bool unused  = false;
+    bool outside = false;
     ConeHelpers<Real_v, coneTypeT>::template GenericKernelForContainsAndInside<false>(cone, point, unused, outside);
     inside = !outside;
   }
 
-  template <typename Real_v, typename Inside_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &cone,
-                                                                  Vector3D<Real_v> const &point, Inside_v &inside)
+                                                                  Vector3D<Real_v> const &point, Inside_t &inside)
   {
-    ConeHelpers<Real_v, coneTypeT>::template Inside<Inside_v>(cone, point, inside);
+    ConeHelpers<Real_v, coneTypeT>::Inside(cone, point, inside);
   }
 
   template <typename Real_v, bool RecordHitInfo>

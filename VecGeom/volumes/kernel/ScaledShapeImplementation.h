@@ -29,11 +29,11 @@ struct ScaledShapeImplementation {
   using UnplacedStruct_t = ScaledShapeStruct<Precision>;
   using UnplacedVolume_t = UnplacedScaledShape;
 
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside);
+                                                                    Vector3D<Real_v> const &point, bool &inside);
 
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &unplaced,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside);
 
@@ -60,16 +60,15 @@ struct ScaledShapeImplementation {
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(UnplacedStruct_t const &unplaced,
                                                                         Vector3D<Real_v> const &point,
-                                                                        Vector3D<Real_v> &normal,
-                                                                        vecCore::Mask_v<Real_v> &valid);
+                                                                        Vector3D<Real_v> &normal, bool &valid);
 
 }; // End struct ScaledShapeImplementation
 
 // Implementations start here
 
-template <typename Real_v, typename Bool_v>
+template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Contains(UnplacedStruct_t const &unplaced,
-                                                                 Vector3D<Real_v> const &point, Bool_v &inside)
+                                                                 Vector3D<Real_v> const &point, bool &inside)
 {
 
   // Transform local point to unscaled shape frame
@@ -80,7 +79,7 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Contains(UnplacedStruct_
   inside = unplaced.fPlaced->Contains(ulocalPoint);
 }
 
-template <typename Real_v, typename Inside_t>
+template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Inside(UnplacedStruct_t const &unplaced,
                                                                Vector3D<Real_v> const &point, Inside_t &inside)
 {
@@ -114,9 +113,8 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToIn(UnplacedStr
   // Compute distance in unscaled system
   distance = unplaced.fPlaced->DistanceToIn(ulocalPoint, ulocalDir, ustepMax);
 
-  // Convert distance back to master (leave unchanged if it was infinity)
-  vecCore__MaskedAssignFunc(distance, distance < InfinityLength<Real_v>(),
-                            unplaced.fScale.InverseTransformDistance(distance, ulocalDir));
+  // Convert finite distances back to master, preserving infinity sentinels.
+  if (distance < InfinityLength<Real_v>()) distance = unplaced.fScale.InverseTransformDistance(distance, ulocalDir);
 }
 
 template <typename Real_v>
@@ -140,9 +138,8 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedSt
   // Compute distance in unscaled system
   distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax);
 
-  // Convert distance back to master (leave unchanged if it was infinity)
-  vecCore__MaskedAssignFunc(distance, distance < InfinityLength<Real_v>(),
-                            unplaced.fScale.InverseTransformDistance(distance, ulocalDir));
+  // Convert finite distances back to master, preserving infinity sentinels.
+  if (distance < InfinityLength<Real_v>()) distance = unplaced.fScale.InverseTransformDistance(distance, ulocalDir);
 }
 
 template <typename Real_v>
@@ -176,8 +173,7 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::SafetyToOut(UnplacedStru
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::NormalKernel(UnplacedStruct_t const &unplaced,
                                                                      Vector3D<Real_v> const &point,
-                                                                     Vector3D<Real_v> &normal,
-                                                                     vecCore::Mask_v<Real_v> &valid)
+                                                                     Vector3D<Real_v> &normal, bool &valid)
 {
 
   // Transform point to unscaled shape frame

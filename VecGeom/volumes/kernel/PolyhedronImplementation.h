@@ -143,20 +143,20 @@ struct PolyhedronImplementation {
                            Vector3D<Precision> &normal);
 
   /// @brief Public contains entry point for unplaced helpers.
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void UnplacedContains(UnplacedStruct_t const &unplaced,
                                                                             Vector3D<Real_v> const &point,
-                                                                            Bool_v &inside);
+                                                                            bool &inside);
 
   /// @brief Public contains entry point.
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside);
+                                                                    Vector3D<Real_v> const &point, bool &inside);
 
   /// @brief Public inside entry point.
-  template <typename Real_v, typename Inside_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &unplaced,
-                                                                  Vector3D<Real_v> const &point, Inside_v &inside);
+                                                                  Vector3D<Real_v> const &point, Inside_t &inside);
 
   /// @brief Public `DistanceToIn` entry point.
   template <typename Real_v>
@@ -656,7 +656,7 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
       return EInside::kSurface;
     // Need to check phi surface
     if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-      Inside_t insidePhi = unplaced.fPhiWedge.Inside<Precision, Inside_t>(point);
+      Inside_t insidePhi = unplaced.fPhiWedge.Inside<Precision>(point);
       return insidePhi;
     }
     return EInside::kInside;
@@ -697,7 +697,7 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
 
   // Check that the point is not in the phi cutout wedge
   if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-    Inside_t insidePhi = unplaced.fPhiWedge.Inside<Precision, Inside_t>(point);
+    Inside_t insidePhi = unplaced.fPhiWedge.Inside<Precision>(point);
     if (insidePhi != EInside::kInside) return insidePhi;
   }
 
@@ -776,17 +776,17 @@ VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<innerRadiiT, phiCutoutT>::
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
-template <typename Real_v, typename Bool_v>
+template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::UnplacedContains(
-    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Bool_v &inside)
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, bool &inside)
 {
   Contains(unplaced, point, inside);
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
-template <typename Real_v, typename Bool_v>
+template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::Contains(
-    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Bool_v &inside)
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, bool &inside)
 {
   Vector3D<Precision> localPoint(point[0], point[1], point[2]);
 
@@ -850,10 +850,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
-template <typename Real_v, typename Inside_v>
+template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::Inside(UnplacedStruct_t const &unplaced,
                                                                                        Vector3D<Real_v> const &point,
-                                                                                       Inside_v &inside)
+                                                                                       Inside_t &inside)
 {
   Vector3D<Precision> localPoint(point[0], point[1], point[2]);
 
