@@ -5,6 +5,7 @@
 /// \author created by Sandro Wenzel
 
 #include "VecGeom/management/FlatVoxelManager.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 #include "VecGeom/navigation/SimpleABBoxSafetyEstimator.h"
@@ -314,7 +315,7 @@ FlatVoxelHashMap<int, false> *FlatVoxelManager::BuildSafetyVoxels(LogicalVolume 
         voxelsurfacepoints.clear();
         volumeUtilities::GenerateRegularSurfacePointsOnBox(keylower, keyupper, 10, voxelsurfacepoints);
         for (const auto &sp : voxelsurfacepoints) {
-          // surface point in double precission (needed for some interfaces)
+          // surface point in double precision (needed for some interfaces)
           Vector3D<Precision> spdouble(sp.x(), sp.y(), sp.z());
 #ifdef VOXEL_DEBUG
           VECGEOM_LOG(debug) << "CHECKING SURFACE POINT " << sp;

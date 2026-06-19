@@ -45,7 +45,7 @@ bool CreatePolyhedronSurfaces(vecgeom::UnplacedPolyhedron const &upoly, int logi
     if (!poly.fHasPhiCutout && side == sideCount) {
       side = 0;
     }
-    return vecgeom::NormalizeAngle<vecgeom::kScalar>(phiStart + side * sidePhi);
+    return vecgeom::NormalizeAngle(phiStart + side * sidePhi);
   };
 
   auto getSinCos = [&](vecgeom::Precision sphi, vecgeom::Precision ephi) {

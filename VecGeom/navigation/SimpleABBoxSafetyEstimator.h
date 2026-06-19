@@ -8,6 +8,7 @@
 #ifndef NAVIGATION_SIMPLEABBOXSAFETYESTIMATOR_H_
 #define NAVIGATION_SIMPLEABBOXSAFETYESTIMATOR_H_
 
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/navigation/VSafetyEstimator.h"
 #include "VecGeom/management/ABBoxManager.h"
 
@@ -27,7 +28,7 @@ private:
   {
   }
 
-  // convert index to physical daugher
+  // convert index to physical daughter
   VPlacedVolume const *LookupDaughter(LogicalVolume const *lvol, int id) const
   {
     VECGEOM_VALIDATE(id >= 0, << "access with negative index");

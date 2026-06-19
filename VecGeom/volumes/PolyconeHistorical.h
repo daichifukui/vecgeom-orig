@@ -16,7 +16,7 @@
 #include "VecGeom/volumes/UnplacedCone.h"
 #include "VecGeom/base/Vector.h"
 #include <vector>
-#include "VecGeom/volumes/Wedge.h"
+#include "VecGeom/volumes/Wedge_Evolution.h"
 */
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -95,7 +95,7 @@ public:
   double *fHRmin;
   double *fHRmax;
 };
-}
-}
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif /* VOLUMES_POLYCONEHISTORICAL_H_ */

@@ -53,21 +53,20 @@ struct GenTrapImplementation {
   using UnplacedVolume_t = UnplacedGenTrap;
 
   /**
-   * \brief Vectorized point containment test (fast path, no surface classification).
+   * \brief Point containment test (fast path, no surface classification).
    *
    * Checks whether a point lies inside the generalized trapezoid volume.
    * This is typically cheaper than Inside() as it does not distinguish
-   * between kInside and kSurface — it only returns a boolean.
+   * between kInside and kSurface -- it only returns a boolean.
    *
-   * \tparam Real_v   Scalar or SIMD floating type
-   * \tparam Bool_v   Corresponding boolean mask type
+   * \tparam Real_v   Scalar floating type
    * \param unplaced  Geometry data structure of the GenTrap
    * \param point     Query point in local coordinates
    * \param[out] inside  True if the point is not rejected by any face
    */
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside);
+                                                                    Vector3D<Real_v> const &point, bool &inside);
 
   /**
    * \brief Classify a point with respect to the solid.
@@ -76,12 +75,11 @@ struct GenTrapImplementation {
    * additional tolerance checks vs. Contains().
    *
    * \tparam Real_v     Scalar or SIMD floating type
-   * \tparam Inside_t   Enum or mask convertible to EInside
    * \param unplaced    Geometry data structure of the GenTrap
    * \param point       Query point in local coordinates
    * \param[out] inside Classification result
    */
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &unplaced,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside);
 
@@ -102,8 +100,7 @@ struct GenTrapImplementation {
    */
   template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, vecCore::Mask_v<Real_v> &completelyinside,
-      vecCore::Mask_v<Real_v> &completelyoutside);
+      UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside);
 
   /**
    * \brief Ray entry distance from an external point.
@@ -180,16 +177,15 @@ struct GenTrapImplementation {
    * any surface, \p valid is set to false and a default (0,0,0) is returned.
    *
    * \tparam Real_v Scalar type (assumed scalar here)
-   * \tparam Bool_v Boolean type (mask)
    * \param unplaced Geometry data structure of the GenTrap
    * \param point    Point on (or near) a surface
    * \param[out] normal Unit outward normal (undefined if !valid)
    * \param[out] valid  True if a consistent normal could be determined
    */
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(UnplacedStruct_t const &unplaced,
                                                                         Vector3D<Real_v> const &point,
-                                                                        Vector3D<Real_v> &normal, Bool_v &valid);
+                                                                        Vector3D<Real_v> &normal, bool &valid);
 
   /// Utility functions
 
@@ -400,7 +396,7 @@ GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D
     // -------------------------
 
     // Signed plane safety: <0 means inside, >0 outside w.r.t. stored outward normal
-    const Real_v safety = unplaced.fSurf[i].EvaluatePlanar(point); // n·p + g
+    const Real_v safety = unplaced.fSurf[i].EvaluatePlanar(point); // n.p + g
     const Real_v dn     = unplaced.fSurf[i].DotPlaneNormal(dir);
 
     // Reject points on the wrong side or going in the wrong direction.
@@ -510,19 +506,13 @@ GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D
 //______________________________________________________________________________
 template <typename Real_v, bool ForInside>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::GenericKernelForContainsAndInside(
-    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, vecCore::Mask_v<Real_v> &completelyinside,
-    vecCore::Mask_v<Real_v> &completelyoutside)
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside)
 {
-  // NOTE: This kernel currently assumes scalar Real_v. We keep the signature
-  // templated to mirror VecGeom conventions and ease future vectorization.
   // First stage: AABB quick reject/accept; second stage: evaluate lateral faces.
   // For ForInside=true we also compute a strict "completelyinside" mask
   // by testing f_i(point) < -tolerance for all active faces. Points within
   // tolerance of the Z slabs are treated specially so we do not incorrectly
   // classify them as strictly inside (we then return kSurface in Inside()).
-
-  // The current implementation assumes a scalar Real_v
-  static_assert(vecCore::VectorSize<Real_v>() == 1);
 
   // Quick reject/accept using the axis-aligned bounding box (AABB)
   Vector3D<Real_v> halfsize(unplaced.fBBdimensions[0], unplaced.fBBdimensions[1], unplaced.fBBdimensions[2]);
@@ -550,10 +540,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Generic
 }
 
 //______________________________________________________________________________
-template <typename Real_v, typename Bool_v>
+template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Contains(UnplacedStruct_t const &unplaced,
                                                                                   Vector3D<Real_v> const &point,
-                                                                                  Bool_v &inside)
+                                                                                  bool &inside)
 {
 #ifndef VECCORE_CUDA
   // Use tessellated helper when available (planar case optimization)
@@ -570,14 +560,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Contain
   }
 #endif
   // Generic fallback
-  Bool_v unused(false);
-  Bool_v outside(false);
+  bool unused  = false;
+  bool outside = false;
   GenericKernelForContainsAndInside<Real_v, false>(unplaced, point, unused, outside);
   inside = !outside;
 }
 
 //______________________________________________________________________________
-template <typename Real_v, typename Inside_t>
+template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Inside(UnplacedStruct_t const &unplaced,
                                                                                 Vector3D<Real_v> const &point,
                                                                                 Inside_t &inside)
@@ -675,7 +665,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     return;
   }
 
-  // -------- Hoist v(t) ∈ [0,1] window once (face-independent) --------
+  // -------- Hoist v(t) in [0,1] window once (face-independent) --------
   // We gate by stepMax here to avoid generating candidates beyond the transport step.
   // IMPORTANT: We do not cap tmax by the AABB distance; instead we raise lmin later
   // with the (possibly finite) AABB entry so that faces cannot return hits before
@@ -784,9 +774,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SafetyT
     return;
   }
 #endif
-  // Scalar-only path
-  static_assert(vecCore::VectorSize<Real_v>() == 1);
-
   // If outside the bounding box, use the box safety (cheap and conservative)
   bool inside;
   BoxImplementation::Contains(BoxStruct<Precision>(unplaced.fBBdimensions), point - unplaced.fBBorigin, inside);
@@ -814,8 +801,6 @@ VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SafetyToOut(UnplacedStruct_t
   }
 #endif
   // Generic implementation for SafetyToOut
-  // Assume Real_v to be scalar
-  static_assert(vecCore::VectorSize<Real_v>() == 1);
   // Safety convention:
   //  - positive value is a *lower bound* to the distance to exit
   //  - for Z, we return signed distance to the nearest slab
@@ -835,19 +820,19 @@ VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SafetyToOut(UnplacedStruct_t
 }
 
 //______________________________________________________________________________
-template <typename Real_v, typename Bool_v>
+template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::NormalKernel(UnplacedStruct_t const &unplaced,
                                                                  Vector3D<Real_v> const &point,
-                                                                 Vector3D<Real_v> &normal, Bool_v &valid)
+                                                                 Vector3D<Real_v> &normal, bool &valid)
 {
   // Computes the normal on a surface and returns it as a unit vector
   // In case a point is further than tolerance_normal from a surface, set valid=false
   // Strategy:
-  //   * Prefer Z planes when |z|≈Dz.
+  //   * Prefer Z planes when |z| is close to Dz.
   //   * Otherwise pick the closest projected edge on the section at z to select
   //     a candidate lateral face, then compute planar/twisted normal accordingly.
   //     For twisted faces we check that (u,v) lies in an expanded [0,1]^2.
-  valid = Bool_v(true);
+  valid = true;
   normal.Set(0.);
 
   // First, check proximity to the top/bottom planes
@@ -1026,7 +1011,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrapImplementation::InSurfL
 {
   auto uv = XYZtoUV(unplaced, point, isurf);
   // Tolerant test against the unit square in (u,v). This admits points that
-  // are numerically on the boundaries (within kToleranceDist) as “in”.
+  // are numerically on the boundaries (within kToleranceDist) as "in".
   bool inside = (uv[0] > -kToleranceDist<Real_v>) && (uv[0] < Real_v(1.) + kToleranceDist<Real_v>) &&
                 (uv[1] > -kToleranceDist<Real_v>) && (uv[1] < Real_v(1.) + kToleranceDist<Real_v>);
   return inside;

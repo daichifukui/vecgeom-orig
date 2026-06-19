@@ -16,6 +16,15 @@ VECGEOM_DEVICE_DECLARE_CONV(class, PlanarPolygon);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE size_t HostPlanarPolygonVectorSize()
+{
+#if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
+  return vecCore::VectorSize<vecgeom::VectorBackend::Real_v>();
+#else
+  return 1;
+#endif
+}
+
 // a class representing a 2D convex or concav polygon
 class PlanarPolygon {
 
@@ -29,7 +38,7 @@ protected:
                               // We assume a clockwise order of points
   Vector<Precision> fShiftedXJ;
   Vector<Precision> fShiftedYJ;
-  Vector<Precision> fLengthSqr;    // the lenghts of each segment
+  Vector<Precision> fLengthSqr;    // the lengths of each segment
   Vector<Precision> fInvLengthSqr; // the inverse square lengths of each segment
   Vector<Precision> fA;            // the "a"=x coefficient in the plane equation
   Vector<Precision> fB;            // the "b"=y coefficient in the plane equation
@@ -66,9 +75,9 @@ public:
   void Init(int nvertices, Precision *x, Precision *y)
   {
     // allocating more space than nvertices, in order
-    // to accomodate an internally vectorized treatment without tails
+    // to accommodate an internally vectorized treatment without tails
     // --> the size comes from this formula:
-    const size_t kVS                = vecCore::VectorSize<vecgeom::VectorBackend::Real_v>();
+    const size_t kVS                = HostPlanarPolygonVectorSize();
     const auto numberOfVectorChunks = (nvertices / kVS + nvertices % kVS);
     // actual buffersize
     const auto bs = numberOfVectorChunks * kVS;
@@ -97,25 +106,25 @@ public:
     }
 
     // initialize and cache the slopes as a "hidden" component
-    auto slopes      = fVertices.z();
-    const auto S     = fNVertices;
-    const auto vertx = fVertices.x();
-    const auto verty = fVertices.y();
+    auto slopes        = fVertices.z();
+    const auto S       = fNVertices;
+    const auto vertexX = fVertices.x();
+    const auto verty   = fVertices.y();
     for (i = 0, j = S - 1; i < S; j = i++) {
-      const auto vertxI = vertx[i];
-      const auto vertxJ = vertx[j];
+      const auto vertexXI = vertexX[i];
+      const auto vertexXJ = vertexX[j];
 
       const auto vertyI = verty[i];
       const auto vertyJ = verty[j];
 
-      slopes[i]     = (vertxJ - vertxI) / NonZero(vertyJ - vertyI);
+      slopes[i]     = (vertexXJ - vertexXI) / NonZero(vertyJ - vertyI);
       fShiftedYJ[i] = vertyJ;
-      fShiftedXJ[i] = vertxJ;
+      fShiftedXJ[i] = vertexXJ;
     }
 
     for (i = 0; i < (size_t)S; ++i) {
-      fLengthSqr[i] = (vertx[i] - fShiftedXJ[i]) * (vertx[i] - fShiftedXJ[i]) +
-                      (verty[i] - fShiftedYJ[i]) * (verty[i] - fShiftedYJ[i]);
+      fLengthSqr[i]    = (vertexX[i] - fShiftedXJ[i]) * (vertexX[i] - fShiftedXJ[i]) +
+                         (verty[i] - fShiftedYJ[i]) * (verty[i] - fShiftedYJ[i]);
       fInvLengthSqr[i] = 1. / fLengthSqr[i];
     }
 
@@ -126,7 +135,7 @@ public:
       const auto xi = fVertices.x();
       const auto yi = fVertices.y();
 
-      // arbitary choice of normal for the moment
+      // arbitrary choice of normal for the moment
       auto a = -(fShiftedYJ[i] - yi[i]);
       auto b = +(fShiftedXJ[i] - xi[i]);
 
@@ -191,106 +200,78 @@ public:
   size_t GetNVertices() const { return fNVertices; }
 
   // checks if 2D coordinates (x,y) are on the line segment given by index i
-  template <typename Real_v, typename InternalReal_v, typename Bool_v>
-  VECCORE_ATT_HOST_DEVICE Bool_v OnSegment(size_t i, Real_v const &px, Real_v const &py) const
+  template <typename Real_v, typename InternalReal_v = Precision, typename Bool_v = bool>
+  VECCORE_ATT_HOST_DEVICE bool OnSegment(size_t i, Real_v const &px, Real_v const &py) const
   {
-    using vecCore::FromPtr;
+    const auto vertexX = fVertices.x();
+    const auto verty   = fVertices.y();
 
-    // static assert ( cannot have Real_v == InternalReal_v )
-
-    Bool_v result(false);
-    //
-    const auto vertx = fVertices.x();
-    const auto verty = fVertices.y();
-    // const auto slopes = fVertices.z();
-
-    // check if cross close to zero
-    const Real_v bx(FromPtr<InternalReal_v>(&vertx[i]));
-    const Real_v by(FromPtr<InternalReal_v>(&verty[i]));
-    const Real_v ax(FromPtr<InternalReal_v>(&fShiftedXJ[i]));
-    const Real_v ay(FromPtr<InternalReal_v>(&fShiftedYJ[i]));
-    // const Real_v slope(FromPtr<InternalReal_v>(&slopes[i]));
+    const Real_v bx(vertexX[i]);
+    const Real_v by(verty[i]);
+    const Real_v ax(fShiftedXJ[i]);
+    const Real_v ay(fShiftedYJ[i]);
 
     const Real_v pymay(py - ay);
     const Real_v pxmax(px - ax);
     const Real_v epsilon(1E-9);
 
-    // optimized crossproduct
-    const Real_v cross     = (pymay * (bx - ax) - pxmax * (by - ay));
-    const Bool_v collinear = Abs(cross) < epsilon;
-    // TODO: can we use the slope?
-    // const Bool_v collinear = Abs(pymay - slope * pxmax) < epsilon;
+    const Real_v cross = (pymay * (bx - ax) - pxmax * (by - ay));
+    if (Abs(cross) >= epsilon) return false;
 
-    if (vecCore::MaskFull(!collinear)) {
-      return result;
-    }
-    result |= collinear;
-
-    // can we do this with the slope??
     const auto dotproduct = pxmax * (bx - ax) + pymay * (by - ay);
-
-    // check if length correct (use MakeTolerant templates)
     const Real_v tol(kTolerance);
-    result &= (dotproduct >= -tol);
-    result &= (dotproduct <= tol + Real_v(FromPtr<InternalReal_v>(&fLengthSqr[i])));
-    return result;
+    return (dotproduct >= -tol) && (dotproduct <= tol + Real_v(fLengthSqr[i]));
   }
 
-  template <typename Real_v, typename Bool_v = vecCore::Mask_v<Real_v>>
-  VECCORE_ATT_HOST_DEVICE inline Bool_v ContainsConvex(Vector3D<Real_v> const &point) const
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE inline bool ContainsConvex(Vector3D<Real_v> const &point) const
   {
-    const size_t S = fVertices.size();
-    Bool_v result(false);
+    const size_t S  = fVertices.size();
     Real_v distance = -InfinityLength<Real_v>();
     for (size_t i = 0; i < S; ++i) {
       Real_v dseg = -(fA[i] * point.x() + fB[i] * point.y() + fD[i]);
-      vecCore__MaskedAssignFunc(distance, dseg > distance, dseg);
+      if (dseg > distance) distance = dseg;
     }
-    result = distance < Real_v(kTolerance);
-    return result;
+    return distance < Real_v(kTolerance);
   }
 
-  template <typename Real_v, typename Bool_v = vecCore::Mask_v<Real_v>>
-  VECCORE_ATT_HOST_DEVICE inline Bool_v Contains(Vector3D<Real_v> const &point) const
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE inline bool Contains(Vector3D<Real_v> const &point) const
   {
     const size_t S = fVertices.size();
-    Bool_v result(false);
+    bool result(false);
     // implementation based on the point-polygon test after Jordan
-    const auto vertx  = fVertices.x();
-    const auto verty  = fVertices.y();
-    const auto slopes = fVertices.z();
-    const auto py     = point.y();
-    const auto px     = point.x();
+    const auto vertexX = fVertices.x();
+    const auto verty   = fVertices.y();
+    const auto slopes  = fVertices.z();
+    const auto py      = point.y();
+    const auto px      = point.x();
     for (size_t i = 0; i < S; ++i) {
-      const auto vertyI       = verty[i];
-      const auto vertyJ       = fShiftedYJ[i];
-      const Bool_v condition1 = (vertyI > py) ^ (vertyJ > py);
+      const auto vertyI     = verty[i];
+      const auto vertyJ     = fShiftedYJ[i];
+      const bool condition1 = (vertyI > py) ^ (vertyJ > py);
 
-      // early return leads to performance slowdown
-      //  if (vecCore::MaskEmpty(condition1))
-      //    continue;
-      const auto vertxI     = vertx[i];
-      const auto condition2 = px < (slopes[i] * (py - vertyI) + vertxI);
+      const auto vertexXI   = vertexX[i];
+      const auto condition2 = px < (slopes[i] * (py - vertyI) + vertexXI);
 
       result = (condition1 & condition2) ^ result;
     }
     return result;
   }
 
-  template <typename Real_v, typename Inside_v = int /*vecCore::Index_v<Real_v>*/>
-  VECCORE_ATT_HOST_DEVICE inline Inside_v InsideConvex(Vector3D<Real_v> const &point) const
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE inline Inside_t InsideConvex(Vector3D<Real_v> const &point) const
   {
     VECGEOM_ASSERT(fIsConvex);
     const size_t S  = fVertices.size();
-    Inside_v result = Inside_v(vecgeom::kOutside);
     Real_v distance = -InfinityLength<Real_v>();
     for (size_t i = 0; i < S; ++i) {
       Real_v dseg = -(fA[i] * point.x() + fB[i] * point.y() + fD[i]);
-      vecCore__MaskedAssignFunc(distance, dseg > distance, dseg);
+      if (dseg > distance) distance = dseg;
     }
-    vecCore__MaskedAssignFunc(result, distance < Real_v(-kTolerance), Real_v(vecgeom::kInside));
-    vecCore__MaskedAssignFunc(result, distance < Real_v(kTolerance), Real_v(vecgeom::kSurface));
-    return result;
+    if (distance > Real_v(kTolerance)) return vecgeom::kOutside;
+    if (distance < Real_v(-kTolerance)) return vecgeom::kInside;
+    return vecgeom::kSurface;
   }
 
   // calculate an underestimate of safety for the convex case
@@ -302,9 +283,9 @@ public:
     Real_v distance = -InfinityLength<Real_v>();
     for (size_t i = 0; i < S; ++i) {
       Real_v dseg = -(fA[i] * point.x() + fB[i] * point.y() + fD[i]);
-      vecCore__MaskedAssignFunc(distance, dseg > distance, dseg);
-      if (inside) distance *= Real_v(-1.);
+      if (dseg > distance) distance = dseg;
     }
+    if (inside) distance *= Real_v(-1.);
     return distance;
   }
 
@@ -316,13 +297,13 @@ public:
     Real_v safe(1E30);
     int isegmin = -1;
 
-    const auto vertx = fVertices.x();
-    const auto verty = fVertices.y();
-    const auto S     = fVertices.size();
+    const auto vertexX = fVertices.x();
+    const auto verty   = fVertices.y();
+    const auto S       = fVertices.size();
     for (size_t i = 0; i < S; ++i) {
 
       // could use the slope information to calc
-      const Real_v p1[2] = {vertx[i], verty[i]};
+      const Real_v p1[2] = {vertexX[i], verty[i]};
       const Real_v p2[2] = {fShiftedXJ[i], fShiftedYJ[i]};
 
       const auto dx = p2[0] - p1[0];
@@ -395,13 +376,13 @@ public:
   VECCORE_ATT_HOST_DEVICE
   Precision Area() const
   {
-    const auto vertx = fVertices.x();
-    const auto verty = fVertices.y();
+    const auto vertexX = fVertices.x();
+    const auto verty   = fVertices.y();
 
     const auto kS = fVertices.size();
     Precision area(0.);
     for (size_t i = 0; i < kS; ++i) {
-      const Precision p1[2] = {vertx[i], verty[i]};
+      const Precision p1[2] = {vertexX[i], verty[i]};
       const Precision p2[2] = {fShiftedXJ[i], fShiftedYJ[i]};
 
       area += (p1[0] * p2[1] - p1[1] * p2[0]);
@@ -415,23 +396,23 @@ private:
   {
     // check if we are always turning into the same sense
     // --> check if the sign of the cross product is always the same
-    const auto vertx = fVertices.x();
-    const auto verty = fVertices.y();
+    const auto vertexX = fVertices.x();
+    const auto verty   = fVertices.y();
 
     const auto kS = fNVertices;
     int counter(0);
     for (size_t i = 0; i < kS; ++i) {
       size_t j              = (i + 1) % kS;
       size_t k              = (i + 2) % kS;
-      const Precision p1[2] = {vertx[j] - vertx[i], verty[j] - verty[i]};
-      const Precision p2[2] = {vertx[k] - vertx[j], verty[k] - verty[j]};
+      const Precision p1[2] = {vertexX[j] - vertexX[i], verty[j] - verty[i]};
+      const Precision p2[2] = {vertexX[k] - vertexX[j], verty[k] - verty[j]};
       counter += (p1[0] * p2[1] - p1[1] * p2[0]) < 0 ? -1 : 1;
     }
     fIsConvex = (size_t)std::abs(counter) == kS;
   }
 };
 
-// template specialization for scalar case (do internal vectorization)
+// template specialization for scalar case
 #define SPECIALIZE
 #ifdef SPECIALIZE
 
@@ -447,8 +428,11 @@ VECCORE_ATT_HOST_DEVICE inline bool PlanarPolygon::ContainsConvex(Vector3D<Preci
   return (distance < 0.);
 }
 
+#if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
+// Host Vc specializations keep the SIMD point-polygon loops out of the scalar
+// CUDA instantiation, where the generic template body preserves the algorithm.
 template <>
-VECCORE_ATT_HOST_DEVICE inline bool PlanarPolygon::Contains(Vector3D<Precision> const &point) const
+inline bool PlanarPolygon::Contains(Vector3D<Precision> const &point) const
 {
 
   using Real_v = vecgeom::VectorBackend::Real_v;
@@ -463,9 +447,9 @@ VECCORE_ATT_HOST_DEVICE inline bool PlanarPolygon::Contains(Vector3D<Precision> 
   const size_t S       = fVertices.size();
   const size_t SVector = S - S % kVectorS;
   size_t i(0);
-  const auto vertx  = fVertices.x();
-  const auto verty  = fVertices.y();
-  const auto slopes = fVertices.z();
+  const auto vertexX = fVertices.x();
+  const auto verty   = fVertices.y();
+  const auto slopes  = fVertices.z();
   // treat vectorizable part of loop
   for (; i < SVector; i += kVectorS) {
     const Real_v vertyI(FromPtr<Real_v>(&verty[i]));      // init vectors
@@ -473,9 +457,9 @@ VECCORE_ATT_HOST_DEVICE inline bool PlanarPolygon::Contains(Vector3D<Precision> 
 
     const auto condition1 = (vertyI > py) ^ (vertyJ > py); // xor
 
-    const Real_v vertxI(FromPtr<Real_v>(&vertx[i]));
+    const Real_v vertexXI(FromPtr<Real_v>(&vertexX[i]));
     const Real_v slope(FromPtr<Real_v>(&slopes[i]));
-    const auto condition2 = px < (slope * (py - vertyI) + vertxI);
+    const auto condition2 = px < (slope * (py - vertyI) + vertexXI);
 
     result = result ^ (condition1 & condition2);
   }
@@ -491,14 +475,15 @@ VECCORE_ATT_HOST_DEVICE inline bool PlanarPolygon::Contains(Vector3D<Precision> 
     const Real_s vertyI(FromPtr<Real_s>(&verty[i]));                     // init vectors
     const Real_s vertyJ(FromPtr<Real_s>(&fShiftedYJ[i]));                // init vectors
     const bool condition1 = (vertyI > point.y()) ^ (vertyJ > point.y()); // xor
-    const Real_s vertxI(FromPtr<Real_s>(&vertx[i]));
+    const Real_s vertexXI(FromPtr<Real_s>(&vertexX[i]));
     const Real_s slope(FromPtr<Real_s>(&slopes[i]));
-    const bool condition2 = point.x() < (slope * (point.y() - vertyI) + vertxI);
+    const bool condition2 = point.x() < (slope * (point.y() - vertyI) + vertexXI);
 
     reduction = reduction ^ (condition1 & condition2);
   }
   return reduction;
 }
+#endif
 
 template <>
 VECCORE_ATT_HOST_DEVICE inline Inside_t PlanarPolygon::InsideConvex(Vector3D<Precision> const &point) const
@@ -531,10 +516,10 @@ VECCORE_ATT_HOST_DEVICE inline Precision PlanarPolygon::SafetyConvex(Vector3D<Pr
   return distance;
 }
 
-// template specialization for scalar safety
+#if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
+// Host Vc specialization for scalar safety.
 template <>
-VECCORE_ATT_HOST_DEVICE inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point,
-                                                                  int &closestid) const
+inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point, int &closestid) const
 {
   using Real_v = vecgeom::VectorBackend::Real_v;
   using vecCore::FromPtr;
@@ -543,13 +528,13 @@ VECCORE_ATT_HOST_DEVICE inline Precision PlanarPolygon::SafetySqr(Vector3D<Preci
   Precision safe(1E30);
   int isegmin(-1);
 
-  const auto vertx = fVertices.x();
-  const auto verty = fVertices.y();
-  const auto S     = fVertices.size();
+  const auto vertexX = fVertices.x();
+  const auto verty   = fVertices.y();
+  const auto S       = fVertices.size();
   const Real_v px(point.x());
   const Real_v py(point.y());
   for (size_t i = 0; i < S; i += kVectorS) {
-    const Real_v p1[2] = {FromPtr<Real_v>(&vertx[i]), FromPtr<Real_v>(&verty[i])};
+    const Real_v p1[2] = {FromPtr<Real_v>(&vertexX[i]), FromPtr<Real_v>(&verty[i])};
     const Real_v p2[2] = {FromPtr<Real_v>(&fShiftedXJ[i]), FromPtr<Real_v>(&fShiftedYJ[i])};
 
     const auto dx = p2[0] - p1[0];
@@ -610,6 +595,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PlanarPolygon::SafetySqr(Vector3D<Preci
   closestid = isegmin;
   return safe;
 }
+#endif
 #endif
 
 } // namespace VECGEOM_IMPL_NAMESPACE

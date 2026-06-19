@@ -9,6 +9,7 @@
 #include "VecGeom/navigation/VNavigator.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/kernel/BoxImplementation.h"

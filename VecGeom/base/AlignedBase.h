@@ -5,8 +5,19 @@
 #define VECGEOM_BASE_ALIGNEDBASE_H_
 
 #include "VecGeom/base/Global.h"
-#ifdef VECGEOM_VC
-#include <Vc/Vc>
+
+#include <new>
+
+#if VECGEOM_ALIGNEDBASE_ALIGNMENT > 1 && defined(__cpp_aligned_new)
+// C++17 routes placement-new for over-aligned types through the aligned
+// placement form. Provide the non-allocating overload so raw-buffer
+// construction keeps working for host and CUDA helper layouts.
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void *operator new(std::size_t, std::align_val_t, void *p) noexcept
+{
+  return p;
+}
+
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void operator delete(void *, std::align_val_t, void *) noexcept {}
 #endif
 
 namespace vecgeom {
@@ -16,26 +27,44 @@ VECGEOM_DEVICE_DECLARE_CONV(class, AlignedBase);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-#ifdef VECGEOM_VC
-// unfortunately the version macros have changed in Vc over time
-// so I am checking which one exist
-#ifdef Vc_VERSION_NUMBER
-#if Vc_VERSION_NUMBER >= Vc_VERSION_CHECK(0, 99, 71) & Vc_VERSION_NUMBER < Vc_VERSION_CHECK(1, 0, 0)
-class AlignedBase : public Vc::VectorAlignedBase<Vc::Vector<double>> {
-#else
-class AlignedBase : public Vc::VectorAlignedBase {
+#if VECGEOM_ALIGNEDBASE_ALIGNMENT > 1
+constexpr size_t kAlignedBaseAlignment = VECGEOM_ALIGNEDBASE_ALIGNMENT;
+
+#ifndef VECCORE_CUDA
+static_assert(kAlignedBaseAlignment == alignof(vecgeom::VectorBackend::Real_v),
+              "Configured AlignedBase alignment must match the host vector backend.");
 #endif
+
+// Keep host/device helper layout identical while preserving Vc-friendly stride
+// alignment for raw-copied arrays such as Vector3D pools.
+class alignas(kAlignedBaseAlignment) AlignedBase {
+public:
+#ifndef VECCORE_CUDA
+  VECGEOM_FORCE_INLINE
+  void *operator new(size_t size) { return vecCore::AlignedAlloc(kAlignedBaseAlignment, size); }
+
+  VECGEOM_FORCE_INLINE
+  void *operator new(size_t, void *p) { return p; }
+
+  VECGEOM_FORCE_INLINE
+  void *operator new[](size_t size) { return vecCore::AlignedAlloc(kAlignedBaseAlignment, size); }
+
+  VECGEOM_FORCE_INLINE
+  void *operator new[](size_t, void *p) { return p; }
+
+  VECGEOM_FORCE_INLINE
+  void operator delete(void *ptr, size_t) { vecCore::AlignedFree(ptr); }
+
+  VECGEOM_FORCE_INLINE
+  void operator delete(void *, void *) {}
+
+  VECGEOM_FORCE_INLINE
+  void operator delete[](void *ptr, size_t) { vecCore::AlignedFree(ptr); }
+
+  VECGEOM_FORCE_INLINE
+  void operator delete[](void *, void *) {}
 #endif
-#ifdef VC_VERSION_NUMBER
-#if VC_VERSION_NUMBER >= VC_VERSION_CHECK(0, 99, 72)
-  class AlignedBase : public Vc::VectorAlignedBase<Vc::Vector<double>> {
-#else
-  class AlignedBase : public Vc::VectorAlignedBase {
-#endif
-#endif
-  public:
-    virtual ~AlignedBase() {}
-  };
+};
 #elif !defined(VECCORE_CUDA)
 class AlignedBase {
 
@@ -65,10 +94,9 @@ public:
   void operator delete[](void *, void *) {}
 };
 #else
-class AlignedBase {
-};
+class AlignedBase {};
 #endif
-}
-} // End global namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_BASE_ALIGNEDBASE_H_

@@ -16,7 +16,6 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/base/Transformation3D.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include "VecGeom/base/AlignmentAllocator.h"
 #include "VecGeom/management/ABBoxManager.h"
 

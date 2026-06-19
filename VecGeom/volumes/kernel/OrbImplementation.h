@@ -55,11 +55,10 @@ struct OrbImplementation {
 
   /// @brief Classify a local point as inside, outside, or surface.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Inside_t Integer-like type used for `EInside` values.
   /// @param orb Orb data containing the radius.
   /// @param point Local point to classify.
   /// @param inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &orb,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

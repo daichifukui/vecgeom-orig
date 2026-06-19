@@ -5,8 +5,8 @@
 #define VECGEOM_VOLUMES_KERNEL_SEXTRUIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/PolygonalShell.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
 
 namespace vecgeom {
 
@@ -168,7 +168,7 @@ struct SExtruImplementation {
   /// @param unplaced Runtime SExtru shell data.
   /// @param point Local point.
   /// @param[out] inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &unplaced,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

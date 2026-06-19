@@ -212,8 +212,9 @@ struct TetImplementation {
   /// @return Unit outward normal. Edge/corner normals are normalized sums of
   /// adjacent face normals; invalid input returns the nearest face normal.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(
-      UnplacedStruct_t const &tet, Vector3D<Real_v> const &point, typename vecCore::Mask_v<Real_v> &valid)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(UnplacedStruct_t const &tet,
+                                                                                    Vector3D<Real_v> const &point,
+                                                                                    bool &valid)
   {
     Vector3D<Real_v> normal(0.);
     valid = true;

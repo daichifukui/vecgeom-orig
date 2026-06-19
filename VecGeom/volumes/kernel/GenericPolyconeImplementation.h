@@ -286,7 +286,7 @@ struct GenericPolyconeImplementation {
     onRing      = false;
     for (auto const *cone : coaxialCones.fConeStructVector) {
       const Precision planeZ = lowerPlane ? -cone->fDz : cone->fDz;
-      const bool onPlane = vecCore::math::Abs(localPoint.z() - planeZ) < kTolerance;
+      const bool onPlane     = vecCore::math::Abs(localPoint.z() - planeZ) < kTolerance;
       if (!onPlane) continue;
 
       const Precision rmin      = lowerPlane ? cone->_frmin1 : cone->_frmin2;
@@ -318,9 +318,10 @@ struct GenericPolyconeImplementation {
   /// @details Section cone helpers report their own z end planes as surfaces.
   /// Generic polycones must ignore that zero when the same global z plane is
   /// covered by a neighboring section and is therefore not exposed.
-  VECCORE_ATT_HOST_DEVICE static bool IsNonExposedSectionZBoundary(
-      UnplacedStruct_t const &polycone, int index, GenericPolyconeSection const &section,
-      Vector3D<Precision> const &globalPoint, Vector3D<Precision> const &localPoint)
+  VECCORE_ATT_HOST_DEVICE static bool IsNonExposedSectionZBoundary(UnplacedStruct_t const &polycone, int index,
+                                                                   GenericPolyconeSection const &section,
+                                                                   Vector3D<Precision> const &globalPoint,
+                                                                   Vector3D<Precision> const &localPoint)
   {
     const bool onLowerPlane = vecCore::math::Abs(localPoint.z() + section.fCoaxialCones->fDz) < kTolerance;
     const bool onUpperPlane = vecCore::math::Abs(localPoint.z() - section.fCoaxialCones->fDz) < kTolerance;
@@ -333,8 +334,8 @@ struct GenericPolyconeImplementation {
     const auto neighborLocalPoint                 = globalPoint - Vector3D<Precision>(0, 0, neighborSection.fShift);
     const Precision r2                            = localPoint.Perp2();
 
-    bool currentRing  = false;
-    bool neighborRing = false;
+    bool currentRing       = false;
+    bool neighborRing      = false;
     const bool currentBand = IsOnZPlaneBand(*section.fCoaxialCones, localPoint, onLowerPlane, r2, currentRing);
     const bool neighborBand =
         IsOnZPlaneBand(*neighborSection.fCoaxialCones, neighborLocalPoint, !onLowerPlane, r2, neighborRing);
@@ -344,8 +345,9 @@ struct GenericPolyconeImplementation {
   /// @brief Compute inside safety to section lateral/phi boundaries only.
   /// @details Used to replace a section-local zero z safety when that z plane
   /// is an internal hand-off, not a real generic-polycone boundary.
-  VECCORE_ATT_HOST_DEVICE static bool ComputeSectionSafetyToOutIgnoringZ(
-      GenericPolyconeSection const &section, Vector3D<Precision> const &localPoint, Precision &safety)
+  VECCORE_ATT_HOST_DEVICE static bool ComputeSectionSafetyToOutIgnoringZ(GenericPolyconeSection const &section,
+                                                                         Vector3D<Precision> const &localPoint,
+                                                                         Precision &safety)
   {
     safety             = kInfLength;
     bool found         = false;
@@ -459,9 +461,8 @@ struct GenericPolyconeImplementation {
     if (!surfacePoint) {
       surfacePoint = sec.fCoaxialCones->Normal(localPointPrecision, normal);
     }
-    const bool onSectionZBoundary =
-        vecCore::math::Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
-        vecCore::math::Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
+    const bool onSectionZBoundary = vecCore::math::Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
+                                    vecCore::math::Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
     if (surfacePoint &&
         (!onSectionZBoundary ||
          IsExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(point.x(), point.y(), point.z()),
@@ -525,7 +526,7 @@ struct GenericPolyconeImplementation {
   /// @param genericPolycone Generic polycone storage.
   /// @param point Polycone-local query point.
   /// @param inside Output `EInside` classification.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &genericPolycone,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
@@ -691,9 +692,9 @@ struct GenericPolyconeImplementation {
                                            localHitPrecision)) {
             distance = kInfLength;
           } else if (vecCore::math::Abs(v.z()) > Real_v(0.)) {
-            const Real_v planeZ = Real_v(sec.fShift) +
-                                  (localHitPrecision.z() > Precision(0.) ? Real_v(sec.fCoaxialCones->fDz)
-                                                                         : -Real_v(sec.fCoaxialCones->fDz));
+            const Real_v planeZ =
+                Real_v(sec.fShift) + (localHitPrecision.z() > Precision(0.) ? Real_v(sec.fCoaxialCones->fDz)
+                                                                            : -Real_v(sec.fCoaxialCones->fDz));
             distance = (planeZ - p.z()) / v.z();
           }
         }

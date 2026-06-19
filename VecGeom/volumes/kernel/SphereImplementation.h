@@ -54,7 +54,7 @@ struct SphereImplementation {
   /// @param sphere Sphere parameters and cached angular state.
   /// @param point Local point to classify.
   /// @param inside Set to the corresponding `EInside` value.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &sphere,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
@@ -173,8 +173,8 @@ struct SphereImplementation {
     } else {
       if (sd1 > Real_v(kTolerance) && sd1 < Real_v(kInfLength)) {
         Vector3D<Real_v> tmpPt = point + sd1 * direction;
-        if (sphere.fPhiWedge.Inside<Real_v, Inside_t>(tmpPt) != EInside::kOutside &&
-            sphere.fThetaCone.Inside<Real_v, Inside_t>(tmpPt) != EInside::kOutside)
+        if (sphere.fPhiWedge.Inside<Real_v>(tmpPt) != EInside::kOutside &&
+            sphere.fThetaCone.Inside<Real_v>(tmpPt) != EInside::kOutside)
           outerDist = sd1;
       }
     }
@@ -197,8 +197,8 @@ struct SphereImplementation {
         if (innerTangentContinuation || (sd2 > Real_v(kTolerance) && sd2 < Real_v(kInfLength))) {
           const Real_v innerCandidate = innerTangentContinuation ? Real_v(0.) : sd2;
           Vector3D<Real_v> tmpPt      = point + innerCandidate * direction;
-          if (sphere.fPhiWedge.Inside<Real_v, Inside_t>(tmpPt) != EInside::kOutside &&
-              sphere.fThetaCone.Inside<Real_v, Inside_t>(tmpPt) != EInside::kOutside)
+          if (sphere.fPhiWedge.Inside<Real_v>(tmpPt) != EInside::kOutside &&
+              sphere.fThetaCone.Inside<Real_v>(tmpPt) != EInside::kOutside)
             innerDist = innerCandidate;
         }
       }
@@ -659,7 +659,7 @@ struct SphereImplementation {
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> Normal(UnplacedStruct_t const &sphere,
                                                                               Vector3D<Real_v> const &point,
-                                                                              typename vecCore::Mask_v<Real_v> &valid)
+                                                                              bool &valid)
   {
     Vector3D<Real_v> normal(0., 0., 0.);
     normal.Set(1e-30);

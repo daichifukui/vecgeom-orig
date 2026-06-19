@@ -68,16 +68,16 @@ protected:
     using vecCore::math::Max;
     using vecCore::math::Min;
     T xmin        = Min(Min(facet->fVertices[0].x(), facet->fVertices[1].x()),
-                 Min(facet->fVertices[2].x(), facet->fVertices[3].x()));
+                        Min(facet->fVertices[2].x(), facet->fVertices[3].x()));
     T ymin        = Min(Min(facet->fVertices[0].y(), facet->fVertices[1].y()),
-                 Min(facet->fVertices[2].y(), facet->fVertices[3].y()));
+                        Min(facet->fVertices[2].y(), facet->fVertices[3].y()));
     fMinExtent[0] = Min(fMinExtent[0], xmin);
     fMinExtent[1] = Min(fMinExtent[1], ymin);
     fMinExtent[2] = fZ - fDz;
     T xmax        = Max(Max(facet->fVertices[0].x(), facet->fVertices[1].x()),
-                 Max(facet->fVertices[2].x(), facet->fVertices[3].x()));
+                        Max(facet->fVertices[2].x(), facet->fVertices[3].x()));
     T ymax        = Max(Min(facet->fVertices[0].y(), facet->fVertices[1].y()),
-                 Max(facet->fVertices[2].y(), facet->fVertices[3].y()));
+                        Max(facet->fVertices[2].y(), facet->fVertices[3].y()));
     fMaxExtent[0] = Max(fMaxExtent[0], xmax);
     fMaxExtent[1] = Max(fMaxExtent[1], ymax);
     fMaxExtent[2] = fZ + fDz;
@@ -196,7 +196,7 @@ public:
 
     // Assuming the fast check on extent was already done using the scalar point
     size_t nclusters = fClusters.size();
-    // Convex polygone on top/bottom
+    // Convex polygon on top/bottom
     Real_v distPlanes;
     Bool_v inside(true), outside(false);
     for (size_t i = 0; i < nclusters; ++i) {
@@ -243,7 +243,7 @@ public:
     // if ((point - fMinExtent).Min() < 0. || (point - fMaxExtent).Max() > 0.) return kOutside;
 
     size_t nclusters = fClusters.size();
-    // Convex polygone on top/bottom
+    // Convex polygon on top/bottom
     Bool_v outside(false);
 
     for (size_t i = 0; i < nclusters; ++i) {
@@ -261,9 +261,8 @@ public:
   /// @param [in]  stepmax Search limit for the distance
   /// @return Computed distance
   template <bool skipZ = true>
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  T DistanceToIn(Vector3D<T> const &point, Vector3D<T> const &direction, T invdirz, T stepmax) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T DistanceToIn(Vector3D<T> const &point, Vector3D<T> const &direction,
+                                                              T invdirz, T stepmax) const
   {
     // Compute distance to segment from outside point.
     if (fSameZ) {
@@ -309,9 +308,8 @@ public:
   /// @param [in]  direction Direction for the distance computation
   /// @return Computed distance
   template <bool skipZ = true>
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  T DistanceToOut(Vector3D<T> const &point, Vector3D<T> const &direction) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T DistanceToOut(Vector3D<T> const &point,
+                                                               Vector3D<T> const &direction) const
   {
     // Compute distance to segment from point inside, returning also the crossed
     // facet.
@@ -419,7 +417,6 @@ public:
   /// @param [in] point Point position
   /// @param [out] isurf Closest surface
   /// @return Safety squared value
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   T SafetyToInSq(Vector3D<Real_v> const &point, int &isurf) const
   {
@@ -461,7 +458,6 @@ public:
   /// @param [in] point Point position
   /// @param [out] isurf Closest surface
   /// @return Safety squared value
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   T SafetyToOutSq(Vector3D<Real_v> const &point, int &isurf) const
   {

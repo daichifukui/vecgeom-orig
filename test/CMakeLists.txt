@@ -215,8 +215,6 @@ set(TEST_EXECUTABLES_CORE
   core/PlanesTest.cpp
   core/QuadrilateralTest.cpp
   core/Transformation3DTest.cpp
-  # core/boolminustest.cpp
-  # core/boolminustest2.cpp
   core/PhiWedgeTest.cpp
   core/ThetaConeTest.cpp
   core/TestConvexity.cpp
@@ -588,6 +586,7 @@ build_executables("${TEST_EXECUTABLES_SHAPES}")
 # add unit tests
 add_test(NAME TestBox COMMAND TestBox)
 add_test(NAME TestCone COMMAND TestCons)
+add_test(NAME TestCoaxialCones COMMAND TestCoaxialCones)
 add_test(NAME TestGenTrap COMMAND TestGenTrap)
 add_test(NAME TestHype COMMAND TestHype)
 #add_test(NAME TestLegendPolycone COMMAND TestLegendPolycone)
@@ -602,6 +601,7 @@ add_test(NAME TestTet COMMAND TestTet)
 add_test(NAME TestTrap COMMAND TestTrap)
 add_test(NAME TestTrd COMMAND TestTrd)
 add_test(NAME TestTube COMMAND TestTube)
+add_test(NAME TestTorus2 COMMAND TestTorus2)
 add_test(NAME TestVECGEOM-601 COMMAND TestVECGEOM-601)
 add_test(NAME TestTessellated COMMAND TestTessellated)
 

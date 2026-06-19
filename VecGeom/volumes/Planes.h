@@ -11,13 +11,6 @@
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 
-#if defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
-#include <Vc/Vc>
-typedef Vc::Vector<vecgeom::Precision> VcPrecision;
-typedef Vc::Vector<vecgeom::Precision>::Mask VcBool;
-constexpr int kVectorSize = VcPrecision::Size;
-#endif
-
 namespace vecgeom {
 
 VECGEOM_DEVICE_FORWARD_DECLARE(class Planes;);
@@ -158,6 +151,12 @@ Precision Planes::GetDistance(int i) const { return fDistances[i]; }
 
 namespace {
 
+#if defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
+using PlanesVectorReal          = vecgeom::VectorBackend::Real_v;
+using PlanesVectorBool          = vecCore::Mask_v<PlanesVectorReal>;
+constexpr int kPlanesVectorSize = vecCore::VectorSize<PlanesVectorReal>();
+#endif
+
 template <typename Real_v, bool = true>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains(int &, const int, SOA3D<Precision> const &,
                                                                       Array<Precision> const &,
@@ -173,10 +172,11 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision,
     int &i, const int n, SOA3D<Precision> const &normals, Array<Precision> const &distances,
     Vector3D<Precision> const &point, vecCore::Mask_v<double> &result)
 {
-  for (; i < n - kVectorSize; i += kVectorSize) {
-    VcBool inside = VcPrecision(normals.x() + i) * point[0] + VcPrecision(normals.y() + i) * point[1] +
-                        VcPrecision(normals.z() + i) * point[2] + VcPrecision(&distances[0] + i) <=
-                    kTolerance;
+  for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
+    PlanesVectorBool inside = PlanesVectorReal(normals.x() + i) * point[0] +
+                                  PlanesVectorReal(normals.y() + i) * point[1] +
+                                  PlanesVectorReal(normals.z() + i) * point[2] + PlanesVectorReal(&distances[0] + i) <=
+                              kTolerance;
     // Early return if not inside all planes (convex case)
     result = vecCore::MaskFull(inside);
     if (!result) {
@@ -191,10 +191,11 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision,
     int &i, const int n, SOA3D<Precision> const &normals, Array<Precision> const &distances,
     Vector3D<Precision> const &point, vecCore::Mask_v<double> &result)
 {
-  for (; i < n - kVectorSize; i += kVectorSize) {
-    VcBool inside = VcPrecision(normals.x() + i) * point[0] + VcPrecision(normals.y() + i) * point[1] +
-                        VcPrecision(normals.z() + i) * point[2] + VcPrecision(&distances[0] + i) <=
-                    kTolerance;
+  for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
+    PlanesVectorBool inside = PlanesVectorReal(normals.x() + i) * point[0] +
+                                  PlanesVectorReal(normals.y() + i) * point[1] +
+                                  PlanesVectorReal(normals.z() + i) * point[2] + PlanesVectorReal(&distances[0] + i) <=
+                              kTolerance;
     // Early return ifinside any planes (non-convex case)
     result = !vecCore::MaskEmpty(inside);
     if (result) {
@@ -249,9 +250,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside<Precision, I
     int &i, const int n, SOA3D<Precision> const &normals, Array<Precision> const &distances,
     Vector3D<Precision> const &point, Inside_t &result)
 {
-  for (; i < n - kVectorSize; i += kVectorSize) {
-    VcPrecision distance = VcPrecision(normals.x() + i) * point[0] + VcPrecision(normals.y() + i) * point[1] +
-                           VcPrecision(normals.z() + i) * point[2] + VcPrecision(&distances[0] + i);
+  for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
+    PlanesVectorReal distance = PlanesVectorReal(normals.x() + i) * point[0] +
+                                PlanesVectorReal(normals.y() + i) * point[1] +
+                                PlanesVectorReal(normals.z() + i) * point[2] + PlanesVectorReal(&distances[0] + i);
     // If point is outside tolerance of any plane, it is safe to return
     if (!vecCore::MaskEmpty(distance > kTolerance)) {
       result = EInside::kOutside;
@@ -270,9 +272,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside<Precision, I
     int &i, const int n, SOA3D<Precision> const &normals, Array<Precision> const &distances,
     Vector3D<Precision> const &point, Inside_t &result)
 {
-  for (; i < n - kVectorSize; i += kVectorSize) {
-    VcPrecision distance = VcPrecision(normals.x() + i) * point[0] + VcPrecision(normals.y() + i) * point[1] +
-                           VcPrecision(normals.z() + i) * point[2] + VcPrecision(&distances[0] + i);
+  for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
+    PlanesVectorReal distance = PlanesVectorReal(normals.x() + i) * point[0] +
+                                PlanesVectorReal(normals.y() + i) * point[1] +
+                                PlanesVectorReal(normals.z() + i) * point[2] + PlanesVectorReal(&distances[0] + i);
     // If point is inside tolerance of any plane, it is safe to return
     if (!vecCore::MaskEmpty(distance < -kTolerance)) {
       result = EInside::kInside;

@@ -530,23 +530,19 @@ public:
     return true;
   }
 
-  /// @brief Populate strict inside/outside masks for Contains and Inside.
-  /// @details Contains uses only the outside mask. Inside also requires the
-  /// strict inside mask; points not classified into either mask remain surface.
+  /// @brief Populate strict inside/outside flags for Contains and Inside.
+  /// @details Contains uses only the outside flag. Inside also requires the
+  /// strict inside flag; points not classified into either flag remain surface.
   /// @tparam ForInside Whether to compute strict-inside information.
   /// @param cone Cone data with cached radial and phi state.
   /// @param point Local point to classify.
-  /// @param[out] completelyinside Strict inside mask, meaningful when
+  /// @param[out] completelyinside Strict inside flag, meaningful when
   /// `ForInside` is true.
-  /// @param[out] completelyoutside Strict outside mask.
+  /// @param[out] completelyoutside Strict outside flag.
   template <bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, typename vecCore::Mask_v<Real_v> &completelyinside,
-      typename vecCore::Mask_v<Real_v> &completelyoutside)
+      UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside)
   {
-
-    typedef typename vecCore::Mask_v<Real_v> Bool_t;
-
     // very fast check on z-height
     constexpr Precision zTolerance = kTolerance;
     Real_v absz                    = Abs(point[2]);
@@ -554,9 +550,7 @@ public:
     if (ForInside) {
       completelyinside = absz < MakeMinusTolerant<true>(cone.fDz, zTolerance);
     }
-    if (vecCore::MaskFull(completelyoutside)) {
-      return;
-    }
+    if (completelyoutside) return;
 
     // check on RMAX
     Real_v rmax(0.);
@@ -571,9 +565,7 @@ public:
     if (ForInside) {
       completelyinside &= r2 < MakeMinusTolerantSquare<true>(rmax, cone.fOuterTolerance);
     }
-    if (vecCore::MaskFull(completelyoutside)) {
-      return;
-    }
+    if (completelyoutside) return;
 
     // check on RMIN
     if (ConeTypes::checkRminTreatment<coneTypeT>(cone)) {
@@ -583,14 +575,12 @@ public:
       if (ForInside) {
         completelyinside &= r2 > MakePlusTolerantSquare<true>(rmin, cone.fInnerTolerance);
       }
-      if (vecCore::MaskFull(completelyoutside)) {
-        return;
-      }
+      if (completelyoutside) return;
     }
 
     if (ConeTypes::checkPhiTreatment<coneTypeT>(cone)) {
-      Bool_t completelyoutsidephi;
-      Bool_t completelyinsidephi;
+      bool completelyoutsidephi = false;
+      bool completelyinsidephi  = false;
       cone.fPhiWedge.GenericKernelForContainsAndInside<Real_v, true>(point, completelyinsidephi, completelyoutsidephi);
       completelyoutside |= completelyoutsidephi;
       if (ForInside) completelyinside &= completelyinsidephi;
@@ -598,25 +588,21 @@ public:
   }
 
   /// @brief Classify a local point as outside, surface, or inside.
-  /// @details The method maps the strict masks from
+  /// @details The method maps the strict flags from
   /// `GenericKernelForContainsAndInside` to `EInside`; unresolved tolerance-band
   /// points remain `kSurface`.
-  /// @tparam Inside_v Classification storage type.
   /// @param cone Cone data with cached radial and phi state.
   /// @param point Local point to classify.
   /// @param[out] inside Classification result.
-  template <typename Inside_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &cone,
-                                                                  Vector3D<Real_v> const &point, Inside_v &inside)
+                                                                  Vector3D<Real_v> const &point, Inside_t &inside)
   {
 
-    using Bool_v       = vecCore::Mask_v<Real_v>;
-    using InsideBool_v = vecCore::Mask_v<Inside_v>;
-    Bool_v completelyinside(false), completelyoutside(false);
+    bool completelyinside(false), completelyoutside(false);
     GenericKernelForContainsAndInside<true>(cone, point, completelyinside, completelyoutside);
     inside = EInside::kSurface;
-    vecCore::MaskedAssign(inside, (InsideBool_v)completelyoutside, Inside_v(EInside::kOutside));
-    vecCore::MaskedAssign(inside, (InsideBool_v)completelyinside, Inside_v(EInside::kInside));
+    if (completelyoutside) inside = Inside_t(EInside::kOutside);
+    if (completelyinside) inside = Inside_t(EInside::kInside);
   }
 };
 
@@ -877,13 +863,11 @@ public:
   /// @details The method maps the strict flags from
   /// `GenericKernelForContainsAndInside` to `EInside`; unresolved tolerance-band
   /// points remain `kSurface`.
-  /// @tparam Inside_v Classification storage type.
   /// @param cone Cone data with cached radial and phi state.
   /// @param point Local point to classify.
   /// @param[out] inside Classification result.
-  template <typename Inside_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &cone,
-                                                                  Vector3D<Precision> const &point, Inside_v &inside)
+                                                                  Vector3D<Precision> const &point, Inside_t &inside)
   {
     bool completelyinside(false), completelyoutside(false);
     GenericKernelForContainsAndInside<true>(cone, point, completelyinside, completelyoutside);

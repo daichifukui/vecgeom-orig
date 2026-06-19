@@ -11,7 +11,7 @@
 #include "VecGeom/volumes/UnplacedTube.h"
 #include "VecGeom/volumes/TorusStruct2.h"
 #include "VecGeom/volumes/kernel/TorusImplementation2.h"
-#include "VecGeom/volumes/Wedge.h"
+#include "VecGeom/volumes/Wedge_Evolution.h"
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {

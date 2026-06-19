@@ -12,7 +12,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/management/ABBoxManager.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 
 #include "VecGeom/navigation/SimpleLevelLocator.h"
 

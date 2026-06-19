@@ -7,6 +7,7 @@
 #define VECGEOM_VOLUMES_KERNEL_MULTIUNIONIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/MultiUnionStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
@@ -30,10 +31,11 @@ struct MultiUnionImplementation {
   using UnplacedStruct_t = MultiUnionStruct;
   using UnplacedVolume_t = UnplacedMultiUnion;
 
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &munion,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
+    inside            = false;
     auto containshook = [&](size_t id) {
       inside = munion.fVolumes[id]->Contains(point);
       return inside;
@@ -43,9 +45,9 @@ struct MultiUnionImplementation {
     boxNav->BVHContainsLooper(*munion.fNavHelper, point, containshook);
   }
 
-  template <typename Real_v, typename Inside_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &munion,
-                                                                  Vector3D<Real_v> const &point, Inside_v &inside)
+                                                                  Vector3D<Real_v> const &point, Inside_t &inside)
   {
     inside          = EInside::kOutside;
     auto insidehook = [&](size_t id) {
@@ -111,7 +113,7 @@ struct MultiUnionImplementation {
     sign[0]  = invdir.x() < 0;
     sign[1]  = invdir.y() < 0;
     sign[2]  = invdir.z() < 0;
-    distance = BoxImplementation::IntersectCachedKernel2<Real_v, Real_v>(
+    distance = ABBoxImplementation::IntersectCachedKernel2<Real_v, Real_v>(
         &munion.fMinExtent, point, invdir, sign.x(), sign.y(), sign.z(), -kTolerance, InfinityLength<Real_v>());
     if (distance >= stepMax) return;
     distance = kInfLength;
@@ -229,8 +231,9 @@ struct MultiUnionImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(
-      UnplacedStruct_t const &munion, Vector3D<Real_v> const &point, typename vecCore::Mask_v<Real_v> &valid)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(UnplacedStruct_t const &munion,
+                                                                                    Vector3D<Real_v> const &point,
+                                                                                    bool &valid)
   {
     // Locate the component containing the point
     int comp;

@@ -1,11 +1,11 @@
 /*
- * ThetaCone.h
+ * ThetaCone_Evolution.h
  *
  *      Author: Raman Sehgal
  */
 
-#ifndef VECGEOM_VOLUMES_THETACONE_H_
-#define VECGEOM_VOLUMES_THETACONE_H_
+#ifndef VECGEOM_VOLUMES_THETACONE_EVOLUTION_H_
+#define VECGEOM_VOLUMES_THETACONE_EVOLUTION_H_
 
 #include "VecGeom/base/Global.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -177,7 +177,7 @@ public:
    * this implementation will be used by "IsPointOnSurfaceAndMovingOut()" function.
    */
   template <typename Real_v, bool ForStartTheta>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
+  VECCORE_ATT_HOST_DEVICE bool IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
   {
     Real_v rhs(0.);
     if (ForStartTheta) {
@@ -208,8 +208,8 @@ public:
    * Very useful for DistanceToIn and DistanceToOut.
    */
   template <typename Real_v, bool ForStartTheta, bool MovingOut>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> IsPointOnSurfaceAndMovingOut(
-      Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const
+  VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOut(Vector3D<Real_v> const &point,
+                                                            Vector3D<Real_v> const &dir) const
   {
 
     if (MovingOut) {
@@ -222,32 +222,29 @@ public:
   }
 
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> Contains(Vector3D<Real_v> const &point) const
+  VECCORE_ATT_HOST_DEVICE bool Contains(Vector3D<Real_v> const &point) const
   {
-
-    using Bool_v = vecCore::Mask_v<Real_v>;
-    Bool_v unused(false);
-    Bool_v outside(false);
+    bool unused  = false;
+    bool outside = false;
     GenericKernelForContainsAndInside<Real_v, false>(point, unused, outside);
     return !outside;
   }
 
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> ContainsWithBoundary(
-      Vector3D<Real_v> const & /*point*/) const
+  VECCORE_ATT_HOST_DEVICE bool ContainsWithBoundary(Vector3D<Real_v> const &point) const
   {
+    return Contains(point);
   }
 
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE Inside_t Inside(Vector3D<Real_v> const &point) const
   {
-    using Bool_v       = vecCore::Mask_v<Real_v>;
-    using InsideBool_v = vecCore::Mask_v<Inside_t>;
-    Bool_v completelyinside, completelyoutside;
+    bool completelyinside  = false;
+    bool completelyoutside = false;
     GenericKernelForContainsAndInside<Real_v, true>(point, completelyinside, completelyoutside);
     Inside_t inside(EInside::kSurface);
-    vecCore::MaskedAssign(inside, (InsideBool_v)completelyoutside, Inside_t(EInside::kOutside));
-    vecCore::MaskedAssign(inside, (InsideBool_v)completelyinside, Inside_t(EInside::kInside));
+    if (completelyoutside) inside = Inside_t(EInside::kOutside);
+    if (completelyinside) inside = Inside_t(EInside::kInside);
     return inside;
   }
 
@@ -258,32 +255,28 @@ public:
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE Real_v SafetyToIn(Vector3D<Real_v> const &point) const
   {
-
-    using Bool_v = vecCore::Mask_v<Real_v>;
-
     Real_v safeTheta(0.);
     Real_v pointRad = Sqrt(point.x() * point.x() + point.y() * point.y());
     Real_v sfTh1    = DistanceToLine<Real_v>(slope1, pointRad, point.z());
     Real_v sfTh2    = DistanceToLine<Real_v>(slope2, pointRad, point.z());
 
-    safeTheta   = Min(sfTh1, sfTh2);
-    Bool_v done = Contains<Real_v>(point);
-    vecCore__MaskedAssignFunc(safeTheta, done, Real_v(0.));
-    if (vecCore::MaskFull(done)) return safeTheta;
+    safeTheta = Min(sfTh1, sfTh2);
+    bool done = Contains<Real_v>(point);
+    if (done) return Real_v(0.);
 
     // Case 1 : Both cones are in Positive Z direction
     if (fSTheta < kPi / 2 + halfAngTolerance) {
       if (fETheta < kPi / 2 + halfAngTolerance) {
         if (fSTheta < fETheta) {
-          vecCore::MaskedAssign(safeTheta, (!done && point.z() < Real_v(0.)), sfTh2);
+          if (!done && point.z() < Real_v(0.)) safeTheta = sfTh2;
         }
       }
 
       // Case 2 : First Cone is in Positive Z direction and Second is in Negative Z direction
       if (fETheta > kPi / 2 + halfAngTolerance) {
         if (fSTheta < fETheta) {
-          vecCore::MaskedAssign(safeTheta, (!done && point.z() > Real_v(0.)), sfTh1);
-          vecCore::MaskedAssign(safeTheta, (!done && point.z() < Real_v(0.)), sfTh2);
+          if (!done && point.z() > Real_v(0.)) safeTheta = sfTh1;
+          if (!done && point.z() < Real_v(0.)) safeTheta = sfTh2;
         }
       }
     }
@@ -292,7 +285,7 @@ public:
     if (fETheta > kPi / 2 + halfAngTolerance) {
       if (fSTheta > kPi / 2 + halfAngTolerance) {
         if (fSTheta < fETheta) {
-          vecCore::MaskedAssign(safeTheta, (!done && point.z() > Real_v(0.)), sfTh1);
+          if (!done && point.z() > Real_v(0.)) safeTheta = sfTh1;
         }
       }
     }
@@ -311,9 +304,9 @@ public:
     Real_v pointRad    = Sqrt(point.x() * point.x() + point.y() * point.y());
     Real_v bisectorRad = Abs(point.z() * tanBisector);
 
-    vecCore::Mask<Real_v> condition(false);
-    Real_v sfTh1 = DistanceToLine<Real_v>(slope1, pointRad, point.z());
-    Real_v sfTh2 = DistanceToLine<Real_v>(slope2, pointRad, point.z());
+    bool condition = false;
+    Real_v sfTh1   = DistanceToLine<Real_v>(slope1, pointRad, point.z());
+    Real_v sfTh2   = DistanceToLine<Real_v>(slope2, pointRad, point.z());
 
     // Case 1 : Both cones are in Positive Z direction
     if (fSTheta < kPi / 2 + halfAngTolerance) {
@@ -340,7 +333,7 @@ public:
       }
     }
 
-    return vecCore::Blend(condition, sfTh1, sfTh2);
+    return condition ? sfTh1 : sfTh2;
   }
 
   template <typename Real_v>
@@ -356,14 +349,11 @@ public:
    */
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE void DistanceToIn(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-                                            Real_v &distThetaCone1, Real_v &distThetaCone2,
-                                            typename vecCore::Mask_v<Real_v> &intsect1,
-                                            typename vecCore::Mask_v<Real_v> &intsect2) const
+                                            Real_v &distThetaCone1, Real_v &distThetaCone2, bool &intsect1,
+                                            bool &intsect2) const
   {
-
-    using Bool_v = vecCore::Mask_v<Real_v>;
-    Bool_v done(false);
-    Bool_v fal(false);
+    bool done = false;
+    bool fal  = false;
 
     distThetaCone1 = Real_v(kInfLength);
     distThetaCone2 = Real_v(kInfLength);
@@ -384,17 +374,17 @@ public:
       Real_v c  = rho2 - point.z() * point.z() * tanSTheta2;
       Real_v d2 = b * b - a * c;
       // Catch intersection with the tip of the cone even if rounded off
-      vecCore__MaskedAssignFunc(d2, ((Abs(d2) < kTolerance)), Real_v(0.));
+      if (Abs(d2) < kTolerance) d2 = Real_v(0.);
       Real_v aInv = Real_v(1.) / NonZero(a);
 
       if (fSTheta < kHalfPi - halfAngTolerance) {
-        vecCore__MaskedAssignFunc(firstRoot, (d2 > Real_v(-kTolerance)), (-b + Sqrt(Abs(d2))) * aInv);
+        if (d2 > Real_v(-kTolerance)) firstRoot = (-b + Sqrt(Abs(d2))) * aInv;
       } else if (fSTheta > kHalfPi + halfAngTolerance) {
-        vecCore__MaskedAssignFunc(firstRoot, (d2 > Real_v(-kTolerance)), (-b - Sqrt(Abs(d2))) * aInv);
+        if (d2 > Real_v(-kTolerance)) firstRoot = (-b - Sqrt(Abs(d2))) * aInv;
       }
       done |= (Abs(firstRoot) < Real_v(3.) * kTolerance);
-      vecCore__MaskedAssignFunc(firstRoot, ((Abs(firstRoot) < Real_v(3.) * kTolerance)), Real_v(0.));
-      vecCore__MaskedAssignFunc(firstRoot, (!done && (firstRoot < Real_v(0.))), InfinityLength<Real_v>());
+      if (Abs(firstRoot) < Real_v(3.) * kTolerance) firstRoot = Real_v(0.);
+      if (!done && (firstRoot < Real_v(0.))) firstRoot = InfinityLength<Real_v>();
     }
 
     if (fETheta < kPi) {
@@ -404,17 +394,17 @@ public:
       Real_v c  = rho2 - point.z() * point.z() * tanETheta2;
       Real_v d2 = b * b - a * c;
       // Catch intersection with the tip of the cone even if rounded off
-      vecCore__MaskedAssignFunc(d2, ((Abs(d2) < kTolerance)), Real_v(0.));
+      if (Abs(d2) < kTolerance) d2 = Real_v(0.);
       Real_v aInv = Real_v(1.) / NonZero(a);
 
       if (fETheta < kHalfPi - halfAngTolerance) {
-        vecCore__MaskedAssignFunc(secondRoot, (d2 > Real_v(-kTolerance)), (-b - Sqrt(Abs(d2))) * aInv);
+        if (d2 > Real_v(-kTolerance)) secondRoot = (-b - Sqrt(Abs(d2))) * aInv;
       } else if (fETheta > kHalfPi + halfAngTolerance) {
-        vecCore__MaskedAssignFunc(secondRoot, (d2 > Real_v(-kTolerance)), (-b + Sqrt(Abs(d2))) * aInv);
+        if (d2 > Real_v(-kTolerance)) secondRoot = (-b + Sqrt(Abs(d2))) * aInv;
       }
-      vecCore__MaskedAssignFunc(secondRoot, (!done && (Abs(secondRoot) < Real_v(3.) * kTolerance)), Real_v(0.));
+      if (!done && (Abs(secondRoot) < Real_v(3.) * kTolerance)) secondRoot = Real_v(0.);
       done |= (Abs(secondRoot) < Real_v(3.) * kTolerance);
-      vecCore__MaskedAssignFunc(secondRoot, !done && (secondRoot < Real_v(0.)), InfinityLength<Real_v>());
+      if (!done && (secondRoot < Real_v(0.))) secondRoot = InfinityLength<Real_v>();
     }
 
     distThetaCone1 = firstRoot;
@@ -430,7 +420,7 @@ public:
     else if (fSTheta > kHalfPi + halfAngTolerance)
       intsect1 &= zOfIntSecPtCone1 < Real_v(kTolerance);
     else {
-      vecCore__MaskedAssignFunc(distThetaCone1, (dir.z() < Real_v(0.)), -point.z() / dir.z());
+      if (dir.z() < Real_v(0.)) distThetaCone1 = -point.z() / dir.z();
       Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
       intsect1                = Abs(zOfIntSecPtCone1) < kTolerance;
     }
@@ -440,7 +430,7 @@ public:
     else if (fETheta > kHalfPi + halfAngTolerance)
       intsect2 &= zOfIntSecPtCone2 < Real_v(kTolerance);
     else {
-      vecCore__MaskedAssignFunc(distThetaCone2, (dir.z() > Real_v(0.)), -point.z() / dir.z());
+      if (dir.z() > Real_v(0.)) distThetaCone2 = -point.z() / dir.z();
       Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
       intsect2                = Abs(zOfIntSecPtCone2) < kTolerance;
     }
@@ -448,13 +438,9 @@ public:
 
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE void DistanceToOut(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-                                             Real_v &distThetaCone1, Real_v &distThetaCone2,
-                                             typename vecCore::Mask_v<Real_v> &intsect1,
-                                             typename vecCore::Mask_v<Real_v> &intsect2) const
+                                             Real_v &distThetaCone1, Real_v &distThetaCone2, bool &intsect1,
+                                             bool &intsect2) const
   {
-
-    using Bool_v = vecCore::Mask_v<Real_v>;
-
     Real_v inf(kInfLength);
 
     // Real_v firstRoot(kInfLength), secondRoot(kInfLength);
@@ -467,27 +453,23 @@ public:
     Real_v a  = dir.x() * dir.x() + dir.y() * dir.y() - dir.z() * dir.z() * tanSTheta2;
     Real_v c  = rho2 - point.z() * point.z() * tanSTheta2;
     Real_v d2 = b * b - a * c;
-    vecCore__MaskedAssignFunc(d2, d2 < Real_v(0.) && Abs(d2) < kHalfTolerance, Real_v(0.));
-    vecCore__MaskedAssignFunc(firstRoot, (d2 >= Real_v(0.)) && b >= Real_v(0.) && a != Real_v(0.),
-                              ((-b - Sqrt(Abs(d2))) / NonZero(a)));
-    vecCore__MaskedAssignFunc(firstRoot, (d2 >= Real_v(0.)) && b < Real_v(0.), ((c) / NonZero(-b + Sqrt(Abs(d2)))));
-    vecCore__MaskedAssignFunc(firstRoot, firstRoot < Real_v(0.), InfinityLength<Real_v>());
+    if (d2 < Real_v(0.) && Abs(d2) < kHalfTolerance) d2 = Real_v(0.);
+    if ((d2 >= Real_v(0.)) && b >= Real_v(0.) && a != Real_v(0.)) firstRoot = ((-b - Sqrt(Abs(d2))) / NonZero(a));
+    if ((d2 >= Real_v(0.)) && b < Real_v(0.)) firstRoot = ((c) / NonZero(-b + Sqrt(Abs(d2))));
+    if (firstRoot < Real_v(0.)) firstRoot = InfinityLength<Real_v>();
 
     Real_v b2 = point.x() * dir.x() + point.y() * dir.y() - point.z() * dir.z() * tanETheta2;
     Real_v a2 = dir.x() * dir.x() + dir.y() * dir.y() - dir.z() * dir.z() * tanETheta2;
 
     Real_v c2  = point.x() * point.x() + point.y() * point.y() - point.z() * point.z() * tanETheta2;
     Real_v d22 = (b2 * b2) - (a2 * c2);
-    vecCore__MaskedAssignFunc(d22, d22 < Real_v(0.) && Abs(d22) < kHalfTolerance, Real_v(0.));
+    if (d22 < Real_v(0.) && Abs(d22) < kHalfTolerance) d22 = Real_v(0.);
 
-    vecCore__MaskedAssignFunc(secondRoot, (d22 >= Real_v(0.)) && b2 >= Real_v(0.),
-                              ((c2) / NonZero(-b2 - Sqrt(Abs(d22)))));
-    vecCore__MaskedAssignFunc(secondRoot, (d22 >= Real_v(0.)) && b2 < Real_v(0.) && a2 != Real_v(0.),
-                              ((-b2 + Sqrt(Abs(d22))) / NonZero(a2)));
+    if ((d22 >= Real_v(0.)) && b2 >= Real_v(0.)) secondRoot = ((c2) / NonZero(-b2 - Sqrt(Abs(d22))));
+    if ((d22 >= Real_v(0.)) && b2 < Real_v(0.) && a2 != Real_v(0.)) secondRoot = ((-b2 + Sqrt(Abs(d22))) / NonZero(a2));
 
-    vecCore__MaskedAssignFunc(secondRoot, secondRoot < Real_v(0.) && Abs(secondRoot) > kTolerance,
-                              InfinityLength<Real_v>());
-    vecCore__MaskedAssignFunc(secondRoot, Abs(secondRoot) < kTolerance, Real_v(0.));
+    if (secondRoot < Real_v(0.) && Abs(secondRoot) > kTolerance) secondRoot = InfinityLength<Real_v>();
+    if (Abs(secondRoot) < kTolerance) secondRoot = Real_v(0.);
 
     if (fSTheta < kPi / 2 + halfAngTolerance) {
       if (fETheta < kPi / 2 + halfAngTolerance) {
@@ -510,10 +492,12 @@ public:
           if (fSTheta) zs = dirRho2 / NonZero(tanSTheta);
           Real_v ze(kInfLength);
           if (fETheta) ze = dirRho2 / NonZero(tanETheta);
-          Bool_v cond = (point.x() == Real_v(0.) && point.y() == Real_v(0.) && point.z() == Real_v(0.) &&
-                         dir.z() < zs && dir.z() < ze);
-          vecCore__MaskedAssignFunc(distThetaCone1, cond, Real_v(0.));
-          vecCore__MaskedAssignFunc(distThetaCone2, cond, Real_v(0.));
+          bool cond = (point.x() == Real_v(0.) && point.y() == Real_v(0.) && point.z() == Real_v(0.) && dir.z() < zs &&
+                       dir.z() < ze);
+          if (cond) {
+            distThetaCone1 = Real_v(0.);
+            distThetaCone2 = Real_v(0.);
+          }
           intsect1 |= cond;
           intsect2 |= cond;
         }
@@ -523,7 +507,7 @@ public:
       if (fETheta >= kPi / 2 - halfAngTolerance && fETheta <= kPi / 2 + halfAngTolerance) {
         distThetaCone1 = firstRoot;
         distThetaCone2 = inf;
-        vecCore__MaskedAssignFunc(distThetaCone2, (dir.z() < Real_v(0.)), Real_v(-1.) * point.z() / NonZero(dir.z()));
+        if (dir.z() < Real_v(0.)) distThetaCone2 = Real_v(-1.) * point.z() / NonZero(dir.z());
         intsect1 = (d2 >= 0) && (distThetaCone1 != kInfLength) && (dir.z() != Real_v(0.));
         if (intsect1) {
           Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
@@ -539,11 +523,10 @@ public:
       if (fETheta > kPi / 2 + halfAngTolerance) {
         if (fSTheta < fETheta) {
           distThetaCone1 = firstRoot;
-          vecCore__MaskedAssignFunc(secondRoot, (d22 >= Real_v(0.)) && b2 > Real_v(0.) && a2 != Real_v(0.),
-                                    ((-b2 - Sqrt(Abs(d22))) / NonZero(a2)));
-          vecCore__MaskedAssignFunc(secondRoot, (d22 >= Real_v(0.)) && b2 <= Real_v(0.),
-                                    ((c2) / NonZero(-b2 + Sqrt(Abs(d22)))));
-          vecCore__MaskedAssignFunc(secondRoot, secondRoot < Real_v(0.), InfinityLength<Real_v>());
+          if ((d22 >= Real_v(0.)) && b2 > Real_v(0.) && a2 != Real_v(0.))
+            secondRoot = ((-b2 - Sqrt(Abs(d22))) / NonZero(a2));
+          if ((d22 >= Real_v(0.)) && b2 <= Real_v(0.)) secondRoot = ((c2) / NonZero(-b2 + Sqrt(Abs(d22))));
+          if (secondRoot < Real_v(0.)) secondRoot = InfinityLength<Real_v>();
           distThetaCone2 = secondRoot;
           intsect1       = (d2 >= 0) && (distThetaCone1 != kInfLength);
           if (intsect1) {
@@ -562,18 +545,15 @@ public:
     if (fETheta > kPi / 2 + halfAngTolerance) {
       if (fSTheta < fETheta) {
         secondRoot = kInfLength;
-        vecCore__MaskedAssignFunc(secondRoot, (d22 >= Real_v(0.)) && b2 > Real_v(0.) && a2 != Real_v(0.),
-                                  ((-b2 - Sqrt(Abs(d22))) / NonZero(a2)));
-        vecCore__MaskedAssignFunc(secondRoot, (d22 >= Real_v(0.)) && b2 <= Real_v(0.),
-                                  ((c2) / NonZero(-b2 + Sqrt(Abs(d22)))));
+        if ((d22 >= Real_v(0.)) && b2 > Real_v(0.) && a2 != Real_v(0.))
+          secondRoot = ((-b2 - Sqrt(Abs(d22))) / NonZero(a2));
+        if ((d22 >= Real_v(0.)) && b2 <= Real_v(0.)) secondRoot = ((c2) / NonZero(-b2 + Sqrt(Abs(d22))));
         distThetaCone2 = secondRoot;
 
         if (fSTheta > kPi / 2 + halfAngTolerance) {
-          vecCore__MaskedAssignFunc(firstRoot, (d2 >= Real_v(0.)) && b > Real_v(0.),
-                                    ((c) / NonZero(-b - Sqrt(Abs(d2)))));
-          vecCore__MaskedAssignFunc(firstRoot, (d2 >= Real_v(0.)) && b <= Real_v(0.) && a != Real_v(0.),
-                                    ((-b + Sqrt(Abs(d2))) / NonZero(a)));
-          vecCore__MaskedAssignFunc(firstRoot, firstRoot < Real_v(0.), InfinityLength<Real_v>());
+          if ((d2 >= Real_v(0.)) && b > Real_v(0.)) firstRoot = ((c) / NonZero(-b - Sqrt(Abs(d2))));
+          if ((d2 >= Real_v(0.)) && b <= Real_v(0.) && a != Real_v(0.)) firstRoot = ((-b + Sqrt(Abs(d2))) / NonZero(a));
+          if (firstRoot < Real_v(0.)) firstRoot = InfinityLength<Real_v>();
           distThetaCone1 = firstRoot;
           intsect1       = (d2 > 0) && (distThetaCone1 != kInfLength);
           if (intsect1) {
@@ -591,10 +571,12 @@ public:
           if (tanSTheta) zs = -dirRho2 / NonZero(tanSTheta);
           Real_v ze(-kInfLength);
           if (tanETheta) ze = -dirRho2 / NonZero(tanETheta);
-          Bool_v cond = (point.x() == Real_v(0.) && point.y() == Real_v(0.) && point.z() == Real_v(0.) &&
-                         dir.z() > zs && dir.z() > ze);
-          vecCore__MaskedAssignFunc(distThetaCone1, cond, Real_v(0.));
-          vecCore__MaskedAssignFunc(distThetaCone2, cond, Real_v(0.));
+          bool cond = (point.x() == Real_v(0.) && point.y() == Real_v(0.) && point.z() == Real_v(0.) && dir.z() > zs &&
+                       dir.z() > ze);
+          if (cond) {
+            distThetaCone1 = Real_v(0.);
+            distThetaCone2 = Real_v(0.);
+          }
           intsect1 |= cond;
           intsect2 |= cond;
         }
@@ -605,7 +587,7 @@ public:
     if (fSTheta >= kPi / 2 - halfAngTolerance && fSTheta <= kPi / 2 + halfAngTolerance) {
       distThetaCone2 = secondRoot;
       distThetaCone1 = kInfLength;
-      vecCore__MaskedAssignFunc(distThetaCone1, (dir.z() > Real_v(0.)), Real_v(-1.) * point.z() / NonZero(dir.z()));
+      if (dir.z() > Real_v(0.)) distThetaCone1 = Real_v(-1.) * point.z() / NonZero(dir.z());
       intsect1 = (distThetaCone1 != kInfLength) && (dir.z() != Real_v(0.));
       if (intsect1) {
         Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
@@ -621,24 +603,21 @@ public:
 
   // This could be useful in case somebody just want to check whether point is completely inside ThetaRange
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> IsCompletelyInside(Vector3D<Real_v> const &localPoint) const
+  VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(Vector3D<Real_v> const &localPoint) const
   {
+    Real_v rho          = Sqrt(localPoint.Mag2() - (localPoint.z() * localPoint.z()));
+    Real_v cone1Radius  = Abs(localPoint.z() * tanSTheta);
+    Real_v cone2Radius  = Abs(localPoint.z() * tanETheta);
+    bool isPointOnZAxis = localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
 
-    using Bool_v       = vecCore::Mask_v<Real_v>;
-    Real_v rho         = Sqrt(localPoint.Mag2() - (localPoint.z() * localPoint.z()));
-    Real_v cone1Radius = Abs(localPoint.z() * tanSTheta);
-    Real_v cone2Radius = Abs(localPoint.z() * tanETheta);
-    Bool_v isPointOnZAxis =
-        localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
-
-    Bool_v isPointOnXYPlane =
+    bool isPointOnXYPlane =
         localPoint.z() == Real_v(0.) && (localPoint.x() != Real_v(0.) || localPoint.y() != Real_v(0.));
 
     Real_v startTheta(fSTheta), endTheta(fETheta);
 
-    Bool_v completelyinside = (isPointOnZAxis && ((startTheta == Real_v(0.) && endTheta == kPi) ||
-                                                  (localPoint.z() > Real_v(0.) && startTheta == Real_v(0.)) ||
-                                                  (localPoint.z() < Real_v(0.) && endTheta == kPi)));
+    bool completelyinside = (isPointOnZAxis && ((startTheta == Real_v(0.) && endTheta == kPi) ||
+                                                (localPoint.z() > Real_v(0.) && startTheta == Real_v(0.)) ||
+                                                (localPoint.z() < Real_v(0.) && endTheta == kPi)));
 
     completelyinside |=
         (!completelyinside && (isPointOnXYPlane && (startTheta < Real_v(kHalfPi) && endTheta > Real_v(kHalfPi) &&
@@ -652,10 +631,9 @@ public:
           Real_v tolAngMax = cone2Radius - Real_v(2 * kAngTolerance * 10.);
 
           completelyinside |=
-              (!completelyinside &&
-               (((rho <= tolAngMax) && (rho >= tolAngMin) && (localPoint.z() > Real_v(0.)) &&
-                 Bool_v(fSTheta != Real_v(0.))) ||
-                ((rho <= tolAngMax) && Bool_v(fSTheta == Real_v(0.)) && (localPoint.z() > Real_v(0.)))));
+              (!completelyinside && (((rho <= tolAngMax) && (rho >= tolAngMin) && (localPoint.z() > Real_v(0.)) &&
+                                      (fSTheta != Real_v(0.))) ||
+                                     ((rho <= tolAngMax) && (fSTheta == Real_v(0.)) && (localPoint.z() > Real_v(0.)))));
         }
       }
 
@@ -688,8 +666,8 @@ public:
 
           completelyinside |=
               (!completelyinside &&
-               (((rho <= tolAngMin) && (rho >= tolAngMax) && (localPoint.z() < Real_v(0.)) && Bool_v(fETheta != kPi)) ||
-                ((rho <= tolAngMin) && (localPoint.z() < Real_v(0.)) && Bool_v(fETheta == kPi))));
+               (((rho <= tolAngMin) && (rho >= tolAngMax) && (localPoint.z() < Real_v(0.)) && (fETheta != kPi)) ||
+                ((rho <= tolAngMin) && (localPoint.z() < Real_v(0.)) && (fETheta == kPi))));
         }
       }
     }
@@ -698,32 +676,29 @@ public:
 
   // This could be useful in case somebody just want to check whether point is completely outside ThetaRange
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE typename vecCore::Mask_v<Real_v> IsCompletelyOutside(Vector3D<Real_v> const &localPoint) const
+  VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(Vector3D<Real_v> const &localPoint) const
   {
+    Real_v diff         = localPoint.Perp2();
+    Real_v rho          = Sqrt(diff);
+    Real_v cone1Radius  = Abs(localPoint.z() * tanSTheta);
+    Real_v cone2Radius  = Abs(localPoint.z() * tanETheta);
+    bool isPointOnZAxis = localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
 
-    using Bool_v       = vecCore::Mask_v<Real_v>;
-    Real_v diff        = localPoint.Perp2();
-    Real_v rho         = Sqrt(diff);
-    Real_v cone1Radius = Abs(localPoint.z() * tanSTheta);
-    Real_v cone2Radius = Abs(localPoint.z() * tanETheta);
-    Bool_v isPointOnZAxis =
-        localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
-
-    Bool_v isPointOnXYPlane =
+    bool isPointOnXYPlane =
         localPoint.z() == Real_v(0.) && (localPoint.x() != Real_v(0.) || localPoint.y() != Real_v(0.));
 
     // Real_v startTheta(fSTheta), endTheta(fETheta);
 
-    Bool_v completelyoutside = (isPointOnZAxis && ((Bool_v(fSTheta != Real_v(0.)) && Bool_v(fETheta != kPi)) ||
-                                                   (localPoint.z() > Real_v(0.) && Bool_v(fSTheta != Real_v(0.))) ||
-                                                   (localPoint.z() < Real_v(0.) && Bool_v(fETheta != kPi))));
+    bool completelyoutside = (isPointOnZAxis && (((fSTheta != Real_v(0.)) && (fETheta != kPi)) ||
+                                                 (localPoint.z() > Real_v(0.) && (fSTheta != Real_v(0.))) ||
+                                                 (localPoint.z() < Real_v(0.) && (fETheta != kPi))));
 
     completelyoutside |=
         (!completelyoutside &&
-         (isPointOnXYPlane && Bool_v(((fSTheta < kHalfPi) && (fETheta < kHalfPi) &&
-                                      ((kHalfPi - fSTheta) > kAngTolerance) && ((kHalfPi - fETheta) > kTolerance)) ||
-                                     ((fSTheta > kHalfPi && fETheta > kHalfPi) &&
-                                      ((fSTheta - kHalfPi) > kAngTolerance) && ((fETheta - kHalfPi) > kTolerance)))));
+         (isPointOnXYPlane && (((fSTheta < kHalfPi) && (fETheta < kHalfPi) && ((kHalfPi - fSTheta) > kAngTolerance) &&
+                                ((kHalfPi - fETheta) > kTolerance)) ||
+                               ((fSTheta > kHalfPi && fETheta > kHalfPi) && ((fSTheta - kHalfPi) > kAngTolerance) &&
+                                ((fETheta - kHalfPi) > kTolerance)))));
 
     if (fSTheta < kHalfPi + halfAngTolerance) {
       if (fETheta < kHalfPi + halfAngTolerance) {
@@ -775,9 +750,8 @@ public:
   }
 
   template <typename Real_v, bool ForInside>
-  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(
-      Vector3D<Real_v> const &localPoint, typename vecCore::Mask_v<Real_v> &completelyinside,
-      typename vecCore::Mask_v<Real_v> &completelyoutside) const
+  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Real_v> const &localPoint,
+                                                                 bool &completelyinside, bool &completelyoutside) const
   {
     if (ForInside) completelyinside = IsCompletelyInside<Real_v>(localPoint);
 
@@ -788,4 +762,4 @@ public:
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
-#endif /* VECGEOM_VOLUMES_THETACONE_H_ */
+#endif /* VECGEOM_VOLUMES_THETACONE_EVOLUTION_H_ */

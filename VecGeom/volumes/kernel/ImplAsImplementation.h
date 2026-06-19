@@ -21,14 +21,14 @@ struct IndirectImplementation {
   using UnplacedStruct_t = typename DispatchingImplementation::UnplacedStruct_t;
   using UnplacedVolume_t = UnplVol_t;
 
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &s,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
     DispatchingImplementation::template Contains<>(s, point, inside);
   }
 
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &s,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
@@ -68,10 +68,11 @@ struct IndirectImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(
-      UnplacedStruct_t const &s, Vector3D<Real_v> const &point, typename vecCore::Mask_v<Real_v> &valid)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(UnplacedStruct_t const &s,
+                                                                                    Vector3D<Real_v> const &point,
+                                                                                    bool &valid)
   {
-    DispatchingImplementation::template NormalKernel<>(s, point, valid);
+    return DispatchingImplementation::template NormalKernel<Real_v>(s, point, valid);
   }
 };
 

@@ -238,14 +238,12 @@ struct TrdImplementation {
 
   /// @brief Tests whether a local point is inside or on the unplaced Trd.
   /// @tparam Real_v Scalar floating-point type.
-  /// @tparam Bool_t Boolean result type.
   /// @param trd Trd data structure with cached geometric coefficients.
   /// @param point Query point in the Trd local frame.
   /// @param inside Output containment flag, true for inside or surface points.
-  template <typename Real_v, typename Bool_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void UnplacedContains(UnplacedStruct_t const &trd,
-                                                                            Vector3D<Real_v> const &point,
-                                                                            Bool_t &inside)
+                                                                            Vector3D<Real_v> const &point, bool &inside)
   {
 
     bool unused(false);
@@ -256,13 +254,12 @@ struct TrdImplementation {
 
   /// @brief Tests whether a local point is inside or on the placed Trd.
   /// @tparam Real_v Scalar floating-point type.
-  /// @tparam Bool_t Boolean result type.
   /// @param trd Trd data structure with cached geometric coefficients.
   /// @param point Query point in the Trd local frame.
   /// @param inside Output containment flag, true for inside or surface points.
-  template <typename Real_v, typename Bool_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &trd,
-                                                                    Vector3D<Real_v> const &point, Bool_t &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
 
     bool unused(false);
@@ -273,11 +270,10 @@ struct TrdImplementation {
 
   /// @brief Classifies a local point as inside, outside, or surface.
   /// @tparam Real_v Scalar floating-point type.
-  /// @tparam Inside_t Integral inside-code result type.
   /// @param trd Trd data structure with cached geometric coefficients.
   /// @param point Query point in the Trd local frame.
   /// @param inside Output classification using `EInside` values.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &trd,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

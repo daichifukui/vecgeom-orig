@@ -161,7 +161,7 @@ struct PolyconeImplementation {
    * Shared section planes are resolved at the polycone level before mapping the
    * result to `EInside`.
    */
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &polycone,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

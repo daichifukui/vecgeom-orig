@@ -8,6 +8,7 @@
 #ifndef NAVIGATION_VOXELSAFETYESTIMATOR_H_
 #define NAVIGATION_VOXELSAFETYESTIMATOR_H_
 
+#include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/navigation/VSafetyEstimator.h"
 #include "VecGeom/management/FlatVoxelManager.h"
 #include <cmath>
@@ -27,7 +28,7 @@ private:
   {
   }
 
-  // convert index to physical daugher
+  // convert index to physical daughter
   VPlacedVolume const *LookupDaughter(LogicalVolume const *lvol, int id) const
   {
     VECGEOM_VALIDATE(id >= 0, << "access with negative index");
@@ -106,9 +107,9 @@ public:
       auto voxelHashMap = structure->fVoxelToCandidate;
       if (voxelHashMap == nullptr) {
         std::cerr << "ERROR> VoxelSafetyEstimator::ComputeSafetyForLocalPoint call# " << counter
-                  << " no structure VoxelToCandidate structure found for volume "
-                  << " phys: " << pvol->GetName() << "  physvol id = " << pvol->id() << " log : " << lvol->GetName()
-                  << "  log vol id = " << lvol->id() << std::endl;
+                  << " no structure VoxelToCandidate structure found for volume " << " phys: " << pvol->GetName()
+                  << "  physvol id = " << pvol->id() << " log : " << lvol->GetName() << "  log vol id = " << lvol->id()
+                  << std::endl;
         return 0.0;
       }
       safetycandidates = voxelHashMap->getProperties(lp, length);

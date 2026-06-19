@@ -12,6 +12,7 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/management/ABBoxImplementation.h"
 
 #include "TessellatedImplementation.h"
 #include "SExtruImplementation.h"
@@ -70,18 +71,17 @@ struct ExtrudedImplementation {
   /// per-section path promotes points on the first or last z section to
   /// `kSurface` when they are within tolerance of the section plane.
   /// @tparam Real_v Floating-point scalar type.
-  /// @tparam Inside_t Integer-like type used for `EInside` values.
   /// @param extruded Runtime extruded data.
   /// @param point Local point to classify.
   /// @param[out] inside Set to `kInside`, `kOutside`, or `kSurface`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &extruded,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
     inside = EInside::kOutside;
 
     if (extruded.fIsSxtru) {
-      SExtruImplementation::Inside<Real_v, Inside_t>(extruded.fSxtruHelper, point, inside);
+      SExtruImplementation::Inside<Real_v>(extruded.fSxtruHelper, point, inside);
       return;
     }
 
@@ -104,7 +104,7 @@ struct ExtrudedImplementation {
       return;
     }
 #endif
-    TessellatedImplementation::Inside<Real_v, Inside_t>(extruded.fTslRuntimeHelper, point, inside);
+    TessellatedImplementation::Inside<Real_v>(extruded.fTslRuntimeHelper, point, inside);
   }
 
   /// @brief Compute distance from an outside or surface point to enter the solid.
@@ -134,9 +134,9 @@ struct ExtrudedImplementation {
       sign[0]  = invdir.x() < 0;
       sign[1]  = invdir.y() < 0;
       sign[2]  = invdir.z() < 0;
-      distance = BoxImplementation::IntersectCachedKernel2<Real_v, Real_v>(&extruded.fTslRuntimeHelper.fMinExtent,
-                                                                           point, invdir, sign.x(), sign.y(), sign.z(),
-                                                                           -kTolerance, InfinityLength<Real_v>());
+      distance = ABBoxImplementation::IntersectCachedKernel2<Real_v, Real_v>(
+          &extruded.fTslRuntimeHelper.fMinExtent, point, invdir, sign.x(), sign.y(), sign.z(), -kTolerance,
+          InfinityLength<Real_v>());
       if (distance >= stepMax) return;
 
       // Perform explicit Inside check to detect wrong side points. This impacts

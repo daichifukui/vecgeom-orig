@@ -56,7 +56,7 @@ struct HalfSpaceImplementation {
   /// @param halfspace Plane data with normalized outward normal.
   /// @param point Query point in local coordinates.
   /// @param[out] inside `kInside`, `kSurface`, or `kOutside`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &halfspace,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {

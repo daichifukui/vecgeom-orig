@@ -45,9 +45,9 @@ struct EllipsoidImplementation {
   /// @param ellipsoid Cached unplaced ellipsoid data.
   /// @param point Point in the local solid frame.
   /// @param inside Output flag set to true unless the point is outside.
-  template <typename Real_v, typename Bool_v>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &ellipsoid,
-                                                                    Vector3D<Real_v> const &point, Bool_v &inside)
+                                                                    Vector3D<Real_v> const &point, bool &inside)
   {
     bool unused(false), outside(false);
     GenericKernelForContainsAndInside<Real_v, false>(ellipsoid, point, unused, outside);
@@ -58,7 +58,7 @@ struct EllipsoidImplementation {
   /// @param ellipsoid Cached unplaced ellipsoid data.
   /// @param point Point in the local solid frame.
   /// @param inside Output classification as `EInside`.
-  template <typename Real_v, typename Inside_t>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &ellipsoid,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
