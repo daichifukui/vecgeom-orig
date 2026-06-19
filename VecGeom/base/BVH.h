@@ -327,7 +327,7 @@ public:
 
   /*
    * BVH::Intersect() intersects the BVH with a ray and calls a user-defined hook when intersecting
-   * leaf nodes. Intersection tests is done no futher than `step` or when the user hook returns true.
+   * leaf nodes. Intersection tests is done no further than `step` or when the user hook returns true.
    * TODO: ability to provide external stack
    */
   template <bool check_leaf_bb = true, typename Real_i, typename leaf_function, typename inner_function = IgnoreArgs>
@@ -416,19 +416,19 @@ public:
   }
 
   /**
-   * Compute safety against children of the root element associated with the BVH.
+   * Compute safety against primitive candidates stored in this BVH.
    * @param[in] localpoint Point in the local coordinates of the root element.
    * @param[in] safety Maximum safety. Elements further than this are not checked.
-   * @param[in] limit Do not call the primitive safety if farther than this value
-   * @returns Minimum between safety to the closest child of root element and input @p safety.
-   */
-  /*
-   * BVH::ComputeSafety is very similar to CheckDaughterIntersections regarding traversal of the tree, but
-   * it computes only the safety instead of the intersection using a ray, so the logic is a bit simpler.
+   * @param[in] limit Do not call the primitive safety if farther than this value.
+   * @param[in] min_valid_safety Ignore primitive safeties below this value. The default keeps
+   *   negative SafetyToIn values, as needed by the solid model. The surface model requires this parameter to discard
+   *   wrong-side surface candidates.
+   * @returns Minimum between the accepted primitive safeties and input @p safety.
    */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE Precision ComputeSafety(Vector3D<Precision> localpoint, Precision safety,
-                                                  Precision limit = InfinityLength<Precision>()) const
+                                                  Precision limit            = InfinityLength<Precision>(),
+                                                  Precision min_valid_safety = -InfinityLength<Precision>()) const
   {
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
     stack[0] = 0;
@@ -440,35 +440,36 @@ public:
       if (fNodes[id].SafetySqr(localpoint) > safety * safety) continue;
 
       if (fNChild[id] >= 0) {
+        // Leaf node: fNChild stores the number of primitive volumes/surfaces.
         for (int i = 0; i < fNChild[id]; ++i) {
           const int prim = fPrimId[fOffset[id] + i];
           if (fAABBs[prim].Safety(localpoint) < safety) {
             auto safety_leaf = fAABBs[prim].Safety(localpoint);
             // If the distance to the current node is larger than the safety we can ignore it
             if (safety_leaf >= safety) continue;
-            // Don't check daughters if the safety is larger than the accuracy limit
+            // Don't check primitives if the safety is larger than the accuracy limit
             if (safety_leaf > limit) {
               safety = safety_leaf;
               continue;
             }
             const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
-            // FIXME: A check for negative distances is needed for using the BVH with surfaces,
-            // however, it causes unexpected navigation issues with solids
-            // if (dist > -vecgeom::kToleranceDist<Precision>) {
-            if (dist < safety) safety = dist;
-            // }
+            if (dist > min_valid_safety && dist < safety) safety = dist;
           }
         }
       } else {
+        // Inner BVH node. Leaf nodes have fNChild[id] >= 0; inner nodes use heap indexing.
         const unsigned int childL = 2 * id + 1;
         const unsigned int childR = 2 * id + 2;
 
+        // Safety to a child AABB is a lower bound for every primitive below that child.
+        // If it is already larger than the best safety, the whole subtree can be skipped.
         const Real_t safetyL = fNodes[childL].Safety(localpoint);
         const Real_t safetyR = fNodes[childR].Safety(localpoint);
 
         const bool traverseL = safetyL < safety;
         const bool traverseR = safetyR < safety;
 
+        // The stack is LIFO, reducing the number of candidate checks
         if (safetyR < safetyL) {
           if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
