@@ -32,6 +32,13 @@ Boxes_t MakeABBoxes_linear(int N)
 
 BVH<float> const *CreateBVHStructure(Boxes_t boxes, size_t N) { return new BVH<float>(0, boxes, N); }
 
+struct SignedSafetyNavigator {
+  static Precision CandidateSafetyToIn(int, int index, Vector3D<Precision>)
+  {
+    return index == 0 ? Precision(-2.) : Precision(3.);
+  }
+};
+
 void QueryStructure(BVH<float> const &bvh)
 {
   // testing the looper + correct intersection by calculating
@@ -147,6 +154,21 @@ void QueryStructure(BVH<float> const &bvh)
   }
 }
 
+void TestSafetyContracts()
+{
+  auto structure = CreateBVHStructure(MakeABBoxes_linear(2), 2);
+  Vector3D<Precision> point(0., 0., 0.);
+
+  auto solidSafety = structure->ComputeSafety<SignedSafetyNavigator>(point, Precision(10.), Precision(10.));
+  VECGEOM_ASSERT(std::abs(solidSafety + Precision(2.)) < Precision(1.e-6));
+
+  auto surfaceSafety = structure->ComputeSafety<SignedSafetyNavigator>(point, Precision(10.), Precision(10.),
+                                                                       -vecgeom::kToleranceDist<Precision>);
+  VECGEOM_ASSERT(std::abs(surfaceSafety - Precision(3.)) < Precision(1.e-6));
+
+  delete structure;
+}
+
 void TestPriorityQueue()
 {
   vecgeom::PriorityQueue<int, float> pq;
@@ -180,6 +202,7 @@ int main()
   }
 
   TestPriorityQueue();
+  TestSafetyContracts();
 
   std::cout << "test passed\n";
   return 0;

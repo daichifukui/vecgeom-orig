@@ -230,7 +230,8 @@ public:
   template <typename BVH_t>
   VECCORE_ATT_HOST_DEVICE static double TestBVHComputeSafety(BVH_t &bvh, Vector3D<Real_t> &localpoint, Real_t safety)
   {
-    return bvh.template ComputeSafety<BVHSurfNavigator>(localpoint, safety);
+    return bvh.template ComputeSafety<BVHSurfNavigator>(localpoint, safety, vecgeom::InfinityLength<Precision>(),
+                                                        -vecgeom::kToleranceDist<Precision>);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -255,7 +256,8 @@ public:
     in_state.TopMatrix(lv_trans);
     auto localpoint = lv_trans.Transform(point);
 
-    auto safety = bvh.template ComputeSafety<BVHSurfNavigator<Real_t>>(localpoint, limit);
+    auto safety = bvh.template ComputeSafety<BVHSurfNavigator<Real_t>>(
+        localpoint, limit, vecgeom::InfinityLength<Precision>(), -vecgeom::kToleranceDist<Precision>);
     // Safety is rounded from float, so round down with float relative tolerance
     safety = vecgeom::MakeMinusTolerantRel<float>(safety);
     return static_cast<Real_t>(safety);
