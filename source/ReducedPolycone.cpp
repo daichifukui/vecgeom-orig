@@ -93,7 +93,6 @@ bool ReducedPolycone::GetLineIntersection(Precision p0_x, Precision p0_y, Precis
                                           Precision p2_x, Precision p2_y, Precision p3_x, Precision p3_y,
                                           Precision *i_x, Precision *i_y)
 {
-  using vecCore::math::Abs;
   Precision s1_x, s1_y, s2_x, s2_y;
   s1_x = p1_x - p0_x;
   s1_y = p1_y - p0_y;

@@ -123,7 +123,7 @@ public:
       lensq = (fFacets[ifacet]->fCenter - clcenter).Mag2();
       if (lensq > dmax) dmax = lensq;
     }
-    T dispersion = vecCore::math::Sqrt(dmax / maxsize);
+    T dispersion = Sqrt(dmax / maxsize);
 
     // Compute number of distinct facets
     nfacets = 0;
@@ -376,8 +376,8 @@ public:
     const Real_v dist = -pdist / NonZero(proj);
     vecCore__MaskedAssignFunc(dmin, from_outside, dist);
     vecCore__MaskedAssignFunc(dmax, from_inside, dist);
-    distance = vecCore::math::Max(distance, vecCore::ReduceMax(dmin));
-    limit    = vecCore::math::Min(limit, vecCore::ReduceMin(dmax));
+    distance = Max(distance, vecCore::ReduceMax(dmin));
+    limit    = Min(limit, vecCore::ReduceMin(dmax));
 
     // if (distance < limit - kTolerance) return true;
     // distance = InfinityLength<T>();
@@ -473,8 +473,6 @@ public:
     using Bool_v = vecCore::Mask<Real_v>;
     using vecCore::ReduceMax;
     using vecCore::ReduceMin;
-    using vecCore::math::Max;
-    using vecCore::math::Min;
 
     // Direction projected to all facets
     Real_v projdir_v   = NonZero(direction.Dot(fNormals));

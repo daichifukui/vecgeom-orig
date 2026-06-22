@@ -119,7 +119,7 @@ struct FSlocatorB {
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  int GetCSindex() const { return vecCore::math::Abs(common_id); }
+  int GetCSindex() const { return vecgeom::Abs(common_id); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -201,7 +201,7 @@ enum AxisType : char {
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE bool ApproxEqual(Real_t t1, Real_t t2)
 {
-  return std::abs(t1 - t2) <= vecgeom::kToleranceDist<Real_t>;
+  return vecgeom::Abs(t1 - t2) <= vecgeom::kToleranceDist<Real_t>;
 }
 
 template <typename Real_t>
@@ -227,7 +227,7 @@ bool ApproxEqualTransformation(const vecgeom::Transformation3DMP<Real_t> &t1,
 }
 
 /// @brief Truncate a value to as many significant digits as a given tolerance.
-///  For example, if the tolerance is 1e-9, truncate the vlaue to 9 significant digits
+///  For example, if the tolerance is 1e-9, truncate the value to 9 significant digits
 /// @tparam Real_t Precision type
 /// @param x Value to truncate
 /// @param tolerance Tolerance with as many significant digits as the truncation result
@@ -235,7 +235,7 @@ bool ApproxEqualTransformation(const vecgeom::Transformation3DMP<Real_t> &t1,
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE Real_t TruncateValue(Real_t x, Real_t tolerance = vecgeom::kToleranceDist<Real_t>())
 {
-  auto div = std::abs(x);
+  auto div = vecgeom::Abs(x);
   while (int(div) > 0) {
     div /= 10;
     tolerance *= 10;
@@ -251,7 +251,7 @@ VECCORE_ATT_HOST_DEVICE Real_t TruncateValue(Real_t x, Real_t tolerance = vecgeo
 template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE Real_t RoundingError(Real_t x, Real_t tolerance = vecgeom::kToleranceDist<Real_t>())
 {
-  auto div = std::abs(x);
+  auto div = vecgeom::Abs(x);
   while (int(div) > 0) {
     div /= 10;
     tolerance *= 10;
@@ -279,7 +279,7 @@ VECCORE_ATT_HOST_DEVICE auto DistanceToSegmentSquared(Point const &p, Point cons
 
 /// @brief Helper for dividing a side in equal slices along one axis, keeping frame candidates in each slice
 /// @details The range given by the side extent is divided in equal slices along an axis. Each
-///          slice intersects a number of frames. The slice is found besed on the crossing point, then the full
+///          slice intersects a number of frames. The slice is found based on the crossing point, then the full
 ///          frame loops are reduced to the list of candidates in that slice.
 template <typename Real_t>
 struct SideDivision {
@@ -351,48 +351,48 @@ struct SideDivision {
     case kXY: {
       int ind1     = (corner1[0] - fStartU) / fStepU;
       int ind2     = (corner2[0] - fStartU) / fStepU;
-      int indmin   = std::min(ind1, ind2);
-      int indmax   = std::max(ind1, ind2);
-      u1           = std::max(indmin, 0);
-      u2           = std::min(indmax, fNslicesU - 1);
+      int indmin   = vecgeom::Min(ind1, ind2);
+      int indmax   = vecgeom::Max(ind1, ind2);
+      u1           = vecgeom::Max(indmin, 0);
+      u2           = vecgeom::Min(indmax, fNslicesU - 1);
       int nslicesx = u2 - u1 + 1;
-      nslicesx     = std::max(nslicesx, 0);
+      nslicesx     = vecgeom::Max(nslicesx, 0);
       ind1         = (corner1[1] - fStartV) / fStepV;
       ind2         = (corner2[1] - fStartV) / fStepV;
-      indmin       = std::min(ind1, ind2);
-      indmax       = std::max(ind1, ind2);
-      v1           = std::max(indmin, 0);
-      v2           = std::min(indmax, fNslicesV - 1);
+      indmin       = vecgeom::Min(ind1, ind2);
+      indmax       = vecgeom::Max(ind1, ind2);
+      v1           = vecgeom::Max(indmin, 0);
+      v2           = vecgeom::Min(indmax, fNslicesV - 1);
       int nslicesy = v2 - v1 + 1;
-      nslicesy     = std::max(nslicesy, 0);
+      nslicesy     = vecgeom::Max(nslicesy, 0);
       return (nslicesx * nslicesy);
     }
     case AxisType::kR: {
-      auto rmax  = std::max(corner1.Perp(), corner2.Perp());
+      auto rmax  = vecgeom::Max(corner1.Perp(), corner2.Perp());
       u1         = 0;
       int indmax = (rmax - fStartU) / fStepU;
-      u2         = std::min(indmax, fNslices - 1);
+      u2         = vecgeom::Min(indmax, fNslices - 1);
       return (u2 + 1);
     }
     case AxisType::kPhi: {
       int ind1    = (corner1.Phi() - fStartU) / fStepU;
       int ind2    = (corner2.Phi() - fStartU) / fStepU;
-      int indmin  = std::min(ind1, ind2);
-      int indmax  = std::max(ind1, ind2);
-      u1          = std::max(indmin, 0);
-      u2          = std::min(indmax, fNslices - 1);
+      int indmin  = vecgeom::Min(ind1, ind2);
+      int indmax  = vecgeom::Max(ind1, ind2);
+      u1          = vecgeom::Max(indmin, 0);
+      u2          = vecgeom::Min(indmax, fNslices - 1);
       int nslices = u2 - u1 + 1;
-      return std::max(nslices, 0);
+      return vecgeom::Max(nslices, 0);
     }
     default:
       int ind1    = (corner1[fAxis] - fStartU) / fStepU;
       int ind2    = (corner2[fAxis] - fStartU) / fStepU;
-      int indmin  = std::min(ind1, ind2);
-      int indmax  = std::max(ind1, ind2);
-      u1          = std::max(indmin, 0);
-      u2          = std::min(indmax, fNslices - 1);
+      int indmin  = vecgeom::Min(ind1, ind2);
+      int indmax  = vecgeom::Max(ind1, ind2);
+      u1          = vecgeom::Max(indmin, 0);
+      u2          = vecgeom::Min(indmax, fNslices - 1);
       int nslices = u2 - u1 + 1;
-      return std::max(nslices, 0);
+      return vecgeom::Max(nslices, 0);
     }
   }
 };
@@ -429,8 +429,8 @@ struct AngleInterval {
     // Move the interval right until not smaller than this one
     while (other_moved < *this)
       other_moved = other_moved.Next();
-    bool equal = vecCore::math::Abs(range[0] - other_moved.range[0]) < vecgeom::kToleranceStrict<Real_t> &&
-                 vecCore::math::Abs(range[1] - other_moved.range[1]) < vecgeom::kToleranceStrict<Real_t>;
+    bool equal = vecgeom::Abs(range[0] - other_moved.range[0]) < vecgeom::kToleranceStrict<Real_t> &&
+                 vecgeom::Abs(range[1] - other_moved.range[1]) < vecgeom::kToleranceStrict<Real_t>;
     return equal;
   }
   bool operator!=(AngleInterval const &other) { return !operator==(other); }
@@ -440,8 +440,8 @@ struct AngleInterval {
   // Normalize the angle such that start is in [0, 2*pi) and end >= start
   void Normalize()
   {
-    range[0] = std::fmod(range[0], vecgeom::kTwoPi) + vecgeom::kTwoPi * (range[0] < Real_t(0));
-    range[1] = std::fmod(range[1], vecgeom::kTwoPi) + vecgeom::kTwoPi * (range[1] < Real_t(0));
+    range[0] = vecgeom::Fmod(range[0], vecgeom::kTwoPi) + vecgeom::kTwoPi * (range[0] < Real_t(0));
+    range[1] = vecgeom::Fmod(range[1], vecgeom::kTwoPi) + vecgeom::kTwoPi * (range[1] < Real_t(0));
     range[1] += vecgeom::kTwoPi * (range[1] - range[0] < vecgeom::kToleranceStrict<Real_t>);
   }
 
@@ -462,8 +462,7 @@ struct AngleInterval {
       other_moved = other_moved.Next();
     // No either the moved interval is larger or it overlaps
     if (other_moved > *this) return AngleInterval(Real_t(0), Real_t(0), false);
-    return AngleInterval(vecCore::math::Max(range[0], other_moved.range[0]),
-                         vecCore::math::Min(range[1], other_moved.range[1]));
+    return AngleInterval(vecgeom::Max(range[0], other_moved.range[0]), vecgeom::Min(range[1], other_moved.range[1]));
   }
 };
 
@@ -509,7 +508,7 @@ struct Segment2D {
       return SegmentIntersect::kNoIntersect;
     }
     // There is a point on the segment closest to the center (no degen here)
-    auto saf = std::abs(v1.CrossZ(fV)) / fV.Mag();
+    auto saf = vecgeom::Abs(v1.CrossZ(fV)) / fV.Mag();
     if (saf > vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR)) return SegmentIntersect::kNoIntersect;
     // The closest point is inside the circle
     inside1 = v1.Mag() < vecgeom::MakeMinusTolerant<true, Real_t>(circle.fR);
@@ -520,15 +519,15 @@ struct Segment2D {
 
   bool BoundingBoxOverlap(Segment2D<Real_t> const &other) const
   {
-    Real_t min_x1 = std::min(fP1.x(), fP2.x());
-    Real_t max_x1 = std::max(fP1.x(), fP2.x());
-    Real_t min_y1 = std::min(fP1.y(), fP2.y());
-    Real_t max_y1 = std::max(fP1.y(), fP2.y());
+    Real_t min_x1 = vecgeom::Min(fP1.x(), fP2.x());
+    Real_t max_x1 = vecgeom::Max(fP1.x(), fP2.x());
+    Real_t min_y1 = vecgeom::Min(fP1.y(), fP2.y());
+    Real_t max_y1 = vecgeom::Max(fP1.y(), fP2.y());
 
-    Real_t min_x2 = std::min(other.fP1.x(), other.fP2.x());
-    Real_t max_x2 = std::max(other.fP1.x(), other.fP2.x());
-    Real_t min_y2 = std::min(other.fP1.y(), other.fP2.y());
-    Real_t max_y2 = std::max(other.fP1.y(), other.fP2.y());
+    Real_t min_x2 = vecgeom::Min(other.fP1.x(), other.fP2.x());
+    Real_t max_x2 = vecgeom::Max(other.fP1.x(), other.fP2.x());
+    Real_t min_y2 = vecgeom::Min(other.fP1.y(), other.fP2.y());
+    Real_t max_y2 = vecgeom::Max(other.fP1.y(), other.fP2.y());
 
     return !(max_x1 - min_x2 < vecgeom::kToleranceDist<Real_t> || max_x2 - min_x1 < vecgeom::kToleranceDist<Real_t> ||
              max_y1 - min_y2 < vecgeom::kToleranceDist<Real_t> || max_y2 - min_y1 < vecgeom::kToleranceDist<Real_t>);
@@ -547,9 +546,9 @@ struct Segment2D {
     auto norm = fV.CrossZ(other.fV);
     auto l1   = fV.Length();
     auto l2   = other.fV.Length();
-    if (std::abs(norm) < 2. * vecCore::math::Max(l1, l2) * vecgeom::kToleranceDist<Real_t>) {
+    if (vecgeom::Abs(norm) < 2. * vecgeom::Max(l1, l2) * vecgeom::kToleranceDist<Real_t>) {
       // the segments are parallel, but how far
-      if (std::abs(s / other.fV.Length()) < vecgeom::kToleranceDist<Real_t>) {
+      if (vecgeom::Abs(s / other.fV.Length()) < vecgeom::kToleranceDist<Real_t>) {
         // the segments are colinear -> compute intersection distances with other segment ends
         auto inv_vsq = l1 / fV.Dot(fV);
         auto t1      = inv_vsq * fV.Dot(v12);
@@ -557,8 +556,8 @@ struct Segment2D {
         if (t1 > t2) std::swap(t1, t2);
         // Compute intersection between [0, l1] and [t1, t2]
         if (ApproxEqual(t1, Real_t(0)) && ApproxEqual(t2, l1)) return SegmentIntersect::kEqual;
-        auto start = std::max(0., t1);
-        auto end   = std::min(l1, t2);
+        auto start = vecgeom::Max(Real_t(0.), t1);
+        auto end   = vecgeom::Min(l1, t2);
         if (end - start < vecgeom::kToleranceDist<Real_t>) return SegmentIntersect::kNoIntersect;
         if (ApproxEqual(start, t1) && ApproxEqual(end, t2)) return SegmentIntersect::kEmbedding;
         if (ApproxEqual(start, Real_t(0)) && ApproxEqual(end, l1)) return SegmentIntersect::kEmbedded;
@@ -606,7 +605,7 @@ struct Polygon {
     return center;
   }
 
-  /// @brief Detect disjointness with another polygon
+  /// @brief Detect whether this polygon is disjoint from another polygon
   /// @tparam M Number of vertices of the other polygon
   /// @param other Other polygon
   /// @return Intersection type: kIntersect or kNoIntersect
@@ -677,14 +676,14 @@ struct EllipData {
   EllipData() = default;
   /// @tparam Real_i precision type of inputs
   template <typename Real_i>
-  EllipData(Real_i radx, Real_i rady, Real_i half_z)
-      : Rx(static_cast<Real_t>(radx)), Ry(static_cast<Real_t>(rady)), dz(static_cast<Real_t>(half_z))
+  EllipData(Real_i radx, Real_i radius_y, Real_i half_z)
+      : Rx(static_cast<Real_t>(radx)), Ry(static_cast<Real_t>(radius_y)), dz(static_cast<Real_t>(half_z))
   {
 
-    R = vecCore::math::Min(Rx, Ry);
+    R = vecgeom::Min(Rx, Ry);
 
     // Precalculated values
-    fRsph = vecCore::math::Sqrt(Rx * Rx + Ry * Ry + dz * dz);
+    fRsph = vecgeom::Sqrt(Rx * Rx + Ry * Ry + dz * dz);
     fDDx  = Rx * Rx;
     fDDy  = Ry * Ry;
     fSx   = R / Rx;
@@ -729,7 +728,7 @@ struct Arb4Data {
   Vector3D fHi1CrossHi0; /** Pre-computed hi1 X hi0 */
 
 #ifdef SURF_ACCURATE_SAFETY
-  // pre-computed normals of the plane using 3 of the 4 points of the Arb4 for additional safety calcuation
+  // pre-computed normals of the plane using 3 of the 4 points of the Arb4 for additional safety calculation
   Vector3D normal0;
   Vector3D normal1;
   Vector3D normal2;
@@ -848,8 +847,8 @@ struct TorusData {
   AngleVector<Real_t> vecEPhi{vecCore::NumericLimits<Real_t>::Max(),
                               vecCore::NumericLimits<Real_t>::Max()}; ///< Cartesian coordinates of vectors that
                                                                       ///< represents the end of the phi-cut.
-  Real_t inner_BC_radius{0}; ///< Cylindrical data for the inner bouding cylinder, normalized to rTor
-  Real_t outer_BC_radius{0}; ///< Cylindrical data for the outer bouding cylinder, normalized to rTor
+  Real_t inner_BC_radius{0}; ///< Cylindrical data for the inner bounding cylinder, normalized to rTor
+  Real_t outer_BC_radius{0}; ///< Cylindrical data for the outer bounding cylinder, normalized to rTor
 
   /// @brief Check if local point is in the phi range
   /// @param local Point in local coordinates
@@ -891,18 +890,18 @@ struct TorusData {
   }
 
   VECCORE_ATT_HOST_DEVICE
-  Real_t Radius() const { return std::abs(rTor); }
+  Real_t Radius() const { return vecgeom::Abs(rTor); }
   VECCORE_ATT_HOST_DEVICE
-  Real_t RadiusTube() const { return std::abs(rTube); }
+  Real_t RadiusTube() const { return vecgeom::Abs(rTube); }
   VECCORE_ATT_HOST_DEVICE
   VECCORE_ATT_HOST_DEVICE
   bool IsFlipped() const { return rTube < 0; }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Real_t InnerBCRadius() const { return std::abs(inner_BC_radius); }
+  Real_t InnerBCRadius() const { return vecgeom::Abs(inner_BC_radius); }
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Real_t OuterBCRadius() const { return std::abs(outer_BC_radius); }
+  Real_t OuterBCRadius() const { return vecgeom::Abs(outer_BC_radius); }
 };
 
 } // namespace vgbrep

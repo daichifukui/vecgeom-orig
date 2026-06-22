@@ -218,14 +218,14 @@ int CreateLocalSurfaceFromVertices(Container &points, int logical_id)
     normalVector.Normalize();
     Vector3 centr = 0.25 * (points[0] + points[1] + points[2] + points[3]);
 
-    Real_t dist_scale = Max(Max((points[0] - centr).Length(), (points[1] - centr).Length()),
-                            Max((points[2] - centr).Length(), (points[3] - centr).Length()));
+    Real_t dist_scale = vecgeom::Max(vecgeom::Max((points[0] - centr).Length(), (points[1] - centr).Length()),
+                                     vecgeom::Max((points[2] - centr).Length(), (points[3] - centr).Length()));
     // check co-planarity
     Real_t resid1 = normalVector.Dot(points[0] - centr);
     Real_t resid2 = normalVector.Dot(points[1] - centr);
     Real_t resid3 = normalVector.Dot(points[2] - centr);
     Real_t resid4 = normalVector.Dot(points[3] - centr);
-    Real_t resid  = Max(Max(fabs(resid1), fabs(resid2)), Max(fabs(resid3), fabs(resid4)));
+    Real_t resid  = vecgeom::Max(vecgeom::Max(fabs(resid1), fabs(resid2)), vecgeom::Max(fabs(resid3), fabs(resid4)));
 
     // the residue should be small compared to the length scale of the quadrilateral
     return resid / dist_scale < 100 * vecgeom::kTolerance;

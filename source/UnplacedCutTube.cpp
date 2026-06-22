@@ -38,10 +38,10 @@ Precision UnplacedCutTube::volume() const
   constexpr Precision onethird = 1. / 3.;
   Precision volNocut           = z() * dphi() * (rmax() * rmax() - rmin() * rmin());
   Precision vDelta             = onethird * (rmax() * rmax() * rmax() - rmin() * rmin() * rmin()) *
-                     (((TopNormal().x() / TopNormal().z() - BottomNormal().x() / BottomNormal().z()) *
-                       (fCutTube.fSinPhi2 - fCutTube.fSinPhi1)) -
-                      ((TopNormal().y() / TopNormal().z() - BottomNormal().y() / BottomNormal().z()) *
-                       (fCutTube.fCosPhi2 - fCutTube.fCosPhi1)));
+                                 (((TopNormal().x() / TopNormal().z() - BottomNormal().x() / BottomNormal().z()) *
+                                   (fCutTube.fSinPhi2 - fCutTube.fSinPhi1)) -
+                                  ((TopNormal().y() / TopNormal().z() - BottomNormal().y() / BottomNormal().z()) *
+                                   (fCutTube.fCosPhi2 - fCutTube.fCosPhi1)));
   return (volNocut - vDelta);
 }
 
@@ -117,8 +117,8 @@ Vector3D<Precision> UnplacedCutTube::SamplePointOnSurface() const
     zVal = rng.uniform(zmin, zmax);
     break;
   }
-  xVal = rVal * vecCore::math::Cos(phiVal);
-  yVal = rVal * vecCore::math::Sin(phiVal);
+  xVal = rVal * Cos(phiVal);
+  yVal = rVal * Sin(phiVal);
 #endif
 
   return Vector3D<Precision>(xVal, yVal, zVal);
@@ -128,7 +128,7 @@ VECCORE_ATT_HOST_DEVICE
 void UnplacedCutTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Precision dztop    = rmax() * Sqrt(1. - TopNormal().z() * TopNormal().z()) / TopNormal().z();
-  Precision dzbottom = -rmax() * vecCore::math::Sqrt(1. - BottomNormal().z() * BottomNormal().z()) / BottomNormal().z();
+  Precision dzbottom = -rmax() * Sqrt(1. - BottomNormal().z() * BottomNormal().z()) / BottomNormal().z();
   aMin               = Vector3D<Precision>(-rmax(), -rmax(), -z() - dzbottom);
   aMax               = Vector3D<Precision>(rmax(), rmax(), z() + dztop);
 
@@ -138,36 +138,36 @@ void UnplacedCutTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMa
   bool topReduce =
       !fCutTube.fTubeStruct.fPhiWedge.Contains(Vector3D<Precision>(-TopNormal().x(), -TopNormal().y(), 0.));
   if (topReduce) {
-    aMax.z() = vecCore::math::Max(ZlimitTop(rmax(), sphi()), ZlimitTop(rmax(), sphi() + dphi()));
-    aMax.z() = vecCore::math::Max(aMax.z(), ZlimitTop(rmin(), sphi()), ZlimitTop(rmin(), sphi() + dphi()));
+    aMax.z() = Max(ZlimitTop(rmax(), sphi()), ZlimitTop(rmax(), sphi() + dphi()));
+    aMax.z() = Max(aMax.z(), ZlimitTop(rmin(), sphi()), ZlimitTop(rmin(), sphi() + dphi()));
   }
   bool bottomReduce =
       !fCutTube.fTubeStruct.fPhiWedge.Contains(Vector3D<Precision>(-BottomNormal().x(), -BottomNormal().y(), 0.));
   if (bottomReduce) {
-    aMin.z() = vecCore::math::Min(ZlimitBottom(rmax(), sphi()), ZlimitBottom(rmax(), sphi() + dphi()));
-    aMin.z() = vecCore::math::Min(aMin.z(), ZlimitBottom(rmin(), sphi()), ZlimitBottom(rmin(), sphi() + dphi()));
+    aMin.z() = Min(ZlimitBottom(rmax(), sphi()), ZlimitBottom(rmax(), sphi() + dphi()));
+    aMin.z() = Min(aMin.z(), ZlimitBottom(rmin(), sphi()), ZlimitBottom(rmin(), sphi() + dphi()));
   }
   // The phi cut can also reduce the extent in x,y
   bool xPlusReduce = !fCutTube.fTubeStruct.fPhiWedge.Contains(Vector3D<Precision>(1., 0., 0.));
   if (xPlusReduce) {
-    aMax.x() = vecCore::math::Max(rmax() * fCutTube.fCosPhi1, rmax() * fCutTube.fCosPhi2);
-    aMax.x() = vecCore::math::Max(aMax.x(), rmin() * fCutTube.fCosPhi1, rmin() * fCutTube.fCosPhi2);
+    aMax.x() = Max(rmax() * fCutTube.fCosPhi1, rmax() * fCutTube.fCosPhi2);
+    aMax.x() = Max(aMax.x(), rmin() * fCutTube.fCosPhi1, rmin() * fCutTube.fCosPhi2);
   }
   bool xMinusReduce = !fCutTube.fTubeStruct.fPhiWedge.Contains(Vector3D<Precision>(-1., 0., 0.));
   if (xMinusReduce) {
-    aMin.x() = vecCore::math::Min(rmax() * fCutTube.fCosPhi1, rmax() * fCutTube.fCosPhi2);
-    aMin.x() = vecCore::math::Min(aMin.x(), rmin() * fCutTube.fCosPhi1, rmin() * fCutTube.fCosPhi2);
+    aMin.x() = Min(rmax() * fCutTube.fCosPhi1, rmax() * fCutTube.fCosPhi2);
+    aMin.x() = Min(aMin.x(), rmin() * fCutTube.fCosPhi1, rmin() * fCutTube.fCosPhi2);
   }
 
   bool yPlusReduce = !fCutTube.fTubeStruct.fPhiWedge.Contains(Vector3D<Precision>(0., 1., 0.));
   if (yPlusReduce) {
-    aMax.y() = vecCore::math::Max(rmax() * fCutTube.fSinPhi1, rmax() * fCutTube.fSinPhi2);
-    aMax.y() = vecCore::math::Max(aMax.y(), rmin() * fCutTube.fSinPhi1, rmin() * fCutTube.fSinPhi2);
+    aMax.y() = Max(rmax() * fCutTube.fSinPhi1, rmax() * fCutTube.fSinPhi2);
+    aMax.y() = Max(aMax.y(), rmin() * fCutTube.fSinPhi1, rmin() * fCutTube.fSinPhi2);
   }
   bool yMinusReduce = !fCutTube.fTubeStruct.fPhiWedge.Contains(Vector3D<Precision>(0., -1., 0.));
   if (yMinusReduce) {
-    aMin.y() = vecCore::math::Min(rmax() * fCutTube.fSinPhi1, rmax() * fCutTube.fSinPhi2);
-    aMin.y() = vecCore::math::Min(aMin.y(), rmin() * fCutTube.fSinPhi1, rmin() * fCutTube.fSinPhi2);
+    aMin.y() = Min(rmax() * fCutTube.fSinPhi1, rmax() * fCutTube.fSinPhi2);
+    aMin.y() = Min(aMin.y(), rmin() * fCutTube.fSinPhi1, rmin() * fCutTube.fSinPhi2);
   }
 }
 
@@ -304,10 +304,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedCutTube::CopyToGpu(DevicePtr<cuda::VUnp
                                         TopNormal().z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCutTube::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedCutTube>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedCutTube::CopyToGpu() const { return CopyToGpuImpl<UnplacedCutTube>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

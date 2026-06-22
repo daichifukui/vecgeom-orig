@@ -31,7 +31,7 @@ struct ZPhiMask {
   {
     r0       = static_cast<Real_t>(0.5 * (rbottom + rtop));
     Real_t t = static_cast<Real_t>((rtop - rbottom) / (zmax - zmin));
-    invcalf  = (t == Real_t(0)) ? Real_t(1) : vecCore::math::Sqrt(Real_t(1) + t * t);
+    invcalf  = (t == Real_t(0)) ? Real_t(1) : vecgeom::Sqrt(Real_t(1) + t * t);
     // If there is no Phi cut, we needn't worry about phi vectors.
     if (isFullCirc) return;
     vecSPhi.Set(static_cast<Real_t>(vecgeom::Cos(sphi)), static_cast<Real_t>(vecgeom::Sin(sphi)));
@@ -53,7 +53,7 @@ struct ZPhiMask {
   /// @param ymax Maximum of the extent in Y
   void GetXYextent(Real_t &xmin, Real_t &xmax, Real_t &ymin, Real_t &ymax) const
   {
-    auto const rmax = vecCore::math::Max(Radius(rangeZ[0]), Radius(rangeZ[1]));
+    auto const rmax = vecgeom::Max(Radius(rangeZ[0]), Radius(rangeZ[1]));
     xmin            = -rmax;
     xmax            = rmax;
     ymin            = -rmax;
@@ -64,7 +64,7 @@ struct ZPhiMask {
       // Projections of points that delimit vertices of the phi-cut ring
       Real_t x1, x2, x3, x4, y1, y2, y3, y4;
 
-      auto const rmin = vecCore::math::Min(Radius(rangeZ[0]), Radius(rangeZ[1]));
+      auto const rmin = vecgeom::Min(Radius(rangeZ[0]), Radius(rangeZ[1]));
 
       x1 = rmax * axis.Dot(vecSPhi); //< (sphi, Rmax)_x
       x2 = rmax * axis.Dot(vecEPhi); //< (ephi, Rmax)_x
@@ -104,7 +104,7 @@ struct ZPhiMask {
   /// @return Radius of the mask
   Real_t Radius(Real_t z) const
   {
-    Real_t t = vecCore::math::Sqrt((invcalf - Real_t(1)) * (invcalf + Real_t(1)));
+    Real_t t = vecgeom::Sqrt((invcalf - Real_t(1)) * (invcalf + Real_t(1)));
     return r0 + t * z;
   }
 
@@ -171,11 +171,11 @@ struct ZPhiMask {
   bool CombineWith(ZPhiMask<Real_t> const &other)
   {
     // Check compatibility of frames
-    if (vecCore::math::Abs(invcalf - other.invcalf) > vecgeom::kToleranceDist<Real_t>) return false;
-    if (vecCore::math::Abs(Radius(0) - other.Radius(0)) > vecgeom::kToleranceDist<Real_t>) return false;
+    if (vecgeom::Abs(invcalf - other.invcalf) > vecgeom::kToleranceDist<Real_t>) return false;
+    if (vecgeom::Abs(Radius(0) - other.Radius(0)) > vecgeom::kToleranceDist<Real_t>) return false;
 
-    rangeZ[0] = vecCore::math::Min(rangeZ[0], other.rangeZ[0]);
-    rangeZ[1] = vecCore::math::Max(rangeZ[1], other.rangeZ[1]);
+    rangeZ[0] = vecgeom::Min(rangeZ[0], other.rangeZ[0]);
+    rangeZ[1] = vecgeom::Max(rangeZ[1], other.rangeZ[1]);
     isFullCirc |= other.isFullCirc;
     if (isFullCirc) return true;
     // intersect the phi ranges
@@ -266,8 +266,8 @@ struct ZPhiMask {
       valid = false;
       return 0.;
     }
-    auto safetyZ = vecCore::math::Max(local[2] - rangeZ[1], rangeZ[0] - local[2]);
-    return vecCore::math::Max(safetySurf, safetyZ);
+    auto safetyZ = vecgeom::Max(local[2] - rangeZ[1], rangeZ[0] - local[2]);
+    return vecgeom::Max(safetySurf, safetyZ);
   }
 };
 

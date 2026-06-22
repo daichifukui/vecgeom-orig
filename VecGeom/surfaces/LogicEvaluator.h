@@ -67,7 +67,7 @@ VECCORE_ATT_HOST_DEVICE bool EvaluateInside(vecgeom::Vector3D<Real_t> const &plo
       break;
     default:
       // This is an operand
-      result = logic[i] == std::abs(logic_id) ? is_inside ^ bool(negate) : insideSurf(int(logic[i]), bool(negate));
+      result = logic[i] == vecgeom::Abs(logic_id) ? is_inside ^ bool(negate) : insideSurf(int(logic[i]), bool(negate));
       result ^= test_bit(negate, depth);
       reset_bit(negate, depth);
       // We can ignore the previous value because of short-circuiting

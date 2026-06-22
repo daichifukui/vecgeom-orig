@@ -68,7 +68,7 @@ struct ParallelepipedStruct {
   void SetAlpha(const T alpha)
   {
     fAlpha    = alpha;
-    fTanAlpha = vecCore::math::Tan(alpha);
+    fTanAlpha = Tan(alpha);
     ComputeNormals();
   }
 
@@ -90,9 +90,9 @@ struct ParallelepipedStruct {
   {
     fTheta          = theta;
     fPhi            = phi;
-    fTanThetaCosPhi = vecCore::math::Tan(fTheta) * vecCore::math::Cos(fPhi);
-    fTanThetaSinPhi = vecCore::math::Tan(fTheta) * vecCore::math::Sin(fPhi);
-    fCosTheta       = vecCore::math::Cos(fTheta);
+    fTanThetaCosPhi = Tan(fTheta) * Cos(fPhi);
+    fTanThetaSinPhi = Tan(fTheta) * Sin(fPhi);
+    fCosTheta       = Cos(fTheta);
     ComputeNormals();
   }
 
@@ -111,8 +111,8 @@ struct ParallelepipedStruct {
     fAreas[2] = 4. * fDimensions.x() * fDimensions.y();
     fNormals[0].Normalize();
     fNormals[1].Normalize();
-    fCtx = vecCore::math::Abs(fNormals[0].x());
-    fCty = vecCore::math::Abs(fNormals[1].y());
+    fCtx = Abs(fNormals[0].x());
+    fCty = Abs(fNormals[1].y());
   }
 };
 } // namespace VECGEOM_IMPL_NAMESPACE

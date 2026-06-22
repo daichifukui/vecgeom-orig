@@ -146,7 +146,7 @@ struct ParaboloidImplementation {
     Vector3D<Real_v> p(point);
 
     // Move point closer, if required
-    Precision Rsph = 1.5 * vecCore::math::Max(paraboloid.fDx, paraboloid.fDz);
+    Precision Rsph = 1.5 * Max(paraboloid.fDx, paraboloid.fDz);
     Real_v Rfar2(1024. * Rsph * Rsph); // 1024 = 32 * 32
     if ((p.Mag2() > Rfar2) && (direction.Dot(p) < Real_v(0.))) offset = p.Mag() - Real_v(2.) * Rsph;
     p += offset * direction;
@@ -468,7 +468,7 @@ struct ParaboloidImplementation {
 
     if (isOnParabolicSurface) {
       // The interface is scalar, so treat points on the axis of symmetry explicitly.
-      Vector3D<Real_v> normParabolic(0., 0., vecCore::math::Sign(-paraboloid.fA));
+      Vector3D<Real_v> normParabolic(0., 0., Sign(-paraboloid.fA));
       Real_v r = Sqrt(rho2);
       if (r > kTolerance) {
         Real_v talf   = -2 * paraboloid.fA * r;
@@ -494,7 +494,7 @@ struct ParaboloidImplementation {
     Real_v safz = paraboloid.fDz - Abs(point.z());
     Real_v safr = Abs(r - Sqrt((point.z() - paraboloid.fB) * paraboloid.fInvA));
     if (safz >= Real_v(0.) && safr < safz) {
-      Vector3D<Real_v> normParabolic(0., 0., vecCore::math::Sign(-paraboloid.fA));
+      Vector3D<Real_v> normParabolic(0., 0., Sign(-paraboloid.fA));
       if (r > kTolerance) {
         Real_v talf   = -2 * paraboloid.fA * r;
         Real_v calf   = 1. / Sqrt(1. + talf * talf);

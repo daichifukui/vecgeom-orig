@@ -12,6 +12,14 @@
 namespace vgbrep {
 namespace bvh {
 
+using vecgeom::NonZero;
+using vecgeom::Precision;
+using vecgeom::uint;
+template <typename Real_t>
+using BVH = vecgeom::BVH<Real_t>;
+template <typename Real_t>
+using Vector3D = vecgeom::Vector3D<Real_t>;
+
 enum class ConstructionAlgorithm : unsigned int {
   SplitLongestAxis         = 0,
   LargestDistanceAlongAxis = 1,
@@ -19,7 +27,6 @@ enum class ConstructionAlgorithm : unsigned int {
 };
 
 namespace {
-using namespace vecgeom;
 template <typename Real_b>
 int *splitAlongLongestAxis(const vecgeom::AABB<Real_b> *primitiveBoxes, int *begin, int *end,
                            const vecgeom::AABB<Real_b> &currentBVHNode)
@@ -139,7 +146,7 @@ int *surfaceAreaHeuristic(const vecgeom::AABB<Real_b> *primitiveBoxes, int *begi
     const auto centroidB   = primitiveBoxes[b].Center();
     constexpr double shift = 0.01;
     return less3D(centroidA + shift * (centroidA - primitiveBoxes[a].Min()),
-                          centroidB + shift * (centroidB - primitiveBoxes[b].Min()), currentSortAxis);
+                  centroidB + shift * (centroidB - primitiveBoxes[b].Min()), currentSortAxis);
   };
 
   for (int axis = 0; axis <= 2; ++axis) {

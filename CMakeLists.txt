@@ -833,6 +833,22 @@ cuda_rdc_add_library(vecgeom
   ${VECGEOM_CUDA_SRCS})
 target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 
+set(__VECGEOM_PUBLIC_VECCORE_DEFINITIONS)
+if(VECGEOM_BACKEND STREQUAL "Vc")
+  list(APPEND __VECGEOM_PUBLIC_VECCORE_DEFINITIONS VECCORE_ENABLE_VC)
+endif()
+if(VECGEOM_ENABLE_CUDA)
+  list(APPEND __VECGEOM_PUBLIC_VECCORE_DEFINITIONS VECCORE_ENABLE_CUDA)
+endif()
+if(__VECGEOM_PUBLIC_VECCORE_DEFINITIONS)
+  # VecGeom public headers include VecCore before Config.h, so downstream
+  # consumers need the configured VecCore feature macros as target metadata.
+  target_compile_definitions(vecgeom PUBLIC ${__VECGEOM_PUBLIC_VECCORE_DEFINITIONS})
+  if(TARGET vecgeom_static)
+    target_compile_definitions(vecgeom_static INTERFACE ${__VECGEOM_PUBLIC_VECCORE_DEFINITIONS})
+  endif()
+endif()
+
 # Add compile options that vecgeom clients must compile their code using Vecgeom
 # with.
 # 1. We've already added them to CMAKE_CXX_FLAGS above, as they have to be in

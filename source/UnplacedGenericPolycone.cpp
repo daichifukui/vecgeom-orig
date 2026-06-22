@@ -94,7 +94,7 @@ bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<
 
   // if point is within tolerance of a Z-plane between 2 sections, get normal from other section too
   if (size_t(index + 1) < fGenericPolycone.fSections.size() &&
-      vecCore::math::Abs(point.z() - fGenericPolycone.fZs[index + 1]) < kTolerance) {
+      Abs(point.z() - fGenericPolycone.fZs[index + 1]) < kTolerance) {
     GenericPolyconeSection const &sec2 = fGenericPolycone.GetSection(index + 1);
     bool valid2                        = false;
     Vector3D<Precision> norm2;
@@ -125,7 +125,7 @@ bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<
       }
     }
   }
-  if (valid) norm /= vecCore::math::Sqrt(norm.Mag2());
+  if (valid) norm /= Sqrt(norm.Mag2());
   return valid;
 }
 

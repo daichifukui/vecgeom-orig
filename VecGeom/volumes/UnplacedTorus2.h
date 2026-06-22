@@ -34,8 +34,8 @@ private:
   VECCORE_ATT_HOST_DEVICE
   static void GetAlongVectorToPhiSector(Precision phi, Precision &x, Precision &y)
   {
-    x = std::cos(phi);
-    y = std::sin(phi);
+    x = Cos(phi);
+    y = Sin(phi);
   }
 
   VECCORE_ATT_HOST_DEVICE

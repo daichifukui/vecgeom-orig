@@ -12,6 +12,7 @@
 #include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
+#include <cmath>
 #if !VECGEOM_DEVICE_COMPILE
 #include <ostream>
 #endif
@@ -405,13 +406,12 @@ VECGEOM_FUNCTION auto NavView::FindSafety(Real max_dist) -> Real
   VECGEOM_NAV_VALIDATE(!this->IsOnBoundary() && !this->IsOutside(),
                        << "cannot search for safety when on a boundary or outside");
   VECGEOM_NAV_VALIDATE(max_dist > 0, << "safety max " << max_dist << " is nonpositive");
-  using std::fmax;
 
   Real result = Navigator::ComputeSafety(pos_, cur_state_, max_dist);
   // TODO: some shapes return a limit greater than max_dist; fix for each one
-  result = fmin(max_dist, result);
+  result = Min(max_dist, result);
   // TODO: when on the wrong side of the boundary, a *negative* distance is returned
-  result = fmax(0, result);
+  result = Max(Real(0), result);
 
   VECGEOM_NAV_VALIDATE(0 <= result && result <= max_dist,
                        << "returned safety " << result << " is out of bounds (0, " << max_dist << "]");
@@ -679,10 +679,9 @@ VECGEOM_FUNCTION auto NavView::GetOpaquePath() const -> OpaquePath const & { ret
  */
 VECGEOM_FUNCTION void NavView::MoveInternalImpl(Real distance)
 {
-  using std::fma;
   Real3 newpos;
   for (int i = 0; i < 3; ++i) {
-    newpos[i] = fma(distance, dir_[i], pos_[i]);
+    newpos[i] = std::fma(distance, dir_[i], pos_[i]);
   }
   pos_ = newpos;
 }
@@ -695,14 +694,13 @@ VECGEOM_FUNCTION void NavView::MoveInternalImpl(Real distance)
  */
 VECGEOM_FUNCTION bool NavView::IsUnitNormal(SpanConstReal3 v)
 {
-  using namespace std;
   constexpr Real epsilon{1e-14};
   Real length_sq{0};
   for (int i = 0; i < 3; ++i) {
-    length_sq = fma(v[i], v[i], length_sq);
+    length_sq = std::fma(v[i], v[i], length_sq);
   }
   // Factor of 3 is a loose bound of triangle inequality
-  return fabs(length_sq - 1) < 3 * epsilon;
+  return Abs(length_sq - 1) < 3 * epsilon;
 }
 
 //---------------------------------------------------------------------------//

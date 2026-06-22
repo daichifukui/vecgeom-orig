@@ -60,13 +60,11 @@ protected:
     if (fSameZ) {
       Vector3D<T> const &normal = facet->GetNormal();
       VECGEOM_ASSERT(normal.Perp() < kTolerance);
-      if (fUpNorm == 0.) fUpNorm = vecCore::math::CopySign(T(1.), normal.z());
+      if (fUpNorm == 0.) fUpNorm = CopySign(T(1.), normal.z());
       VECGEOM_ASSERT(fUpNorm * normal.z() > 0);
     }
     fFacets.push_back(facet);
     // Adjust extent
-    using vecCore::math::Max;
-    using vecCore::math::Min;
     T xmin        = Min(Min(facet->fVertices[0].x(), facet->fVertices[1].x()),
                         Min(facet->fVertices[2].x(), facet->fVertices[3].x()));
     T ymin        = Min(Min(facet->fVertices[0].y(), facet->fVertices[1].y()),
@@ -283,12 +281,12 @@ public:
 
     T pz = point.z() - fZ;
     if (!skipZ) {
-      if ((vecCore::math::Abs(pz) - fDz) > -kTolerance && pz * direction.z() >= 0) return InfinityLength<T>();
+      if ((Abs(pz) - fDz) > -kTolerance && pz * direction.z() >= 0) return InfinityLength<T>();
     }
-    const T ddz   = vecCore::math::CopySign(fDz, invdirz);
+    const T ddz   = CopySign(fDz, invdirz);
     const T distz = -(pz + ddz) * invdirz;
     T distance    = distz;
-    T limit       = vecCore::math::Min(-(pz - ddz) * invdirz, stepmax);
+    T limit       = Min(-(pz - ddz) * invdirz, stepmax);
 
     const int nclusters = fClusters.size();
     for (int i = 0; i < nclusters; ++i) {
@@ -314,10 +312,10 @@ public:
     // Compute distance to segment from point inside, returning also the crossed
     // facet.
     T pz         = point.z() - fZ;
-    const T safz = vecCore::math::Abs(pz) - fDz;
+    const T safz = Abs(pz) - fDz;
     if (safz > kTolerance) return -kTolerance;
     const T vz = direction.z();
-    T distance = (vecCore::math::CopySign(fDz, vz) - pz) / NonZero(vz);
+    T distance = (CopySign(fDz, vz) - pz) / NonZero(vz);
     T dist;
     const int nclusters = fClusters.size();
     for (int i = 0; i < nclusters; ++i) {
@@ -354,8 +352,8 @@ public:
       return InfinityLength<T>();
     }
     T pz                = point.z() - fZ;
-    T dmax              = (vecCore::math::CopySign(fDz, invdirz) - pz) * invdirz;
-    T dmin              = (-vecCore::math::CopySign(fDz, invdirz) - pz) * invdirz;
+    T dmax              = (CopySign(fDz, invdirz) - pz) * invdirz;
+    T dmin              = (-CopySign(fDz, invdirz) - pz) * invdirz;
     T dtoin             = dmin;                // will be reduced Max for all clusters
     T dtoout            = InfinityLength<T>(); // will be reduced Min for all clusters
     const int nclusters = fClusters.size();
@@ -403,7 +401,7 @@ public:
   T SafetyToIn(Vector3D<T> const &point) const
   {
     // Compute approximate safety for the convex case
-    T safety            = vecCore::math::Max(fZ - fDz - point.z(), point.z() - fZ - fDz);
+    T safety            = Max(fZ - fDz - point.z(), point.z() - fZ - fDz);
     const int nclusters = fClusters.size();
     for (int i = 0; i < nclusters; ++i) {
       const Real_v safcl = fClusters[i]->DistPlanes(point);
@@ -444,7 +442,7 @@ public:
   T SafetyToOut(Vector3D<T> const &point) const
   {
     // Compute approximate safety for the convex case
-    T safety            = vecCore::math::Max(fZ - fDz - point.z(), point.z() - fZ - fDz);
+    T safety            = Max(fZ - fDz - point.z(), point.z() - fZ - fDz);
     const int nclusters = fClusters.size();
     for (int i = 0; i < nclusters; ++i) {
       const Real_v safcl = fClusters[i]->DistPlanes(point);

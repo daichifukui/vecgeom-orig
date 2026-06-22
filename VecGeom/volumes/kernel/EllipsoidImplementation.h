@@ -85,9 +85,9 @@ struct EllipsoidImplementation {
     Real_v x      = point.x() * ellipsoid.fSx;
     Real_v y      = point.y() * ellipsoid.fSy;
     Real_v z      = point.z() * ellipsoid.fSz;
-    Real_v distZ  = vecCore::math::Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
+    Real_v distZ  = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
     Real_v distR  = ellipsoid.fQ1 * (x * x + y * y + z * z) - ellipsoid.fQ2;
-    Real_v safety = vecCore::math::Max(distZ, distR);
+    Real_v safety = Max(distZ, distR);
 
     completelyoutside = safety > kHalfTolerance;
     if (ForInside) completelyinside = safety <= -kHalfTolerance;
@@ -131,7 +131,7 @@ struct EllipsoidImplementation {
     // Check if point is leaving the solid
     Real_v pzcut = pz - ellipsoid.fScZMidCut;
     Real_v dzcut = Real_v(ellipsoid.fScZDimCut);
-    Real_v distZ = vecCore::math::Abs(pzcut) - dzcut;
+    Real_v distZ = Abs(pzcut) - dzcut;
 
     Real_v rr    = px * px + py * py + pz * pz;
     Real_v vv    = vx * vx + vy * vy + vz * vz;
@@ -143,7 +143,7 @@ struct EllipsoidImplementation {
 
     // Find intersection with Z planes
     Real_v invz  = Real_v(-1.) / NonZero(vz);
-    Real_v dz    = vecCore::math::CopySign(dzcut, invz);
+    Real_v dz    = CopySign(dzcut, invz);
     Real_v tzmin = (pzcut - dz) * invz;
     Real_v tzmax = (pzcut + dz) * invz;
 
@@ -158,13 +158,13 @@ struct EllipsoidImplementation {
         distance = offset;
       return;
     }
-    Real_v sqrtD = vecCore::math::Sqrt(D);
+    Real_v sqrtD = Sqrt(D);
     Real_v trmin = (-B - sqrtD) / A;
     Real_v trmax = (-B + sqrtD) / A;
 
     // Set preliminary distances to in/out
-    Real_v tmin = vecCore::math::Max(tzmin, trmin);
-    Real_v tmax = vecCore::math::Min(tzmax, trmax);
+    Real_v tmin = Max(tzmin, trmin);
+    Real_v tmax = Min(tzmax, trmax);
 
     // Check if no intersection
     bool done = (tmax - tmin) <= kTolerance;
@@ -198,13 +198,13 @@ struct EllipsoidImplementation {
     // Check if point is outside ("wrong side")
     Real_v pzcut = pz - ellipsoid.fScZMidCut;
     Real_v dzcut = Real_v(ellipsoid.fScZDimCut);
-    Real_v distZ = vecCore::math::Abs(pzcut) - dzcut;
+    Real_v distZ = Abs(pzcut) - dzcut;
 
     Real_v rr    = px * px + py * py + pz * pz;
     Real_v vv    = vx * vx + vy * vy + vz * vz;
     Real_v pv    = px * vx + py * vy + pz * vz;
     Real_v distR = ellipsoid.fQ1 * rr - ellipsoid.fQ2;
-    bool outside = vecCore::math::Max(distR, distZ) > kHalfTolerance;
+    bool outside = Max(distR, distZ) > kHalfTolerance;
 
     distance = Real_v(0.);
     if (outside) {
@@ -214,7 +214,7 @@ struct EllipsoidImplementation {
 
     // Find intersection with Z planes
     Real_v tzmax = kMaximum;
-    if (vz != Real_v(0.)) tzmax = (vecCore::math::CopySign(Real_v(dzcut), vz) - pzcut) / vz;
+    if (vz != Real_v(0.)) tzmax = (CopySign(Real_v(dzcut), vz) - pzcut) / vz;
 
     // Find intersection with sphere
     Real_v B   = pv / vv;
@@ -223,14 +223,14 @@ struct EllipsoidImplementation {
     Real_v EPS = Real_v(2.) * rr * vv * kEpsilon;
     if (D <= EPS) {
       if (C <= Real_v(0.) && distR > -kTolerance && distR < kTolerance && B < -Real_v(0.5 * kTolerance))
-        distance = vecCore::math::Min(tzmax, -Real_v(2.) * B);
+        distance = Min(tzmax, -Real_v(2.) * B);
       return;
     }
-    Real_v sqrtD = vecCore::math::Sqrt(D);
+    Real_v sqrtD = Sqrt(D);
     Real_v trmax = -B + sqrtD;
 
     // Set distance
-    distance = vecCore::math::Min(tzmax, trmax);
+    distance = Min(tzmax, trmax);
   }
 
   /// @brief Computes a conservative safety from an outside point to the ellipsoid.
@@ -244,17 +244,16 @@ struct EllipsoidImplementation {
     Real_v x = point.x() * ellipsoid.fSx;
     Real_v y = point.y() * ellipsoid.fSy;
     Real_v z = point.z() * ellipsoid.fSz;
-    Real_v r = vecCore::math::Sqrt(x * x + y * y + z * z);
+    Real_v r = Sqrt(x * x + y * y + z * z);
     // Set safety to zero if point is on surface
-    Real_v safeZ = vecCore::math::Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
+    Real_v safeZ = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
     Real_v safeR = r - ellipsoid.fR;
-    safety       = vecCore::math::Max(safeZ, safeR);
-    if (vecCore::math::Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    safety       = Max(safeZ, safeR);
+    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
     // Adjust safety using bounding box
-    Real_v distZ  = vecCore::math::Max(point.z() - ellipsoid.fZTopCut, ellipsoid.fZBottomCut - point.z());
-    Real_v distXY = vecCore::math::Max(vecCore::math::Abs(point.x()) - ellipsoid.fXmax,
-                                       vecCore::math::Abs(point.y()) - ellipsoid.fYmax);
-    if (safety > Real_v(0.)) safety = vecCore::math::Max(safety, distZ, distXY);
+    Real_v distZ  = Max(point.z() - ellipsoid.fZTopCut, ellipsoid.fZBottomCut - point.z());
+    Real_v distXY = Max(Abs(point.x()) - ellipsoid.fXmax, Abs(point.y()) - ellipsoid.fYmax);
+    if (safety > Real_v(0.)) safety = Max(safety, distZ, distXY);
   }
 
   /// @brief Computes a conservative safety from an inside point to the boundary.
@@ -269,13 +268,13 @@ struct EllipsoidImplementation {
     Real_v y = point.y() * ellipsoid.fSy;
     Real_v z = point.z() * ellipsoid.fSz;
     // Set safety to zero if point is on surface
-    Real_v safeR = ellipsoid.fR - vecCore::math::Sqrt(x * x + y * y + z * z);
-    Real_v safeZ = ellipsoid.fScZDimCut - vecCore::math::Abs(z - ellipsoid.fScZMidCut);
-    safety       = vecCore::math::Min(safeZ, safeR);
-    if (vecCore::math::Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    Real_v safeR = ellipsoid.fR - Sqrt(x * x + y * y + z * z);
+    Real_v safeZ = ellipsoid.fScZDimCut - Abs(z - ellipsoid.fScZMidCut);
+    safety       = Min(safeZ, safeR);
+    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
     // Adjust safety in z direction
-    Real_v distZ = vecCore::math::Min(ellipsoid.fZTopCut - point.z(), point.z() - ellipsoid.fZBottomCut);
-    if (safety > Real_v(0.)) safety = vecCore::math::Min(safeR, distZ);
+    Real_v distZ = Min(ellipsoid.fZTopCut - point.z(), point.z() - ellipsoid.fZBottomCut);
+    if (safety > Real_v(0.)) safety = Min(safeR, distZ);
   }
 
   /// @brief Computes the outward normal on an ellipsoid boundary point.
@@ -307,13 +306,13 @@ struct EllipsoidImplementation {
 
     // Check lateral surface
     Real_v distR = ellipsoid.fQ1 * mag2 - ellipsoid.fQ2;
-    if (vecCore::math::Abs(distR) <= kHalfTolerance) {
+    if (Abs(distR) <= kHalfTolerance) {
       normal = Vector3D<Real_v>(px / (A * A), py / (B * B), pz / (C * C)).Unit();
     }
 
     // Check z cuts
-    Real_v distZ = vecCore::math::Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
-    if (vecCore::math::Abs(distZ) <= kHalfTolerance) normal[2] += vecCore::math::Sign(z - ellipsoid.fScZMidCut);
+    Real_v distZ = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
+    if (Abs(distZ) <= kHalfTolerance) normal[2] += Sign(z - ellipsoid.fScZMidCut);
 
     // Average normal, if required
     Real_v normalMag2 = normal.Mag2();
@@ -326,8 +325,8 @@ struct EllipsoidImplementation {
     // Point is not on the surface - normally, this should never be
     // Return normal to the nearest surface
     valid     = false;
-    normal[2] = vecCore::math::Sign(z - ellipsoid.fScZMidCut);
-    distR     = vecCore::math::Sqrt(mag2) - ellipsoid.fR;
+    normal[2] = Sign(z - ellipsoid.fScZMidCut);
+    distR     = Sqrt(mag2) - ellipsoid.fR;
     if (distR > distZ && mag2 > Real_v(0.)) {
       normal = Vector3D<Real_v>(px / (A * A), py / (B * B), pz / (C * C)).Unit();
     }

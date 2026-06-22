@@ -37,7 +37,7 @@ bool CreatePolyhedronSurfaces(vecgeom::UnplacedPolyhedron const &upoly, int logi
   if (sideCount == 1) VECGEOM_VALIDATE(smallerPi, << "Polyhedron with one segment cannot have angle larger than pi!");
 
   auto sidePhi            = phiDelta / sideCount;
-  auto cosHalfDeltaPhi    = vecCore::math::Cos(0.5 * sidePhi);
+  auto cosHalfDeltaPhi    = vecgeom::Cos(0.5 * sidePhi);
   vecgeom::Precision conv = 1. / cosHalfDeltaPhi;
 
   // lambda to get the phi angle of the current side
@@ -49,10 +49,10 @@ bool CreatePolyhedronSurfaces(vecgeom::UnplacedPolyhedron const &upoly, int logi
   };
 
   auto getSinCos = [&](vecgeom::Precision sphi, vecgeom::Precision ephi) {
-    csphi = vecCore::math::Cos(sphi);
-    ssphi = vecCore::math::Sin(sphi);
-    cephi = vecCore::math::Cos(ephi);
-    sephi = vecCore::math::Sin(ephi);
+    csphi = vecgeom::Cos(sphi);
+    ssphi = vecgeom::Sin(sphi);
+    cephi = vecgeom::Cos(ephi);
+    sephi = vecgeom::Sin(ephi);
   };
 
   // lambda to convert a full Z segment

@@ -34,7 +34,7 @@ Precision comp_ellint_2(Precision e)
   const Precision eps = 1. / 134217728.; // 1 / 2^27
 
   Precision a = 1.;
-  Precision b = vecCore::math::Sqrt((1. - e) * (1. + e));
+  Precision b = Sqrt((1. - e) * (1. + e));
   if (b == 1.) return kHalfPi;
   if (b == 0.) return 1.;
 
@@ -45,7 +45,7 @@ Precision comp_ellint_2(Precision e)
   while (x - y > eps * y) {
     Precision tmp = (x + y) * 0.5;
 
-    y = vecCore::math::Sqrt(x * y);
+    y = Sqrt(x * y);
     x = tmp;
     M += M;
     S += M * (x - y) * (x - y);
@@ -61,12 +61,12 @@ VECCORE_ATT_HOST_DEVICE
 VECGEOM_FORCE_INLINE
 Precision EllipsePerimeter(Precision A, Precision B)
 {
-  Precision dx  = vecCore::math::Abs(A);
-  Precision dy  = vecCore::math::Abs(B);
-  Precision a   = vecCore::math::Max(dx, dy);
-  Precision b   = vecCore::math::Min(dx, dy);
+  Precision dx  = Abs(A);
+  Precision dy  = Abs(B);
+  Precision a   = Max(dx, dy);
+  Precision b   = Min(dx, dy);
   Precision b_a = b / a;
-  Precision e   = vecCore::math::Sqrt((1. - b_a) * (1. + b_a));
+  Precision e   = Sqrt((1. - b_a) * (1. + b_a));
   return 4. * a * comp_ellint_2(e);
 }
 
@@ -79,16 +79,16 @@ VECCORE_ATT_HOST_DEVICE
 VECGEOM_FORCE_INLINE
 Precision EllipticalConeLateralArea(Precision pA, Precision pB, Precision pH)
 {
-  Precision x  = vecCore::math::Abs(pA);
-  Precision y  = vecCore::math::Abs(pB);
-  Precision h  = vecCore::math::Abs(pH);
-  Precision a  = vecCore::math::Max(x, y);
-  Precision b  = vecCore::math::Min(x, y);
+  Precision x  = Abs(pA);
+  Precision y  = Abs(pB);
+  Precision h  = Abs(pH);
+  Precision a  = Max(x, y);
+  Precision b  = Min(x, y);
   Precision aa = a * a;
   Precision bb = b * b;
   Precision hh = h * h;
-  Precision e  = vecCore::math::Sqrt(((a - b) * (a + b) * hh) / ((hh + bb) * aa));
-  return 2. * a * vecCore::math::Sqrt(hh + bb) * comp_ellint_2(e);
+  Precision e  = Sqrt(((a - b) * (a + b) * hh) / ((hh + bb) * aa));
+  return 2. * a * Sqrt(hh + bb) * comp_ellint_2(e);
 }
 
 /// Picks random point inside ellipse (x/a)^2 + (y/b)^2 = 1
@@ -113,18 +113,18 @@ inline Vector2D<Precision> RandomPointInEllipse(Precision a, Precision b)
 //
 inline Vector2D<Precision> RandomPointOnEllipse(Precision a, Precision b)
 {
-  Precision A      = vecCore::math::Abs(a);
-  Precision B      = vecCore::math::Abs(b);
-  Precision mu_max = vecCore::math::Max(A, B);
+  Precision A      = Abs(a);
+  Precision B      = Abs(b);
+  Precision mu_max = Max(A, B);
 
   Precision x, y;
   for (int i = 0; i < 1000; ++i) {
     Precision phi = kTwoPi * RNG::Instance().uniform();
-    x             = vecCore::math::Cos(phi);
-    y             = vecCore::math::Sin(phi);
+    x             = Cos(phi);
+    y             = Sin(phi);
     Precision Bx  = B * x;
     Precision Ay  = A * y;
-    Precision mu  = vecCore::math::Sqrt(Bx * Bx + Ay * Ay);
+    Precision mu  = Sqrt(Bx * Bx + Ay * Ay);
     if (mu_max * RNG::Instance().uniform() <= mu) break;
   }
   return Vector2D<Precision>(A * x, B * y);

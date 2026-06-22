@@ -9,8 +9,6 @@
 
 namespace vgbrep {
 
-using namespace vecCore::math;
-
 template <typename Real_t>
 using Vector3D = vecgeom::Vector3D<Real_t>;
 
@@ -39,7 +37,7 @@ template <typename Real_t>
 VECCORE_ATT_HOST_DEVICE void CylinderEq(Vector3D<Real_t> const &point, Vector3D<Real_t> const &dir, Real_t radius,
                                         QuadraticCoef<Real_t> &coef)
 {
-  // TODO: The cylyndrical and cone equations can be merged
+  // TODO: The cylindrical and cone equations can be merged
   Real_t rsq    = point.Perp2();
   Real_t rdotn  = point.x() * dir.x() + point.y() * dir.y();
   Real_t invnsq = static_cast<Real_t>(1.) / vecgeom::NonZero(dir.Perp2());
@@ -90,7 +88,7 @@ VECCORE_ATT_HOST_DEVICE void TorusEq(Vector3D<Real_t> const &pt, Vector3D<Real_t
   // a direction. Point is close enough to the boundary so that the distance
   // to the torus is decreasing while moving along the given direction.
 
-  // Compute coeficients of the quartic
+  // Compute coefficients of the quartic
   Real_t radius_tor2  = radius_tor * radius_tor; // these could be precalculated
   Real_t radius_tube2 = radius_tube * radius_tube;
 
@@ -101,7 +99,7 @@ VECCORE_ATT_HOST_DEVICE void TorusEq(Vector3D<Real_t> const &pt, Vector3D<Real_t
   coef.b        = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * radius_tor2 * dir[2] * dir[2]);
   coef.c        = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * radius_tor2 * pt[2] * dir[2]);
   coef.d        = r0sq * r0sq - 2. * r0sq * rsumsq + 4. * radius_tor2 * pt[2] * pt[2] +
-           (radius_tor2 - radius_tube2) * (radius_tor2 - radius_tube2);
+                  (radius_tor2 - radius_tube2) * (radius_tor2 - radius_tube2);
 };
 
 /// @brief Solver for quadratic equations
@@ -115,11 +113,11 @@ VECCORE_ATT_HOST_DEVICE void QuadraticSolver(QuadraticCoef<Real_t> const &coef, 
   numroots     = 0;
   Real_t delta = coef.phalf * coef.phalf - coef.q;
   if (delta < Real_t(0)) return;
-  Real_t r1 = -coef.phalf - Sign(coef.phalf) * Sqrt(delta);
+  Real_t r1 = -coef.phalf - vecgeom::Sign(coef.phalf) * vecgeom::Sqrt(delta);
   Real_t r2 = coef.q / vecgeom::NonZero(r1);
   numroots += int(r1 > -vecgeom::kToleranceStrict<Real_t>) + int(r2 > -vecgeom::kToleranceStrict<Real_t>);
-  roots[0] = Min(r1, r2);
-  roots[1] = Max(r1, r2);
+  roots[0] = vecgeom::Min(r1, r2);
+  roots[1] = vecgeom::Max(r1, r2);
   if (numroots == 1) roots[0] = roots[1];
 }
 
@@ -131,7 +129,7 @@ VECCORE_ATT_HOST_DEVICE unsigned int SolveCubic(Real_t a, Real_t b, Real_t c, Re
   // Output: x[3] real solutions
   // Returns number of real solutions (1 or 3)
   const Real_t ott     = 1. / 3.;
-  const Real_t sq3     = Sqrt(3.);
+  const Real_t sq3     = vecgeom::Sqrt(3.);
   const Real_t inv6sq3 = 1. / (6. * sq3);
   unsigned int ireal   = 1;
   Real_t p             = b - a * a * ott;
@@ -140,15 +138,16 @@ VECCORE_ATT_HOST_DEVICE unsigned int SolveCubic(Real_t a, Real_t b, Real_t c, Re
   Real_t t, u;
 
   if (delta >= 0) {
-    delta = Sqrt(delta);
+    delta = vecgeom::Sqrt(delta);
     t     = (-3 * q * sq3 + delta) * inv6sq3;
     u     = (3 * q * sq3 + delta) * inv6sq3;
-    x[0]  = CopySign(Real_t(1.), t) * Cbrt(Abs(t)) - CopySign(Real_t(1.), u) * Cbrt(Abs(u)) - a * ott;
+    x[0]  = vecgeom::CopySign(Real_t(1.), t) * vecgeom::Cbrt(vecgeom::Abs(t)) -
+            vecgeom::CopySign(Real_t(1.), u) * vecgeom::Cbrt(vecgeom::Abs(u)) - a * ott;
   } else {
-    delta = Sqrt(-delta);
+    delta = vecgeom::Sqrt(-delta);
     t     = -0.5 * q;
     u     = delta * inv6sq3;
-    x[0]  = 2. * Pow(t * t + u * u, Real_t(0.5) * ott) * cos(ott * ATan2(u, t));
+    x[0]  = 2. * vecgeom::Pow(t * t + u * u, Real_t(0.5) * ott) * vecgeom::Cos(ott * vecgeom::ATan2(u, t));
     x[0] -= a * ott;
   }
 
@@ -157,7 +156,7 @@ VECCORE_ATT_HOST_DEVICE unsigned int SolveCubic(Real_t a, Real_t b, Real_t c, Re
   delta = u * u - Real_t(4.) * t;
   if (delta >= 0) {
     ireal = 3;
-    delta = Sqrt(delta);
+    delta = vecgeom::Sqrt(delta);
     x[1]  = Real_t(0.5) * (-u - delta);
     x[2]  = Real_t(0.5) * (-u + delta);
   }
@@ -209,19 +208,19 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
   numroots = 0;
 
   // special case when f is zero
-  if (Abs(f) < 1E-6) {
+  if (vecgeom::Abs(f) < 1E-6) {
     delta = e * e - 4. * g;
     if (delta < 0.) return;
-    delta = Sqrt(delta);
+    delta = vecgeom::Sqrt(delta);
     h     = 0.5 * (-e - delta);
     if (h >= 0) {
-      h                 = Sqrt(h);
+      h                 = vecgeom::Sqrt(h);
       roots[numroots++] = -h - 0.25 * coef.a;
       roots[numroots++] = h - 0.25 * coef.a;
     }
     h = 0.5 * (-e + delta);
     if (h >= 0) {
-      h                 = Sqrt(h);
+      h                 = vecgeom::Sqrt(h);
       roots[numroots++] = -h - 0.25 * coef.a;
       roots[numroots++] = h - 0.25 * coef.a;
     }
@@ -229,7 +228,7 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
     return;
   }
 
-  if (Abs(g) < 1E-6) {
+  if (vecgeom::Abs(g) < 1E-6) {
     roots[numroots++] = -0.25 * coef.a;
     // this actually wants to solve a second order equation
     // we should specialize if it happens often
@@ -244,7 +243,7 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
   numroots = SolveCubic<Real_t>(2. * e, e * e - 4. * g, -f * f, xx);
   if (numroots == 1) {
     if (xx[0] <= 0) return;
-    h = Sqrt(xx[0]);
+    h = vecgeom::Sqrt(xx[0]);
   } else {
     // 3 real solutions of the cubic
     for (unsigned int i = 0; i < 3; i++) {
@@ -252,19 +251,19 @@ VECCORE_ATT_HOST_DEVICE void QuarticSolver(QuarticCoef<Real_t> const &coef, Real
       if (h >= 0) break;
     }
     if (h <= 0) return;
-    h = Sqrt(h);
+    h = vecgeom::Sqrt(h);
   }
   Real_t j = 0.5 * (e + h * h - f / h);
   numroots = 0;
   delta    = h * h - 4. * j;
   if (delta >= 0) {
-    delta             = Sqrt(delta);
+    delta             = vecgeom::Sqrt(delta);
     roots[numroots++] = 0.5 * (-h - delta) - 0.25 * coef.a;
     roots[numroots++] = 0.5 * (-h + delta) - 0.25 * coef.a;
   }
   delta = h * h - 4. * g / j;
   if (delta >= 0) {
-    delta             = Sqrt(delta);
+    delta             = vecgeom::Sqrt(delta);
     roots[numroots++] = 0.5 * (h - delta) - 0.25 * coef.a;
     roots[numroots++] = 0.5 * (h + delta) - 0.25 * coef.a;
   }

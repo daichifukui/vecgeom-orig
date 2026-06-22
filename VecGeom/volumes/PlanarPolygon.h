@@ -99,10 +99,10 @@ public:
     for (i = 0; i < (size_t)fNVertices; ++i) {
       const size_t k = (i * inc + fNVertices) % fNVertices;
       fVertices.set(i, x[k], y[k], 0);
-      fMinX = vecCore::math::Min(x[k], fMinX);
-      fMinY = vecCore::math::Min(y[k], fMinY);
-      fMaxX = vecCore::math::Max(x[k], fMaxX);
-      fMaxY = vecCore::math::Max(y[k], fMaxY);
+      fMinX = Min(x[k], fMinX);
+      fMinY = Min(y[k], fMinY);
+      fMaxX = Max(x[k], fMaxX);
+      fMaxY = Max(y[k], fMaxY);
     }
 
     // initialize and cache the slopes as a "hidden" component
@@ -139,16 +139,16 @@ public:
       auto a = -(fShiftedYJ[i] - yi[i]);
       auto b = +(fShiftedXJ[i] - xi[i]);
 
-      auto norm = 1.0 / std::sqrt(a * a + b * b); // normalization factor, always positive
+      auto norm = 1.0 / Sqrt(a * a + b * b); // normalization factor, always positive
       a *= norm;
       b *= norm;
 
       auto d = -(a * xi[i] + b * yi[i]);
 
       // fix (sign of zero (avoid -0 ))
-      if (std::abs(a) < kTolerance) a = 0.;
-      if (std::abs(b) < kTolerance) b = 0.;
-      if (std::abs(d) < kTolerance) d = 0.;
+      if (Abs(a) < kTolerance) a = 0.;
+      if (Abs(b) < kTolerance) b = 0.;
+      if (Abs(d) < kTolerance) d = 0.;
 
       //      std::cerr << a << "," << b << "," << d << "\n";
 
@@ -408,7 +408,7 @@ private:
       const Precision p2[2] = {vertexX[k] - vertexX[j], verty[k] - verty[j]};
       counter += (p1[0] * p2[1] - p1[1] * p2[0]) < 0 ? -1 : 1;
     }
-    fIsConvex = (size_t)std::abs(counter) == kS;
+    fIsConvex = (size_t)Abs(counter) == kS;
   }
 };
 
@@ -423,7 +423,7 @@ VECCORE_ATT_HOST_DEVICE inline bool PlanarPolygon::ContainsConvex(Vector3D<Preci
   Precision distance = -InfinityLength<Precision>();
   for (size_t i = 0; i < S; ++i) {
     Precision dseg = -(fA[i] * point.x() + fB[i] * point.y() + fD[i]);
-    distance       = vecCore::math::Max(dseg, distance);
+    distance       = Max(dseg, distance);
   }
   return (distance < 0.);
 }
@@ -493,7 +493,7 @@ VECCORE_ATT_HOST_DEVICE inline Inside_t PlanarPolygon::InsideConvex(Vector3D<Pre
   Precision distance = -InfinityLength<Precision>();
   for (size_t i = 0; i < S; ++i) {
     Precision dseg = -(fA[i] * point.x() + fB[i] * point.y() + fD[i]);
-    distance       = vecCore::math::Max(dseg, distance);
+    distance       = Max(dseg, distance);
   }
   if (distance > kTolerance) return vecgeom::kOutside;
   if (distance < -kTolerance) return vecgeom::kInside;
@@ -510,7 +510,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PlanarPolygon::SafetyConvex(Vector3D<Pr
   Precision distance = -InfinityLength<Precision>();
   for (size_t i = 0; i < S; ++i) {
     Precision dseg = -(fA[i] * point.x() + fB[i] * point.y() + fD[i]);
-    distance       = vecCore::math::Max(dseg, distance);
+    distance       = Max(dseg, distance);
   }
   if (inside) distance *= -1.;
   return distance;

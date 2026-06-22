@@ -111,7 +111,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector2D<Type> Abs() const { return Vector2D<Type>(vecCore::math::Abs(vec[0]), vecCore::math::Abs(vec[1])); }
+  Vector2D<Type> Abs() const { return Vector2D<Type>(vecgeom::Abs(vec[0]), vecgeom::Abs(vec[1])); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -271,7 +271,7 @@ VECTOR2D_BINARY_OP(/, /=)
 template <typename T>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector2D<T> Min(Vector2D<T> const &v1, Vector2D<T> const &v2)
 {
-  Vector2D<T> result(vecgeom::Min(v1.x(), v2.x()), vecgeom::Min(v1.y(), v2.y()));
+  Vector2D<T> result(Min(v1.x(), v2.x()), Min(v1.y(), v2.y()));
   return result;
 }
 
@@ -287,7 +287,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector2D<T> Min(Vector2D<T> const &
 template <typename T>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector2D<T> Max(Vector2D<T> const &v1, Vector2D<T> const &v2)
 {
-  Vector2D<T> result(vecgeom::Max(v1.x(), v2.x()), vecgeom::Max(v1.y(), v2.y()));
+  Vector2D<T> result(Max(v1.x(), v2.x()), Max(v1.y(), v2.y()));
   return result;
 }
 

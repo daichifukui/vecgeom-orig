@@ -31,9 +31,9 @@ struct UnplacedSurface {
   Real_t fSlope{0.};
 
   VECCORE_ATT_HOST_DEVICE
-  Real_t Radius() const { return std::abs(Real_t(fRadius)); }
+  Real_t Radius() const { return vecgeom::Abs(Real_t(fRadius)); }
   VECCORE_ATT_HOST_DEVICE
-  Real_t RadiusZ(Real_t z) const { return std::abs(fRadius) + z * fSlope; }
+  Real_t RadiusZ(Real_t z) const { return vecgeom::Abs(fRadius) + z * fSlope; }
   VECCORE_ATT_HOST_DEVICE
   bool IsFlipped() const { return fRadius < 0; }
 
@@ -289,7 +289,7 @@ struct Frame {
 // will be just (t1). In this approach, the transformation for a global surface is always obtained
 // by multiplying the full scene transformation with the local surface transformation.
 //
-// The advantage of this approach is that it gives full flexibility for chosing the flattened
+// The advantage of this approach is that it gives full flexibility for choosing the flattened
 // volumes, and a given local surface can be referenced by multiple portals (less memory)
 
 /// @brief A placed surface on a scene having a frame and a navigation state associated to a touchable
@@ -594,7 +594,7 @@ struct CommonSurface {
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  int GetSceneId() const { return std::abs(fSceneId); }
+  int GetSceneId() const { return vecgeom::Abs(fSceneId); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE

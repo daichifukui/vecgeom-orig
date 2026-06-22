@@ -24,7 +24,7 @@ struct SurfaceHelper<SurfaceType::kCylindrical, Real_t> {
     int flipsign      = (radius < 0) ? -1 : 1;
     int bool_flipsign = !flip ? 1 : -1;
     Real_t rho        = point.Perp();
-    return flipsign * (rho - Abs(radius)) < bool_flipsign * tol;
+    return flipsign * (rho - vecgeom::Abs(radius)) < bool_flipsign * tol;
   }
 
   VECGEOM_FORCE_INLINE
@@ -43,7 +43,7 @@ struct SurfaceHelper<SurfaceType::kCylindrical, Real_t> {
     Real_t roots[2];
     int numroots      = 0;
     bool flip_exiting = left_side ^ (radius < 0);
-    CylinderEq<Real_t>(point, dir, Abs(radius), coef);
+    CylinderEq<Real_t>(point, dir, vecgeom::Abs(radius), coef);
     QuadraticSolver(coef, roots, numroots);
     two_solutions = (numroots == 2 && roots[0] > -vecgeom::kToleranceStrict<Real_t> &&
                      roots[1] > -vecgeom::kToleranceStrict<Real_t>);
@@ -54,9 +54,9 @@ struct SurfaceHelper<SurfaceType::kCylindrical, Real_t> {
       bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
       // First solution giving a valid hit wins
       if (hit) {
-        if (distance < -vecgeom::kToleranceStrict<Real_t> && distance < -Abs(radius)) {
+        if (distance < -vecgeom::kToleranceStrict<Real_t> && distance < -vecgeom::Abs(radius)) {
           Real_t rho = point.Perp();
-          safety     = Abs(radius) - rho;
+          safety     = vecgeom::Abs(radius) - rho;
         }
         return true;
       }
@@ -78,7 +78,7 @@ struct SurfaceHelper<SurfaceType::kCylindrical, Real_t> {
   {
     Real_t rho        = point.Perp();
     bool flip_exiting = left_side ^ (radius < 0);
-    distance          = flip_exiting ? Abs(radius) - rho : rho - Abs(radius);
+    distance          = flip_exiting ? vecgeom::Abs(radius) - rho : rho - vecgeom::Abs(radius);
     onsurf            = point; // we only need the z of the projected point
     return distance > -vecgeom::kToleranceDist<Real_t>;
   }

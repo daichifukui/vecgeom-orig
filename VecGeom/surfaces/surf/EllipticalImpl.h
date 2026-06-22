@@ -81,7 +81,7 @@ struct SurfaceHelper<SurfaceType::kElliptical, Real_t> {
         if (distance < -vecgeom::kToleranceStrict<Real_t>) {
           Real_t x   = point.x() * fEllipData->fSx;
           Real_t y   = point.y() * fEllipData->fSy;
-          Real_t rho = vecCore::math::Sqrt(x * x + y * y);
+          Real_t rho = vecgeom::Sqrt(x * x + y * y);
           safety     = fEllipData->R - rho;
         }
         return true;
@@ -103,7 +103,7 @@ struct SurfaceHelper<SurfaceType::kElliptical, Real_t> {
   {
     Real_t x   = point.x() * fEllipData->fSx;
     Real_t y   = point.y() * fEllipData->fSy;
-    Real_t rho = vecCore::math::Sqrt(x * x + y * y);
+    Real_t rho = vecgeom::Sqrt(x * x + y * y);
     distance   = left_side ? fEllipData->R - rho : rho - fEllipData->R;
     onsurf     = point; // we only need the z of the projected point
     return distance > -vecgeom::kToleranceDist<Real_t>;

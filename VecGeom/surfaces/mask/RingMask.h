@@ -159,24 +159,24 @@ struct RingMask {
   {
     valid       = true;
     Real_t rho  = local.Perp(); // still a square root, but less registers/branching
-    Real_t safR = HasRmin() ? vecCore::math::Max(rangeR[0] - rho, rho - rangeR[1]) : rho - rangeR[1];
+    Real_t safR = HasRmin() ? vecgeom::Max(rangeR[0] - rho, rho - rangeR[1]) : rho - rangeR[1];
     if (isFullCirc || InsidePhi(local[0], local[1]))
 #ifdef SURF_ACCURATE_SAFETY
-      return vecCore::math::Sqrt(safetySurf * safetySurf + ((safR > 0) ? safR * safR : 0));
+      return vecgeom::Sqrt(safetySurf * safetySurf + ((safR > 0) ? safR * safR : 0));
 #else
-      return vecCore::math::Max(safetySurf, safR);
+      return vecgeom::Max(safetySurf, safR);
 #endif
     AngleVector<Real_t> localAngle{local[0], local[1]};
     auto safphi1    = localAngle.CrossZ(vecSPhi);
     auto safphi2    = -localAngle.CrossZ(vecEPhi);
     bool largerPi   = vecSPhi.CrossZ(vecEPhi) < 0;
-    auto safPhi     = largerPi ? vecCore::math::Min(safphi1, safphi2) : vecCore::math::Max(safphi1, safphi2);
-    auto safInPlane = vecCore::math::Max(safR, safPhi);
+    auto safPhi     = largerPi ? vecgeom::Min(safphi1, safphi2) : vecgeom::Max(safphi1, safphi2);
+    auto safInPlane = vecgeom::Max(safR, safPhi);
 #ifdef SURF_ACCURATE_SAFETY
     auto safety = safetySurf * safetySurf + ((safInPlane > 0) ? safInPlane * safInPlane : 0);
-    return vecCore::math::Sqrt(safety);
+    return vecgeom::Sqrt(safety);
 #else
-    return vecCore::math::Max(safetySurf, safInPlane);
+    return vecgeom::Max(safetySurf, safInPlane);
 #endif
   }
 
@@ -187,16 +187,16 @@ struct RingMask {
   Real_t SafetyInside(Vector3D<Real_t> const &local) const
   {
     Real_t rho  = local.Perp();
-    Real_t safR = HasRmin() ? vecCore::math::Min(rangeR[1] - rho, rho - rangeR[0]) : rangeR[1] - rho;
-    safR        = vecCore::math::Max(safR, Real_t(0));
+    Real_t safR = HasRmin() ? vecgeom::Min(rangeR[1] - rho, rho - rangeR[0]) : rangeR[1] - rho;
+    safR        = vecgeom::Max(safR, Real_t(0));
     if (isFullCirc) return safR;
     AngleVector<Real_t> localAngle{local[0], local[1]};
-    auto saf1     = (vecSPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(vecSPhi.CrossZ(localAngle), Real_t(0))
+    auto saf1     = (vecSPhi.Dot(localAngle) > Real_t(0)) ? vecgeom::Max(vecSPhi.CrossZ(localAngle), Real_t(0))
                                                           : vecgeom::InfinityLength<Real_t>();
-    auto saf2     = (vecEPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(localAngle.CrossZ(vecEPhi), Real_t(0))
+    auto saf2     = (vecEPhi.Dot(localAngle) > Real_t(0)) ? vecgeom::Max(localAngle.CrossZ(vecEPhi), Real_t(0))
                                                           : vecgeom::InfinityLength<Real_t>();
-    Real_t safPhi = vecCore::math::Min(saf1, saf2);
-    return vecCore::math::Min(safR, safPhi);
+    Real_t safPhi = vecgeom::Min(saf1, saf2);
+    return vecgeom::Min(safR, safPhi);
   }
 
   /// @brief Safe distance from a point assumed outside the ring
@@ -206,17 +206,17 @@ struct RingMask {
   Real_t SafetyOutside(Vector3D<Real_t> const &local) const
   {
     Real_t rho  = local.Perp();
-    Real_t safR = HasRmin() ? vecCore::math::Max(rho - rangeR[1], rangeR[0] - rho) : rho - rangeR[1];
-    safR        = vecCore::math::Max(safR, Real_t(0));
+    Real_t safR = HasRmin() ? vecgeom::Max(rho - rangeR[1], rangeR[0] - rho) : rho - rangeR[1];
+    safR        = vecgeom::Max(safR, Real_t(0));
     if (isFullCirc) return safR;
     AngleVector<Real_t> localAngle{local[0], local[1]};
-    auto saf1     = (vecSPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(localAngle.CrossZ(vecSPhi), Real_t(0))
+    auto saf1     = (vecSPhi.Dot(localAngle) > Real_t(0)) ? vecgeom::Max(localAngle.CrossZ(vecSPhi), Real_t(0))
                                                           : vecgeom::InfinityLength<Real_t>();
-    auto saf2     = (vecEPhi.Dot(localAngle) > Real_t(0)) ? vecCore::math::Max(vecEPhi.CrossZ(localAngle), Real_t(0))
+    auto saf2     = (vecEPhi.Dot(localAngle) > Real_t(0)) ? vecgeom::Max(vecEPhi.CrossZ(localAngle), Real_t(0))
                                                           : vecgeom::InfinityLength<Real_t>();
-    Real_t safPhi = vecCore::math::Min(saf1, saf2);
+    Real_t safPhi = vecgeom::Min(saf1, saf2);
     if (safPhi == vecgeom::InfinityLength<Real_t>()) safPhi = Real_t(0);
-    return vecCore::math::Max(safR, safPhi);
+    return vecgeom::Max(safR, safPhi);
   }
 };
 

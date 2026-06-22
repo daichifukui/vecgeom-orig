@@ -174,7 +174,6 @@ struct HalfSpaceImplementation {
                                                                                     Vector3D<Real_v> const &point,
                                                                                     bool &valid)
   {
-    using vecCore::math::Abs;
     valid = Abs(SignedDistance(halfspace, point)) <= Real_v(kTolerance);
     return Vector3D<Real_v>(halfspace.fNormal);
   }

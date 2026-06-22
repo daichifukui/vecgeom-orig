@@ -606,7 +606,6 @@ struct SphereImplementation {
   VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> ApproxSurfaceNormalKernel(UnplacedStruct_t const &sphere,
                                                                             Vector3D<Real_v> const &point)
   {
-    using vecCore::math::Min;
     Vector3D<Real_v> norm(0., 0., 0.);
     Real_v radius     = point.Mag();
     Real_v distRMax   = Abs(radius - sphere.fRmax);

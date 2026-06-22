@@ -237,7 +237,7 @@ public:
 #endif
     // Check if this is an SXtru
     if (nsections == 2 && (sections[0].fOrigin - sections[1].fOrigin).Perp2() < kTolerance &&
-        vecCore::math::Abs(sections[0].fScale - sections[1].fScale) < kTolerance)
+        Abs(sections[0].fScale - sections[1].fScale) < kTolerance)
       fIsSxtru = true;
     if (fIsSxtru) {
       // Put vertices in arrays

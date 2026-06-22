@@ -66,7 +66,7 @@ struct TriangularTile {
     const Vertex_t e2 = v2 - v0;
     auto p            = dir.Cross(e2);
     auto det          = e1.Dot(p);
-    if (vecCore::math::Abs(det) <= EPS) {
+    if (Abs(det) <= EPS) {
       return INF;
     }
 

@@ -120,10 +120,9 @@ struct CoaxialConesStruct {
       dmin = (fConeStructVector[i]->fRmin2 - fConeStructVector[i]->fRmin1);
       dmax = (fConeStructVector[i]->fRmax2 - fConeStructVector[i]->fRmax1);
 
-      conicalSurfaceArea +=
-          fConeStructVector[i]->fDPhi *
-          (mmin * vecCore::math::Sqrt(dmin * dmin + 4 * fConeStructVector[i]->fDz * fConeStructVector[i]->fDz) +
-           mmax * vecCore::math::Sqrt(dmax * dmax + 4 * fConeStructVector[i]->fDz * fConeStructVector[i]->fDz));
+      conicalSurfaceArea += fConeStructVector[i]->fDPhi *
+                            (mmin * Sqrt(dmin * dmin + 4 * fConeStructVector[i]->fDz * fConeStructVector[i]->fDz) +
+                             mmax * Sqrt(dmax * dmax + 4 * fConeStructVector[i]->fDz * fConeStructVector[i]->fDz));
     }
     return conicalSurfaceArea;
   }

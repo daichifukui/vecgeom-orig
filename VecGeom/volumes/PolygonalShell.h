@@ -58,7 +58,7 @@ public:
       // vertex length x (fUpperZ - fLowerZ)
       area += fPolygon.fLengthSqr[i];
     }
-    return std::sqrt(area) * (fUpperZ - fLowerZ);
+    return Sqrt(area) * (fUpperZ - fLowerZ);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -326,12 +326,12 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
 {
   Precision dz         = 0.5 * (fUpperZ - fLowerZ);
   Precision pz         = point.z() - 0.5 * (fLowerZ + fUpperZ);
-  const Precision safz = vecCore::math::Abs(pz) - dz;
+  const Precision safz = Abs(pz) - dz;
   if (safz > kTolerance) return -kTolerance;
 
   Precision vz   = dir.z();
   Precision tmax = kInfLength;
-  if (Abs(vz) > kTolerance) tmax = (vecCore::math::CopySign(dz, vz) - pz) / vz;
+  if (Abs(vz) > kTolerance) tmax = (CopySign(dz, vz) - pz) / vz;
   const auto S = fPolygon.fVertices.size();
   for (size_t i = 0; i < S; ++i) { // side/rectangle index
 
@@ -356,7 +356,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToInConvex(Vect
 {
   Precision dz = 0.5 * (fUpperZ - fLowerZ);
   Precision pz = point.z() - 0.5 * (fLowerZ + fUpperZ);
-  if ((vecCore::math::Abs(pz) - dz) > -kTolerance && pz * dir.z() >= 0) return kInfLength;
+  if ((Abs(pz) - dz) > -kTolerance && pz * dir.z() >= 0) return kInfLength;
   const Precision invz = -1. / NonZero(dir.z());
   const Precision ddz  = (invz < 0) ? dz : -dz;
   Precision tmin       = (pz + ddz) * invz;

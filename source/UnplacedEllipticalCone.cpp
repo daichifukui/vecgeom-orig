@@ -31,14 +31,14 @@ void UnplacedEllipticalCone::CheckParameters()
   Precision tol = 2. * kTolerance;
   if (fEllipticalCone.fDx < tol || fEllipticalCone.fDy < tol || fEllipticalCone.fDz < tol ||
       fEllipticalCone.fZCut < tol) {
-    VECGEOM_LOG(error) << "Wrong parameteres EllipticalCone { " << fEllipticalCone.fDx << ", " << fEllipticalCone.fDy << ", "
-              << fEllipticalCone.fDz << ", " << fEllipticalCone.fZCut << " }";
+    VECGEOM_LOG(error) << "Wrong parameters EllipticalCone { " << fEllipticalCone.fDx << ", " << fEllipticalCone.fDy
+                       << ", " << fEllipticalCone.fDz << ", " << fEllipticalCone.fZCut << " }";
     if (fEllipticalCone.fDx < tol) fEllipticalCone.fDx = tol;
     if (fEllipticalCone.fDy < tol) fEllipticalCone.fDy = tol;
     if (fEllipticalCone.fDz < tol) fEllipticalCone.fDz = tol;
     if (fEllipticalCone.fZCut < tol) fEllipticalCone.fZCut = tol;
   }
-  fEllipticalCone.fZCut = vecCore::math::Min(fEllipticalCone.fDz, fEllipticalCone.fZCut);
+  fEllipticalCone.fZCut = Min(fEllipticalCone.fDz, fEllipticalCone.fZCut);
   Precision dx          = fEllipticalCone.fDx;
   Precision dy          = fEllipticalCone.fDy;
   Precision h           = fEllipticalCone.fDz;
@@ -54,11 +54,11 @@ void UnplacedEllipticalCone::CheckParameters()
   // Set precalculated values
   Precision xmax             = dx * h2;
   Precision ymax             = dy * h2;
-  Precision dxymin           = vecCore::math::Min(dx, dy);
-  fEllipticalCone.fRsph      = vecCore::math::Sqrt(xmax * xmax + ymax * ymax + zcut * zcut);
+  Precision dxymin           = Min(dx, dy);
+  fEllipticalCone.fRsph      = Sqrt(xmax * xmax + ymax * ymax + zcut * zcut);
   fEllipticalCone.invDx      = 1. / dx;
   fEllipticalCone.invDy      = 1. / dy;
-  fEllipticalCone.cosAxisMin = dxymin / vecCore::math::Sqrt(1. + dxymin * dxymin);
+  fEllipticalCone.cosAxisMin = dxymin / Sqrt(1. + dxymin * dxymin);
   fEllipticalCone.dApex      = kHalfTolerance / fEllipticalCone.cosAxisMin;
 };
 
@@ -87,19 +87,19 @@ Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnLateralSurface() const
   Precision aa     = a * a;
   Precision bb     = b * b;
   Precision hh     = h * h;
-  Precision R      = vecCore::math::Max(a, b);
-  Precision mu_max = R * vecCore::math::Sqrt(hh + R * R);
+  Precision R      = Max(a, b);
+  Precision mu_max = R * Sqrt(hh + R * R);
   Precision x, y;
   for (int i = 0; i < 1000; ++i) {
     Precision phi = kTwoPi * RNG::Instance().uniform();
-    x             = vecCore::math::Cos(phi);
-    y             = vecCore::math::Sin(phi);
+    x             = Cos(phi);
+    y             = Sin(phi);
     Precision xx  = x * x;
     Precision yy  = y * y;
     Precision E   = hh + aa * xx + bb * yy;
     Precision F   = (aa - bb) * x * y;
     Precision G   = aa * yy + bb * xx;
-    Precision mu  = vecCore::math::Sqrt(E * G - F * F);
+    Precision mu  = Sqrt(E * G - F * F);
     if (mu_max * RNG::Instance().uniform() <= mu) break;
   }
 
@@ -107,7 +107,7 @@ Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnLateralSurface() const
   Precision zmin = h - zcut;
   Precision zmax = h + zcut;
   Precision rnd  = RNG::Instance().uniform();
-  Precision zh   = vecCore::math::Sqrt(rnd * zmax * zmax + (1. - rnd) * zmin * zmin);
+  Precision zh   = Sqrt(rnd * zmax * zmax + (1. - rnd) * zmin * zmin);
 
   // Sample point
   return Vector3D<Precision>(zh * dx * x, zh * dy * y, h - zh);

@@ -313,7 +313,7 @@ public:
 
     // lambda function to recalculate the radii
     auto getradius = [](Vector3D<Precision> const &a, Vector3D<Precision> const &b) {
-      return std::sqrt(a.Perp2() - (a - b).Mag2() / 4.);
+      return Sqrt(a.Perp2() - (a - b).Mag2() / 4.);
     };
 
     Array<ZSegment>::const_iterator s;

@@ -101,10 +101,10 @@ UnplacedExtruded *Maker<UnplacedExtruded>::MakeInstance(const size_t nvertices, 
   for (int i = 0; i < (nsections - 1); i++) {
     if (i == 0) {
       isSExtru = ((sections[i].fOrigin - sections[i + 1].fOrigin).Perp2() < kTolerance &&
-                  vecCore::math::Abs(sections[i].fScale - sections[i + 1].fScale) < kTolerance);
+                  Abs(sections[i].fScale - sections[i + 1].fScale) < kTolerance);
     } else {
       isSExtru &= ((sections[i].fOrigin - sections[i + 1].fOrigin).Perp2() < kTolerance &&
-                   vecCore::math::Abs(sections[i].fScale - sections[i + 1].fScale) < kTolerance);
+                   Abs(sections[i].fScale - sections[i + 1].fScale) < kTolerance);
     }
     if (!isSExtru) break;
   }

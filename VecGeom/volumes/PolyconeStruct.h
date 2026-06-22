@@ -43,7 +43,7 @@ struct PolyconeStruct {
 
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
-  static bool ApproxEqual(const Precision &x, const Precision &y) { return vecCore::math::Abs(x - y) < kTolerance; }
+  static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
 
   PolyconeStruct() = default;
 
@@ -129,40 +129,40 @@ struct PolyconeStruct {
   bool CheckContinuity(const Precision rOuter[], const Precision rInner[], const Precision zPlane[],
                        Vector<Precision> &newROuter, Vector<Precision> &newRInner, Vector<Precision> &newZPlane)
   {
-    Vector<Precision> rOut, rIn;
+    Vector<Precision> outerRadii, innerRadii;
     Vector<Precision> zPl;
-    rOut.push_back(rOuter[0]);
-    rIn.push_back(rInner[0]);
+    outerRadii.push_back(rOuter[0]);
+    innerRadii.push_back(rInner[0]);
     zPl.push_back(zPlane[0]);
     for (unsigned int j = 1; j < fNz; j++) {
 
       if (j == fNz - 1) {
-        rOut.push_back(rOuter[j]);
-        rIn.push_back(rInner[j]);
+        outerRadii.push_back(rOuter[j]);
+        innerRadii.push_back(rInner[j]);
         zPl.push_back(zPlane[j]);
       } else {
         if ((zPlane[j] != zPlane[j + 1]) || (rOuter[j] != rOuter[j + 1])) {
-          rOut.push_back(rOuter[j]);
-          rOut.push_back(rOuter[j]);
+          outerRadii.push_back(rOuter[j]);
+          outerRadii.push_back(rOuter[j]);
 
           zPl.push_back(zPlane[j]);
           zPl.push_back(zPlane[j]);
 
-          rIn.push_back(rInner[j]);
-          rIn.push_back(rInner[j]);
+          innerRadii.push_back(rInner[j]);
+          innerRadii.push_back(rInner[j]);
 
         } else {
-          rOut.push_back(rOuter[j]);
+          outerRadii.push_back(rOuter[j]);
           zPl.push_back(zPlane[j]);
-          rIn.push_back(rInner[j]);
+          innerRadii.push_back(rInner[j]);
         }
       }
     }
 
-    if (rOut.size() % 2 != 0) {
+    if (outerRadii.size() % 2 != 0) {
       // fNz is odd, the adding of the last item did not happen in the loop.
-      rOut.push_back(rOut[rOut.size() - 1]);
-      rIn.push_back(rIn[rIn.size() - 1]);
+      outerRadii.push_back(outerRadii[outerRadii.size() - 1]);
+      innerRadii.push_back(innerRadii[innerRadii.size() - 1]);
       zPl.push_back(zPl[zPl.size() - 1]);
     }
 
@@ -174,16 +174,16 @@ struct PolyconeStruct {
      *  affect its shape
      */
 
-    for (size_t j = 0; j < rOut.size();) {
+    for (size_t j = 0; j < outerRadii.size();) {
 
       if (zPl[j] != zPl[j + 1]) {
 
         newZPlane.push_back(zPl[j]);
         newZPlane.push_back(zPl[j + 1]);
-        newROuter.push_back(rOut[j]);
-        newROuter.push_back(rOut[j + 1]);
-        newRInner.push_back(rIn[j]);
-        newRInner.push_back(rIn[j + 1]);
+        newROuter.push_back(outerRadii[j]);
+        newROuter.push_back(outerRadii[j + 1]);
+        newRInner.push_back(innerRadii[j]);
+        newRInner.push_back(innerRadii[j + 1]);
       }
 
       j = j + 2;
@@ -342,8 +342,7 @@ struct PolyconeStruct {
 
       if (rInnerR[j] > rOuterR[j]) {
 #ifndef VECCORE_CUDA
-        std::cerr << "Cannot create Polycone with rInner > rOuter for the same Z"
-                  << "\n"
+        std::cerr << "Cannot create Polycone with rInner > rOuter for the same Z" << "\n"
                   << "        rInner > rOuter for the same Z !\n"
                   << "        rMin[" << j << "] = " << rInner[j] << " -- rMax[" << j << "] = " << rOuter[j];
 #endif

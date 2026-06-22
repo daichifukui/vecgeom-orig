@@ -32,10 +32,10 @@ bool CreateTubeSurfaces(vecgeom::UnplacedCutTube const &tube, int logical_id, bo
   auto sphi  = tube.sphi();
   auto dphi  = tube.dphi();
   auto ephi  = tube.sphi() + tube.dphi();
-  auto csphi = vecCore::math::Cos(sphi);
-  auto ssphi = vecCore::math::Sin(sphi);
-  auto cephi = vecCore::math::Cos(ephi);
-  auto sephi = vecCore::math::Sin(ephi);
+  auto csphi = vecgeom::Cos(sphi);
+  auto ssphi = vecgeom::Sin(sphi);
+  auto cephi = vecgeom::Cos(ephi);
+  auto sephi = vecgeom::Sin(ephi);
   auto rmin  = tube.rmin();
   auto rmax  = tube.rmax();
 

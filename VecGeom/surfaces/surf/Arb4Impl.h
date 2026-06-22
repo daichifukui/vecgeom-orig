@@ -23,10 +23,10 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
     aMin.Set(fArb4Data->verticesX[0], fArb4Data->verticesY[0], -dz);
     aMax = aMin;
     for (auto i = 0; i < 4; ++i) {
-      aMin = Min(aMin, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], -dz));
-      aMax = Max(aMax, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], -dz));
-      aMin = Min(aMin, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], dz));
-      aMax = Max(aMax, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], dz));
+      aMin = vecgeom::Min(aMin, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], -dz));
+      aMax = vecgeom::Max(aMax, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], -dz));
+      aMin = vecgeom::Min(aMin, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], dz));
+      aMax = vecgeom::Max(aMax, Vector3D<Real_t>(fArb4Data->verticesX[i], fArb4Data->verticesY[i], dz));
     }
   }
 
@@ -110,7 +110,7 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
       if (roots[i] < -vecgeom::kTolerance) continue;
       distance        = roots[i];
       Vector3D onsurf = point + distance * dir;
-      if (Abs(onsurf.z()) > fArb4Data->halfH + vecgeom::kTolerance) continue;
+      if (vecgeom::Abs(onsurf.z()) > fArb4Data->halfH + vecgeom::kTolerance) continue;
 
       // calculate the normal
       // when calculating the normal, we also calculate the vertical ratio rz and the horizontal ratios r in x and y.
@@ -121,7 +121,7 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
       Real_t denom =
           (fArb4Data->verticesX[0] - fArb4Data->verticesX[1]) +
           rz * (fArb4Data->verticesX[2] - fArb4Data->verticesX[0] - fArb4Data->verticesX[3] + fArb4Data->verticesX[1]);
-      if (Abs(denom) > 1e-6) {
+      if (vecgeom::Abs(denom) > 1e-6) {
         r = num / vecgeom::NonZero(denom);
         if (!((r >= -vecgeom::kTolerance) && (r <= 1. + vecgeom::kTolerance))) continue;
       }
@@ -129,7 +129,7 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
       denom =
           (fArb4Data->verticesY[0] - fArb4Data->verticesY[1]) +
           rz * (fArb4Data->verticesY[2] - fArb4Data->verticesY[0] - fArb4Data->verticesY[3] + fArb4Data->verticesY[1]);
-      if (Abs(denom) > 1e-6) r = num / vecgeom::NonZero(denom);
+      if (vecgeom::Abs(denom) > 1e-6) r = num / vecgeom::NonZero(denom);
 
       // frame check?
       if (!((r >= -vecgeom::kTolerance) && (r <= 1. + vecgeom::kTolerance))) continue;
@@ -162,7 +162,9 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
     Real_t dzp = fArb4Data->halfH + point[2];
 
     // safety in z
-    distance = (fabs(point[2]) > fArb4Data->halfH + vecgeom::kTolerance) ? fabs(point[2]) - fArb4Data->halfH : 0.;
+    distance = (vecgeom::Abs(point[2]) > fArb4Data->halfH + vecgeom::kTolerance)
+                   ? vecgeom::Abs(point[2]) - fArb4Data->halfH
+                   : 0.;
 
 #ifdef SURF_ACCURATE_SAFETY
     Real_t v_safety         = vecgeom::InfinityLength<Real_t>();
@@ -173,18 +175,18 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
 
     vplane = {fArb4Data->verticesX[1], fArb4Data->verticesY[1], -fArb4Data->halfH};
     tmp    = (point - vplane).Dot(fArb4Data->normal1);
-    if (tmp > 0) v_safety = Min(v_safety, tmp);
+    if (tmp > 0) v_safety = vecgeom::Min(v_safety, tmp);
 
     vplane = {fArb4Data->verticesX[2], fArb4Data->verticesY[2], fArb4Data->halfH};
     tmp    = (point - vplane).Dot(fArb4Data->normal2);
-    if (tmp > 0) v_safety = Min(v_safety, tmp);
+    if (tmp > 0) v_safety = vecgeom::Min(v_safety, tmp);
 
     vplane = {fArb4Data->verticesX[3], fArb4Data->verticesY[3], -fArb4Data->halfH};
     tmp    = (point - vplane).Dot(fArb4Data->normal3);
-    if (tmp > 0) v_safety = Min(v_safety, tmp);
+    if (tmp > 0) v_safety = vecgeom::Min(v_safety, tmp);
 
     if (v_safety < vecgeom::InfinityLength<Real_t>()) {
-      distance = Max(distance, v_safety);
+      distance = vecgeom::Max(distance, v_safety);
     }
 
 #endif
@@ -231,7 +233,7 @@ struct SurfaceHelper<SurfaceType::kArb4, Real_t> {
     // Denominator below always positive as fDz>0
     safety *= Real_t(1.) - Real_t(4.) * fArb4Data->halfH * fArb4Data->halfH /
                                (dxs * dxs + dys * dys + Real_t(4.) * fArb4Data->halfH * fArb4Data->halfH);
-    distance = Max(distance, Sqrt(safety));
+    distance = vecgeom::Max(distance, vecgeom::Sqrt(safety));
 
     return distance > -vecgeom::kToleranceDist<Real_t>;
   }

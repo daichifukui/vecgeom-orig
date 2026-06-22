@@ -339,7 +339,7 @@ struct SurfData {
     auto const &framedsurf = GetFramedSurface(ltouchable);
     VECGEOM_VALIDATE(framedsurf.fSceneCS > 0, << "Touchable locator not on a scene surface");
     lscene.common_id = framedsurf.fSceneCS * (1 - 2 * int(framedsurf.fSceneCSind < 0));
-    lscene.frame_id  = vecCore::math::Abs(framedsurf.fSceneCSind) - 1;
+    lscene.frame_id  = vecgeom::Abs(framedsurf.fSceneCSind) - 1;
   }
 
   /// @brief Get touchable FSlocator from a scene one

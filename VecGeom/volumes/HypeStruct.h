@@ -61,8 +61,8 @@ struct HypeStruct {
   void CalculateCached()
   {
 
-    fTIn   = vecCore::math::Tan(fStIn);    // Tangent of the Inner stereo angle  (*kDegToRad);
-    fTOut  = vecCore::math::Tan(fStOut);   // Tangent of the Outer stereo angle
+    fTIn   = Tan(fStIn);    // Tangent of the Inner stereo angle  (*kDegToRad);
+    fTOut  = Tan(fStOut);   // Tangent of the Outer stereo angle
     fTIn2  = fTIn * fTIn;   // squared value of fTIn
     fTOut2 = fTOut * fTOut; // squared value of fTOut
 
@@ -75,9 +75,9 @@ struct HypeStruct {
 
     fEndInnerRadius2       = fTIn2 * fDz2 + fRmin2;
     fEndOuterRadius2       = fTOut2 * fDz2 + fRmax2;
-    fEndInnerRadius        = vecCore::math::Sqrt(fEndInnerRadius2);
-    fEndOuterRadius        = vecCore::math::Sqrt(fEndOuterRadius2);
-    fInSqSide              = vecCore::math::Sqrt(2.) * fRmin;
+    fEndInnerRadius        = Sqrt(fEndInnerRadius2);
+    fEndOuterRadius        = Sqrt(fEndOuterRadius2);
+    fInSqSide              = Sqrt(2.) * fRmin;
     zToleranceLevel        = kTolerance * fDz;
     innerRadToleranceLevel = kTolerance * fEndInnerRadius; // GetEndInnerRadius();
     outerRadToleranceLevel = kTolerance * fEndOuterRadius; // GetEndOuterRadius();
@@ -121,8 +121,8 @@ struct HypeStruct {
     if (fT == 0)
       ar = 4 * kPi * fR * fDz;
     else {
-      Precision p = fT * std::sqrt(fT * fT);
-      Precision q = p * fDz * std::sqrt(fR * fR + (std::pow(fT, 2.) + std::pow(fT, 4.)) * std::pow(fDz, 2.));
+      Precision p = fT * Sqrt(fT * fT);
+      Precision q = p * fDz * Sqrt(fR * fR + (Pow(fT, 2.) + Pow(fT, 4.)) * Pow(fDz, 2.));
       Precision r = fR * fR * std::asinh(p * fDz / fR);
       ar          = ((q + r) / (2 * p)) * 4 * kPi;
     }
@@ -144,6 +144,6 @@ struct HypeStruct {
     CalculateCached();
   }
 };
-}
-}
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 #endif /* VOLUMES_HYPESTRUCT_H_ */

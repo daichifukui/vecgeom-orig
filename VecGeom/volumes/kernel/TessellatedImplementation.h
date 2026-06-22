@@ -103,7 +103,7 @@ struct TessellatedImplementation {
         parity_counter++;
         // Check uniform surface thickness via perpendicular projection
         const auto sp     = facet.fNormal.Dot(tessellated.fTestDir);
-        const auto d_perp = this_dist * std::abs(sp);
+        const auto d_perp = this_dist * Abs(sp);
         if (d_perp < kHalfTolerance) {
           onSurface = true;
           return true; // stop BVH search here: early exit
@@ -151,7 +151,7 @@ struct TessellatedImplementation {
       const auto sp = facet.fNormal.Dot(direction);
       if (allow_surface_zero && sp < -kToleranceDist<Real_v>) {
         const auto plane_dist = (point - facet.fVertices[0]).Dot(facet.fNormal);
-        if (vecCore::math::Abs(plane_dist) < kToleranceDist<Real_v> &&
+        if (Abs(plane_dist) < kToleranceDist<Real_v> &&
             facet.template SafetySq<Real_v>(point) < kToleranceDistSquared<Real_v>) {
           // Keep this as a fallback only: a positive ordinary intersection,
           // when found within normal tolerance, must win over the surface-zero
@@ -167,7 +167,7 @@ struct TessellatedImplementation {
       const auto this_dist = facet.Distance(point, direction, -kHalfTolerance);
       if (this_dist < distance) {
         // update stuff
-        distance     = vecCore::math::Max(this_dist, 0.);
+        distance     = Max(this_dist, Real_v(0.));
         ctx.step_max = this_dist; // important for bvh culling (double to float conversion)
       }
       return false; // do not stop here
@@ -235,7 +235,7 @@ struct TessellatedImplementation {
       const auto plane_dist        = (point - facet.fVertices[0]).Dot(facet.fNormal);
       // Accept t=0 for tangent/outward surface starts on the current facet;
       // genuinely inward starts must continue to the next exit surface.
-      if (sp >= -kToleranceDist<Real_v> && vecCore::math::Abs(plane_dist) < kToleranceDist<Real_v>) {
+      if (sp >= -kToleranceDist<Real_v> && Abs(plane_dist) < kToleranceDist<Real_v>) {
         const auto safety_sq = facet.template SafetySq<Real_v>(point);
         if (safety_sq < kToleranceDistSquared<Real_v>) {
           distance     = Real_v(0.);
@@ -250,7 +250,7 @@ struct TessellatedImplementation {
       const auto this_dist = facet.Distance(point, direction, -kHalfTolerance); // /*, CAN GIVE EPSILON*/);
       if (this_dist < distance) {
         // update stuff
-        distance     = vecCore::math::Max(this_dist, 0.);
+        distance     = Max(this_dist, Real_v(0.));
         ctx.step_max = this_dist; // important for bvh culling (double to float conversion)
       }
       return false; // do not stop here because we might see triangles
@@ -312,12 +312,12 @@ struct TessellatedImplementation {
       float dy       = tessellated.fTestPoints_y[i] - py;
       float dz       = tessellated.fTestPoints_z[i] - pz;
       float dist2    = dx * dx + dy * dy + dz * dz;
-      upper_limit_sq = vecCore::math::Min(dist2, upper_limit_sq);
+      upper_limit_sq = Min(dist2, upper_limit_sq);
     }
 
     constexpr bool approxSafety = true; // can return early (without detailed safety, but never 0)
     const Real_v safetysq       = SafetySq<Real_v, approxSafety, double>(tessellated, point, isurf, upper_limit_sq);
-    safety                      = vecCore::math::Sqrt(safetysq);
+    safety                      = Sqrt(safetysq);
 
     // Keep the NoConv helper unsigned; public wrappers own wrong-side conventions.
     // safety on boundary should be zero --> see ShapeTester
@@ -378,12 +378,12 @@ struct TessellatedImplementation {
       float dy       = tessellated.fTestPoints_y[i] - py;
       float dz       = tessellated.fTestPoints_z[i] - pz;
       float dist2    = dx * dx + dy * dy + dz * dz;
-      upper_limit_sq = vecCore::math::Min(dist2, upper_limit_sq);
+      upper_limit_sq = Min(dist2, upper_limit_sq);
     }
 
     constexpr bool approxSafety = true;
     Real_v safetysq             = SafetySq<Real_v, approxSafety, double>(tessellated, point, isurf, upper_limit_sq);
-    safety                      = vecCore::math::Sqrt(safetysq);
+    safety                      = Sqrt(safetysq);
 
     // Keep the NoConv helper unsigned; public wrappers own wrong-side conventions.
     // safety on boundary should be zero --> see ShapeTester
@@ -467,9 +467,8 @@ struct TessellatedImplementation {
         safetysq = this_safety_sq;
         isurf    = ctx.primID;
       }
-      ctx.safetySqr =
-          vecCore::math::Min((float)this_safety_sq,
-                             ctx.safetySqr); // for culling bvh --> need to round up (this one is definitely in float)
+      ctx.safetySqr = Min((float)this_safety_sq,
+                          ctx.safetySqr); // for culling bvh --> need to round up (this one is definitely in float)
     };
 
     const auto safety_estimated_sq = tessellated.fBVH->PointQuery<ToIn>(point, userhook, limit_sq);

@@ -164,7 +164,7 @@ UnplacedTrapezoid::UnplacedTrapezoid(Precision dx1, Precision dx2, Precision dy1
 
 UnplacedTrapezoid::UnplacedTrapezoid(Precision dx, Precision dy, Precision dz, Precision alpha, Precision theta,
                                      Precision phi)
-    : fTrap(dz, theta, phi, dy, dx, dx, vecgeom::Tan(alpha), dy, dx, dx, vecgeom::Tan(alpha))
+    : fTrap(dz, theta, phi, dy, dx, dx, Tan(alpha), dy, dx, dx, Tan(alpha))
 {
   MakePlanes();
   fGlobalConvexity = true;
@@ -516,7 +516,7 @@ void UnplacedTrapezoid::fromCornersToParameters(TrapCorners const pt)
   Precision maxLength = Max(fTrap.fDz, Max(maxX, maxY));
   Precision tiltScale =
       1. + Abs(fTrap.fTthetaCphi) + Abs(fTrap.fTthetaSphi) + Abs(fTrap.fTanAlpha1) + Abs(fTrap.fTanAlpha2);
-  fTrap.fInvProjectionScale = 1. / Max(1., maxLength * tiltScale);
+  fTrap.fInvProjectionScale = Precision(1.) / Max(Precision(1.), maxLength * tiltScale);
 
 #ifndef VECCORE_CUDA
   // check planarity of all four sides

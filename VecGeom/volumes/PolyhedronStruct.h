@@ -124,7 +124,7 @@ struct PolyhedronStruct {
 
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
-  static bool ApproxEqual(const Precision &x, const Precision &y) { return vecCore::math::Abs(x - y) < kTolerance; }
+  static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
 
   PolyhedronStruct() = default;
 
@@ -195,18 +195,18 @@ struct PolyhedronStruct {
       rnew[verticesCount1]   = r[i0];
       znew[verticesCount1++] = z[i0];
       // Check if top/bottom vertex is singular
-      if (vecCore::math::Abs(z[i0] - zt) < kTolerance || vecCore::math::Abs(z[i0] - zb) < kTolerance) {
-        if (vecCore::math::Abs(z[i0] - z[(i0 + verticesCount - 1) % verticesCount]) > kTolerance &&
-            vecCore::math::Abs(z[i0] - z[(i0 + 1) % verticesCount]) > kTolerance) {
+      if (Abs(z[i0] - zt) < kTolerance || Abs(z[i0] - zb) < kTolerance) {
+        if (Abs(z[i0] - z[(i0 + verticesCount - 1) % verticesCount]) > kTolerance &&
+            Abs(z[i0] - z[(i0 + 1) % verticesCount]) > kTolerance) {
           rnew[verticesCount1]   = r[i0];
           znew[verticesCount1++] = z[i0];
         }
       }
       int i1       = (i0 + 1) % verticesCount;
       Precision dz = z[i1] - z[i0];
-      if (vecCore::math::Abs(dz) < kTolerance) continue;
-      Precision zmin = vecCore::math::Min(z[i0], z[i1]);
-      Precision zmax = vecCore::math::Max(z[i0], z[i1]);
+      if (Abs(dz) < kTolerance) continue;
+      Precision zmin = Min(z[i0], z[i1]);
+      Precision zmax = Max(z[i0], z[i1]);
       for (int j = 0; j < verticesCount - 2; ++j) {
         // go backward
         int k = (i0 - 1 - j + verticesCount) % verticesCount;
@@ -229,7 +229,7 @@ struct PolyhedronStruct {
         break;
       }
     }
-    if (vecCore::math::Abs(zb - znew[(i0 + inc) % verticesCount1]) < kTolerance) i0 = (i0 + inc) % verticesCount1;
+    if (Abs(zb - znew[(i0 + inc) % verticesCount1]) < kTolerance) i0 = (i0 + inc) % verticesCount1;
 
     if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) phiDelta = kTwoPi;
     Precision sidePhi         = phiDelta / sideCount;

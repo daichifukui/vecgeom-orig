@@ -162,11 +162,11 @@ struct ConeStruct {
     fSqRmax2 = fRmax2 * fRmax2;
 
     fTanRMin    = (fRmin2 - fRmin1) * 0.5 / fDz;
-    fSecRMin    = std::sqrt(1.0 + fTanRMin * fTanRMin);
+    fSecRMin    = Sqrt(1.0 + fTanRMin * fTanRMin);
     fInvSecRMin = 1. / NonZero(fSecRMin);
     fTanRMax    = (fRmax2 - fRmax1) * 0.5 / fDz;
 
-    fSecRMax    = std::sqrt(1.0 + fTanRMax * fTanRMax);
+    fSecRMax    = Sqrt(1.0 + fTanRMax * fTanRMax);
     fInvSecRMax = 1. / NonZero(fSecRMax);
 
     // check this very carefully
@@ -242,19 +242,19 @@ struct ConeStruct {
     norm = sumnorm;
 
     // do not use an extra fabs here -- negative/positive distZ tells us when point is outside or inside
-    distZ = vecCore::math::Abs(p.z()) - fDz;
-    rho   = vecCore::math::Sqrt(p.x() * p.x() + p.y() * p.y());
+    distZ = Abs(p.z()) - fDz;
+    rho   = Sqrt(p.x() * p.x() + p.y() * p.y());
 
     pRMin   = rho - p.z() * fTanRMin;
     widRMin = fRmin2 - fDz * fTanRMin;
-    if (vecCore::math::Abs(_frmin1 - _frmin2) < fInnerTolerance)
+    if (Abs(_frmin1 - _frmin2) < fInnerTolerance)
       distRMin = (rho - _frmin2);
     else
       distRMin = (pRMin - widRMin) / fSecRMin;
 
     pRMax   = rho - p.z() * fTanRMax;
     widRMax = fRmax2 - fDz * fTanRMax;
-    if (vecCore::math::Abs(_frmax1 - _frmax2) < fOuterTolerance)
+    if (Abs(_frmax1 - _frmax2) < fOuterTolerance)
       distRMax = (rho - _frmax2);
     else
       distRMax = (pRMax - widRMax) / fSecRMax;
@@ -263,9 +263,9 @@ struct ConeStruct {
     if (distZ < kTolerance) inside = distRMax < fOuterTolerance;
     if (inside && (fRmin1 || fRmin2)) inside = distRMin > -fInnerTolerance;
 
-    distZ    = std::fabs(distZ);
-    distRMax = std::fabs(distRMax);
-    distRMin = std::fabs(distRMin);
+    distZ    = Abs(distZ);
+    distRMax = Abs(distRMax);
+    distRMin = Abs(distRMin);
 
     // keep track of nearest normal, needed in case point is not on a surface
     Precision distNearest           = distZ;
@@ -274,7 +274,7 @@ struct ConeStruct {
 
     if (!IsFullPhi()) {
       if (rho) { // Protected against (0,0,z)
-        pPhi = vecCore::math::ATan2(p.y(), p.x());
+        pPhi = ATan2(p.y(), p.x());
 
         if (pPhi < fSPhi - kHalfTolerance)
           pPhi += 2 * kPi;
@@ -284,16 +284,16 @@ struct ConeStruct {
         distSPhi = rho * (pPhi - fSPhi);
         distEPhi = rho * (pPhi - fSPhi - fDPhi);
         inside   = inside && (distSPhi > -kTolerance) && (distEPhi < kTolerance);
-        distSPhi = vecCore::math::Abs(distSPhi);
-        distEPhi = vecCore::math::Abs(distEPhi);
+        distSPhi = Abs(distSPhi);
+        distEPhi = Abs(distEPhi);
       }
 
       else if (!(fRmin1) || !(fRmin2)) {
         distSPhi = 0.;
         distEPhi = 0.;
       }
-      nPs = Vector3D<Precision>(vecCore::math::Sin(fSPhi), -vecCore::math::Cos(fSPhi), 0);
-      nPe = Vector3D<Precision>(-vecCore::math::Sin(fSPhi + fDPhi), vecCore::math::Cos(fSPhi + fDPhi), 0);
+      nPs = Vector3D<Precision>(Sin(fSPhi), -Cos(fSPhi), 0);
+      nPe = Vector3D<Precision>(-Sin(fSPhi + fDPhi), Cos(fSPhi + fDPhi), 0);
     }
 
     if (rho > kHalfTolerance) {
@@ -304,9 +304,9 @@ struct ConeStruct {
     }
 
     if (inside && distZ <= kHalfTolerance) {
-      const bool onUpperEnd        = p.z() >= 0.;
-      const bool degenerateEndRing = onUpperEnd ? (vecCore::math::Abs(_frmax2 - _frmin2) < kTolerance)
-                                                : (vecCore::math::Abs(_frmax1 - _frmin1) < kTolerance);
+      const bool onUpperEnd = p.z() >= 0.;
+      const bool degenerateEndRing =
+          onUpperEnd ? (Abs(_frmax2 - _frmin2) < kTolerance) : (Abs(_frmax1 - _frmin1) < kTolerance);
       if (!degenerateEndRing) {
         noSurfaces++;
         if (onUpperEnd)
@@ -373,9 +373,9 @@ struct ConeStruct {
   {
     // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
     if (sPhi < 0) {
-      fSPhi = kTwoPi - std::fmod(std::fabs(sPhi), kTwoPi);
+      fSPhi = kTwoPi - Fmod(Abs(sPhi), kTwoPi);
     } else {
-      fSPhi = std::fmod(sPhi, kTwoPi);
+      fSPhi = Fmod(sPhi, kTwoPi);
     }
     if (fSPhi + fDPhi > kTwoPi) {
       fSPhi -= kTwoPi;
@@ -414,8 +414,8 @@ struct ConeStruct {
   VECCORE_ATT_HOST_DEVICE
   static void GetAlongVectorToPhiSector(Precision phi, Precision &x, Precision &y)
   {
-    x = std::cos(phi);
-    y = std::sin(phi);
+    x = Cos(phi);
+    y = Sin(phi);
   }
 
   void SetRmin1(Precision const &arg)

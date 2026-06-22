@@ -101,10 +101,9 @@ public:
   Real_t SafetySqr(Vector3D<Real_t> p) const
   {
     // branchless and unrolled
-    using vecCore::math::Max;
-    Real_t dx = Max(Max(fMin[0] - p[0], Real_t(0)), p[0] - fMax[0]);
-    Real_t dy = Max(Max(fMin[1] - p[1], Real_t(0)), p[1] - fMax[1]);
-    Real_t dz = Max(Max(fMin[2] - p[2], Real_t(0)), p[2] - fMax[2]);
+    Real_t dx = vecgeom::Max(vecgeom::Max(fMin[0] - p[0], Real_t(0)), p[0] - fMax[0]);
+    Real_t dy = vecgeom::Max(vecgeom::Max(fMin[1] - p[1], Real_t(0)), p[1] - fMax[1]);
+    Real_t dz = vecgeom::Max(vecgeom::Max(fMin[2] - p[2], Real_t(0)), p[2] - fMax[2]);
     return dx * dx + dy * dy + dz * dz;
   }
 
@@ -268,13 +267,13 @@ public:
     ComputeIntersectionInvDir(point, invdir, tmin, tmax);
     if (tmax < Real_t(0.0) || tmin > tmax) return false;
 
-    Real_t ulp = ULP<Real_t>(vecCore::math::Max(point.Abs().Max(), tmin));
+    Real_t ulp = ULP<Real_t>(vecgeom::Max(point.Abs().Max(), tmin));
     // Do not approach if distance less than unit
     // Overestimate error to 10 ULP (corresponding to 20 roundings in the bad direction)
     if (tmin < (step + (Real_t(10.) * ulp)) && tmin > Real_t(1.)) {
       // For use with the surface model, it was found that a larger error overestimation is needed in order to avoid
       // approaches that overshoot the surface
-      approach = vecCore::math::Max(tmin - (Real_t(500.) * ulp), Real_t(0.));
+      approach = vecgeom::Max(tmin - (Real_t(500.) * ulp), Real_t(0.));
     }
     return true;
   }
@@ -285,10 +284,10 @@ public:
   VECCORE_ATT_HOST_DEVICE
   static AABB Union(AABB const &A, AABB const &B)
   {
-    using vecCore::math::Max;
-    using vecCore::math::Min;
-    Vector3D<Real_t> MinC(Min(A.fMin[0], B.fMin[0]), Min(A.fMin[1], B.fMin[1]), Min(A.fMin[2], B.fMin[2]));
-    Vector3D<Real_t> MaxC(Max(A.fMax[0], B.fMax[0]), Max(A.fMax[1], B.fMax[1]), Max(A.fMax[2], B.fMax[2]));
+    Vector3D<Real_t> MinC(vecgeom::Min(A.fMin[0], B.fMin[0]), vecgeom::Min(A.fMin[1], B.fMin[1]),
+                          vecgeom::Min(A.fMin[2], B.fMin[2]));
+    Vector3D<Real_t> MaxC(vecgeom::Max(A.fMax[0], B.fMax[0]), vecgeom::Max(A.fMax[1], B.fMax[1]),
+                          vecgeom::Max(A.fMax[2], B.fMax[2]));
     return {MinC, MaxC};
   }
 };

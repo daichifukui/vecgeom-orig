@@ -957,7 +957,7 @@ struct TubeImplementation {
   {
     Vector3D<Real_v> norm(0., 0., 0.);
     Real_v radius   = point.Perp();
-    Real_v distRMax = vecCore::math::Abs(radius - unplaced.fRmax);
+    Real_v distRMax = Abs(radius - unplaced.fRmax);
     Real_v distRMin = kInfLength;
     if (unplaced.fRmin) {
       distRMin = Abs(unplaced.fRmin - radius);
@@ -974,8 +974,7 @@ struct TubeImplementation {
       distMin = Min(distMin, Min(distPhi1, distPhi2));
     }
 
-    Real_v distZ = point.z() < Real_v(0.) ? vecCore::math::Abs(point.z() + unplaced.fZ)
-                                          : vecCore::math::Abs(point.z() - unplaced.fZ);
+    Real_v distZ = point.z() < Real_v(0.) ? Abs(point.z() + unplaced.fZ) : Abs(point.z() - unplaced.fZ);
     distMin      = Min(distMin, distZ);
 
     if (unplaced.fDphi) {
@@ -987,7 +986,7 @@ struct TubeImplementation {
 
     if (distMin == distZ) norm = point.z() < Real_v(0.) ? Vector3D<Real_v>(0., 0., -1.) : Vector3D<Real_v>(0., 0., 1.);
 
-    if (vecCore::math::Abs(point.z()) < (unplaced.fZ + kTolerance)) {
+    if (Abs(point.z()) < (unplaced.fZ + kTolerance)) {
       Vector3D<Real_v> temp = point;
       temp.z()              = Real_v(0.);
       if (distMin == distRMax) norm = temp.Unit();
@@ -1088,7 +1087,7 @@ struct TubeImplementation {
         nosurface++;
       }
     }
-    if (nosurface > 1) norm = norm / std::sqrt(1. * nosurface);
+    if (nosurface > 1) norm = norm / Sqrt(1. * nosurface);
     valid = nosurface != 0; // this is for testing only
   }
 

@@ -393,7 +393,7 @@ private:
     step = Min(step, step_limit);
     // Boundary very close or already outside
     if (step < kTolerance) {
-      step = Max(0., step);
+      step = Max(Precision(0.), step);
       // Even if the point is outside the volume, we have to set the boundary flag to force relocation
       out_state.SetBoundaryState(true);
       return step;
@@ -414,7 +414,7 @@ private:
 
       if (hitcandidate_index >= 0) {
         // A child was hit within the step_limit
-        step         = Max(0., step);
+        step         = Max(Precision(0.), step);
         hitcandidate = pvol->GetLogicalVolume()->GetDaughters()[hitcandidate_index];
         out_state.SetBoundaryState(true);
         return step;

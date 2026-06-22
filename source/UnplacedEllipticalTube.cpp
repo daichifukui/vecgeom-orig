@@ -30,25 +30,25 @@ void UnplacedEllipticalTube::CheckParameters()
 {
   Precision tol = 2. * kTolerance;
   if (fEllipticalTube.fDx < tol || fEllipticalTube.fDy < tol || fEllipticalTube.fDy < tol) {
-    VECGEOM_LOG(error) << "Wrong parameters EllipticalTube { " << fEllipticalTube.fDx << ", " << fEllipticalTube.fDy << ", "
-              << fEllipticalTube.fDz << " }";
+    VECGEOM_LOG(error) << "Wrong parameters EllipticalTube { " << fEllipticalTube.fDx << ", " << fEllipticalTube.fDy
+                       << ", " << fEllipticalTube.fDz << " }";
     fEllipticalTube.fDx = fEllipticalTube.fDy = fEllipticalTube.fDz = tol;
   }
   Precision X = fEllipticalTube.fDx;
   Precision Y = fEllipticalTube.fDy;
   Precision Z = fEllipticalTube.fDz;
-  Precision R = vecCore::math::Min(X, Y);
+  Precision R = Min(X, Y);
 
   fEllipticalTube.fSurfaceArea = 2. * (kPi * X * Y + vecgeom::EllipticUtilities::EllipsePerimeter(X, Y) * Z);
   fEllipticalTube.fCubicVolume = 2. * kPi * X * Y * Z;
 
   // Precalculated values
-  fEllipticalTube.fRsph = vecCore::math::Sqrt(X * X + Y * Y + Z * Z);
+  fEllipticalTube.fRsph = Sqrt(X * X + Y * Y + Z * Z);
   fEllipticalTube.fDDx  = X * X; // Dx squared
   fEllipticalTube.fDDy  = Y * Y; // Dy squared
   fEllipticalTube.fSx   = R / X; // X scale factor
   fEllipticalTube.fSy   = R / Y; // Y scale factor
-  fEllipticalTube.fR    = R;     // resulting Radius, after scaling elipse to circle
+  fEllipticalTube.fR    = R;     // resulting radius, after scaling ellipse to circle
 
   // Coefficient for approximation of distance : Q1 * (x^2 + y^2) - Q2
   fEllipticalTube.fQ1 = 0.5 / R;

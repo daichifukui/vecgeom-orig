@@ -399,7 +399,7 @@ public:
     if (onConicalSurface) {
       Vector3D<Real_v> normal = ConeUtilities::GetNormal<Real_v, ForInnerSurface>(cone, point);
       Real_v normalDot        = direction.Dot(normal);
-      if (vecCore::math::Abs(normalDot) == zero && !(ForDistToIn && ForInnerSurface)) return false;
+      if (Abs(normalDot) == zero && !(ForDistToIn && ForInnerSurface)) return false;
 
       // GetNormal() is not normalized, so use only the geometric sign here:
       // fixed positive dot-product tolerances would be scale-dependent.
@@ -454,7 +454,7 @@ public:
       if (b2 < ac) return false;
       Real_v d2 = b2 - ac;
 
-      Real_v delta = Sqrt(vecCore::math::Abs(d2));
+      Real_v delta = Sqrt(Abs(d2));
       if (ForDistToIn) {
         if (b >= zero) {
           distance = c / NonZero(-b - delta);
@@ -497,7 +497,7 @@ public:
       Real_v ac = a * c;
       if (b2 < ac) return false;
       Real_v d2    = b2 - ac;
-      Real_v delta = Sqrt(vecCore::math::Abs(d2));
+      Real_v delta = Sqrt(Abs(d2));
 
       if (ForDistToIn) {
         if (b == zero && delta == zero) return false;
@@ -645,7 +645,7 @@ public:
       // surface-start convention path and reuse it for the side test.
       Vector3D<Precision> normal = ConeUtilities::GetNormal<Precision, ForInnerSurface>(cone, point);
       Precision normalDot        = direction.Dot(normal);
-      if (vecCore::math::Abs(normalDot) == 0. && !(ForDistToIn && ForInnerSurface)) return false;
+      if (Abs(normalDot) == 0. && !(ForDistToIn && ForInnerSurface)) return false;
 
       if (ForDistToIn) {
         // GetNormal() is not normalized, so use only the geometric sign here:

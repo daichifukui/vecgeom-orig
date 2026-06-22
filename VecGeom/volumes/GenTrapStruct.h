@@ -3,7 +3,7 @@
  * \brief Parameter/storage struct and small helper types for a Generic Trapezoid (Arb8).
  *
  * This header contains:
- *  - Low-level helpers in ::arb4helpers for lateral bilinear “arb4” faces:
+ *  - Low-level helpers in ::arb4helpers for lateral bilinear "arb4" faces:
  *      * Arb4Surf     : implicit/bilinear face equation and cheap safety bounds
  *      * BoundingPlane: robust plane representation used by the mesh bounder
  *      * Arb4Mesh     : two-triangle per side bounding slab per face for fast culling
@@ -59,7 +59,7 @@ namespace arb4helpers {
  */
 template <typename Real_v>
 struct Arb4Surf {
-  Real_v f4k{0.}; ///< 4×Lipschitz constant used in SafetyLipschitz()
+  Real_v f4k{0.}; ///< 4xLipschitz constant used in SafetyLipschitz()
   Real_v A{0.};   ///< Bilinear coefficient (quadratic in z): (A x + B y + C z) z
   Real_v B{0.};   ///< Bilinear coefficient (quadratic in z): (A x + B y + C z) z
   Real_v C{0.};   ///< Bilinear coefficient (quadratic in z): (A x + B y + C z) z
@@ -117,7 +117,7 @@ struct Arb4Surf {
     return D * v.x() + E * v.y() + F * v.z();
   }
 
-  /// \brief Return the (outward) plane normal (D,E,F). For twisted faces this is the linear part’s normal.
+  /// \brief Return the (outward) plane normal (D,E,F). For twisted faces this is the linear part's normal.
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE Vector3D<Real_v> GetPlaneNormal() const { return {D, E, F}; }
 
   /**
@@ -172,7 +172,7 @@ struct Arb4Surf {
 /**
  * \brief Specialization for double with 16B-aligned packed coefficients.
  *
- * This packs coefficients in 16-byte “wide” pairs to help both host SIMD and
+ * This packs coefficients in 16-byte "wide" pairs to help both host SIMD and
  * device (CUDA) vector loads (e.g. \c ld.global.v2.f64).
  */
 template <>
@@ -197,7 +197,7 @@ struct alignas(16) Arb4Surf<double> {
   /// \copydoc Arb4Surf::Evaluate
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE double Evaluate(const Vector3D<double> &p) const
   {
-    // Each of these temporaries copies a 16B object → NVCC emits ld.global.v2.f64 on device
+    // Each of these temporaries copies a 16B object -> NVCC emits ld.global.v2.f64 on device
     auto la = lane.la, bc = lane.bc, de = lane.de, fg = lane.fg;
     double ax = la.y() * p.x(), by = bc.x() * p.y();
     double cz = bc.y() * p.z(), dx = de.x() * p.x();
@@ -294,7 +294,7 @@ struct BoundingPlane {
   using Vertex_t = Vector3D<Real_v>;
 
   Vertex_t n;   ///< unit normal
-  Real_v d{0.}; ///< plane constant so that n·x + d = 0
+  Real_v d{0.}; ///< plane constant so that n*x + d = 0
 
   BoundingPlane() = default;
 
@@ -309,7 +309,7 @@ struct BoundingPlane {
   /// \brief Signed distance from \p point (positive on the normal side).
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE Real_v SignedDistance(const Vertex_t &point) const
   {
-    return n.Dot(point) + d; // because plane is n·x + d = 0
+    return n.Dot(point) + d; // because plane is n*x + d = 0
   }
 };
 
@@ -317,7 +317,7 @@ struct BoundingPlane {
  * \brief Two-triangle bounding slab per side for a lateral (twisted/planar) face.
  *
  * Each Arb4 face is conservatively bounded by two oriented triangles. We keep
- * the “inbound/outbound” half-spaces to enable very cheap “may hit” culls and
+ * the "inbound/outbound" half-spaces to enable very cheap "may hit" culls and
  * fast signed safeties.
  */
 template <typename Real_v>
@@ -334,9 +334,9 @@ struct Arb4Mesh {
   Arb4Mesh(Vertex_t const &v1, Vertex_t const &v2, Vertex_t const &v3, Vertex_t const &v4) { Set(v1, v2, v3, v4); }
 
   /**
-   * \brief Set planes from corners; orientation depends on whether v4 is behind (v1,v3)×(v1,v2).
+   * \brief Set planes from corners; orientation depends on whether v4 is behind (v1,v3)x(v1,v2).
    *
-   * We build: 2 “outbound” planes (fBplanes[0..1]) and 2 “inbound” planes (fBplanes[2..3]).
+   * We build: 2 "outbound" planes (fBplanes[0..1]) and 2 "inbound" planes (fBplanes[2..3]).
    * The Inside/MaysHit helpers pick the appropriate pair based on whether the start is inside the solid.
    */
   VECCORE_ATT_HOST_DEVICE
@@ -428,6 +428,8 @@ struct Arb4Mesh {
 };
 } // namespace arb4helpers
 
+constexpr size_t kGenTrapStructAlignment = VECGEOM_ALIGNEDBASE_ALIGNMENT > 16 ? VECGEOM_ALIGNEDBASE_ALIGNMENT : 16;
+
 /**
  * \brief POD-like storage for a Generalized Trapezoid (Arb8) geometry.
  *
@@ -438,14 +440,14 @@ struct Arb4Mesh {
  * \tparam T floating precision
  */
 template <typename T = double>
-struct alignas(16) GenTrapStruct {
+struct alignas(kGenTrapStructAlignment) GenTrapStruct {
   using Vertex_t = Vector3D<T>;
   using PointXY  = Vector2D<T>;
   using UChar_t  = unsigned char;
 
   Vertex_t fBBdimensions;            ///< Half-lengths of the AABB (x,y,z)
   Vertex_t fBBorigin;                ///< Center of the AABB in local coordinates
-  T fDz{0.};                         ///< Half-height along Z (top/bottom at ±fDz)
+  T fDz{0.};                         ///< Half-height along Z (top/bottom at +/-fDz)
   T fDz2{0.};                        ///< Precomputed 1/(2*fDz) used for fast v(z) mapping
   Vertex_t fVertices[8];             ///< The eight corner points: 0..3 bottom (z=-Dz), 4..7 top (z=+Dz)
   Vector2D<T> fT[4];                 ///< Per-face generator slopes in XY (bottom->top) scaled by 1/(2*fDz)
@@ -458,9 +460,9 @@ struct alignas(16) GenTrapStruct {
   // --- Hybrid precompute (tiny storage, reduces ALU) ---------------------
   // For each lateral face i (with j=(i+1)&3), we cache:
   //   fNext[i]  = j
-  //   fTT[i]    = T[i]   × T[j]
-  //   fMM[i]    = Mid[i] × Mid[j]
-  //   fMT[i]    = Mid[i] × T[j]  -  Mid[j] × T[i]
+  //   fTT[i]    = T[i]   x T[j]
+  //   fMM[i]    = Mid[i] x Mid[j]
+  //   fMT[i]    = Mid[i] x T[j]  -  Mid[j] x T[i]
   int fNext[4]; ///< next index j = (i+1)%4 for face i
   T fTT[4];     ///< crossZ(T[i],   T[j])
   T fMM[4];     ///< crossZ(Mid[i], Mid[j])
@@ -499,7 +501,7 @@ struct alignas(16) GenTrapStruct {
    * \brief Initialize all derived data from input vertices and half-height.
    *
    * Performs:
-   *  - Vertex placement at z=±fDz
+   *  - Vertex placement at z=+/-fDz
    *  - Degeneracy flags per lateral face
    *  - Shear vectors fT and midpoints fMidXY
    *  - Orientation fix to ensure clockwise order in XY
@@ -674,7 +676,7 @@ struct alignas(16) GenTrapStruct {
   }
 
   /**
-   * \brief Compute axis-aligned extent (min/max) of the solid including z=±fDz.
+   * \brief Compute axis-aligned extent (min/max) of the solid including z=+/-fDz.
    *
    * \param[out] aMin minimum x/y/z
    * \param[out] aMax maximum x/y/z
@@ -804,7 +806,7 @@ struct alignas(16) GenTrapStruct {
   }
 
   /**
-   * \brief Convenience function compatible with Geant4 “twist” reporting.
+   * \brief Convenience function compatible with Geant4 "twist" reporting.
    *
    * Returns a signed angle between bottom edge (i->i+1) and top edge ((i+4)->(i+5))
    * with sign taken from the z-cross product.
@@ -819,7 +821,7 @@ struct alignas(16) GenTrapStruct {
     auto lbot   = AC.Length();
     auto ltop   = BD.Length();
     auto zcross = AC.CrossZ(BD);
-    auto angle  = vecCore::math::ACos(AC.Dot(BD) / (lbot * ltop));
+    auto angle  = ACos(AC.Dot(BD) / (lbot * ltop));
     return CopySign(angle, zcross);
   }
 
@@ -864,7 +866,7 @@ struct alignas(16) GenTrapStruct {
     if (r_cross_s < kTolerance) // parallel, colinear or degenerated - ignore crossing
       return false;
     // The segments are crossing if:
-    //   t = ((q-p) × s) / (r × s)   and   u = ((q-p) × r) / (r × s)
+    //   t = ((q-p) x s) / (r x s)   and   u = ((q-p) x r) / (r x s)
     // fall into (kTolerance, 1-kTolerance)
     auto t = (q1 - p1).CrossZ(s) / r_cross_s;
     if (t < kTolerance || t > 1. - kTolerance) return false;

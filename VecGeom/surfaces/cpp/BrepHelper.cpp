@@ -875,7 +875,7 @@ int BrepHelper<Real_t>::CreateCommonSurface(int idglob, int volId, int scene_id,
       break;
     case SurfaceType::kCylindrical:
       if (std::abs(s1.fSurface.Radius() - s2.fSurface.Radius()) > vecgeom::kTolerance) return false;
-      // Check if the cylynders are flipped with respect to each other
+      // Check if the cylinders are flipped with respect to each other
       flip = (s1.fSurface.IsFlipped()) ^ (s2.fSurface.IsFlipped());
       if (same_tr) break;
       tdiff.Normalize();
@@ -884,8 +884,8 @@ int BrepHelper<Real_t>::CreateCommonSurface(int idglob, int volId, int scene_id,
       if (!ApproxEqualVector(ldir, {0, 0, ldir[2]})) return false;
       break;
     case SurfaceType::kConical:
-      if (std::abs(s1.fSurface.RadiusZ(-Abs(t1.Translation()[2])) - s2.fSurface.RadiusZ(-Abs(t2.Translation()[2]))) >
-          vecgeom::kTolerance) {
+      if (std::abs(s1.fSurface.RadiusZ(-vecgeom::Abs(t1.Translation()[2])) -
+                   s2.fSurface.RadiusZ(-vecgeom::Abs(t2.Translation()[2]))) > vecgeom::kTolerance) {
         return false;
       }
       if (std::abs(s1.fSurface.fSlope - s2.fSurface.fSlope) > vecgeom::kTolerance) {
@@ -947,8 +947,8 @@ int BrepHelper<Real_t>::CreateCommonSurface(int idglob, int volId, int scene_id,
       break;
     case SurfaceType::kConical:
       // use radius at origin, slope, and normal for hashing
-      hash = hash_combine(
-          hash, static_cast<long>(std::round(surf.fSurface.RadiusZ(-Abs(trans.Translation()[2])) / tolerance)));
+      hash = hash_combine(hash, static_cast<long>(std::round(
+                                    surf.fSurface.RadiusZ(-vecgeom::Abs(trans.Translation()[2])) / tolerance)));
       hash = hash_combine(hash, static_cast<long>(std::round(surf.fSurface.fSlope / tolerance)));
       for (int i = 0; i < 3; i++) {
         hash = hash_combine(hash, static_cast<long>(std::round(normal[i] / tolerance)));
@@ -1088,7 +1088,7 @@ bool BrepHelper<Real_t>::CreateCommonSurfacesScenes()
   // recursive geometry visitor lambda creating the common surfaces for the current placed volume
   typedef std::function<void(vecgeom::VPlacedVolume const *)> func_t;
   func_t createCommonSurfaces = [&](vecgeom::VPlacedVolume const *pvol) {
-    // TODO: In this funcstion, store the product of pvol.trans * surface.trans
+    // TODO: In this function, store the product of pvol.trans * surface.trans
     state.Push(pvol);
     const auto vol          = pvol->GetLogicalVolume();
     auto ivol               = vol->id();
@@ -1266,7 +1266,7 @@ bool BrepHelper<Real_t>::CreateCommonSurfacesScenes()
 
   // before we construct the common surfaces from the local surfaces, we can mark convex boolean surfaces such that
   // they are treated as non-boolean surfaces. this requires the bounding boxes of the BVH. Init the information
-  // needed to contruct and use the BVH
+  // needed to construct and use the BVH
   InitBVHData();
 
   vecgeom::ABBoxManager<Real_b>::Instance().InitABBoxesForSurfaces(fCPUdata);
@@ -1786,8 +1786,8 @@ void BrepHelper<Real_t>::PrintFramedSurface(FramedSurface<Real_i, Transformation
   case FrameType::kZPhi: {
     auto const &data = fCPUdata.fZPhiMasks[surf.fFrame.id];
     framedata << " { rangeZ{" << data.rangeZ[0] << ", " << data.rangeZ[1] << "}, alpha{"
-              << vecCore::math::ACos(1. / data.invcalf) * vecgeom::kRadToDeg << "}, vecSPhi{" << data.vecSPhi
-              << "}, vecEPhi{" << data.vecEPhi << "}, isFullCirc{" << (data.isFullCirc ? "true" : "false") << "}}";
+              << vecgeom::ACos(1. / data.invcalf) * vecgeom::kRadToDeg << "}, vecSPhi{" << data.vecSPhi << "}, vecEPhi{"
+              << data.vecEPhi << "}, isFullCirc{" << (data.isFullCirc ? "true" : "false") << "}}";
 
   } break;
   case FrameType::kWindow: {
@@ -2194,7 +2194,7 @@ void BrepHelper<Real_t>::UpdateSurfData()
       current_sides[icand] = (fCPUdata.fSidesEntering[i])[icand];
     }
 
-    // compute number of integers represented bu the sides (stored as chars)
+    // compute number of integers represented by the sides (stored as chars)
     auto ncand  = ncandEntering + ncandExiting;
     int add_one = ((ncand * sizeof(char)) % sizeof(int)) > 0 ? 1 : 0;
     offset += ncand * sizeof(char) / sizeof(int) + add_one;

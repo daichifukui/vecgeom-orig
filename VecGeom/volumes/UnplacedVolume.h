@@ -201,7 +201,7 @@ public:
   {
     Precision distance = ABBoxImplementation::IntersectCachedKernel2<Precision, Precision>(
         fBBox, point, invDir, invDir.x() < 0, invDir.y() < 0, invDir.z() < 0, 0, kInfLength);
-    return vecCore::math::Max(distance, Precision(0));
+    return Max(distance, Precision(0));
   }
 
   /*!

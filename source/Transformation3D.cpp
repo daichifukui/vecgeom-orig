@@ -146,8 +146,6 @@ void Transformation3D::Print() const
 VECCORE_ATT_HOST_DEVICE
 void Transformation3D::PrintG4() const
 {
-  using vecCore::math::Abs;
-  using vecCore::math::Max;
   constexpr double deviationTolerance = 1.0e-05;
   printf("  Transformation: \n");
 
@@ -262,9 +260,9 @@ void Transformation3D::SetProperties()
 {
   fHasTranslation = (fabs(tx_) > kTolerance || fabs(ty_) > kTolerance || fabs(tz_) > kTolerance) ? true : false;
   fHasRotation    = (fabs(rxx_ - 1.) > kTolerance) || (fabs(ryx_) > kTolerance) || (fabs(rzx_) > kTolerance) ||
-                 (fabs(rxy_) > kTolerance) || (fabs(ryy_ - 1.) > kTolerance) || (fabs(rzy_) > kTolerance) ||
-                 (fabs(rxz_) > kTolerance) || (fabs(ryz_) > kTolerance) || (fabs(rzz_ - 1.) > kTolerance);
-  fIdentity = !fHasTranslation && !fHasRotation;
+                    (fabs(rxy_) > kTolerance) || (fabs(ryy_ - 1.) > kTolerance) || (fabs(rzy_) > kTolerance) ||
+                    (fabs(rxz_) > kTolerance) || (fabs(ryz_) > kTolerance) || (fabs(rzz_ - 1.) > kTolerance);
+  fIdentity       = !fHasTranslation && !fHasRotation;
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -405,12 +403,11 @@ TGeoMatrix *Transformation3D::ConvertToTGeoMatrix(Transformation3D const &ttd)
 
 std::ostream &operator<<(std::ostream &os, Transformation3D const &transformation)
 {
-  os << "Transformation {" << transformation.Translation() << ", "
-     << "(" << transformation.Rotation(0) << ", " << transformation.Rotation(1) << ", " << transformation.Rotation(2)
-     << ", " << transformation.Rotation(3) << ", " << transformation.Rotation(4) << ", " << transformation.Rotation(5)
-     << ", " << transformation.Rotation(6) << ", " << transformation.Rotation(7) << ", " << transformation.Rotation(8)
-     << ")}"
-     << "; identity(" << transformation.IsIdentity() << "); rotation(" << transformation.HasRotation() << ")";
+  os << "Transformation {" << transformation.Translation() << ", " << "(" << transformation.Rotation(0) << ", "
+     << transformation.Rotation(1) << ", " << transformation.Rotation(2) << ", " << transformation.Rotation(3) << ", "
+     << transformation.Rotation(4) << ", " << transformation.Rotation(5) << ", " << transformation.Rotation(6) << ", "
+     << transformation.Rotation(7) << ", " << transformation.Rotation(8) << ")}" << "; identity("
+     << transformation.IsIdentity() << "); rotation(" << transformation.HasRotation() << ")";
   return os;
 }
 

@@ -24,7 +24,7 @@ struct SurfaceHelper<SurfaceType::kSpherical, Real_t> {
     int flipsign      = (radius < 0) ? -1 : 1;
     int bool_flipsign = !flip ? 1 : -1;
     Real_t rho        = point.Mag();
-    return flipsign * (rho - Abs(radius)) < bool_flipsign * tol;
+    return flipsign * (rho - vecgeom::Abs(radius)) < bool_flipsign * tol;
   }
 
   VECGEOM_FORCE_INLINE
@@ -55,7 +55,7 @@ struct SurfaceHelper<SurfaceType::kSpherical, Real_t> {
       if (hit) {
         if (distance < -vecgeom::kToleranceStrict<Real_t> && distance < -radius) {
           Real_t rho = point.Mag();
-          safety     = Abs(radius) - rho;
+          safety     = vecgeom::Abs(radius) - rho;
         }
         return true;
       }
@@ -75,7 +75,7 @@ struct SurfaceHelper<SurfaceType::kSpherical, Real_t> {
               Real_t radius) const
   {
     Real_t rho = point.Mag();
-    distance   = left_side ? Abs(radius) - rho : rho - Abs(radius);
+    distance   = left_side ? vecgeom::Abs(radius) - rho : rho - vecgeom::Abs(radius);
     // the onsurf computation code is missing below
 
     return distance > -vecgeom::kToleranceDist<Real_t>;
