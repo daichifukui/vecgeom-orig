@@ -68,7 +68,7 @@ struct VolumeShellCPU {
 
 /// @brief Helper for dividing a side in equal slices along one axis, keeping frame candidates in each slice
 /// @details The range given by the side extent is divided in equal slices along an axis. Each
-///          slice intersects a number of frames. The slice is found besed on the crossing point, then the full
+///          slice intersects a number of frames. The slice is found based on the crossing point, then the full
 ///          frame loops are reduced to the list of candidates in that slice.
 struct SideDivisionCPU {
   using VecInt_t = std::vector<int>;

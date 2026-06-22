@@ -112,10 +112,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu(DevicePtr<cuda::V
   return CopyToGpuImpl<UnplacedMultiUnion>(in_gpu_ptr);
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedMultiUnion>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu() const { return CopyToGpuImpl<UnplacedMultiUnion>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

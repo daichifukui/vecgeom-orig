@@ -44,7 +44,7 @@ inline namespace cxx {
  * 20 @p layers, then it will have 20 layers on the x-axis, 40 in the
  * y-axis and 60 in the z-axis.
  */
-SolidMesh *MarchingCubes(VUnplacedVolume const * const v, int layers);
+SolidMesh *MarchingCubes(VUnplacedVolume const *const v, int layers);
 
 /**
  * Build a triangle mesh of @p v using the marching cubes algorithm.
@@ -52,7 +52,7 @@ SolidMesh *MarchingCubes(VUnplacedVolume const * const v, int layers);
  * @param[in] h Voxel size of the meshing grid (uniform in all directions).
  * @returns A pointer to a SolidMesh instance (owned by the caller).
  */
-SolidMesh *MarchingCubes(VUnplacedVolume const * const v, Precision h);
+SolidMesh *MarchingCubes(VUnplacedVolume const *const v, Precision h);
 
 } // namespace cxx
 } // namespace vecgeom

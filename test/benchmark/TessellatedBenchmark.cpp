@@ -52,10 +52,7 @@ private:
   RTCScene fScene   = nullptr;
 };
 
-EmbreeMeshShape::EmbreeMeshShape(const UnplacedTessellated &tsl)
-{
-  InitMeshFromTesselatedSolid(tsl);
-}
+EmbreeMeshShape::EmbreeMeshShape(const UnplacedTessellated &tsl) { InitMeshFromTesselatedSolid(tsl); }
 
 void EmbreeMeshShape::InitMeshFromTesselatedSolid(const UnplacedTessellated &tsl)
 {
@@ -83,7 +80,7 @@ void EmbreeMeshShape::InitMeshFromTesselatedSolid(const UnplacedTessellated &tsl
   //
   /* set vertices and vertex colors */
   Vertex *vertices    = (Vertex *)rtcSetNewGeometryBuffer(geom_0, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3,
-                                                       4 * sizeof(float), nvertices);
+                                                          4 * sizeof(float), nvertices);
   Triangle *triangles = (Triangle *)rtcSetNewGeometryBuffer(geom_0, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3,
                                                             3 * sizeof(int), ntriangles);
 
@@ -124,7 +121,7 @@ int main(int argc, char *argv[])
   OPTION_INT(npoints, 1024);
   OPTION_INT(nrep, 4);
   OPTION_DOUBLE(ngrid, 100);
-  OPTION_STRING(obj, {""}); // tesselated from object file
+  OPTION_STRING(obj, {""}); // tessellated from object file
   OPTION_INT(verbose, 1);
   double r = 10. * ngrid;
 
@@ -175,7 +172,7 @@ int main(int argc, char *argv[])
   std::cerr << "have " << rays.size() << "rays\n";
 
 #ifdef VECGEOM_EMBREE
-  // this part enables comparison to a pure EMBREE represented tesselated solid
+  // this part enables comparison to a pure EMBREE represented tessellated solid
   // just to see what is maximally possible if we used floating point precision and no error handling
   timer.Start();
   EmbreeMeshShape mesh(tsl);

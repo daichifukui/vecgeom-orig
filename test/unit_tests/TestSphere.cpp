@@ -83,7 +83,7 @@ bool TestSphere()
 
   //______________________________________________________________________________________
 
-  // Sphere for testing Real Important functions like Inside, Saftey , DistanceToIn, DistanceToOut
+  // Sphere for testing Real Important functions like Inside, Safety , DistanceToIn, DistanceToOut
 
   // Tests considering fullPhiSphere and fullThetaSphere
 
@@ -205,7 +205,7 @@ bool TestSphere()
   VECGEOM_ASSERT(valid);
 
   //________________________________________________________________________________________________________________
-  // Sphere for testing Real Important functions like Inside, Saftey , DistanceToIn, DistanceToOut
+  // Sphere for testing Real Important functions like Inside, Safety , DistanceToIn, DistanceToOut
   // Considering !FullPhiSphere but FullThetaSphere
   Sphere_t b5("Solid VecGeomSphere #5", 6, 8, fSPhi, fDPhi / 2, fSTheta, fDTheta);
   // Completely Inside section of a sphere from 0-PI, but radially inside
@@ -294,7 +294,7 @@ bool TestSphere()
   // Point between Rmin and Rmax but outside Phi Range
   Vec_t point_phi_60_90(0.041433182037376, 3.902131470711286,
                         -6.637895244481554); // Point at a distance of 7.7 from center and in 60-90 phi range. i.e
-                                             // completely outside point. DistanceFromInside shoudl return zero
+                                             // completely outside point. DistanceFromInside should return zero
   Dist = b8.SafetyToOut(point_phi_60_90);
   VECGEOM_ASSERT(TestWrongSidePoint(Dist, "SafetyToOut for outside point"));
 

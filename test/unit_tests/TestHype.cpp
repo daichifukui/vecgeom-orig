@@ -164,7 +164,7 @@ bool TestHype()
   Dist = b1.DistanceToOut(-pmidy, vmz);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, distZ)); //&& ApproxEqual(normal,vmz));
 
-  // Point is already outside and checking DistanceToOut. In this case distance is shoule be set to -1.
+  // Point is already outside and checking DistanceToOut. In this case distance is should be set to -1.
 
   Dist = b1.DistanceToOut(pbigx, vx);
   std::cout << "Dist : " << Dist << std::endl;

@@ -52,7 +52,7 @@ int test(int n)
     double error       = (reach - Vec3D(reach_float)).Mag();
     // Try to undershoot and check if this is really the case
     float approach = undershoot_distance(Vec3Df(points_near[i]), float(dist_large[i]));
-    // Aproach target in double
+    // Approach target in double
     Vec3D approached_point = points_near[i] + dirs[i] * double(approach);
     // Calculate the overshoot, which must be negative
     overshoot = (approached_point - reach).Dot(dirs[i]);
@@ -68,7 +68,7 @@ int test(int n)
     double error       = (reach - Vec3D(reach_float)).Mag();
     // Try to undershoot and check if this is really the case
     float approach = undershoot_distance(Vec3Df(points_far[i]), float(dist_small[i]));
-    // Aproach target in double
+    // Approach target in double
     Vec3D approached_point = points_far[i] + dirs[i] * double(approach);
     // Calculate the overshoot, which must be negative
     overshoot = (approached_point - reach).Dot(dirs[i]);
@@ -84,7 +84,7 @@ int test(int n)
     double error       = (reach - Vec3D(reach_float)).Mag();
     // Try to undershoot and check if this is really the case
     float approach = undershoot_distance(Vec3Df(points_far[i]), float(dist_large[i]));
-    // Aproach target in double
+    // Approach target in double
     Vec3D approached_point = points_far[i] + dirs[i] * double(approach);
     // Calculate the overshoot, which must be negative
     overshoot = (approached_point - reach).Dot(dirs[i]);

@@ -7,7 +7,7 @@
 #include <iomanip>
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
-//#include "VecGeom/volumes/EllipticUtilities.h"
+// #include "VecGeom/volumes/EllipticUtilities.h"
 #include "VecGeom/volumes/CoaxialCones.h"
 #include "VecGeom/volumes/GenericPolycone.h"
 #include "ApproxEqual.h"

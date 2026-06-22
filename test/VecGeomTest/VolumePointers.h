@@ -65,7 +65,7 @@ private:
   void Deallocate();
 };
 
-} // End impl namespace
-} // End global namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_BENCHMARKING_VOLUMEPOINTERS_H_

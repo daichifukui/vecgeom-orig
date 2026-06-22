@@ -21,8 +21,8 @@ inline bool ApproxEqual(const T &x, const T &y)
   const auto diff  = std::fabs(x - y);
   const auto abs_x = std::fabs(x);
   const auto abs_y = std::fabs(y);
-  const auto tol   = std::is_same<T, float>::value ? static_cast<T>(kApproxEqualToleranceFlt)
-                                                   : static_cast<T>(kApproxEqualTolerance);
+  const auto tol =
+      std::is_same<T, float>::value ? static_cast<T>(kApproxEqualToleranceFlt) : static_cast<T>(kApproxEqualTolerance);
 
   if (x * y == static_cast<T>(0.0)) return diff < tol;
 
@@ -38,8 +38,7 @@ template <typename Vec_t>
 inline auto ApproxEqual(const Vec_t &check, const Vec_t &target)
     -> decltype(check.x(), check.y(), check.z(), target.x(), target.y(), target.z(), bool())
 {
-  return ApproxEqual(check.x(), target.x()) && ApproxEqual(check.y(), target.y()) &&
-         ApproxEqual(check.z(), target.z());
+  return ApproxEqual(check.x(), target.x()) && ApproxEqual(check.y(), target.y()) && ApproxEqual(check.z(), target.z());
 }
 
 } // namespace test

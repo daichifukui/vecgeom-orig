@@ -7,7 +7,7 @@
  * \brief Macros, exceptions, and helpers for assertions and error handling.
  *
  * This defines host- and device-compatible assertion macros that are
- * currenntly toggled on the \c NDEBUG configure macros.
+ * currently toggled on the \c NDEBUG configure macros.
  *
  * Derived from celeritas corecel: DeviceRuntimeApi.hh, Macros.hh, Assert.hh
  */
@@ -307,7 +307,7 @@ inline __attribute__((noinline)) __device__ void device_debug_error(char const *
 namespace detail {
 //! Allow passing a single string into a streamlike operator for device-compatible VECGEOM_VALIDATE messages
 struct StreamlikeIdentity {
-   VECCORE_ATT_HOST_DEVICE operator char const *() const { return ""; }
+  VECCORE_ATT_HOST_DEVICE operator char const *() const { return ""; }
 };
 inline VECCORE_ATT_HOST_DEVICE char const *operator<<(StreamlikeIdentity const &, char const *s) { return s; }
 } // namespace detail

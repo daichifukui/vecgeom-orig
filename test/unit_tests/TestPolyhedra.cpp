@@ -146,7 +146,7 @@ bool TestPolyhedra()
   // vol = MyPGon0->Capacity();
   std::cout.precision(20);
   std::cout << "Simple Polyhedron(HalfBox) Capacity =" << MyPGon0->Capacity() << " has to be 12" << std::endl;
-  std::cout << "Less Simple Polyhedron(2 cutted piramides) Capacity =" << MyPGon1->Capacity() << " has to be 18, ..."
+  std::cout << "Less Simple Polyhedron(2 cut pyramids) Capacity =" << MyPGon1->Capacity() << " has to be 18, ..."
             << std::endl;
   // VECGEOM_ASSERT(ApproxEqual(vol,155138.6874225));
 
@@ -155,7 +155,7 @@ bool TestPolyhedra()
   // VECGEOM_ASSERT(ApproxEqual(vol,1284298.5697));
   std::cout << "Simple Polyhedron(Half) SurfaceArea =" << MyPGon0->SurfaceArea() << " has to be 41.6585425"
             << std::endl;
-  std::cout << "Less Simple Polyhedron(2 cutted piramides) SurfaceArea =" << MyPGon1->SurfaceArea()
+  std::cout << "Less Simple Polyhedron(2 cut pyramids) SurfaceArea =" << MyPGon1->SurfaceArea()
             << " has to be 65.941..." << std::endl;
   // Asserts
   Vec_t p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, dirx, diry, dirz;
@@ -375,7 +375,7 @@ bool TestPolyhedra()
   }
   //
   // Add checks in Phi direction
-  // Point move in Phi direction for differents Z
+  // Point move in Phi direction for different Z
   //
   std::cout << "\n\n==================================================";
   Vec_t start4;
@@ -424,7 +424,7 @@ bool TestPolyhedra()
   }
   //
   // Add checks in Phi direction
-  // Point move in X direction for differents Z
+  // Point move in X direction for different Z
   // and 'schoot' on rhi edge
   std::cout << "\n\n==================================================";
   Vec_t start5;

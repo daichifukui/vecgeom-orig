@@ -99,10 +99,7 @@ void UnplacedHype::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
   aMax.Set(rMax, rMax, fHype.fDz);
 }
 
-std::string UnplacedHype::GetEntityType() const
-{
-  return "Hyperboloid\n";
-}
+std::string UnplacedHype::GetEntityType() const { return "Hyperboloid\n"; }
 
 Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
 {

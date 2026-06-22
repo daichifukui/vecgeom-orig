@@ -102,7 +102,7 @@ void CreateSimpleTrd(double worldX, double worldY, double worldZ, double dx1, do
 void CreateTwoNestedTrds(double worldX, double worldY, double worldZ, double dx1, double dx2, double dy1, double dy2,
                          double dz1, double dz2)
 {
-  // This test currently workds only if UP<DOWN
+  // This test currently works only if UP<DOWN
   auto worldSolid                     = new vecgeom::UnplacedBox(worldX, worldY, worldZ);
   auto worldLogic                     = new vecgeom::LogicalVolume("World", worldSolid);
   vecgeom::VPlacedVolume *worldPlaced = worldLogic->Place();

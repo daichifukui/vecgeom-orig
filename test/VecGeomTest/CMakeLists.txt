@@ -97,7 +97,7 @@ if(VECGEOM_GEANT4 AND VECGEOM_ROOT)
   add_library(VecGeom::VGM ALIAS VecGeomVGM)
 
   target_include_directories(VecGeomVGM INTERFACE "${VGM_INSTALL}/include")
-  target_link_directories(   VecGeomVGM INTERFACE "${VGM_INSTALL}/lib")   # <— key
+  target_link_directories(   VecGeomVGM INTERFACE "${VGM_INSTALL}/lib")   # <-- key
 
   # Link by library names; resolver will find them in ${VGM_INSTALL}/lib at build time
   cuda_rdc_target_link_libraries(VecGeomVGM INTERFACE

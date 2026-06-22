@@ -8,7 +8,7 @@
 
   <define>
   </define>
-  
+
   <materials>
     <element Z="8" formula="O" name="Oxygen">
       <atom value="16" />
@@ -16,7 +16,7 @@
     <element Z="1" formula="H" name="Hydrogen">
       <atom value="1" />
     </element>
-  
+
     <material formula="H2O" name="Water">
       <D value="1.0" />
       <composite n="2" ref="Hydrogen"/>

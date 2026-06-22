@@ -9,7 +9,7 @@
 #define NAVIGATION_SIMPLESAFETYESTIMATOR_H_
 
 #include "VecGeom/navigation/VSafetyEstimator.h"
-//#include "VecGeom/base/Array.h"
+// #include "VecGeom/base/Array.h"
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -69,7 +69,7 @@ public:
 #endif
 
 }; // end class
-}
-} // end namespaces
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLESAFETYESTIMATOR_H_ */

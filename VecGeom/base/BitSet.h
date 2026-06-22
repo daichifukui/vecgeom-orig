@@ -240,7 +240,7 @@ public:
     if (this != &rhs) {
       fNbits = rhs.fNbits;
       // Default operator= does memcpy.
-      // Potential trucation if this is smaller than rhs.
+      // Potential truncation if this is smaller than rhs.
       fData = rhs.fData;
     }
     return *this;
@@ -835,20 +835,11 @@ public:
   bool operator!=(const BitSet &other) const { return !(*this == other); }
 };
 
-inline bool operator&(const BitSet::reference &lhs, const BitSet::reference &rhs)
-{
-  return (bool)lhs && (bool)rhs;
-}
+inline bool operator&(const BitSet::reference &lhs, const BitSet::reference &rhs) { return (bool)lhs && (bool)rhs; }
 
-inline bool operator|(const BitSet::reference &lhs, const BitSet::reference &rhs)
-{
-  return (bool)lhs || (bool)rhs;
-}
+inline bool operator|(const BitSet::reference &lhs, const BitSet::reference &rhs) { return (bool)lhs || (bool)rhs; }
 
-inline bool operator^(const BitSet::reference &lhs, const BitSet::reference &rhs)
-{
-  return (bool)lhs ^ (bool)rhs;
-}
+inline bool operator^(const BitSet::reference &lhs, const BitSet::reference &rhs) { return (bool)lhs ^ (bool)rhs; }
 } // namespace vecgeom
 
 #if defined(GCC_DIAG_POP_NEEDED)

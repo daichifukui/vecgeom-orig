@@ -86,8 +86,7 @@ public:
   // The static maker to be used to create an instance of the variable size object.
 
   template <typename... T>
-  VECCORE_ATT_HOST_DEVICE
-  static Cont *MakeInstance(size_t nvalues, const T &... params)
+  VECCORE_ATT_HOST_DEVICE static Cont *MakeInstance(size_t nvalues, const T &...params)
   {
     // Make an instance of the class which allocates the node array. To be
     // released using ReleaseInstance.
@@ -101,8 +100,7 @@ public:
   }
 
   template <typename... T>
-  VECCORE_ATT_HOST_DEVICE
-  static Cont *MakeInstanceAt(size_t nvalues, void *addr, const T &... params)
+  VECCORE_ATT_HOST_DEVICE static Cont *MakeInstanceAt(size_t nvalues, void *addr, const T &...params)
   {
     // Make an instance of the class which allocates the node array. To be
     // released using ReleaseInstance. If addr is non-zero, the user promised that

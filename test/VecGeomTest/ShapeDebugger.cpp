@@ -32,10 +32,7 @@ void ShapeDebugger::SetMaxMismatches(int max)
   fMaxMismatches = max;
 }
 
-void ShapeDebugger::ShowCorrectResults(bool show)
-{
-  fShowCorrectResults = show;
-}
+void ShapeDebugger::ShowCorrectResults(bool show) { fShowCorrectResults = show; }
 
 #ifdef VECGEOM_ROOT
 

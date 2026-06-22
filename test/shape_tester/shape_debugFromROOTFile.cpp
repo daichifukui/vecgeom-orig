@@ -44,7 +44,7 @@ Precision runTester(VPlacedVolume const *shape, Vector3D<Precision> const &point
   return distance;
 }
 
-void DrawArrow(Vector3D<Precision> const &point, Vector3D<Precision> const &dir, Precision size, Precision dout,
+void DrawArrow(Vector3D<Precision> const &point, Vector3D<Precision> const &dir, Precision size, Precision distanceOut,
                short color)
 {
   TPolyLine3D *pl = new TPolyLine3D(2);
@@ -54,7 +54,7 @@ void DrawArrow(Vector3D<Precision> const &point, Vector3D<Precision> const &dir,
   TPolyMarker3D *pm1 = new TPolyMarker3D(2);
   TPolyMarker3D *pm2 = new TPolyMarker3D(1);
   pm1->SetNextPoint(point[0], point[1], point[2]);
-  pm1->SetNextPoint(point[0] + dout * dir[0], point[1] + dout * dir[1], point[2] + dout * dir[2]);
+  pm1->SetNextPoint(point[0] + distanceOut * dir[0], point[1] + distanceOut * dir[1], point[2] + distanceOut * dir[2]);
   pm2->SetNextPoint(point[0] + size * dir[0], point[1] + size * dir[1], point[2] + size * dir[2]);
   pm1->SetMarkerColor(2);
   pm2->SetMarkerColor(color);
@@ -185,9 +185,9 @@ int main(int argc, char *argv[])
   Vector3D<Precision> ld(ldir[0], ldir[1], ldir[2]);
   printf("local point: %.16f %.16f %.16f  local dir: %.16f %.16f %.16f\n", lp[0], lp[1], lp[2], ld[0], ld[1], ld[2]);
 
-  Precision dout    = runTester(shape, lp, ld);
-  TApplication *app = new TApplication("VecGeom Visualizer", nullptr, nullptr);
-  TCanvas *c        = new TCanvas(foundvolume->GetName(), "", 1200, 800);
+  Precision distanceOut = runTester(shape, lp, ld);
+  TApplication *app     = new TApplication("VecGeom Visualizer", nullptr, nullptr);
+  TCanvas *c            = new TCanvas(foundvolume->GetName(), "", 1200, 800);
   gGeoManager->SetTopVisible();
   gGeoManager->SetVisLevel(1);
   foundvolume->SetTransparency(40);
@@ -197,7 +197,7 @@ int main(int argc, char *argv[])
     foundvolume->DrawOnly();
   else
     foundvolume->Draw();
-  DrawArrow(lp, ld, size, dout, kMagenta);
+  DrawArrow(lp, ld, size, distanceOut, kMagenta);
   c->GetView()->ShowAxis();
   app->Run();
   return 0;

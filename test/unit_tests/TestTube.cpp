@@ -91,8 +91,8 @@ bool TestTubs()
     dir174 /= dir174.Mag();
     Precision din = jira174Tube.DistanceToIn(pos174, dir174);
     VECGEOM_ASSERT(ApproxEqual<Precision>(din, 0));
-    Precision dout = jira174Tube.DistanceToOut(pos174, dir174); //, norm174, conv174);
-    VECGEOM_ASSERT(ApproxEqual<Precision>(dout, 19.499));
+    Precision distanceOut = jira174Tube.DistanceToOut(pos174, dir174); //, norm174, conv174);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(distanceOut, 19.499));
 
     Vec_t dir206 = -dir174;
     pos174.y()   = -pos174.y();
@@ -100,10 +100,10 @@ bool TestTubs()
     // std::cout<<"L"<<__LINE__<<": Dist=jira174tube: pos="<<pos174<<", dir="<< dir206 <<", DistToIn="<< din
     // <<std::endl;
     VECGEOM_ASSERT(ApproxEqual<Precision>(din, kInfLength));
-    dout = jira174Tube.DistanceToOut(pos174, dir206); //, norm174, conv174);
-    // std::cout<<"L"<<__LINE__<<": Dist=jira174tube: pos="<<pos174<<", dir="<< dir206 <<", DistToOut="<< dout
+    distanceOut = jira174Tube.DistanceToOut(pos174, dir206); //, norm174, conv174);
+    // std::cout<<"L"<<__LINE__<<": Dist=jira174tube: pos="<<pos174<<", dir="<< dir206 <<", DistToOut="<< distanceOut
     // <<std::endl;
-    VECGEOM_ASSERT(ApproxEqual<Precision>(dout, 0));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(distanceOut, 0));
   }
 
   // Check Surface area

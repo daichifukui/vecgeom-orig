@@ -104,7 +104,7 @@ private:
   VECGEOM_FORCE_INLINE
   void push_back(Vector3D<value_type> const &vec) { implementation().push_back(vec); }
 };
-}
-} // End global namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_BASE_CONTAINER3D_H_

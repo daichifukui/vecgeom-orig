@@ -8,7 +8,7 @@
 
   <define>
     <scale name="shrink" x="0.7" y="0.5" z="0.3"/>
-  </define>  
+  </define>
 
   <materials>
     <material Z="13" name="Aluminium" state="solid">

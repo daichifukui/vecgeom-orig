@@ -45,8 +45,8 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeConeAlmostFullPhiTestSolid()
 
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakeConeClosingRingTestSolid()
 {
-  return std::unique_ptr<vecgeom::VPlacedVolume>(
-      new vecgeom::SimpleCone("test-cone-closing-ring", 1238.0, 1455.22, 1455.22, 1455.22, 178.65, 0., vecgeom::kTwoPi));
+  return std::unique_ptr<vecgeom::VPlacedVolume>(new vecgeom::SimpleCone(
+      "test-cone-closing-ring", 1238.0, 1455.22, 1455.22, 1455.22, 178.65, 0., vecgeom::kTwoPi));
 }
 
 } // namespace test

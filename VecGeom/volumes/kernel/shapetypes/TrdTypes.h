@@ -64,9 +64,7 @@ struct HasVaryingY<Trd2> {
 #endif // VECGEOM_NO_SPECIALIZATION
 
 template <typename T>
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-bool checkVaryingY(const TrdStruct<Precision> &trd)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkVaryingY(const TrdStruct<Precision> &trd)
 {
   if (HasVaryingY<T>::value != kUnknown)
     return HasVaryingY<T>::value == kYes;

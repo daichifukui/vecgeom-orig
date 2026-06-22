@@ -119,7 +119,7 @@ struct Polygon {
   VECCORE_ATT_HOST_DEVICE
   Polygon(size_t n, vector_t<Vec_t> &vertices, Vec_t const &norm);
 
-  /// Contructor with vertices and indices. Calls CheckAndFixDegenerate() on the polygon.
+  /// Constructor with vertices and indices. Calls CheckAndFixDegenerate() on the polygon.
   Polygon(size_t n, vector_t<Vec_t> &vertices, vector_t<size_t> const &indices, bool convex);
 
   /// @brief Copy constructor
@@ -196,7 +196,7 @@ struct Polyhedron {
     fPolys.reserve(npolys);
   }
 
-  /// @brief Polyhedrons can be re-used
+  /// @brief Polyhedrons can be reused
   VECGEOM_FORCE_INLINE
   void Reset(size_t nvert, size_t npolys)
   {

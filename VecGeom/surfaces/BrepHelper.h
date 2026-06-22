@@ -71,7 +71,7 @@ private:
   BrepHelper();
 
   /// @brief Computes default states for both sides of a common surface
-  /// @param common_id Comon surface id
+  /// @param common_id Common surface id
   void ComputeDefaultStates(int common_id);
 
   /// @brief  Computes the division helper for a cylindrical side.
@@ -131,7 +131,7 @@ private:
   /// @brief Method creating all common surfaces
   bool CreateCommonSurfacesScenes();
 
-  /// @brief Create local surfaces by convering all defined solids
+  /// @brief Create local surfaces by converting all defined solids
   bool CreateLocalSurfaces();
 
   /// @brief Iterate the geometry tree and flatten surfaces at scene level

@@ -49,10 +49,7 @@ void UnplacedOrb::SetRadius(Precision r)
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::SetRadialTolerance()
-{
-  fRTolerance = Max(kTolerance, fEpsilon * fOrb.fR);
-}
+void UnplacedOrb::SetRadialTolerance() { fRTolerance = Max(kTolerance, fEpsilon * fOrb.fR); }
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedOrb::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
@@ -76,22 +73,13 @@ Vector3D<Precision> UnplacedOrb::SamplePointOnSurface() const
   return Vector3D<Precision>(fOrb.fR * sintheta * cosphi, fOrb.fR * sintheta * sinphi, fOrb.fR * costheta);
 }
 
-std::string UnplacedOrb::GetEntityType() const
-{
-  return "Orb\n";
-}
+std::string UnplacedOrb::GetEntityType() const { return "Orb\n"; }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::GetParametersList(int, Precision *aArray) const
-{
-  aArray[0] = GetRadius();
-}
+void UnplacedOrb::GetParametersList(int, Precision *aArray) const { aArray[0] = GetRadius(); }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedOrb *UnplacedOrb::Clone() const
-{
-  return new UnplacedOrb(fOrb.fR);
-}
+UnplacedOrb *UnplacedOrb::Clone() const { return new UnplacedOrb(fOrb.fR); }
 
 // VECCORE_ATT_HOST_DEVICE
 std::ostream &UnplacedOrb::StreamInfo(std::ostream &os) const
@@ -113,15 +101,9 @@ std::ostream &UnplacedOrb::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::Print() const
-{
-  printf("UnplacedOrb {%.2f}", GetRadius());
-}
+void UnplacedOrb::Print() const { printf("UnplacedOrb {%.2f}", GetRadius()); }
 
-void UnplacedOrb::Print(std::ostream &os) const
-{
-  os << "UnplacedOrb {" << GetRadius() << "}";
-}
+void UnplacedOrb::Print(std::ostream &os) const { os << "UnplacedOrb {" << GetRadius() << "}"; }
 
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/SolidMesh.h"
@@ -171,17 +153,11 @@ SolidMesh *UnplacedOrb::CreateMesh3D(Transformation3D const &trans, size_t nSegm
 #ifndef VECCORE_CUDA
 // conversion functions
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedOrb::ConvertToRoot(char const *label) const
-{
-  return new TGeoSphere(label, 0., GetRadius());
-}
+TGeoShape const *UnplacedOrb::ConvertToRoot(char const *label) const { return new TGeoSphere(label, 0., GetRadius()); }
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedOrb::ConvertToGeant4(char const *label) const
-{
-  return new G4Orb(label, GetRadius());
-}
+G4VSolid const *UnplacedOrb::ConvertToGeant4(char const *label) const { return new G4Orb(label, GetRadius()); }
 #endif
 
 VPlacedVolume *UnplacedOrb::Create(LogicalVolume const *const logical_volume,
@@ -232,10 +208,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedOrb::CopyToGpu(DevicePtr<cuda::VUnplace
   return CopyToGpuImpl<UnplacedOrb>(in_gpu_ptr, GetRadius());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedOrb::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedOrb>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedOrb::CopyToGpu() const { return CopyToGpuImpl<UnplacedOrb>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

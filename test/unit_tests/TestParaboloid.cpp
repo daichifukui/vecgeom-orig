@@ -104,7 +104,7 @@ bool TestParaboloid()
   valid = p1.Normal(pTopZ, normal);
   VECGEOM_ASSERT(valid);
 
-  // Testing noraml for outside point,
+  // Testing normal for outside point,
   // Logic to calculate normal for this case is not yet written.
   // This test is just to check the "valid", which should be false
   pTopZ.Set(9., 0., 5.);

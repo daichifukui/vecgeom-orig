@@ -15,15 +15,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTorus2::PrintType() const
-{
-  printf("PlacedTorus2");
-}
+void PlacedTorus2::PrintType() const { printf("PlacedTorus2"); }
 
-void PlacedTorus2::PrintType(std::ostream &s) const
-{
-  s << "PlacedTorus2";
-}
+void PlacedTorus2::PrintType(std::ostream &s) const { s << "PlacedTorus2"; }
 
 #ifndef VECCORE_CUDA
 
@@ -51,7 +45,7 @@ G4VSolid const *PlacedTorus2::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // End impl namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

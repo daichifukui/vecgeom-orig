@@ -1,4 +1,4 @@
-# Key Information about Surface Convertors
+# Key Information about Surface Converters
 
 ## Useful insights for all shapes
 

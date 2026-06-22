@@ -8,7 +8,7 @@
 
   <define>
     <quantity name="radius" value="100" unit="cm"/>
-  </define>  
+  </define>
 
   <materials>
     <material Z="13" name="Aluminium" state="solid">

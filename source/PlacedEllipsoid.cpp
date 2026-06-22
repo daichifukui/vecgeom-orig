@@ -18,15 +18,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedEllipsoid::PrintType() const
-{
-  printf("PlacedEllipsoid");
-}
+void PlacedEllipsoid::PrintType() const { printf("PlacedEllipsoid"); }
 
-void PlacedEllipsoid::PrintType(std::ostream &s) const
-{
-  s << "PlacedEllipsoid";
-}
+void PlacedEllipsoid::PrintType(std::ostream &s) const { s << "PlacedEllipsoid"; }
 
 #ifndef VECCORE_CUDA
 

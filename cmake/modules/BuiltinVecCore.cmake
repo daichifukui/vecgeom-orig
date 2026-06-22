@@ -1,4 +1,4 @@
-#  This function is used to force a build on a dependant project at cmake configuration phase.
+#  This function is used to force a build on a dependent project at cmake configuration phase.
 #
 function (build_external_project target globpattern ) #FOLLOWING ARGUMENTS are the ARGS of ExternalProject_Add
   set(trigger_build_topdir ${PROJECT_BINARY_DIR}/buildExternals/${target})

@@ -10,15 +10,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedCoaxialCones::PrintType() const
-{
-  printf("PlacedCoaxialCones");
-}
+void PlacedCoaxialCones::PrintType() const { printf("PlacedCoaxialCones"); }
 
-void PlacedCoaxialCones::PrintType(std::ostream &s) const
-{
-  s << "PlacedCoaxialCones";
-}
+void PlacedCoaxialCones::PrintType(std::ostream &s) const { s << "PlacedCoaxialCones"; }
 
 #ifndef VECCORE_CUDA
 

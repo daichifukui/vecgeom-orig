@@ -25,7 +25,7 @@ struct kCuda {
   static constexpr precision_v kZero = 0.0;
   const static bool_v kTrue          = true;
   const static bool_v kFalse         = false;
-  // alternative typedefs ( might supercede above typedefs )
+  // alternative typedefs ( might supersede above typedefs )
   typedef int Int_t;
   typedef Precision Double_t;
   typedef bool Bool_t;
@@ -42,7 +42,7 @@ constexpr size_t kVectorSize = 1;
 #define VECGEOM_BACKEND_PRECISION_FROM_PTR(P) (*(P))
 #define VECGEOM_BACKEND_PRECISION_TYPE Precision
 #define VECGEOM_BACKEND_PRECISION_TYPE_SIZE 1
-//#define VECGEOM_BACKEND_PRECISION_NOT_SCALAR
+// #define VECGEOM_BACKEND_PRECISION_NOT_SCALAR
 #define VECGEOM_BACKEND_BOOL vecgeom::ScalarBool
 #define VECGEOM_BACKEND_INSIDE vecgeom::kScalar::inside_v
 #endif
@@ -54,17 +54,11 @@ static const unsigned kThreadsPerBlock = 256;
 
 VECCORE_ATT_DEVICE
 VECGEOM_FORCE_INLINE
-int ThreadIndex()
-{
-  return blockDim.x * blockIdx.x + threadIdx.x;
-}
+int ThreadIndex() { return blockDim.x * blockIdx.x + threadIdx.x; }
 
 VECCORE_ATT_DEVICE
 VECGEOM_FORCE_INLINE
-int ThreadOffset()
-{
-  return blockDim.x * gridDim.x;
-}
+int ThreadOffset() { return blockDim.x * gridDim.x; }
 
 #endif
 
@@ -78,10 +72,10 @@ struct LaunchParameters {
   LaunchParameters(const unsigned threads)
   {
     // Blocks always one dimensional
-    block_size.x                                 = kThreadsPerBlock;
+    block_size.x = kThreadsPerBlock;
     if (threads < kThreadsPerBlock) block_size.x = threads;
-    block_size.y                                 = 1;
-    block_size.z                                 = 1;
+    block_size.y = 1;
+    block_size.z = 1;
     // Grid becomes two dimensional at large sizes
     const unsigned blocks = 1 + (threads - 1) / kThreadsPerBlock;
     grid_size.z           = 1;
@@ -95,7 +89,7 @@ struct LaunchParameters {
     }
   }
 };
-}
-} // End global namespace
+} // namespace cuda
+} // namespace vecgeom
 
 #endif // VECGEOM_BACKEND_CUDABACKEND_H_

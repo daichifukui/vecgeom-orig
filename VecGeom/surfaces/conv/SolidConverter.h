@@ -25,7 +25,7 @@
 namespace vgbrep {
 namespace conv {
 
-/// @brief Dispacher to different solid converters
+/// @brief Dispatcher to different solid converters
 /// @tparam Real_t Precision type
 /// @param solid Unplaced solid to be converted
 /// @param volId Logical volume id
@@ -97,9 +97,10 @@ bool CreateSolidSurfaces(vecgeom::VUnplacedVolume const *solid, int volId,
 
     // Create a placeholder solid to allow execution to continue
     double capacity = solid->Capacity();
-    VECGEOM_LOG(error) << "CreateSolidSurfaces: solid type not supported " << *solid << " replacing with sphere with equal capacity " << capacity;
+    VECGEOM_LOG(error) << "CreateSolidSurfaces: solid type not supported " << *solid
+                       << " replacing with sphere with equal capacity " << capacity;
     double radius = std::cbrt(capacity / (4.0 / 3.0 * 3.14159265358979323846));
-    vecgeom::    UnplacedOrb temp_orb(radius);
+    vecgeom::UnplacedOrb temp_orb(radius);
     conv::CreateSphereSurfaces<Real_t>(temp_orb, volId, intersection);
 
     return false;

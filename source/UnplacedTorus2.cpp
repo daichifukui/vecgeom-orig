@@ -183,10 +183,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2::CopyToGpu(DevicePtr<cuda::VUnpl
                                        fTorus.fDphi);
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedTorus2>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2::CopyToGpu() const { return CopyToGpuImpl<UnplacedTorus2>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 
@@ -224,8 +221,8 @@ bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision
   if (rho > delta && pt != Precision(0.)) {
     Precision redFactor = (rho - fTorus.fRtor) / rho;
     nR                  = Vector3D<Precision>(point.x() * redFactor, // p.x()*(1.-fRtor/rho),
-                             point.y() * redFactor, // p.y()*(1.-fRtor/rho),
-                             point.z());
+                                              point.y() * redFactor, // p.y()*(1.-fRtor/rho),
+                                              point.z());
     nR *= Precision(1.) / pt;
   }
 

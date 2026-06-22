@@ -19,15 +19,9 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-void PlacedGenTrap::PrintType() const
-{
-  printf("PlacedGenTrap");
-}
+void PlacedGenTrap::PrintType() const { printf("PlacedGenTrap"); }
 
-void PlacedGenTrap::PrintType(std::ostream &os) const
-{
-  os << "PlacedGenTrap";
-}
+void PlacedGenTrap::PrintType(std::ostream &os) const { os << "PlacedGenTrap"; }
 
 #ifndef VECCORE_CUDA
 
@@ -64,7 +58,7 @@ G4VSolid const *PlacedGenTrap::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // End impl namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

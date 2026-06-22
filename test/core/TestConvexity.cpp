@@ -6,7 +6,7 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/Box.h"
 #include "VecGeom/volumes/Sphere.h"
-//#include "ApproxEqual.h"
+// #include "ApproxEqual.h"
 
 #include "VecGeom/volumes/Orb.h"
 #include "VecGeom/volumes/Sphere.h"
@@ -69,17 +69,17 @@ bool test_ConvexitySphere()
   //Convention used for dPhi is if(dPhi>2PI) dPhi=2PI //needs a relook
   vecgeom::SimpleSphere b9("Solide VecGeomSphere #9", rmin, rmax, PI/3. , 4*PI, stheta, dtheta);
   VECGEOM_ASSERT(b9.GetUnplacedVolume()->IsConvex());
-  //std::cerr<<"Newly Calcuated DPHi of b9 : "<<b9.GetDPhi()<<std::endl;
+  //std::cerr<<"Newly Calculated DPHi of b9 : "<<b9.GetDPhi()<<std::endl;
 
   vecgeom::SimpleSphere b10("Solide VecGeomSphere #10", rmin, rmax, PI/3. , 5*PI, stheta, dtheta);
   VECGEOM_ASSERT(b10.GetUnplacedVolume()->IsConvex());
-  //std::cerr<<"Newly Calcuated DPHi of b10 : "<<b10.GetDPhi()<<std::endl;
+  //std::cerr<<"Newly Calculated DPHi of b10 : "<<b10.GetDPhi()<<std::endl;
 
 
   //This case should be discussed
   vecgeom::SimpleSphere b11("Solide VecGeomSphere #11", rmin, rmax, PI/3. , ((2*PI) + (7*PI/6)), stheta, dtheta);
   VECGEOM_ASSERT(b11.GetUnplacedVolume()->IsConvex());
-  //std::cerr<<"Newly Calcuated DPHi of b11 : "<<b10.GetDPhi()<<std::endl;
+  //std::cerr<<"Newly Calculated DPHi of b11 : "<<b10.GetDPhi()<<std::endl;
   */
 
   vecgeom::SimpleSphere b12("Solide VecGeomSphere #12", rmin, rmax, 0., 2 * PI, stheta, PI / 2);

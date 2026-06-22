@@ -18,14 +18,13 @@ using vecgeom::UnplacedBox;
 int main()
 {
   // Expect GeoManager to ...
-  GeoManager& gm = GeoManager::Instance();
+  GeoManager &gm = GeoManager::Instance();
 
   // ... have no world
   assert_m(gm.GetWorld() == nullptr, "Default world must be nullptr");
 
   // ... have no logical volumes
   assert_m(gm.GetRegisteredVolumesCount() == 0, "Default geometry has zero logical volumes");
-
 
   // Expect that after creating a logical volume...
   UnplacedBox world_params(4., 4., 4.);
@@ -42,7 +41,6 @@ int main()
 
   // ... with round tripping giving the same answer
   assert_m(gm.GetLogicalVolumeId("world") == 0, "First logical volume added must have id 0");
-
 
   // Add two more
   UnplacedBox largebox_params(1.5, 1.5, 1.5);
@@ -61,7 +59,6 @@ int main()
 
   assert_m(gm.GetLogicalVolumeLabel(2) == "Small box", "Third logical volume added must have id 2");
   assert_m(gm.GetLogicalVolumeId("Small box") == 2, "Third logical volume added must have id 2");
-
 
   // Expect that...
   // ... should get nullptr for unknown volume label

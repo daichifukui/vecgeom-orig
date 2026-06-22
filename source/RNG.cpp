@@ -13,7 +13,7 @@ class RNG;
 namespace RNGvar {
 VECCORE_ATT_DEVICE unsigned long gMaxInstance;
 VECCORE_ATT_DEVICE RNG **gInstances;
-}
+} // namespace RNGvar
 #endif
-}
-}
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom

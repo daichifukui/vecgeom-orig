@@ -38,10 +38,7 @@ UnplacedSphere::UnplacedSphere(Precision pRmin, Precision pRmax, Precision pSPhi
 
 // specialized constructor for orb like instantiation
 VECCORE_ATT_HOST_DEVICE
-UnplacedSphere::UnplacedSphere(Precision pR) : UnplacedSphere(0, pR)
-{
-  ComputeBBox();
-}
+UnplacedSphere::UnplacedSphere(Precision pR) : UnplacedSphere(0, pR) { ComputeBBox(); }
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedSphere::DetectConvexity()
@@ -117,11 +114,11 @@ void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax
     // Borrowed PHI logic from Tube
     // check how many of phi=90, 180, 270, 360deg are outside this tube
 
-    auto Rin       = 0.5 * (Rmax + Rmin);
-    bool phi0out   = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(Rin, 0, 0));
-    bool phi90out  = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(0, Rin, 0));
-    bool phi180out = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(-Rin, 0, 0));
-    bool phi270out = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(0, -Rin, 0));
+    auto rMid      = 0.5 * (Rmax + Rmin);
+    bool phi0out   = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(rMid, 0, 0));
+    bool phi90out  = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(0, rMid, 0));
+    bool phi180out = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(-rMid, 0, 0));
+    bool phi270out = !fSphere.fPhiWedge.Contains(Vector3D<Precision>(0, -rMid, 0));
 
     // if none of those 4 phis is outside, largest box still required
     if (!(phi0out || phi90out || phi180out || phi270out)) return;
@@ -247,10 +244,7 @@ Vector3D<Precision> UnplacedSphere::SamplePointOnSurface() const
   }
 }
 
-std::string UnplacedSphere::GetEntityType() const
-{
-  return "Sphere\n";
-}
+std::string UnplacedSphere::GetEntityType() const { return "Sphere\n"; }
 
 #endif // !VECCORE_CUDA
 
@@ -460,10 +454,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedSphere::CopyToGpu(DevicePtr<cuda::VUnpl
                                        GetDeltaPhiAngle(), GetStartThetaAngle(), GetDeltaThetaAngle());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSphere::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedSphere>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedSphere::CopyToGpu() const { return CopyToGpuImpl<UnplacedSphere>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

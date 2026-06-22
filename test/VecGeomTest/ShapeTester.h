@@ -229,7 +229,7 @@ private:
   bool fIfSaveAllData; // save alldata, big files
   // take more time, but not affect performance measures
   bool fDefinedNormal;          // bool variable to skip normal calculation if it does not exist in the shape
-  bool fIfException;            // data memeber to abort ShapeTester if any error found
+  bool fIfException;            // data member to abort ShapeTester if any error found
   bool fTestBoundaryErrors;     // Enable testing boundary errors
   bool fErrorOnZeroDoutGrazing; // If this is set, generate errors for grazing rays returning zero distance to out
 

@@ -12,7 +12,7 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // A class representing a sparse voxel structure
-// via a hash map; A voxel can hold an abitrary number of properties of type P
+// via a hash map; A voxel can hold an arbitrary number of properties of type P
 // If we have scalar properties.. we will save one indirection and attach the property
 // directly to the map
 template <typename P, bool ScalarProperties = false>
@@ -289,7 +289,7 @@ private:
   {
     // nothing to be done - simply not possible
     // TODO: this has to throw an exception or assert
-    std::cerr << "INVALID APPEND TO SCALAR PORPERTIES\n";
+    std::cerr << "INVALID APPEND TO SCALAR PROPERTIES\n";
   }
 
   // this function gets called/compiled only if ScalarProperties = false

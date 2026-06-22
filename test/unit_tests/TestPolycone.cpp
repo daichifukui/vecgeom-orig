@@ -490,7 +490,7 @@ bool TestPolycone()
   }
   //
   // Add checks in Phi direction
-  // Point move in Phi direction for differents Z
+  // Point move in Phi direction for different Z
   //
   std::cout << "\n\n==================================================";
   Vec_t start4;
@@ -539,7 +539,7 @@ bool TestPolycone()
   }
   //
   // Add checks in Phi direction
-  // Point move in X direction for differents Z
+  // Point move in X direction for different Z
   // and 'schoot' on rhi edge
   std::cout << "\n\n==================================================";
   Vec_t start5;

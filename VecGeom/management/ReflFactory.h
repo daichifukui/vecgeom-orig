@@ -17,7 +17,7 @@ namespace vecgeom {
 inline namespace cxx {
 
 // Class providing functions for volumes placements with a general
-// transfomation that may contain reflection.
+// transformation that may contain reflection.
 // Reflection is then applied to a solid: a new UnplacedScaledShape
 // instance is created and is placed with a transformation containing
 // pure rotation and translation only.
@@ -34,7 +34,7 @@ inline namespace cxx {
 //
 // Daughters transformation:
 // When a volume V containing daughter D with transformation TD
-// is placed in mother M with a general tranformation TGV,
+// is placed in mother M with a general transformation TGV,
 // the TGV is decomposed. New reflected volume ReflV containing
 // a new daughter ReflD with reflected transformation ReflTD is created:
 //
@@ -76,11 +76,11 @@ public:
   void SetVerboseLevel(int verboseLevel) { fVerboseLevel = verboseLevel; }
   int GetVerboseLevel() const { return fVerboseLevel; }
 
-  // Returns the consituent volume of the given reflected volume,
+  // Returns the constituent volume of the given reflected volume,
   // nullptr if the given reflected volume was not found.
   LogicalVolume *GetConstituentLV(LogicalVolume *reflLV) const;
 
-  // Returns the reflected volume of the given consituent volume,
+  // Returns the reflected volume of the given constituent volume,
   // nullptr if the given volume was not reflected.
   LogicalVolume *GetReflectedLV(LogicalVolume *lv) const;
 

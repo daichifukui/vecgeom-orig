@@ -19,35 +19,31 @@ namespace detail {
  *
  * This helper class should simply eat any messages and objects passed to it.
  */
-class NullLoggerMessage
-{
-  public:
-    //!@{
-    //! \name Type aliases
-    using StreamManip = std::ostream& (*)(std::ostream&);
-    //!@}
+class NullLoggerMessage {
+public:
+  //!@{
+  //! \name Type aliases
+  using StreamManip = std::ostream &(*)(std::ostream &);
+  //!@}
 
-  public:
-    // Default constructor.
-    NullLoggerMessage() = default;
+public:
+  // Default constructor.
+  NullLoggerMessage() = default;
 
-    //! Do not print this object
-    template<class T>
-    VECCORE_ATT_HOST_DEVICE NullLoggerMessage& operator<<(T&&)
-    {
-        return *this;
-    }
+  //! Do not print this object
+  template <class T>
+  VECCORE_ATT_HOST_DEVICE NullLoggerMessage &operator<<(T &&)
+  {
+    return *this;
+  }
 
-    //! Ignore this manipulator function
-    VECCORE_ATT_HOST_DEVICE NullLoggerMessage& operator<<(StreamManip)
-    {
-        return *this;
-    }
+  //! Ignore this manipulator function
+  VECCORE_ATT_HOST_DEVICE NullLoggerMessage &operator<<(StreamManip) { return *this; }
 
-    //! Do not set any state
-    VECCORE_ATT_HOST_DEVICE void setstate(std::ostream::iostate) {}
+  //! Do not set any state
+  VECCORE_ATT_HOST_DEVICE void setstate(std::ostream::iostate) {}
 };
 
 //---------------------------------------------------------------------------//
-}  // namespace detail
+} // namespace detail
 } // namespace vecgeom

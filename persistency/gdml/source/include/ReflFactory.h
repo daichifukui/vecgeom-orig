@@ -5,4 +5,4 @@
 namespace vgdml {
 //! Backward compatibility type alias
 using ReflFactory = vecgeom::ReflFactory;
-}
+} // namespace vgdml

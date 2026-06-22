@@ -283,7 +283,7 @@ int main(int argc, char *argv[])
   TGeoVolume *someVolume = gGeoManager->MakeParaboloid("myParab", med, paraboloidUnplaced.GetRlo(),
                                                        paraboloidUnplaced.GetRhi(), paraboloidUnplaced.GetDz());
   TGeoParaboloid *par    = new TGeoParaboloid("myParab", paraboloidUnplaced.GetRlo(), paraboloidUnplaced.GetRhi(),
-                                           paraboloidUnplaced.GetDz());
+                                              paraboloidUnplaced.GetDz());
 
   top->AddNode(someVolume, 1);
   TCanvas *c = new TCanvas();

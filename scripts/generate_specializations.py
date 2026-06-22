@@ -1,7 +1,23 @@
 # Script to generate translation and rotation specializations of placed volumes,
 
-rotation = [0x1B1, 0x18E, 0x076, 0x16A, 0x155, 0x0AD, 0x0DC, 0x0E3, 0x11B,
-            0x0A1, 0x10A, 0x046, 0x062, 0x054, 0x111, 0x200]
+rotation = [
+    0x1B1,
+    0x18E,
+    0x076,
+    0x16A,
+    0x155,
+    0x0AD,
+    0x0DC,
+    0x0E3,
+    0x11B,
+    0x0A1,
+    0x10A,
+    0x046,
+    0x062,
+    0x054,
+    0x111,
+    0x200,
+]
 translation = ["translation::kGeneric", "translation::kIdentity"]
 
 header_string = """\
@@ -37,7 +53,7 @@ output_file = open("../VecGeom/management/TransformationSpecializations.icc", "w
 
 output_file.write(header_string)
 for r in rotation:
-  for t in translation:
-    output_file.write(specialization_string.format(t, r, t, r))
+    for t in translation:
+        output_file.write(specialization_string.format(t, r, t, r))
 output_file.write(generic_string)
 output_file.close()

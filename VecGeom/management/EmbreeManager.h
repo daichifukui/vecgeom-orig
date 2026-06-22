@@ -101,7 +101,7 @@ private:
                              Vector3D<Precision> const &upper,
                              Transformation3D const &transf = Transformation3D::kIdentity) const;
 
-  // adds an arbitratry bounding box (not necessarily axis aligned) for pvol
+  // adds an arbitrary bounding box (not necessarily axis aligned) for pvol
   void AddArbitraryBBoxToScene(EmbreeAccelerationStructure &, VPlacedVolume const *pvol,
                                EmbreeBuildMode mode = EmbreeBuildMode::kBBox) const;
 

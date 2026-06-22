@@ -93,13 +93,13 @@ public:
   typename std::map<TypeA, TypeB>::const_iterator end() const { return a_to_b.end(); }
 
   /**
-   * @return True is the passed element is contined in the bidirectional map,
+   * @return True is the passed element is contained in the bidirectional map,
    *         false if it isn't.
    */
   bool Contains(TypeA const &a) const { return a_to_b.find(a) != a_to_b.end(); }
 
   /**
-   * @return True is the passed element is contined in the bidirectional map,
+   * @return True is the passed element is contained in the bidirectional map,
    *         false if it isn't.
    */
   bool Contains(TypeB const &b) const { return b_to_a.find(b) != b_to_a.end(); }
@@ -113,7 +113,7 @@ public:
     a_to_b.clear();
   }
 };
-}
-} // End global namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_BASE_TYPEMAP_H_

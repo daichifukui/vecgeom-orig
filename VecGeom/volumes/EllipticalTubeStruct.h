@@ -35,7 +35,7 @@ struct EllipticalTubeStruct {
   T fDDy;     ///< Dy squared
   T fSx;      ///< X scale factor
   T fSy;      ///< Y scale factor
-  T fR;       ///< Resulting Radius, after scaling elipse to circle
+  T fR;       ///< Resulting Radius, after scaling ellipse to circle
   T fQ1;      ///< Coefficient in the approximation of dist = Q1*(x^2+y^2) - Q2
   T fQ2;      ///< Coefficient in the approximation of dist = Q1*(x^2+y^2) - Q2
   T fScratch; ///< Half length of scratching segment squared

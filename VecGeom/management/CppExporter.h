@@ -95,7 +95,7 @@ public:
 
   void DumpGeometry(std::ostream &);
 };
-}
-} // end namespace
+} // namespace cxx
+} // namespace vecgeom
 
 #endif /* CPPEXPORTER_H_ */

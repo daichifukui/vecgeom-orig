@@ -33,7 +33,7 @@ struct ScaledShapeStruct {
   {
   }
 };
-}
-} // end
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif

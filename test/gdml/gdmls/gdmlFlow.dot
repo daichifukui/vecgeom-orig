@@ -5,7 +5,7 @@
 //        Solid line means dependence, dotted lines mean derivation.
 // \authors Author:  Dmitry Savin
 // \license Distributed under the Apache license 2.0
-// \usage dot -Tsvg -o output/flow.svg gdmls/gdmlFlow.dot 
+// \usage dot -Tsvg -o output/flow.svg gdmls/gdmlFlow.dot
 
 digraph gdmlFlow {
   compound=true;

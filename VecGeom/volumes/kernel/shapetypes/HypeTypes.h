@@ -58,9 +58,7 @@ struct NeedsRminTreatment<UniversalHype> {
 };
 
 template <typename T, typename UnplacedHype>
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-bool checkInnerSurfaceTreatment(const UnplacedHype &hype)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkInnerSurfaceTreatment(const UnplacedHype &hype)
 {
 
   if (NeedsRminTreatment<T>::value != kUnknown)

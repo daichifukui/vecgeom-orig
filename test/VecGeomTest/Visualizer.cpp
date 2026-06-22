@@ -24,10 +24,7 @@ Visualizer::Visualizer() : fVerbosity(0), fVolumes(), fMarkers(), fLines(), fApp
   fApp = new TApplication("VecGeom Visualizer", NULL, NULL);
 }
 
-Visualizer::~Visualizer()
-{
-  delete fApp;
-}
+Visualizer::~Visualizer() { delete fApp; }
 
 void Visualizer::AddVolume(VPlacedVolume const &volume)
 {
@@ -67,7 +64,8 @@ void Visualizer::AddVolume(std::shared_ptr<const TGeoShape> volume)
 
 void Visualizer::AddVolume(std::shared_ptr<const TGeoShape> volume, Transformation3D const &transformation)
 {
-  fVolumes.push_back(std::make_tuple(volume, std::unique_ptr<TGeoMatrix>(Transformation3D::ConvertToTGeoMatrix(transformation)),
+  fVolumes.push_back(std::make_tuple(volume,
+                                     std::unique_ptr<TGeoMatrix>(Transformation3D::ConvertToTGeoMatrix(transformation)),
                                      std::unique_ptr<TGeoVolume>(new TGeoVolume("", volume.get(), nullptr))));
   if (fVerbosity > 0) {
     std::cout << "Added ROOT volume to Visualizer.\n";
@@ -162,10 +160,7 @@ void Visualizer::Clear()
   }
 }
 
-void Visualizer::SetVerbosity(int level)
-{
-  fVerbosity = level;
-}
+void Visualizer::SetVerbosity(int level) { fVerbosity = level; }
 
 template <class ContainerType>
 void Visualizer::AddPointsTemplate(ContainerType const &points, int color, int style, int markersize)

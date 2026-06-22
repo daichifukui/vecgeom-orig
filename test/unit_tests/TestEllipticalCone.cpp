@@ -349,7 +349,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
             VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kTolerance);
           }
         } else {
-          double B   = vright.z(); // line going trough left upper corner at YZ projection
+          double B   = vright.z(); // line going through left upper corner at YZ projection
           double C   = -vright.y();
           double D   = B * rtop - C * zcut;
           double del = B * p.y() + C * p.z() + D; // distance to the line
@@ -390,7 +390,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
       if (p.z() >= h) {
         VECGEOM_ASSERT(dist == 0);
       } else {
-        double B   = -vleft.z(); // line going trough right upper corner at YZ projection
+        double B   = -vleft.z(); // line going through right upper corner at YZ projection
         double C   = vleft.y();
         double D   = -B * rtop - C * zcut;
         double del = B * p.y() + C * p.z() + D; // distance to the line
@@ -433,7 +433,7 @@ bool TestEllipticalCone()
 
   ///////////////////////////////////////////////////////////////////////////////
   //
-  // Check surfce area and volume
+  // Check surface area and volume
   //
   std::cout << "=== Check Set/Get, Print(), SurfaceArea(), Capacity(), Extent()" << std::endl;
 

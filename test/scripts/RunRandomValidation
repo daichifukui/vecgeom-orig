@@ -1,4 +1,4 @@
-#!/bin/bash 
+#!/bin/bash
 # usage:
 # RunRandomValidation <cmd_to_execute> cms2015.root tubes.txt IsRND
 #
@@ -42,7 +42,7 @@ logDIR="dir.Shape.Diag"            #${logDIR1}
 if [ ! -d "$logDIR" ]; then
     mkdir -- "${logDIR}"
 	echo ${logDIR} " -- a new directory has been created to store all log files"
-else	
+else
 	echo ${logDIR} " -- directory already exists and all log files are being stored here."
 fi
 
@@ -80,7 +80,7 @@ if [[ ${mode} -eq 1 ]]; then
    		if [ ${errCode} -eq 143 ]; then
 			errmesg="${myGeom} --->  Failed due to time out"
 			echo ${errmesg} >> ${logDIR}/${fname3}
-		else 
+		else
 			errmesg="${myGeom} -->  Failed due to other runtime errors :: Status code " ${errCode}
 			echo ${errmesg} >> ${logDIR}/${fname3}
 		fi
@@ -95,11 +95,11 @@ fi
 echo "Running random subset of shapes"
 # Now generate random serial number of geometry and test
 # We perform maximum $testNum numbers of test per slot
-for ((index=1; index <= testNum; index++)); do 
+for ((index=1; index <= testNum; index++)); do
 	cue=$((RANDOM % count+1))
 	myGeom=${Geometry[$cue]}
 	echo " Index = " ${index} "  cue = " ${cue} " Geometry = " ${myGeom} "<<<<<<<"
-	$1 ${fname1} ${myGeom} # > "${logDIR}/${myGeom}_RND.log" 
+	$1 ${fname1} ${myGeom} # > "${logDIR}/${myGeom}_RND.log"
 
 	errCode=$?
 
@@ -109,15 +109,14 @@ for ((index=1; index <= testNum; index++)); do
 	    if [[ ${errCode} -eq 143 ]]; then
 			errmesg="${myGeom}  ----->  Failed: timeout"
 			echo ${errmesg} # >> ${logDIR}/${fname3}_RND
-		else 
+		else
 			errmesg="${myGeom}  ----->  Failed: runtime error: ${errCode}"
 			echo ${errmesg} # >> ${logDIR}/${fname3}_RND
 		fi
-		    
+
 	else
 		errmesg="${myGeom}  Passed."
 		echo ${errmesg} # >> ${logDIR}/${fname3}_RND
 	fi
   done
 exit ${errCode}
-

@@ -18,15 +18,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTube::PrintType() const
-{
-  printf("PlacedTube");
-}
+void PlacedTube::PrintType() const { printf("PlacedTube"); }
 
-void PlacedTube::PrintType(std::ostream &s) const
-{
-  s << "PlacedTube";
-}
+void PlacedTube::PrintType(std::ostream &s) const { s << "PlacedTube"; }
 
 #ifndef VECCORE_CUDA
 
@@ -55,7 +49,7 @@ G4VSolid const *PlacedTube::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // End impl namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 
@@ -75,4 +69,4 @@ VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_3(SpecializedTube, TubeTypes::HollowTu
 
 #endif
 
-} // End global namespace
+} // namespace vecgeom

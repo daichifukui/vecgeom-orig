@@ -57,11 +57,11 @@ public:
   //! computes the step (distance) to the next object in the geometry hierarchy obtained
   //! by propagating with step along the ray
   //! updates out_state to contain information about the next hitting boundary:
-  //!   - if a daugher is hit: out_state.Top() will be daughter
+  //!   - if a daughter is hit: out_state.Top() will be daughter
   //!   - if ray leaves volume: out_state.Top() will point to current volume
   //!   - if step limit > step: out_state == in_state
   //!
-  //! This function is essentialy equal to ComputeStepAndPropagatedState without
+  //! This function is essentially equal to ComputeStepAndPropagatedState without
   //! the relocation part
   virtual Precision ComputeStep(Vector3D<Precision> const & /*globalpoint*/, Vector3D<Precision> const & /*globaldir*/,
                                 Precision /*(physics) step limit */, NavigationState const & /*in_state*/,
@@ -143,7 +143,7 @@ protected:
 
 public:
   VECCORE_ATT_DEVICE
-  virtual ~VNavigator(){};
+  virtual ~VNavigator() {};
 
   // get name of implementing class
   virtual const char *GetName() const = 0;

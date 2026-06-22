@@ -6,7 +6,6 @@
 /// \file volumes/SolidMesh.h
 /// \author First version created by Murat Topak (CERN summer student 2019)
 
-
 #ifndef VECGEOM_VOLUMES_SOLIDMESH_H_
 #define VECGEOM_VOLUMES_SOLIDMESH_H_
 

@@ -13,8 +13,7 @@ namespace vecgeom {
 ///
 class MaskedAssignCheck : public ClangTidyCheck {
 public:
-  MaskedAssignCheck(StringRef Name, ClangTidyContext *Context)
-      : ClangTidyCheck(Name, Context) {}
+  MaskedAssignCheck(StringRef Name, ClangTidyContext *Context) : ClangTidyCheck(Name, Context) {}
   void registerMatchers(ast_matchers::MatchFinder *Finder) override;
   void check(const ast_matchers::MatchFinder::MatchResult &Result) override;
 };

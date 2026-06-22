@@ -13,8 +13,7 @@
 using namespace vecCore;
 
 template <class Backend>
-VECCORE_FORCE_NOINLINE
-void TestType(const char *type)
+VECCORE_FORCE_NOINLINE void TestType(const char *type)
 {
   using Real_v = typename Backend::Float_v;
   std::cout << "Testing type " << type << ", VectorSize=" << VectorSize<Real_v>() << "\n";

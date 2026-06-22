@@ -96,14 +96,14 @@ UnplacedTube *Maker<UnplacedTube>::MakeInstance(const Precision &rmin, const Pre
 {
 #ifndef VECGEOM_NO_SPECIALIZATION
   if (rmin <= 0) {
-    if (dphi >= 2 * M_PI) return new SUnplacedTube<TubeTypes::NonHollowTube>(rmin, rmax, z, sphi, 2*M_PI);
+    if (dphi >= 2 * M_PI) return new SUnplacedTube<TubeTypes::NonHollowTube>(rmin, rmax, z, sphi, 2 * M_PI);
     if (dphi == M_PI) return new SUnplacedTube<TubeTypes::NonHollowTubeWithPiSector>(rmin, rmax, z, sphi, dphi);
     if (dphi < M_PI)
       return new SUnplacedTube<TubeTypes::NonHollowTubeWithSmallerThanPiSector>(rmin, rmax, z, sphi, dphi);
     if (dphi > M_PI)
       return new SUnplacedTube<TubeTypes::NonHollowTubeWithBiggerThanPiSector>(rmin, rmax, z, sphi, dphi);
   } else if (rmin > 0) {
-    if (dphi >= 2 * M_PI) return new SUnplacedTube<TubeTypes::HollowTube>(rmin, rmax, z, sphi, 2*M_PI);
+    if (dphi >= 2 * M_PI) return new SUnplacedTube<TubeTypes::HollowTube>(rmin, rmax, z, sphi, 2 * M_PI);
     if (dphi == M_PI) return new SUnplacedTube<TubeTypes::HollowTubeWithPiSector>(rmin, rmax, z, sphi, dphi);
     if (dphi < M_PI) return new SUnplacedTube<TubeTypes::HollowTubeWithSmallerThanPiSector>(rmin, rmax, z, sphi, dphi);
     if (dphi > M_PI) return new SUnplacedTube<TubeTypes::HollowTubeWithBiggerThanPiSector>(rmin, rmax, z, sphi, dphi);
@@ -150,11 +150,11 @@ Vector3D<Precision> UnplacedTube::SamplePointOnSurface() const
 
   switch (surface) {
   case 0:
-    rVal = sqrt(RNG::Instance().uniform(rmin()*rmin(), rmax()*rmax()));
+    rVal = sqrt(RNG::Instance().uniform(rmin() * rmin(), rmax() * rmax()));
     zVal = z();
     break;
   case 1:
-    rVal = sqrt(RNG::Instance().uniform(rmin()*rmin(), rmax()*rmax()));
+    rVal = sqrt(RNG::Instance().uniform(rmin() * rmin(), rmax() * rmax()));
     zVal = -z();
     break;
   case 2:
@@ -220,11 +220,11 @@ void UnplacedTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
   if (dphi() == kTwoPi) return;
 
   // check how many of phi=90, 180, 270, 360deg are outside this tube
-  auto Rin       = 0.5 * (rmax() + rmin());
-  bool phi0out   = !GetWedge().Contains(Vector3D<Precision>(Rin, 0, 0));
-  bool phi90out  = !GetWedge().Contains(Vector3D<Precision>(0, Rin, 0));
-  bool phi180out = !GetWedge().Contains(Vector3D<Precision>(-Rin, 0, 0));
-  bool phi270out = !GetWedge().Contains(Vector3D<Precision>(0, -Rin, 0));
+  auto rMid      = 0.5 * (rmax() + rmin());
+  bool phi0out   = !GetWedge().Contains(Vector3D<Precision>(rMid, 0, 0));
+  bool phi90out  = !GetWedge().Contains(Vector3D<Precision>(0, rMid, 0));
+  bool phi180out = !GetWedge().Contains(Vector3D<Precision>(-rMid, 0, 0));
+  bool phi270out = !GetWedge().Contains(Vector3D<Precision>(0, -rMid, 0));
 
   // if none of those 4 phis is outside, largest box still required
   if (!(phi0out || phi90out || phi180out || phi270out)) return;
