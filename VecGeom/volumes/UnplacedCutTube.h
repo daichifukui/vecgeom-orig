@@ -139,16 +139,14 @@ public:
   VECGEOM_FORCE_INLINE
   Precision ZlimitBottom(Precision rVal, Precision phiVal) const
   {
-    return (-z() - (rVal / BottomNormal().z()) * (BottomNormal().x() * vecCore::math::Cos(phiVal) +
-                                                  BottomNormal().y() * vecCore::math::Sin(phiVal)));
+    return (-z() - (rVal / BottomNormal().z()) * (BottomNormal().x() * Cos(phiVal) + BottomNormal().y() * Sin(phiVal)));
   }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Precision ZlimitTop(Precision rVal, Precision phiVal) const
   {
-    return (z() - (rVal / TopNormal().z()) *
-                      (TopNormal().x() * vecCore::math::Cos(phiVal) + TopNormal().y() * vecCore::math::Sin(phiVal)));
+    return (z() - (rVal / TopNormal().z()) * (TopNormal().x() * Cos(phiVal) + TopNormal().y() * Sin(phiVal)));
   }
 
   VECCORE_ATT_HOST_DEVICE

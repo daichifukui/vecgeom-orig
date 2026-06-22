@@ -21,7 +21,7 @@ struct kScalar {
   typedef Precision precision_v;
   typedef bool bool_v;
   typedef Inside_t inside_v;
-  // alternative typedefs ( might supercede above typedefs )
+  // alternative typedefs ( might supersede above typedefs )
   typedef int Int_t;
   typedef Precision Double_t;
   typedef bool Bool_t;
@@ -121,7 +121,7 @@ call_aligned_sizeof_data_if_exists(Args &&...)
 ///<   T* aligned_data = a.aligned_alloc<T>(kAlignmentBoundary, constructor_args...);
 ///< Multiple aligned data can be allocated in the same buffer, given that the allocated buffer size fits them
 ///<   U* next_aligned_data = a.aligned_alloc<T>(kAlignmentBoundary, constructor_args...);
-///< The aligned_aloc function returns nullptr if the type cannot be fitted aligned in the prealocated buffer
+///< The aligned_aloc function returns nullptr if the type cannot be fitted aligned in the preallocated buffer
 struct AlignedAllocator {
   using size_t = std::size_t;
   void *address;
@@ -177,7 +177,7 @@ struct AlignedAllocator {
   template <typename T, typename... Args>
   VECCORE_ATT_HOST_DEVICE static size_t aligned_sizeof(size_t num_elements, size_t alignment, const Args... args)
   {
-    size_t aligned_size = num_elements * sizeof(T) + vecCore::math::Max(alignment, alignof(T));
+    size_t aligned_size = num_elements * sizeof(T) + Max(alignment, alignof(T));
     aligned_size += num_elements * sfinae_impl::call_aligned_sizeof_data_if_exists<T, size_t>(args...);
     return aligned_size;
   }

@@ -94,8 +94,7 @@ struct ExtrudedImplementation {
       if (inside == EInside::kOutside) return;
       if (inside == EInside::kInside) {
         // Need to check if point on Z section
-        if (((zIndex == 0) || (zIndex == nseg)) &&
-            vecCore::math::Abs(point[2] - extruded.fZPlanes[zIndex]) < kTolerance) {
+        if (((zIndex == 0) || (zIndex == nseg)) && Abs(point[2] - extruded.fZPlanes[zIndex]) < kTolerance) {
           inside = EInside::kSurface;
         }
       } else {

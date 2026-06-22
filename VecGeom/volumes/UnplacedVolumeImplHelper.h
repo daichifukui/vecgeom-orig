@@ -55,7 +55,7 @@ public:
 
 // detect -inf responses which are often an indication for a real bug
 #ifndef VECCORE_CUDA
-    VECGEOM_ASSERT(!((output < 0.) && std::isinf((Precision)output)));
+    VECGEOM_ASSERT(!((output < 0.) && IsInf((Precision)output)));
 #endif
     return output;
   }
@@ -72,7 +72,7 @@ public:
 
 // detect -inf responses which are often an indication for a real bug
 #ifndef VECCORE_CUDA
-    VECGEOM_ASSERT(!((output < 0.) && std::isinf((Precision)output)));
+    VECGEOM_ASSERT(!((output < 0.) && IsInf((Precision)output)));
 #endif
     return output;
   }

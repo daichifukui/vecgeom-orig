@@ -12,8 +12,6 @@
 
 namespace vecgeom {
 
-// using namespace vecCore::math;
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /*

@@ -263,12 +263,12 @@ struct PolyconeImplementation {
                                                                                         Vector3D<Real_v> const &point)
   {
     const Vector3D<Real_v> localPoint = point - Vector3D<Precision>(0, 0, section.fShift);
-    if (vecCore::math::Abs(ConeImplementation<polyconeTypeT>::template SafeDistanceToConicalSurface<Real_v, false>(
+    if (Abs(ConeImplementation<polyconeTypeT>::template SafeDistanceToConicalSurface<Real_v, false>(
             section.fSolid, localPoint)) < Real_v(section.fSolid.fOuterTolerance)) {
       return true;
     }
     if (ConeTypes::checkRminTreatment<polyconeTypeT>(section.fSolid)) {
-      return vecCore::math::Abs(ConeImplementation<polyconeTypeT>::template SafeDistanceToConicalSurface<Real_v, true>(
+      return Abs(ConeImplementation<polyconeTypeT>::template SafeDistanceToConicalSurface<Real_v, true>(
                  section.fSolid, localPoint)) < Real_v(section.fSolid.fInnerTolerance);
     }
     return false;
@@ -289,7 +289,6 @@ struct PolyconeImplementation {
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const &stepMax, Real_v &distance)
   {
-    using vecCore::math::Abs;
     // using namespace PolyconeTypes;
     Vector3D<Real_v> p = point;
     Vector3D<Real_v> v = direction;
@@ -582,7 +581,6 @@ struct PolyconeImplementation {
                                                                          Vector3D<Real_v> const &dir,
                                                                          Real_v const &stepMax, Real_v &distance)
   {
-    using vecCore::math::Abs;
     // using namespace PolyconeTypes;
     distance            = kInfLength;
     Vector3D<Real_v> pn = point;
@@ -746,7 +744,7 @@ struct PolyconeImplementation {
     // repeated-z connector that the seeded cone section does not own. Search
     // the relevant rz contour locally, pruning by the monotone dz^2 bound.
     Real_v bestSq    = (best < Real_v(kInfLength)) ? best * best : Real_v(kInfLength);
-    const Real_v rho = vecCore::math::Sqrt(rho2);
+    const Real_v rho = Sqrt(rho2);
 
     int seedSegment = 2 * index;
     if (needZ && p.z() < polycone.fZs[0]) seedSegment = 0;
@@ -773,7 +771,7 @@ struct PolyconeImplementation {
       if (distSq < bestSq) bestSq = distSq;
     }
 
-    const Real_v contourSafety = vecCore::math::Sqrt(bestSq);
+    const Real_v contourSafety = Sqrt(bestSq);
     if (contourSafety < safety) safety = contourSafety;
     return;
   }
@@ -815,7 +813,7 @@ struct PolyconeImplementation {
       if (distanceSq < bestSq) bestSq = distanceSq;
     }
 
-    safety = vecCore::math::Sqrt(bestSq);
+    safety = Sqrt(bestSq);
 
     if (polycone.fDeltaPhi < 2 * kPi) {
       Real_v safetyPhi = polycone.fPhiWedge.SafetyToOut(point);

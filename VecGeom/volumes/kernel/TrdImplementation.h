@@ -123,13 +123,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
   // Validate that the candidate hits the bounded trapezoid face, not only its
   // infinite supporting plane.
   Real_v hitz = pos.z() + dist * dir.z();
-  if (vecCore::math::Abs(hitz) >= MakePlusTolerant<true>(trd.fDZ)) return false;
+  if (Abs(hitz) >= MakePlusTolerant<true>(trd.fDZ)) return false;
 
   Real_v hitk = posK + dist * dirK;
   Real_v dK   = halfKplus - fK * hitz; // width of the varying dimension at hitz
-  if (vecCore::math::Abs(hitk) >= MakePlusTolerant<true>(dK)) return false;
+  if (Abs(hitk) >= MakePlusTolerant<true>(dK)) return false;
 
-  if (vecCore::math::Abs(dist) < kHalfTolerance) dist = Real_v(0.0);
+  if (Abs(dist) < kHalfTolerance) dist = Real_v(0.0);
   return true;
 }
 
@@ -146,19 +146,19 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Safety(TrdStruct<Precision> co
 {
   using namespace TrdTypes;
 
-  Real_v safz = trd.fDZ - vecCore::math::Abs(pos.z());
+  Real_v safz = trd.fDZ - Abs(pos.z());
   dist        = safz;
 
   Real_v distx = trd.fHalfX1plusX2 - trd.fFx * pos.z();
-  Real_v safx  = (distx - vecCore::math::Abs(pos.x())) * trd.fCalfX;
+  Real_v safx  = (distx - Abs(pos.x())) * trd.fCalfX;
   if (distx >= 0 && safx < dist) dist = safx;
 
   if (checkVaryingY<trdTypeT>(trd)) {
     Real_v disty = trd.fHalfY1plusY2 - trd.fFy * pos.z();
-    Real_v safy  = (disty - vecCore::math::Abs(pos.y())) * trd.fCalfY;
+    Real_v safy  = (disty - Abs(pos.y())) * trd.fCalfY;
     if (disty >= 0 && safy < dist) dist = safy;
   } else {
-    Real_v safy = trd.fDY1 - vecCore::math::Abs(pos.y());
+    Real_v safy = trd.fDY1 - Abs(pos.y());
     if (safy < dist) dist = safy;
   }
   if (!inside) dist = -dist;
@@ -184,15 +184,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void UnplacedInside(TrdStruc
   Real_v pzPlusDz = point.z() + trd.fDZ;
 
   // inside Z?
-  completelyoutside = vecCore::math::Abs(point.z()) > MakePlusTolerant<surfaceT>(trd.fDZ);
-  completelyinside  = surfaceT ? vecCore::math::Abs(point.z()) < MakeMinusTolerant<surfaceT>(trd.fDZ) : false;
+  completelyoutside = Abs(point.z()) > MakePlusTolerant<surfaceT>(trd.fDZ);
+  completelyinside  = surfaceT ? Abs(point.z()) < MakeMinusTolerant<surfaceT>(trd.fDZ) : false;
 
   // inside X?
   Real_v cross;
   // Note: we cannot compare directly the cross product with the surface tolerance, but with
   // the tolerance multiplied by the length of the lateral segment connecting dx1 and dx2
-  PointLineOrientation<Real_v>(vecCore::math::Abs(point.x()) - trd.fDX1, pzPlusDz, trd.fX2minusX1, 2.0 * trd.fDZ,
-                               cross);
+  PointLineOrientation<Real_v>(Abs(point.x()) - trd.fDX1, pzPlusDz, trd.fX2minusX1, 2.0 * trd.fDZ, cross);
   if (surfaceT) {
     completelyoutside |= cross < -trd.fToleranceX;
     completelyinside &= cross > trd.fToleranceX;
@@ -203,8 +202,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void UnplacedInside(TrdStruc
   // inside Y?
   if (HasVaryingY<trdTypeT>::value != TrdTypes::kNo) {
     // If Trd type is unknown don't bother with a runtime check, assume the general case
-    PointLineOrientation<Real_v>(vecCore::math::Abs(point.y()) - trd.fDY1, pzPlusDz, trd.fY2minusY1, 2.0 * trd.fDZ,
-                                 cross);
+    PointLineOrientation<Real_v>(Abs(point.y()) - trd.fDY1, pzPlusDz, trd.fY2minusY1, 2.0 * trd.fDZ, cross);
     if (surfaceT) {
       completelyoutside |= cross < -trd.fToleranceY;
       completelyinside &= cross > trd.fToleranceY;
@@ -212,8 +210,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void UnplacedInside(TrdStruc
       completelyoutside |= cross < 0;
     }
   } else {
-    completelyoutside |= vecCore::math::Abs(point.y()) > MakePlusTolerant<surfaceT>(trd.fDY1);
-    if (surfaceT) completelyinside &= vecCore::math::Abs(point.y()) < MakeMinusTolerant<surfaceT>(trd.fDY1);
+    completelyoutside |= Abs(point.y()) > MakePlusTolerant<surfaceT>(trd.fDY1);
+    if (surfaceT) completelyinside &= Abs(point.y()) < MakeMinusTolerant<surfaceT>(trd.fDY1);
   }
 }
 
@@ -308,16 +306,16 @@ struct TrdImplementation {
     distance = InfinityLength<Real_v>();
 
     // hit Z faces?
-    bool inz     = vecCore::math::Abs(point.z()) < Real_v(MakeMinusTolerant<true>(trd.fDZ));
+    bool inz     = Abs(point.z()) < Real_v(MakeMinusTolerant<true>(trd.fDZ));
     Real_v distx = trd.fHalfX1plusX2 - trd.fFx * point.z();
-    bool inx     = (distx - vecCore::math::Abs(point.x())) * trd.fCalfX > Real_v(MakePlusTolerant<true>(0.));
+    bool inx     = (distx - Abs(point.x())) * trd.fCalfX > Real_v(MakePlusTolerant<true>(0.));
     Real_v disty;
     bool iny;
     if (checkVaryingY<trdTypeT>(trd)) {
       disty = trd.fHalfY1plusY2 - trd.fFy * point.z();
-      iny   = (disty - vecCore::math::Abs(point.y())) * trd.fCalfY > Real_v(MakePlusTolerant<true>(0.));
+      iny   = (disty - Abs(point.y())) * trd.fCalfY > Real_v(MakePlusTolerant<true>(0.));
     } else {
-      disty = vecCore::math::Abs(point.y()) - trd.fDY1;
+      disty = Abs(point.y()) - trd.fDY1;
       iny   = disty < Real_v(MakeMinusTolerant<true>(0.));
     }
     if (inx && iny && inz) {
@@ -328,10 +326,10 @@ struct TrdImplementation {
     bool okz = point.z() * direction.z() < Real_v(0.);
     okz &= !inz;
     if (okz) {
-      Real_v distz = (vecCore::math::Abs(point.z()) - trd.fDZ) / vecCore::math::Abs(direction.z());
+      Real_v distz = (Abs(point.z()) - trd.fDZ) / Abs(direction.z());
       // exclude case in which particle is going away
-      hitx = vecCore::math::Abs(point.x() + distz * direction.x());
-      hity = vecCore::math::Abs(point.y() + distz * direction.y());
+      hitx = Abs(point.x() + distz * direction.x());
+      hity = Abs(point.y() + distz * direction.y());
 
       // hitting top face?
       bool okzt = point.z() > (trd.fDZ - kHalfTolerance) && hitx <= trd.fDX2 && hity <= trd.fDY2;
@@ -341,7 +339,7 @@ struct TrdImplementation {
       okz &= (okzt | okzb);
       if (okz) {
         distance = distz;
-        if (vecCore::math::Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
         return;
       }
     }
@@ -375,16 +373,15 @@ struct TrdImplementation {
       }
     } else {
       if (!iny) {
-        disty /= vecCore::math::Abs(direction.y());
+        disty /= Abs(direction.y());
         Real_v zhit = point.z() + disty * direction.z();
         Real_v xhit = point.x() + disty * direction.x();
         Real_v dx   = trd.fHalfX1plusX2 - trd.fFx * zhit;
-        bool oky    = point.y() * direction.y() < 0 && disty > -kHalfTolerance && vecCore::math::Abs(xhit) < dx &&
-                      vecCore::math::Abs(zhit) < trd.fDZ;
+        bool oky    = point.y() * direction.y() < 0 && disty > -kHalfTolerance && Abs(xhit) < dx && Abs(zhit) < trd.fDZ;
         if (oky) distance = disty;
       }
     }
-    if (vecCore::math::Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+    if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
   }
 
   /// @brief Computes distance from an inside point to the Trd boundary along a ray.
@@ -408,17 +405,17 @@ struct TrdImplementation {
     distance = Real_v(0.0);
 
     // hit top Z face?
-    Real_v invdir = Real_v(1.) / vecCore::math::Abs(dir.z() + kTiny);
-    Real_v safz   = trd.fDZ - vecCore::math::Abs(point.z());
+    Real_v invdir = Real_v(1.) / Abs(dir.z() + kTiny);
+    Real_v safz   = trd.fDZ - Abs(point.z());
     bool out      = safz < Real_v(MakeMinusTolerant<true>(0.));
     Real_v distx  = trd.fHalfX1plusX2 - trd.fFx * point.z();
-    out |= (distx - vecCore::math::Abs(point.x())) * trd.fCalfX < Real_v(MakeMinusTolerant<true>(0.));
+    out |= (distx - Abs(point.x())) * trd.fCalfX < Real_v(MakeMinusTolerant<true>(0.));
     Real_v disty;
     if (checkVaryingY<trdTypeT>(trd)) {
       disty = trd.fHalfY1plusY2 - trd.fFy * point.z();
-      out |= (disty - vecCore::math::Abs(point.y())) * trd.fCalfY < Real_v(MakeMinusTolerant<true>(0.));
+      out |= (disty - Abs(point.y())) * trd.fCalfY < Real_v(MakeMinusTolerant<true>(0.));
     } else {
-      disty = trd.fDY1 - vecCore::math::Abs(point.y());
+      disty = trd.fDY1 - Abs(point.y());
       out |= disty < Real_v(MakeMinusTolerant<true>(0.));
     }
     if (out) {
@@ -429,12 +426,12 @@ struct TrdImplementation {
     bool okzt  = dir.z() * maxXY > kTolerance;
     if (okzt) {
       Real_v distz = (trd.fDZ - point.z()) * invdir;
-      hitx         = vecCore::math::Abs(point.x() + distz * dir.x());
-      hity         = vecCore::math::Abs(point.y() + distz * dir.y());
+      hitx         = Abs(point.x() + distz * dir.x());
+      hity         = Abs(point.y() + distz * dir.y());
       okzt &= hitx < MakePlusTolerant<true>(trd.fDX2) && hity < MakePlusTolerant<true>(trd.fDY2);
       if (okzt) {
         distance = distz;
-        if (vecCore::math::Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
         return;
       }
     }
@@ -443,12 +440,12 @@ struct TrdImplementation {
     bool okzb = dir.z() * maxXY < -kTolerance;
     if (okzb) {
       Real_v distz = (point.z() + trd.fDZ) * invdir;
-      hitx         = vecCore::math::Abs(point.x() + distz * dir.x());
-      hity         = vecCore::math::Abs(point.y() + distz * dir.y());
+      hitx         = Abs(point.x() + distz * dir.x());
+      hity         = Abs(point.y() + distz * dir.y());
       okzb &= hitx < MakePlusTolerant<true>(trd.fDX1) && hity < MakePlusTolerant<true>(trd.fDY1);
       if (okzb) {
         distance = distz;
-        if (vecCore::math::Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
         return;
       }
     }
@@ -479,11 +476,10 @@ struct TrdImplementation {
       Real_v zhit = point.z() + disty * dir.z();
       Real_v xhit = point.x() + disty * dir.x();
       Real_v dx   = trd.fHalfX1plusX2 - trd.fFx * zhit;
-      bool oky    = vecCore::math::Abs(xhit) < MakePlusTolerant<true>(dx) &&
-                    vecCore::math::Abs(zhit) < MakePlusTolerant<true>(trd.fDZ);
+      bool oky    = Abs(xhit) < MakePlusTolerant<true>(dx) && Abs(zhit) < MakePlusTolerant<true>(trd.fDZ);
       if (oky) distance = disty;
     }
-    if (vecCore::math::Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+    if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
   }
 
   /// @brief Computes safety from an outside point to the Trd boundary.

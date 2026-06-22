@@ -64,7 +64,7 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool LogicInside(vecgeom::Vector3D<
 /// @param direction Global direction
 /// @param distance Crossing distance
 /// @param onsurf Propagated point on surface in the surface coordinate frame
-/// @param exited_state State beeing exited
+/// @param exited_state State being exited
 /// @param framedsurf Framed surface to be checked
 /// @param last_bool_state Set as last Boolean state checked if this is a Boolean surface
 /// @param surfdata Surface data storage
@@ -659,11 +659,11 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
   auto const &surfdata           = SurfData<Real_t>::Instance();
   auto const &in_state           = hit_frame.state;
   unsigned short scene_id = 0, newscene_id = 0;
-  bool is_scene            = in_state.GetSceneId(scene_id, newscene_id);
-  auto in_navind           = in_state.GetNavIndex();
-  auto pushed_point        = std::is_same<Real_t, double>::value
-                                 ? point + (hit_dist + kPushDistance) * direction
-                                 : point + (hit_dist + vecgeom::kRelTolerance<Real_t>(hit_dist + point.Mag())) * direction;
+  bool is_scene     = in_state.GetSceneId(scene_id, newscene_id);
+  auto in_navind    = in_state.GetNavIndex();
+  auto pushed_point = std::is_same<Real_t, double>::value
+                          ? point + (hit_dist + kPushDistance) * direction
+                          : point + (hit_dist + vecgeom::kRelTolerance<Real_t>(hit_dist + point.Mag())) * direction;
   auto const &surf_crossed = surfdata.GetCommonSurface(hit_frame);
   auto const &enter_side   = surfdata.GetSide(hit_frame);
   // The task now is either to find the deepest frame knowing the hit frame, or to fully relocate on the entering side
@@ -712,7 +712,7 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
     // If entering a scene volume, we need to scan the entered portal CS
     if (framedsurf.fSceneCS > 0) {
       // A top frame was hit on the portal
-      out_frame.Set(framedsurf.fSceneCS, vecCore::math::Abs(framedsurf.fSceneCSind) - 1, framedsurf.fSceneCSind > 0);
+      out_frame.Set(framedsurf.fSceneCS, vecgeom::Abs(framedsurf.fSceneCSind) - 1, framedsurf.fSceneCSind > 0);
       auto const &portal      = surfdata.GetCommonSurface(out_frame);
       auto const &portal_side = surfdata.GetSide(out_frame);
       // if the portal has no children, we are already in the final state, entering a scene volume
@@ -730,8 +730,8 @@ VECCORE_ATT_HOST_DEVICE bool EnterCS(FSlocator &hit_frame, Vector3D<Real_t> cons
 
       auto local_scene = scene_trans.Transform(point + hit_dist * direction);
       auto onsurf      = portal.fTrans.Transform(local_scene);
-      iframe           = FindFrameOnEnteringSide(portal_side, out_frame.state, out_frame.state.GetNavIndex(), is_scene,
-                                                 portal.IsSceneSurface(), onsurf, pushed_point, surfdata, out_frame.frame_id);
+      iframe = FindFrameOnEnteringSide(portal_side, out_frame.state, out_frame.state.GetNavIndex(), is_scene,
+                                       portal.IsSceneSurface(), onsurf, pushed_point, surfdata, out_frame.frame_id);
       if (iframe == out_frame.frame_id) return true;
       // A daughter frame was found on the portal, so continue the loop
       out_frame.frame_id = iframe;
@@ -829,7 +829,8 @@ VECCORE_ATT_HOST_DEVICE Real_t DistanceToLocalFS(vecgeom::Vector3D<Real_t> const
   // This is a protection against rays going parallel through a surface:
   // if an exact corner of two boxes is hit with a parallel ray, the ray could jump infinitely between two boxes with 0
   // steps
-  if (surfhit && Abs(dist) < vecgeom::kTolerance && Abs(localdir[2]) < vecgeom::kToleranceDist<Real_t> && visibility) {
+  if (surfhit && vecgeom::Abs(dist) < vecgeom::kTolerance &&
+      vecgeom::Abs(localdir[2]) < vecgeom::kToleranceDist<Real_t> && visibility) {
     surfhit = false;
     dist    = vecgeom::InfinityLength<Real_t>();
   }
@@ -986,7 +987,8 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     // Compute distance to the unplaced surface
     auto dist = DistanceToUnplaced(local_scene, localdir_scene, surfdata, isurf, sides, /*exiting=*/true, left_side,
                                    surfhit, onsurf_crt, dist2, local, localdir, safety);
-    if (!surfhit || (dist < -vecgeom::kToleranceStrict<Real_t> && !(Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) ||
+    if (!surfhit ||
+        (dist < -vecgeom::kToleranceStrict<Real_t> && !(vecgeom::Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) ||
         dist >= distance)
       continue;
     // if (dist < 0) dist = Real_t(0.);
@@ -1035,7 +1037,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
   }
 
   for (auto icand = new_cand.fNExiting; icand < new_cand.fNcand; ++icand) {
-    int isurf          = vecCore::math::Abs(new_cand[icand]);
+    int isurf          = vecgeom::Abs(new_cand[icand]);
     bool self_entering = new_cand[icand] < 0;
     if (isurf == skip_surf) continue;
     char sides = new_cand.fSides[icand];
@@ -1047,13 +1049,14 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeStepAndHit(vecgeom::Vector3D<Real_t> const
     // Compute distance to the unplaced surface
     auto dist = DistanceToUnplaced(local_scene, localdir_scene, surfdata, isurf, sides, /*exiting=*/false, left_side,
                                    surfhit, onsurf_crt, dist2, local, localdir, safety);
-    if (!surfhit || (dist < -vecgeom::kToleranceStrict<Real_t> && !(Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) ||
+    if (!surfhit ||
+        (dist < -vecgeom::kToleranceStrict<Real_t> && !(vecgeom::Abs(safety) < vecgeom::kToleranceStrict<Real_t>)) ||
         dist >= distance)
       continue;
     // if (dist < 0) dist = Real_t(0.);
 
     // Temporary ugly solution to avoid self-entering the volume at 0 distance on the same surface
-    if (self_entering && vecCore::math::Abs(dist) < vecgeom::kToleranceStrict<Real_t>) continue;
+    if (self_entering && vecgeom::Abs(dist) < vecgeom::kToleranceStrict<Real_t>) continue;
 
     FSlocator out_frame;
     auto EnterFrameCheck = [&](auto left_side, auto &onsurf, auto dist) -> int {
@@ -1168,7 +1171,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_i> const &po
     if (!can_compute || safety_surf < -vecgeom::kToleranceDist<Real_t> || safety_surf >= safety) continue;
     if (safety_surf > limit) {
       found_far  = true;
-      safety_far = vecCore::math::Min(safety_surf, safety_far);
+      safety_far = vecgeom::Min(safety_surf, safety_far);
       continue;
     }
 
@@ -1198,7 +1201,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_i> const &po
 
   // Now check the entering candidates
   for (auto icand = cand.fNExiting; icand < cand.fNcand; ++icand) {
-    int isurf        = vecCore::math::Abs(cand[icand]);
+    int isurf        = vecgeom::Abs(cand[icand]);
     auto const &surf = surfdata.fCommonSurfaces[isurf];
 
     // Convert point to surface frame
@@ -1230,7 +1233,7 @@ VECCORE_ATT_HOST_DEVICE Real_t ComputeSafety(vecgeom::Vector3D<Real_i> const &po
     if (!can_compute || safety_surf < -vecgeom::kToleranceDist<Real_t> || safety_surf >= safety) continue;
     if (safety_surf > limit) {
       found_far  = true;
-      safety_far = vecCore::math::Min(safety_surf, safety_far);
+      safety_far = vecgeom::Min(safety_surf, safety_far);
       continue;
     }
 

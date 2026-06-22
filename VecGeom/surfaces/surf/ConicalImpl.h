@@ -24,9 +24,9 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
   {
     int flipsign      = (radius < 0) ? -1 : 1;
     int bool_flipsign = !flip ? 1 : -1;
-    Real_t coneR      = Abs(radius) + point.z() * slope;
+    Real_t coneRadius = vecgeom::Abs(radius) + point.z() * slope;
     Real_t rho        = point.Perp();
-    return flipsign * (rho - coneR) < bool_flipsign * tol;
+    return flipsign * (rho - coneRadius) < bool_flipsign * tol;
   }
 
   VECGEOM_FORCE_INLINE
@@ -44,7 +44,7 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
     Real_t roots[2];
     int numroots      = 0;
     bool flip_exiting = left_side ^ (radius < 0);
-    ConeEq<Real_t>(point, dir, Abs(radius), slope, coef);
+    ConeEq<Real_t>(point, dir, vecgeom::Abs(radius), slope, coef);
     QuadraticSolver(coef, roots, numroots);
     two_solutions = (numroots == 2 && roots[0] > -vecgeom::kToleranceStrict<Real_t> &&
                      roots[1] > -vecgeom::kToleranceStrict<Real_t>);
@@ -52,15 +52,16 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
       distance                = roots[i];
       Vector3D<Real_t> onsurf = point + distance * dir;
       // Exclude solutions beyond the tip of the cone. What if the tip is included? TODO
-      if (Abs(radius) + onsurf[2] * slope < 0) continue;
-      Vector3D<Real_t> normal(onsurf[0], onsurf[1], -std::sqrt(onsurf[0] * onsurf[0] + onsurf[1] * onsurf[1]) * slope);
+      if (vecgeom::Abs(radius) + onsurf[2] * slope < 0) continue;
+      Vector3D<Real_t> normal(onsurf[0], onsurf[1],
+                              -vecgeom::Sqrt(onsurf[0] * onsurf[0] + onsurf[1] * onsurf[1]) * slope);
       bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
       // First solution giving a valid hit wins
       if (hit) {
         if (distance < -vecgeom::kToleranceStrict<Real_t>) {
           Real_t rho     = point.Perp();
-          auto distanceR = Abs(radius) + point[2] * slope - rho;
-          Real_t calf    = static_cast<Real_t>(1) / std::sqrt(static_cast<Real_t>(1) + slope * slope);
+          auto distanceR = vecgeom::Abs(radius) + point[2] * slope - rho;
+          Real_t calf    = static_cast<Real_t>(1) / vecgeom::Sqrt(static_cast<Real_t>(1) + slope * slope);
           safety         = distanceR * calf;
         }
         return true;
@@ -80,11 +81,11 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
   bool Safety(Vector3D<Real_t> const &point, bool left_side, Real_t &distance, Vector3D<Real_t> &onsurf, Real_t radius,
               Real_t slope) const
   {
-    Real_t coneR      = Abs(radius) + point[2] * slope;
+    Real_t coneRadius = vecgeom::Abs(radius) + point[2] * slope;
     Real_t rho        = point.Perp();
     bool flip_exiting = left_side ^ (radius < 0);
-    auto distanceR    = flip_exiting ? coneR - rho : rho - coneR;
-    Real_t calf       = static_cast<Real_t>(1) / std::sqrt(static_cast<Real_t>(1) + slope * slope);
+    auto distanceR    = flip_exiting ? coneRadius - rho : rho - coneRadius;
+    Real_t calf       = static_cast<Real_t>(1) / vecgeom::Sqrt(static_cast<Real_t>(1) + slope * slope);
     distance          = distanceR * calf;
     // We only use for the ZPhi frame safety the z of the point propagated on the cone surface
     onsurf = point;

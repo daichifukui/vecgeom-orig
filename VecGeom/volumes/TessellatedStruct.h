@@ -43,7 +43,7 @@ class TessellatedStruct {
 #ifndef VECGEOM_ENABLE_CUDA
   using Real_v = vecgeom::VectorBackend::Real_v;
 #else
-  using Real_v        = vecgeom::ScalarBackend::Real_v;
+  using Real_v = vecgeom::ScalarBackend::Real_v;
 #endif
   using Facet_t = Tile<NVERT, T>;
 
@@ -62,9 +62,7 @@ class TessellatedStruct {
 
     /// Default constructor for a grid cell.
     VECCORE_ATT_HOST_DEVICE
-    GridCell()
-    { /* fArray.reserve(4); */
-    }
+    GridCell() { /* fArray.reserve(4); */ }
   };
 
   /** Helper structure representing a grid of equal cells dividing the bounding box of a tessellated solid.
@@ -120,7 +118,7 @@ class TessellatedStruct {
         fGrid[icell]->fArray.clear();
     }
 
-    /// Retrive a cell by its index triplet on (x,y,z).
+    /// Retrieve a cell by its index triplet on (x,y,z).
     /** @param ind array of cell indices on (x,y,z)
         @return GridCell corresponding to the given indices
     */
@@ -128,7 +126,7 @@ class TessellatedStruct {
     VECGEOM_FORCE_INLINE
     GridCell *GetCell(int ind[3]) { return fGrid[fNgrid * fNgrid * ind[0] + fNgrid * ind[1] + ind[2]]; }
 
-    /// Retreive a cell containing a space point and fill its indices triplet.
+    /// Retrieve a cell containing a space point and fill its indices triplet.
     /** @param[in]  point Space point
         @param[out] ind   Triplet of indices of the cell containing the point
         @return           Grid cell containing the space point
@@ -140,22 +138,22 @@ class TessellatedStruct {
       Vector3D<T> ratios = (point - fMinExtent) * fInvExtSize;
       for (int i = 0; i < 3; ++i) {
         ind[i] = ratios[i] * fNgrid;
-        ind[i] = vecCore::math::Max(ind[i], 0);
-        ind[i] = vecCore::math::Min(ind[i], fNgrid - 1);
+        ind[i] = Max(ind[i], 0);
+        ind[i] = Min(ind[i], fNgrid - 1);
       }
       return (GetCell(ind));
     }
   };
 
 public:
-  bool fSolidClosed   = false;          ///< Closure of the solid
-  T fCubicVolume      = 0;              ///< Cubic volume
-  T fSurfaceArea      = 0;              ///< Surface area
-  GridHelper *fHelper = nullptr;        ///< Grid helper
-  Vector3D<T> fMinExtent;               ///< Minimum extent
-  Vector3D<T> fMaxExtent;               ///< Maximum extent
-  Vector3D<T> fInvExtSize;              ///< Inverse extent size
-  Vector3D<T> fTestDir;                 ///< Test direction for Inside function
+  bool fSolidClosed   = false;   ///< Closure of the solid
+  T fCubicVolume      = 0;       ///< Cubic volume
+  T fSurfaceArea      = 0;       ///< Surface area
+  GridHelper *fHelper = nullptr; ///< Grid helper
+  Vector3D<T> fMinExtent;        ///< Minimum extent
+  Vector3D<T> fMaxExtent;        ///< Maximum extent
+  Vector3D<T> fInvExtSize;       ///< Inverse extent size
+  Vector3D<T> fTestDir;          ///< Test direction for Inside function
 
   BVH<float> *fBVH = nullptr; ///< The BVH structure
 
@@ -217,8 +215,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void AddFacet(Facet_t *facet)
   {
-    using vecCore::math::Max;
-    using vecCore::math::Min;
 
     fFacets.push_back(facet);
     int ind = fHelper->fAllVert.size();
@@ -295,7 +291,7 @@ public:
     fHelper->fMaxExtent  = fMaxExtent;
     fHelper->fInvExtSize = fInvExtSize;
     // Make a grid with ~kVecSize facets per cell
-    int ngrid = 1 + size_t(vecCore::math::Pow<T>(T(fFacets.size()), 1. / 3.));
+    int ngrid = 1 + size_t(Pow<T>(T(fFacets.size()), 1. / 3.));
     // Stopwatch timer;
     // timer.Start();
     fHelper->CreateCells(ngrid);
@@ -362,7 +358,7 @@ public:
       RandomDirection(fTestDir);
       // Loop over triangles and check that dot product is not close to 0
       for (auto facet : fFacets) {
-        if (vecCore::math::Abs(facet->fNormal.Dot(fTestDir)) < tolerance) break;
+        if (Abs(facet->fNormal.Dot(fTestDir)) < tolerance) break;
       }
       break;
     }
@@ -406,7 +402,7 @@ public:
     // Create cluster starting from fCandidates list
     unsigned nfacets = 0;
     VECGEOM_ASSERT(fCandidates.size() > 0); // call the method with at least one candidate in the list
-    constexpr int rankmax = 3;      // ??? how to determine an appropriate value ???
+    constexpr int rankmax = 3;              // ??? how to determine an appropriate value ???
     int rank              = 0;
     fCluster.clear();
     int ifacet = fCandidates[0];

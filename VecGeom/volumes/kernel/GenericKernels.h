@@ -48,14 +48,14 @@ template <typename Real_t>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE constexpr Real_t kRelTolerance(Real_t x,
                                                                             Real_t tolerance = kToleranceStrict<Real_t>)
 {
-  return (vecCore::math::Abs(x) + Real_t(1.)) * tolerance;
+  return (Abs(x) + Real_t(1.)) * tolerance;
 }
 
 template <typename Real_t>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE constexpr Real_t kRelTolerance(Vector3D<Real_t> const &p,
                                                                             Real_t tolerance = kToleranceStrict<Real_t>)
 {
-  auto max_abs_coord = vecCore::math::Max(vecCore::math::Abs(p[0]), vecCore::math::Abs(p[1]), vecCore::math::Abs(p[2]));
+  auto max_abs_coord = Max(Abs(p[0]), Abs(p[1]), Abs(p[2]));
   return kRelTolerance<Real_t>(max_abs_coord, tolerance);
 }
 
@@ -288,7 +288,7 @@ VECCORE_ATT_HOST_DEVICE bool TriangleUnitNormalRobust(const Vector3D<Real_t> &a,
   // Scale-safe normalization
   double s  = n.Abs().Max();
   double rx = n.x() / s, ry = n.y() / s, rz = n.z() / s;
-  double len = s * vecCore::math::Sqrt(rx * rx + ry * ry + rz * rz); // = ||n|| = 2*area
+  double len = s * Sqrt(rx * rx + ry * ry + rz * rz); // = ||n|| = 2*area
 
   double inv = 1. / len;
   n *= inv;

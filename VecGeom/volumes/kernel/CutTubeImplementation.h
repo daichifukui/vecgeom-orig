@@ -152,7 +152,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   const Real_v ndd1     = direction.Dot(Vector3D<Real_v>(plane1.GetNormal()));
 
   Inside_t cutplane_state = (pdist0 < Real_v(0.0) && pdist1 < Real_v(0.0)) ? EInside::kInside : EInside::kOutside;
-  if (vecCore::math::Abs(pdist0) < Real_v(kTolerance) || vecCore::math::Abs(pdist1) < Real_v(kTolerance)) {
+  if (Abs(pdist0) < Real_v(kTolerance) || Abs(pdist1) < Real_v(kTolerance)) {
     cutplane_state = EInside::kSurface;
   }
 
@@ -162,8 +162,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   if (cutplane_state == EInside::kOutside) {
     tube_state = cutplane_state;
   } else if (cutplane_state == EInside::kSurface && tube_state != EInside::kOutside) {
-    if ((vecCore::math::Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) && ndd0 < Real_v(0.)) ||
-        (vecCore::math::Abs(pdist1) < Real_v(kTolerance) && pdist0 < Real_v(kTolerance) && ndd1 < Real_v(0.))) {
+    if ((Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) && ndd0 < Real_v(0.)) ||
+        (Abs(pdist1) < Real_v(kTolerance) && pdist0 < Real_v(kTolerance) && ndd1 < Real_v(0.))) {
       distance = Real_v(0.);
       return;
     }
@@ -181,8 +181,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
     if (ndd0 < Real_v(0.) && pdist0 > Real_v(-kTolerance)) dplane0 = -pdist0 / NonZero(ndd0);
     Real_v dplane1 = -InfinityLength<Real_v>();
     if (ndd1 < Real_v(0.) && pdist1 > Real_v(-kTolerance)) dplane1 = -pdist1 / NonZero(ndd1);
-    dplanes              = vecCore::math::Max(dplane0, dplane1);
-    const bool hitplanes = vecCore::math::Abs(dplanes) < stepMax && dplanes > Real_v(-kTolerance);
+    dplanes              = Max(dplane0, dplane1);
+    const bool hitplanes = Abs(dplanes) < stepMax && dplanes > Real_v(-kTolerance);
     if (!hitplanes) return;
 
     propagated += dplanes * direction;
@@ -193,7 +193,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
 
     TubeImplementation<TubeTypes::UniversalTube>::Inside<Real_v>(unplaced.GetTubeStruct(), propagated, tube_state);
     if (tube_state != EInside::kOutside) {
-      distance = vecCore::math::Abs(dplanes) < Real_v(kTolerance) ? Real_v(0.) : dplanes;
+      distance = Abs(dplanes) < Real_v(kTolerance) ? Real_v(0.) : dplanes;
       return;
     }
   }
@@ -241,12 +241,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
     dist1 = -pdist1 / NonZero(ndd1);
   }
 
-  distance = vecCore::math::Min(dist0, dist1);
+  distance = Min(dist0, dist1);
   if (distance < Real_v(0.)) {
-    if ((vecCore::math::Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) &&
-         ndd0 > -kToleranceDist<Real_v>) ||
-        (vecCore::math::Abs(pdist1) < Real_v(kTolerance) && pdist0 < Real_v(kTolerance) &&
-         ndd1 > -kToleranceDist<Real_v>)) {
+    if ((Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) && ndd0 > -kToleranceDist<Real_v>) ||
+        (Abs(pdist1) < Real_v(kTolerance) && pdist0 < Real_v(kTolerance) && ndd1 > -kToleranceDist<Real_v>)) {
       distance = Real_v(0.);
     }
   }
@@ -298,7 +296,7 @@ VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::NormalKernel(UnplacedStruct_
   Real_v saftube;
   TubeImplementation<TubeTypes::UniversalTube>::SafetyToOut<Real_v>(unplaced.GetTubeStruct(), point, saftube);
 
-  if (vecCore::math::Abs(saftube) < vecCore::math::Abs(safcut)) {
+  if (Abs(saftube) < Abs(safcut)) {
     TubeImplementation<TubeTypes::UniversalTube>::NormalKernel<Real_v>(unplaced.GetTubeStruct(), point, normal, valid);
     return;
   }

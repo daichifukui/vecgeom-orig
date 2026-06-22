@@ -320,8 +320,8 @@ struct SExtruImplementation {
                                                                       Vector3D<Real_v> const &point, Real_v &safety)
   {
     if (polyshell.fPolygon.IsConvex()) {
-      Real_v safeZ = vecCore::math::Max(polyshell.fLowerZ - point.z(), point.z() - polyshell.fUpperZ);
-      safety       = vecCore::math::Max(safeZ, polyshell.fPolygon.SafetyConvex(point, false));
+      Real_v safeZ = Max(polyshell.fLowerZ - point.z(), point.z() - polyshell.fUpperZ);
+      safety       = Max(safeZ, polyshell.fPolygon.SafetyConvex(point, false));
       return;
     }
 
@@ -338,7 +338,7 @@ struct SExtruImplementation {
         safety = 0.;
         return;
       }
-      safety = std::sqrt(ssqr);
+      safety = Sqrt(ssqr);
       return;
     }
 
@@ -359,7 +359,7 @@ struct SExtruImplementation {
         return;
       }
     }
-    safety = std::sqrt(sideSafetySqr);
+    safety = Sqrt(sideSafetySqr);
   }
 
   /// @brief Compute safety from inside to leave the SExtru.
@@ -374,8 +374,8 @@ struct SExtruImplementation {
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
     if (polyshell.fPolygon.IsConvex()) {
-      Real_v safeZ = vecCore::math::Min(point.z() - polyshell.fLowerZ, polyshell.fUpperZ - point.z());
-      safety       = vecCore::math::Min(safeZ, polyshell.fPolygon.SafetyConvex(point, true));
+      Real_v safeZ = Min(point.z() - polyshell.fLowerZ, polyshell.fUpperZ - point.z());
+      safety       = Min(safeZ, polyshell.fPolygon.SafetyConvex(point, true));
       return;
     }
     if (point.z() > polyshell.fUpperZ + kToleranceDist<Real_v> ||
@@ -392,7 +392,7 @@ struct SExtruImplementation {
       return;
     }
 
-    safety = std::sqrt(sideSafetySqr);
+    safety = Sqrt(sideSafetySqr);
     safety = Min(safety, polyshell.fUpperZ - point.z());
     safety = Min(safety, point.z() - polyshell.fLowerZ);
   }

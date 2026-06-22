@@ -88,17 +88,17 @@ struct WindowMask {
   Real_t Safety(Vector3D<Real_t> const &local, Real_t safetySurf, bool &valid) const
   {
     valid     = true;
-    Real_t sx = vecCore::math::Max(local[0] - rangeU[1], rangeU[0] - local[0]);
-    Real_t sy = vecCore::math::Max(local[1] - rangeV[1], rangeV[0] - local[1]);
+    Real_t sx = vecgeom::Max(local[0] - rangeU[1], rangeU[0] - local[0]);
+    Real_t sy = vecgeom::Max(local[1] - rangeV[1], rangeV[0] - local[1]);
     if (WINDOW_ACCURATE_SAFETY > 0) {
       // The following returns the accurate safety at the price of an extra square root per frame
       // meaning 6 for a box.
-      sx = vecCore::math::Max(Real_t(0), sx);
-      sy = vecCore::math::Max(Real_t(0), sy);
-      return vecCore::math::Sqrt(sx * sx + sy * sy + safetySurf * safetySurf);
+      sx = vecgeom::Max(Real_t(0), sx);
+      sy = vecgeom::Max(Real_t(0), sy);
+      return vecgeom::Sqrt(sx * sx + sy * sy + safetySurf * safetySurf);
     } else {
       // The VecGeom box version just returns the maximum
-      return vecCore::math::Max(sx, sy, safetySurf);
+      return vecgeom::Max(sx, sy, safetySurf);
     }
   }
 

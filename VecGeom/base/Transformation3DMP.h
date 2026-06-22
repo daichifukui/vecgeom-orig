@@ -60,7 +60,7 @@ private:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  constexpr Transformation3DMP() : fIdentity(true), fHasRotation(false), fHasTranslation(false){};
+  constexpr Transformation3DMP() : fIdentity(true), fHasRotation(false), fHasTranslation(false) {};
 
   /**
    * Constructor from other transformation in other precision.
@@ -125,7 +125,7 @@ public:
     SetProperties();
   }
 
-  // enabling initilizer lists
+  // enabling initializer lists
   template <typename Real_i>
   Transformation3DMP(std::initializer_list<Real_i> values)
   {
@@ -230,7 +230,7 @@ public:
   // /**
   //  * Constructor for a rotation based on a given direction
   //  * @param axis direction of the new z axis
-  //  * @param inverse if true the origial axis will be rotated into (0,0,u)
+  //  * @param inverse if true the original axis will be rotated into (0,0,u)
   //                   if false a vector (0,0,u) will be rotated into the original axis
   //  */
   // VECCORE_ATT_HOST_DEVICE
@@ -282,7 +282,7 @@ public:
     auto const data1 = &tx_;
     auto const data2 = &rhs.tx_;
     for (int i = 0; i < 12; ++i)
-      if (vecCore::math::Abs(data1[i] - data2[i]) > tolerance) return false;
+      if (Abs(data1[i] - data2[i]) > tolerance) return false;
     return true;
   }
 
@@ -311,18 +311,18 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void FixZeroes()
   {
-    if (std::abs(tx_) < vecgeom::kTolerance) tx_ = 0.;
-    if (std::abs(ty_) < vecgeom::kTolerance) ty_ = 0.;
-    if (std::abs(tz_) < vecgeom::kTolerance) tz_ = 0.;
-    if (std::abs(rxx_) < vecgeom::kTolerance) rxx_ = 0.;
-    if (std::abs(ryx_) < vecgeom::kTolerance) ryx_ = 0.;
-    if (std::abs(rzx_) < vecgeom::kTolerance) rzx_ = 0.;
-    if (std::abs(rxy_) < vecgeom::kTolerance) rxy_ = 0.;
-    if (std::abs(ryy_) < vecgeom::kTolerance) ryy_ = 0.;
-    if (std::abs(rzy_) < vecgeom::kTolerance) rzy_ = 0.;
-    if (std::abs(rxz_) < vecgeom::kTolerance) rxz_ = 0.;
-    if (std::abs(ryz_) < vecgeom::kTolerance) ryz_ = 0.;
-    if (std::abs(rzz_) < vecgeom::kTolerance) rzz_ = 0.;
+    if (Abs(tx_) < vecgeom::kTolerance) tx_ = 0.;
+    if (Abs(ty_) < vecgeom::kTolerance) ty_ = 0.;
+    if (Abs(tz_) < vecgeom::kTolerance) tz_ = 0.;
+    if (Abs(rxx_) < vecgeom::kTolerance) rxx_ = 0.;
+    if (Abs(ryx_) < vecgeom::kTolerance) ryx_ = 0.;
+    if (Abs(rzx_) < vecgeom::kTolerance) rzx_ = 0.;
+    if (Abs(rxy_) < vecgeom::kTolerance) rxy_ = 0.;
+    if (Abs(ryy_) < vecgeom::kTolerance) ryy_ = 0.;
+    if (Abs(rzy_) < vecgeom::kTolerance) rzy_ = 0.;
+    if (Abs(rxz_) < vecgeom::kTolerance) rxz_ = 0.;
+    if (Abs(ryz_) < vecgeom::kTolerance) ryz_ = 0.;
+    if (Abs(rzz_) < vecgeom::kTolerance) rzz_ = 0.;
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -333,9 +333,9 @@ public:
   // VECGEOM_FORCE_INLINE
   // Vector3D<Real_s> Scale() const
   // {
-  //   Real_s sx = std::sqrt(rxx_ * rxx_ + rxy_ * rxy_ + rxz_ * rxz_);
-  //   Real_s sy = std::sqrt(ryx_ * ryx_ + ryy_ * ryy_ + ryz_ * ryz_);
-  //   Real_s sz = std::sqrt(rzx_ * rzx_ + rzy_ * rzy_ + rzz_ * rzz_);
+  //   Real_s sx = Sqrt(rxx_ * rxx_ + rxy_ * rxy_ + rxz_ * rxz_);
+  //   Real_s sy = Sqrt(ryx_ * ryx_ + ryy_ * ryy_ + ryz_ * ryz_);
+  //   Real_s sz = Sqrt(rzx_ * rzx_ + rzy_ * rzy_ + rzz_ * rzz_);
 
   //   if (Determinant() < 0) sz = -sz;
 
@@ -370,18 +370,18 @@ public:
   VECGEOM_FORCE_INLINE
   bool IsXYRotation() const
   {
-    return (fHasRotation && (std::abs(rzx_) < vecgeom::kTolerance) && (std::abs(rzy_) < vecgeom::kTolerance) &&
-            (std::abs(rxz_) < vecgeom::kTolerance) && (std::abs(ryz_) < vecgeom::kTolerance) &&
-            (std::abs(rzz_ - Real_s(1.)) < vecgeom::kTolerance));
+    return (fHasRotation && (Abs(rzx_) < vecgeom::kTolerance) && (Abs(rzy_) < vecgeom::kTolerance) &&
+            (Abs(rxz_) < vecgeom::kTolerance) && (Abs(ryz_) < vecgeom::kTolerance) &&
+            (Abs(rzz_ - Real_s(1.)) < vecgeom::kTolerance));
   }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   bool IsXYFlipRotation() const
   {
-    return (fHasRotation && (std::abs(rzx_) < vecgeom::kTolerance) && (std::abs(rzy_) < vecgeom::kTolerance) &&
-            (std::abs(rxz_) < vecgeom::kTolerance) && (std::abs(ryz_) < vecgeom::kTolerance) &&
-            (std::abs(rzz_ + Real_s(1.)) < vecgeom::kTolerance));
+    return (fHasRotation && (Abs(rzx_) < vecgeom::kTolerance) && (Abs(rzy_) < vecgeom::kTolerance) &&
+            (Abs(rxz_) < vecgeom::kTolerance) && (Abs(ryz_) < vecgeom::kTolerance) &&
+            (Abs(rzz_ + Real_s(1.)) < vecgeom::kTolerance));
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -423,8 +423,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void PrintG4() const
   {
-    using vecCore::math::Abs;
-    using vecCore::math::Max;
     constexpr double deviationTolerance = 1.0e-05;
     printf("  TransformationMP: \n");
 
@@ -464,10 +462,10 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void SetProperties()
   {
-    fHasTranslation = (fabs(tx_) > kTolerance || fabs(ty_) > kTolerance || fabs(tz_) > kTolerance) ? true : false;
-    fHasRotation    = (fabs(rxx_ - 1.) > kTolerance) || (fabs(ryx_) > kTolerance) || (fabs(rzx_) > kTolerance) ||
-                           (fabs(rxy_) > kTolerance) || (fabs(ryy_ - 1.) > kTolerance) || (fabs(rzy_) > kTolerance) ||
-                           (fabs(rxz_) > kTolerance) || (fabs(ryz_) > kTolerance) || (fabs(rzz_ - 1.) > kTolerance)
+    fHasTranslation = (Abs(tx_) > kTolerance || Abs(ty_) > kTolerance || Abs(tz_) > kTolerance) ? true : false;
+    fHasRotation    = (Abs(rxx_ - 1.) > kTolerance) || (Abs(ryx_) > kTolerance) || (Abs(rzx_) > kTolerance) ||
+                              (Abs(rxy_) > kTolerance) || (Abs(ryy_ - 1.) > kTolerance) || (Abs(rzy_) > kTolerance) ||
+                              (Abs(rxz_) > kTolerance) || (Abs(ryz_) > kTolerance) || (Abs(rzz_ - 1.) > kTolerance)
                           ? true
                           : false;
     fIdentity       = !fHasTranslation && !fHasRotation;
@@ -667,7 +665,7 @@ public:
      this forms an "exact" orthonormal matrix for the rotation again.
 
      The first step is to average with the transposed inverse.  This
-     will correct for small errors such as those occuring when decomposing
+     will correct for small errors such as those occurring when decomposing
      a LorentzTransformation.  Then we take the bull by the horns and
      formally extract the axis and delta (assuming the Rotation were true)
      and re-setting the rotation according to those.

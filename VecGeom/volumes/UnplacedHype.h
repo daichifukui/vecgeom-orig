@@ -279,13 +279,13 @@ public:
 
     bool valid = true;
 
-    Precision absZ(std::fabs(p.z()));
+    Precision absZ(Abs(p.z()));
     Precision distZ(absZ - GetDz());
     Precision dist2Z(distZ * distZ);
 
     Precision xR2 = p.Perp2();
-    Precision dist2Outer(std::fabs(xR2 - GetHypeRadius2<false>(absZ)));
-    Precision dist2Inner(std::fabs(xR2 - GetHypeRadius2<true>(absZ)));
+    Precision dist2Outer(Abs(xR2 - GetHypeRadius2<false>(absZ)));
+    Precision dist2Inner(Abs(xR2 - GetHypeRadius2<true>(absZ)));
 
     // EndCap
     if (PointOnZSurface(p) || ((dist2Z < dist2Inner) && (dist2Z < dist2Outer)))
@@ -309,11 +309,11 @@ public:
   std::string GetEntityType() const;
 
   /// Get list of hyperboloid parameters as an array.
-  /** @param[in]  aNumber Not used.
+  /** @param[in]  unused Not used.
       @param[out] aArray User array to be filled (rMin, stIn, rMax, stOut, dz)
   */
   VECCORE_ATT_HOST_DEVICE
-  void GetParametersList(int aNumber, Precision *aArray) const;
+  void GetParametersList(int unused, Precision *aArray) const;
 
   VECCORE_ATT_HOST_DEVICE
   UnplacedHype *Clone() const;

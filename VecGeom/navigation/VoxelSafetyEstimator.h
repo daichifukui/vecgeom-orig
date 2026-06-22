@@ -68,19 +68,19 @@ public:
       const auto &lower      = abboxcorners[2 * candidateid];
       const auto &upper      = abboxcorners[2 * candidateid + 1];
       const float ssqr       = ABBoxImplementation::ABBoxSafetySqr(lower, upper, lp);
-      std::cerr << i << " boxsqr " << ssqr << "\t" << std::sqrt(ssqr) << "\n";
+      std::cerr << i << " boxsqr " << ssqr << "\t" << Sqrt(ssqr) << "\n";
       if (ssqr > 0) {
-        bestSafetySqr = std::min(bestSafetySqr, ssqr);
+        bestSafetySqr = Min(bestSafetySqr, ssqr);
       } else { // inside
         const auto daughter = LookupDaughter(lvol, safetycandidates[i]);
         auto sin            = daughter->SafetyToIn(localpoint);
         std::cerr << i << " SI " << sin << "\n";
-        safetyToDaughters = std::min(safetyToDaughters, daughter->SafetyToIn(localpoint));
+        safetyToDaughters = Min(safetyToDaughters, daughter->SafetyToIn(localpoint));
       }
     }
-    safetyToDaughters = std::min(safetyToDaughters, (Precision)std::sqrt(bestSafetySqr));
+    safetyToDaughters = Min(safetyToDaughters, Precision(Sqrt(bestSafetySqr)));
     std::cerr << "final safetyd " << safetyToDaughters << "\n";
-    const float returnvalue = needmother ? std::min(safetyToDaughters, safetymother) : safetyToDaughters;
+    const float returnvalue = needmother ? Min(safetyToDaughters, safetymother) : safetyToDaughters;
     std::cerr << "returning " << returnvalue << "\n";
   }
 #endif
@@ -127,7 +127,7 @@ public:
           const auto &upper      = abboxcorners[2 * candidateid + 1];
           const float ssqr       = ABBoxImplementation::ABBoxSafetySqr(lower, upper, lp);
           if (ssqr > 0) {
-            bestSafetySqr = std::min(bestSafetySqr, ssqr);
+            bestSafetySqr = Min(bestSafetySqr, ssqr);
           } else { // inside
             const auto daughter = LookupDaughter(lvol, safetycandidates[i]);
             auto s              = daughter->SafetyToIn(localpoint);
@@ -135,11 +135,11 @@ public:
               // can break here
               s = 0.;
             }
-            safetyToDaughters = std::min(safetyToDaughters, s);
+            safetyToDaughters = Min(safetyToDaughters, s);
           }
         }
-        safetyToDaughters       = std::min(safetyToDaughters, (Precision)std::sqrt(bestSafetySqr));
-        const float returnvalue = needmother ? std::min(safetyToDaughters, safetymother) : safetyToDaughters;
+        safetyToDaughters       = Min(safetyToDaughters, Precision(Sqrt(bestSafetySqr)));
+        const float returnvalue = needmother ? Min(safetyToDaughters, safetymother) : safetyToDaughters;
 
 #ifdef CROSSCHECK
         if (returnvalue > lvol->GetUnplacedVolume()->SafetyToOut(localpoint) + 1E-4) {

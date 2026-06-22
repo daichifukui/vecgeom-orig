@@ -89,8 +89,8 @@ struct EllipticalTubeImplementation {
     Real_v x      = point.x() * ellipticaltube.fSx;
     Real_v y      = point.y() * ellipticaltube.fSy;
     Real_v distR  = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
-    Real_v distZ  = vecCore::math::Abs(point.z()) - ellipticaltube.fDz;
-    Real_v safety = vecCore::math::Max(distR, distZ);
+    Real_v distZ  = Abs(point.z()) - ellipticaltube.fDz;
+    Real_v safety = Max(distR, distZ);
 
     completelyoutside = safety > kHalfTolerance;
     if (ForInside) completelyinside = safety <= -kHalfTolerance;
@@ -137,7 +137,7 @@ struct EllipticalTubeImplementation {
 
     // Find intersection with Z planes
     Real_v invz  = Real_v(-1.) / NonZero(vz);
-    Real_v dz    = vecCore::math::CopySign(Real_v(ellipticaltube.fDz), invz);
+    Real_v dz    = CopySign(Real_v(ellipticaltube.fDz), invz);
     Real_v tzmin = (pz - dz) * invz;
     Real_v tzmax = (pz + dz) * invz;
 
@@ -149,9 +149,9 @@ struct EllipticalTubeImplementation {
     Real_v D  = B * B - A * C;
 
     // Check if point leaving shape
-    Real_v distZ     = vecCore::math::Abs(pz) - ellipticaltube.fDz;
+    Real_v distZ     = Abs(pz) - ellipticaltube.fDz;
     Real_v distR     = ellipticaltube.fQ1 * rr - ellipticaltube.fQ2;
-    bool parallelToZ = (A < kEpsilon || vecCore::math::Abs(vz) >= Real_v(1.));
+    bool parallelToZ = (A < kEpsilon || Abs(vz) >= Real_v(1.));
     bool leaving     = (distZ >= -kHalfTolerance && pz * vz >= Real_v(0.)) ||
                        (distR >= -kHalfTolerance && (B >= Real_v(0.) || parallelToZ));
 
@@ -165,16 +165,16 @@ struct EllipticalTubeImplementation {
     // if (D <= A * A * ellipticaltube.fScratch) std::cerr << "=== SCRATCH D = " << D << std::endl;
 
     // Find roots of the quadratic
-    Real_v tmp   = -B - vecCore::math::CopySign(vecCore::math::Sqrt(D), B);
+    Real_v tmp   = -B - CopySign(Sqrt(D), B);
     Real_v t1    = tmp / A;
     Real_v t2    = C / tmp;
-    Real_v trmin = vecCore::math::Min(t1, t2);
-    Real_v trmax = vecCore::math::Max(t1, t2);
+    Real_v trmin = Min(t1, t2);
+    Real_v trmax = Max(t1, t2);
 
     // Set distance
     // No special check for inside points, for inside points distance will be negative
-    Real_v tin  = vecCore::math::Max(tzmin, trmin);
-    Real_v tout = vecCore::math::Min(tzmax, trmax);
+    Real_v tin  = Max(tzmin, trmin);
+    Real_v tout = Min(tzmax, trmax);
     if ((tout - tin) >= kHalfTolerance) distance = tin + offset;
   }
 
@@ -207,8 +207,8 @@ struct EllipticalTubeImplementation {
     // Check if point is outside ("wrong side")
     Real_v rr    = px * px + py * py;
     Real_v distR = ellipticaltube.fQ1 * rr - ellipticaltube.fQ2;
-    Real_v distZ = vecCore::math::Abs(pz) - ellipticaltube.fDz;
-    bool outside = vecCore::math::Max(distR, distZ) > kHalfTolerance;
+    Real_v distZ = Abs(pz) - ellipticaltube.fDz;
+    bool outside = Max(distR, distZ) > kHalfTolerance;
     distance     = Real_v(0.);
     if (outside) {
       distance = Real_v(-1.);
@@ -217,7 +217,7 @@ struct EllipticalTubeImplementation {
 
     // Find intersection with Z planes
     Real_v tzmax = kMaximum;
-    if (vz != Real_v(0.)) tzmax = (vecCore::math::CopySign(Real_v(ellipticaltube.fDz), vz) - pz) / vz;
+    if (vz != Real_v(0.)) tzmax = (CopySign(Real_v(ellipticaltube.fDz), vz) - pz) / vz;
 
     // Find intersection with lateral surface, solve equation: A t^2 + 2B t + C = 0
     Real_v A = vx * vx + vy * vy;
@@ -228,7 +228,7 @@ struct EllipticalTubeImplementation {
     // Two cases where D <= 0:
     //   1) trajectory parallel to Z axis (A = 0, B = 0, C - any, D = 0)
     //   2) touch (D = 0) or no intersection (D < 0) with lateral surface
-    bool parallelToZ = (A < kEpsilon || vecCore::math::Abs(vz) >= Real_v(1.));
+    bool parallelToZ = (A < kEpsilon || Abs(vz) >= Real_v(1.));
     if (parallelToZ) {
       distance = tzmax; // 1)
       return;
@@ -237,11 +237,11 @@ struct EllipticalTubeImplementation {
     if (done) return;
 
     // Set distance
-    Real_v sqrtD = vecCore::math::Sqrt(D);
+    Real_v sqrtD = Sqrt(D);
     if (B >= Real_v(0.)) {
-      distance = vecCore::math::Min(tzmax, -C / (sqrtD + B));
+      distance = Min(tzmax, -C / (sqrtD + B));
     } else {
-      distance = vecCore::math::Min(tzmax, (sqrtD - B) / A);
+      distance = Min(tzmax, (sqrtD - B) / A);
     }
   }
 
@@ -256,11 +256,11 @@ struct EllipticalTubeImplementation {
   {
     Real_v x     = point.x() * ellipticaltube.fSx;
     Real_v y     = point.y() * ellipticaltube.fSy;
-    Real_v distR = vecCore::math::Sqrt(x * x + y * y) - ellipticaltube.fR;
-    Real_v distZ = vecCore::math::Abs(point.z()) - ellipticaltube.fDz;
+    Real_v distR = Sqrt(x * x + y * y) - ellipticaltube.fR;
+    Real_v distZ = Abs(point.z()) - ellipticaltube.fDz;
 
-    safety = vecCore::math::Max(distR, distZ);
-    if (vecCore::math::Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    safety = Max(distR, distZ);
+    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
   }
 
   /// @brief Compute safety from an inside point to leave the elliptical tube.
@@ -274,11 +274,11 @@ struct EllipticalTubeImplementation {
   {
     Real_v x     = point.x() * ellipticaltube.fSx;
     Real_v y     = point.y() * ellipticaltube.fSy;
-    Real_v distR = ellipticaltube.fR - vecCore::math::Sqrt(x * x + y * y);
-    Real_v distZ = ellipticaltube.fDz - vecCore::math::Abs(point.z());
+    Real_v distR = ellipticaltube.fR - Sqrt(x * x + y * y);
+    Real_v distZ = ellipticaltube.fDz - Abs(point.z());
 
-    safety = vecCore::math::Min(distR, distZ);
-    if (vecCore::math::Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    safety = Min(distR, distZ);
+    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
   }
 
   /// @brief Compute an outward surface normal.
@@ -302,12 +302,12 @@ struct EllipticalTubeImplementation {
     Real_v x     = point.x() * ellipticaltube.fSx;
     Real_v y     = point.y() * ellipticaltube.fSy;
     Real_v distR = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
-    if (vecCore::math::Abs(distR) <= kHalfTolerance) {
+    if (Abs(distR) <= kHalfTolerance) {
       normal = Vector3D<Real_v>(point.x() * ellipticaltube.fDDy, point.y() * ellipticaltube.fDDx, 0.).Unit();
     }
 
-    Real_v distZ = vecCore::math::Abs(point.z()) - ellipticaltube.fDz;
-    if (vecCore::math::Abs(distZ) <= kHalfTolerance) normal[2] = vecCore::math::Sign(point[2]);
+    Real_v distZ = Abs(point.z()) - ellipticaltube.fDz;
+    if (Abs(distZ) <= kHalfTolerance) normal[2] = Sign(point[2]);
     if (normal.Mag2() > Real_v(1.)) normal = normal.Unit();
 
     bool done = normal.Mag2() > Real_v(0.);
@@ -316,8 +316,8 @@ struct EllipticalTubeImplementation {
     // Point is not on the surface - normally, this should never be
     // Return normal to the nearest surface
     valid     = false;
-    normal[2] = vecCore::math::Sign(point[2]);
-    distR     = vecCore::math::Sqrt(x * x + y * y) - ellipticaltube.fR;
+    normal[2] = Sign(point[2]);
+    distR     = Sqrt(x * x + y * y) - ellipticaltube.fR;
     if (distR > distZ && (x * x + y * y) > Real_v(0.)) {
       normal = Vector3D<Real_v>(point.x() * ellipticaltube.fDDy, point.y() * ellipticaltube.fDDx, 0.).Unit();
     }

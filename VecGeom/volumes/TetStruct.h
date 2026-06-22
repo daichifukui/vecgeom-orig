@@ -117,9 +117,7 @@ struct TetStruct {
   VECCORE_ATT_HOST_DEVICE
   void CalcCapacity()
   {
-    fCubicVolume =
-        vecCore::math::Abs((fVertex[1] - fVertex[0]).Dot((fVertex[2] - fVertex[0]).Cross(fVertex[3] - fVertex[0]))) /
-        6.;
+    fCubicVolume = Abs((fVertex[1] - fVertex[0]).Dot((fVertex[2] - fVertex[0]).Cross(fVertex[3] - fVertex[0]))) / 6.;
   }
 
   /// Set surface area of the tetrahedron
@@ -156,7 +154,7 @@ struct TetStruct {
     Precision s1 = (fVertex[2] - fVertex[1]).Cross(fVertex[3] - fVertex[1]).Mag() * 0.5;
     Precision s2 = (fVertex[3] - fVertex[2]).Cross(fVertex[0] - fVertex[2]).Mag() * 0.5;
     Precision s3 = (fVertex[0] - fVertex[3]).Cross(fVertex[1] - fVertex[3]).Mag() * 0.5;
-    return (vecCore::math::Max(vecCore::math::Max(vecCore::math::Max(s0, s1), s2), s3) < 2 * kTolerance);
+    return (Max(Max(Max(s0, s1), s2), s3) < 2 * kTolerance);
   }
 };
 

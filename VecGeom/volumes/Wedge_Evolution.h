@@ -87,15 +87,15 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void UpdateNormals()
   {
-    fAlongVector1.x() = std::cos(fSPhi);
-    fAlongVector1.y() = std::sin(fSPhi);
-    fAlongVector2.x() = std::cos(fSPhi + fDPhi);
-    fAlongVector2.y() = std::sin(fSPhi + fDPhi);
+    fAlongVector1.x() = Cos(fSPhi);
+    fAlongVector1.y() = Sin(fSPhi);
+    fAlongVector2.x() = Cos(fSPhi + fDPhi);
+    fAlongVector2.y() = Sin(fSPhi + fDPhi);
 
-    fNormalVector1.x() = -std::sin(fSPhi);
-    fNormalVector1.y() = std::cos(fSPhi); // not the + sign
-    fNormalVector2.x() = std::sin(fSPhi + fDPhi);
-    fNormalVector2.y() = -std::cos(fSPhi + fDPhi); // note the - sign
+    fNormalVector1.x() = -Sin(fSPhi);
+    fNormalVector1.y() = Cos(fSPhi); // not the + sign
+    fNormalVector2.x() = Sin(fSPhi + fDPhi);
+    fNormalVector2.y() = -Cos(fSPhi + fDPhi); // note the - sign
   }
 
   VECCORE_ATT_HOST_DEVICE

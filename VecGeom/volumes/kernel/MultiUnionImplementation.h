@@ -121,7 +121,7 @@ struct MultiUnionImplementation {
     auto userhook = [&](HybridManager2::BoxIdDistancePair_t hitbox) {
       // Stop searching if the distance to the current box is bigger than the
       // requested limit or than the current distance
-      if (hitbox.second > vecCore::math::Min(stepMax, distance)) return true;
+      if (hitbox.second > Min(stepMax, distance)) return true;
       // Compute distance to the cluster (in both ToIn or ToOut assumptions)
       auto distance_crt = munion.fVolumes[hitbox.first]->DistanceToIn(point, direction, stepMax);
       if (distance_crt < distance) distance = distance_crt;

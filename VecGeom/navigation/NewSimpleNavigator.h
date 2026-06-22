@@ -39,7 +39,7 @@ public:
       auto daughter = daughters->operator[](d);
       if (in_state && in_state->GetLastExited() == daughter) continue;
       Precision ddistance = daughter->DistanceToIn(localpoint, localdir, step);
-      ddistance           = vecCore::math::Max(ddistance, 0.);
+      ddistance           = Max(ddistance, Precision(0.));
       const bool valid    = ddistance < step;
       hitcandidate        = valid ? daughter : hitcandidate;
       step                = valid ? ddistance : step;

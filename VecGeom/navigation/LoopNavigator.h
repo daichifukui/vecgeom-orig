@@ -216,7 +216,7 @@ private:
 
     for (auto *daughter : pvol->GetDaughters()) {
       double ddistance = daughter->DistanceToIn(localpoint, localdir, step);
-      ddistance        = vecCore::math::Max(ddistance, 0.);
+      ddistance        = Max(ddistance, 0.);
       const bool valid = ddistance < step;
       hitcandidate     = valid ? daughter : hitcandidate;
       step             = valid ? ddistance : step;

@@ -282,7 +282,7 @@ public:
             dist += (dist > 0.) * static_cast<Real_i>(approach);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step) {
-              dist               = vecCore::Max(dist, 0.);
+              dist               = Max(dist, Real_i(0.));
               step               = dist;
               bstep              = static_cast<Real_t>(dist);
               hitcandidate_index = prim;
@@ -529,7 +529,7 @@ public:
           BVHPointQueryContext<Real_t> ctx{prim, fNChild[id], safetySqr};
           primitive_hook(ctx);
           // update safety square
-          safetySqr = vecCore::math::Min(safetySqr, ctx.safetySqr);
+          safetySqr = Min(safetySqr, ctx.safetySqr);
         }
       } else {
         // this is an indermediate node
@@ -548,11 +548,11 @@ public:
           constexpr float threshold = 0.1;
           if (traverseL && safetySqrL > threshold) {
             traverseL = false;
-            safetySqr = vecCore::math::Min(safetySqr, safetySqrL);
+            safetySqr = Min(safetySqr, safetySqrL);
           }
           if (traverseR && safetySqrR > threshold) {
             traverseR = false;
-            safetySqr = vecCore::math::Min(safetySqr, safetySqrR);
+            safetySqr = Min(safetySqr, safetySqrR);
           }
         }
         if (safetySqrR < safetySqrL) {
@@ -597,7 +597,7 @@ public:
           const int prim = fPrimId[fOffset[id] + i];
           BVHPointQueryContext<Real_t> ctx{prim, fNChild[id], safetySqr};
           primitive_hook(ctx);
-          safetySqr = vecCore::math::Min(safetySqr, ctx.safetySqr);
+          safetySqr = Min(safetySqr, ctx.safetySqr);
           pq.trim(safetySqr);
         }
       } else {
@@ -619,11 +619,11 @@ public:
               0.1; // <--- could depend on the shape and the material (typical radiation length etc)
           if (safetySqrL > threshold) {
             traverseL = false;
-            safetySqr = vecCore::math::Min(safetySqr, safetySqrL);
+            safetySqr = Min(safetySqr, safetySqrL);
           }
           if (safetySqrR > threshold) {
             traverseR = false;
-            safetySqr = vecCore::math::Min(safetySqr, safetySqrR);
+            safetySqr = Min(safetySqr, safetySqrR);
           }
         }
         if (traverseL) pq.push(childL, safetySqrL);

@@ -33,7 +33,7 @@ struct MultiUnionStruct {
 #ifndef VECCORE_CUDA
   mutable std::atomic<size_t> fLast; ///< Last located component for opportunistic relocation
 #endif
-  size_t **fNeighbours = nullptr; ///< Array of lists of neigbours
+  size_t **fNeighbours = nullptr; ///< Array of lists of neighbours
   size_t *fNneighbours = nullptr; ///< Number of neighbours for each component
 
   size_t *fBuffer = nullptr; ///< Scratch space for storing neighbours
@@ -59,8 +59,6 @@ struct MultiUnionStruct {
   VECCORE_ATT_HOST_DEVICE
   void AddNode(VPlacedVolume const *volume)
   {
-    using vecCore::math::Max;
-    using vecCore::math::Min;
     Vector3D<Precision> amin, amax;
     ABBoxManager<Precision>::ComputeABBox(volume, &amin, &amax);
     fMinExtent.Set(Min(fMinExtent.x(), amin.x()), Min(fMinExtent.y(), amin.y()), Min(fMinExtent.z(), amin.z()));

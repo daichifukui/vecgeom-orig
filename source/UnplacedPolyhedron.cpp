@@ -16,7 +16,8 @@ namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using namespace vecgeom::Polyhedron;
+using Polyhedron::EInnerRadii;
+using Polyhedron::EPhiCutout;
 
 UnplacedPolyhedron::UnplacedPolyhedron(const int sideCount, const int zPlaneCount, Precision const zPlanes[],
                                        Precision const rMin[], Precision const rMax[])

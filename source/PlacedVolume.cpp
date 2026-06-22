@@ -125,9 +125,9 @@ Precision VPlacedVolume::Capacity()
 VECCORE_ATT_HOST_DEVICE
 bool VPlacedVolume::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
-  // transform point to local space 
+  // transform point to local space
   const Transformation3D *tr = GetTransformation();
-  Vector3D<Precision> lp = tr->Transform(point);
+  Vector3D<Precision> lp     = tr->Transform(point);
   // get normal
   Vector3D<Precision> ln;
   bool valid = GetUnplacedVolume()->Normal(lp, ln);
@@ -161,12 +161,12 @@ void VPlacedVolume::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax)
     Precision ymax = bbox[0].y();
     Precision zmax = bbox[0].z();
     for (int i = 1; i < 8; ++i) {
-      xmin = vecCore::math::Min(xmin, bbox[i].x());
-      ymin = vecCore::math::Min(ymin, bbox[i].y());
-      zmin = vecCore::math::Min(zmin, bbox[i].z());
-      xmax = vecCore::math::Max(xmax, bbox[i].x());
-      ymax = vecCore::math::Max(ymax, bbox[i].y());
-      zmax = vecCore::math::Max(zmax, bbox[i].z());
+      xmin = Min(xmin, bbox[i].x());
+      ymin = Min(ymin, bbox[i].y());
+      zmin = Min(zmin, bbox[i].z());
+      xmax = Max(xmax, bbox[i].x());
+      ymax = Max(ymax, bbox[i].y());
+      zmax = Max(zmax, bbox[i].z());
     }
     aMin.Set(xmin, ymin, zmin);
     aMax.Set(xmax, ymax, zmax);

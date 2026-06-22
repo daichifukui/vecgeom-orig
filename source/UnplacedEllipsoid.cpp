@@ -44,7 +44,7 @@ void UnplacedEllipsoid::CheckParameters()
   Precision tol = 2. * kTolerance;
   if (fEllipsoid.fDx < tol || fEllipsoid.fDy < tol || fEllipsoid.fDy < tol) {
     VECGEOM_LOG(error) << "Invalid semi-axes of Ellipsoid { " << fEllipsoid.fDx << ", " << fEllipsoid.fDy << ", "
-              << fEllipsoid.fDz << " }";
+                       << fEllipsoid.fDz << " }";
     fEllipsoid.fDx = fEllipsoid.fDy = fEllipsoid.fDz = tol;
   }
   Precision A = fEllipsoid.fDx;
@@ -62,8 +62,8 @@ void UnplacedEllipsoid::CheckParameters()
     fEllipsoid.fZBottomCut = -C;
     fEllipsoid.fZTopCut    = C;
   }
-  fEllipsoid.fZBottomCut = vecCore::math::Max(fEllipsoid.fZBottomCut, -fEllipsoid.fDz);
-  fEllipsoid.fZTopCut    = vecCore::math::Min(fEllipsoid.fZTopCut, fEllipsoid.fDz);
+  fEllipsoid.fZBottomCut = Max(fEllipsoid.fZBottomCut, -fEllipsoid.fDz);
+  fEllipsoid.fZTopCut    = Min(fEllipsoid.fZTopCut, fEllipsoid.fDz);
 
   // Compute volume and surface area
   Precision piAB          = kPi * A * B;
@@ -86,23 +86,23 @@ void UnplacedEllipsoid::CheckParameters()
   fEllipsoid.fYmax = B;
   if (fEllipsoid.fZBottomCut > 0.) {
     Precision ratio  = fEllipsoid.fZBottomCut / C;
-    Precision scale  = vecCore::math::Sqrt((1. - ratio) * (1 + ratio));
+    Precision scale  = Sqrt((1. - ratio) * (1 + ratio));
     fEllipsoid.fXmax = A * scale;
     fEllipsoid.fYmax = B * scale;
   }
   if (fEllipsoid.fZTopCut < 0.) {
     Precision ratio  = fEllipsoid.fZTopCut / C;
-    Precision scale  = vecCore::math::Sqrt((1. - ratio) * (1 + ratio));
+    Precision scale  = Sqrt((1. - ratio) * (1 + ratio));
     fEllipsoid.fXmax = A * scale;
     fEllipsoid.fYmax = B * scale;
   }
 
   // Precalculated values
-  fEllipsoid.fRsph = vecCore::math::Max(A, B, C); // bounding sphere
-  fEllipsoid.fR    = vecCore::math::Min(A, B, C); // radius of sphere after scaling
-  fEllipsoid.fSx   = fEllipsoid.fR / A;           // scale factor in x
-  fEllipsoid.fSy   = fEllipsoid.fR / B;           // scale factor in y
-  fEllipsoid.fSz   = fEllipsoid.fR / C;           // scale factor in z
+  fEllipsoid.fRsph = Max(A, B, C);      // bounding sphere
+  fEllipsoid.fR    = Min(A, B, C);      // radius of sphere after scaling
+  fEllipsoid.fSx   = fEllipsoid.fR / A; // scale factor in x
+  fEllipsoid.fSy   = fEllipsoid.fR / B; // scale factor in y
+  fEllipsoid.fSz   = fEllipsoid.fR / C; // scale factor in z
 
   // Scaled cuts
   fEllipsoid.fScZBottomCut = fEllipsoid.fZBottomCut * fEllipsoid.fSz;                  // scaled bottom cut
@@ -192,9 +192,9 @@ Vector3D<Precision> UnplacedEllipsoid::SamplePointOnSurface() const
   // Pick random point on selected surface (rejection sampling)
   Vector3D<Precision> p;
   switch (k) {
-  case 0: // bootom z-cut
+  case 0: // bottom z-cut
   {
-    Precision scale         = vecCore::math::Sqrt(Hbot * (2. - Hbot));
+    Precision scale         = Sqrt(Hbot * (2. - Hbot));
     Vector2D<Precision> rho = EllipticUtilities::RandomPointInEllipse(A * scale, B * scale);
     p.Set(rho.x(), rho.y(), Zbot);
     break;
@@ -206,10 +206,10 @@ Vector3D<Precision> UnplacedEllipsoid::SamplePointOnSurface() const
     for (int i = 0; i < 1000; ++i) {
       // generate random point on unit sphere
       z             = (Zbot + (Ztop - Zbot) * RNG::Instance().uniform()) / C;
-      Precision rho = vecCore::math::Sqrt((1. + z) * (1. - z));
+      Precision rho = Sqrt((1. + z) * (1. - z));
       Precision phi = kTwoPi * RNG::Instance().uniform();
-      x             = rho * vecCore::math::Cos(phi);
-      y             = rho * vecCore::math::Sin(phi);
+      x             = rho * Cos(phi);
+      y             = rho * Sin(phi);
       // check  acceptance
       Precision xbc = x * B * C;
       Precision yac = y * A * C;
@@ -222,7 +222,7 @@ Vector3D<Precision> UnplacedEllipsoid::SamplePointOnSurface() const
   }
   case 2: // top z-cut
   {
-    Precision scale         = vecCore::math::Sqrt(Htop * (2. - Htop));
+    Precision scale         = Sqrt(Htop * (2. - Htop));
     Vector2D<Precision> rho = EllipticUtilities::RandomPointInEllipse(A * scale, B * scale);
     p.Set(rho.x(), rho.y(), Ztop);
     break;
@@ -238,8 +238,7 @@ std::ostream &UnplacedEllipsoid::StreamInfo(std::ostream &os) const
   os << "-----------------------------------------------------------\n"
      << "     *** Dump for solid - " << GetEntityType() << " ***\n"
      << "     ===================================================\n"
-     << " Solid type: Ellipsoid: (x/dx)^2 + (y/dy)^2 + (z/dz)^2 = 1"
-     << " Parameters: \n"
+     << " Solid type: Ellipsoid: (x/dx)^2 + (y/dy)^2 + (z/dz)^2 = 1" << " Parameters: \n"
      << "   dx        : " << fEllipsoid.fDx << "\n"
      << "   dy        : " << fEllipsoid.fDy << "\n"
      << "   dz        : " << fEllipsoid.fDz << "\n"
@@ -373,10 +372,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoid::CopyToGpu(DevicePtr<cuda::VU
   return CopyToGpuImpl<UnplacedEllipsoid>(in_gpu_ptr, GetDx(), GetDy(), GetDz(), GetZBottomCut(), GetZTopCut());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoid::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedEllipsoid>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoid::CopyToGpu() const { return CopyToGpuImpl<UnplacedEllipsoid>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

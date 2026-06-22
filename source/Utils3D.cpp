@@ -9,9 +9,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace Utils3D {
 
-using vecCore::math::Abs;
-using vecCore::math::Max;
-
 #ifndef VECCORE_CUDA
 std::ostream &operator<<(std::ostream &os, Plane const &hpl)
 {
@@ -466,7 +463,7 @@ struct PolygonIntersection *Polygon::Intersect(const Polygon &clipper)
         return nullptr;
       }
 
-      void Perturbate(GreinerHormannPolygon *other, const Vec_t &fNorm)
+      void Perturb(GreinerHormannPolygon *other, const Vec_t &fNorm)
       {
 
         GreinerHormannVertex *current = this->head;
@@ -506,7 +503,7 @@ struct PolygonIntersection *Polygon::Intersect(const Polygon &clipper)
     GreinerHormannPolygon *clp = new GreinerHormannPolygon(clipper);
     GreinerHormannPolygon *sbj = new GreinerHormannPolygon(*this);
 
-    sbj->Perturbate(clp, fNorm);
+    sbj->Perturb(clp, fNorm);
 
     // phase 1
     bool noIntersection               = true;
@@ -743,10 +740,6 @@ EPlaneXing_t PlaneXing(Plane const &pl1, Plane const &pl2, Vector3D<Precision> &
 EBodyXing_t PolygonXing(Polygon const &poly1, Polygon const &poly2, Line *line)
 {
   using Vec_t = Vector3D<Precision>;
-  using vecCore::math::CopySign;
-  using vecCore::math::Max;
-  using vecCore::math::Min;
-  using vecCore::math::Sqrt;
 
   Vec_t point, direction;
   EPlaneXing_t crossing = PlaneXing(Plane(poly1.fNorm, poly1.fDist), Plane(poly2.fNorm, poly2.fDist), point, direction);
@@ -828,7 +821,6 @@ EBodyXing_t PolygonXing(Polygon const &poly1, Polygon const &poly2, Line *line)
 EBodyXing_t PolyhedronXing(Polyhedron const &polyh1, Polyhedron const &polyh2, vector_t<Line> &lines)
 {
   // We assume PolyhedronCollision was called and the polyhedra do intersect. The polihedra are already transformed.
-  using vecCore::math::Max;
   Line line;
   EBodyXing_t result = kDisjoint;
   for (const auto &poly1 : polyh1.fPolys) {
@@ -846,8 +838,6 @@ EBodyXing_t BoxCollision(Vector3D<Precision> const &box1, Transformation3D const
 {
   // A fast check if the bounding spheres touch
   using Vec_t = Vector3D<Precision>;
-  using vecCore::math::Max;
-  using vecCore::math::Min;
 
   Vec_t orig1 = tr1.Translation();
   Vec_t orig2 = tr2.Translation();

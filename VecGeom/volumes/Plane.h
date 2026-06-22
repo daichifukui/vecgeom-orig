@@ -106,7 +106,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Plane::Inside(Vector3D<Real_v>
 {
   Real_v dplane = DistPlane(point);
   inside        = (dplane < Real_v(0.0)) ? EInside::kInside : EInside::kOutside;
-  if (vecCore::math::Abs(dplane) < Real_v(kTolerance)) inside = EInside::kSurface;
+  if (Abs(dplane) < Real_v(kTolerance)) inside = EInside::kSurface;
 }
 
 template <typename Real_v>

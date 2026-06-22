@@ -85,10 +85,10 @@ struct EllipticalConeImplementation {
     Real_v px     = point.x() * ellipticalcone.invDx;
     Real_v py     = point.y() * ellipticalcone.invDy;
     Real_v pz     = point.z();
-    Real_v hp     = vecCore::math::Sqrt(px * px + py * py) + pz;
+    Real_v hp     = Sqrt(px * px + py * py) + pz;
     Real_v ds     = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    Real_v dz     = vecCore::math::Abs(pz) - ellipticalcone.fZCut;
-    Real_v safety = vecCore::math::Max(ds, dz);
+    Real_v dz     = Abs(pz) - ellipticalcone.fZCut;
+    Real_v safety = Max(ds, dz);
 
     completelyoutside = safety > kHalfTolerance;
     if (ForInside) completelyinside = safety <= -kHalfTolerance;
@@ -146,8 +146,8 @@ struct EllipticalConeImplementation {
     // If so, slightly modify vz to avoid degeneration of the quadratic equation
     // The magnitude of vz will be modified in a way that preserves correct behavior when 0) point is leaving the solid
     Real_v vzvz = vz * vz;
-    bool tinyA  = vecCore::math::Abs(Ar - vzvz) < kTwoEpsilon * vzvz;
-    if (tinyA) vz += vecCore::math::Abs(vz) * kTwoEpsilon;
+    bool tinyA  = Abs(Ar - vzvz) < kTwoEpsilon * vzvz;
+    if (tinyA) vz += Abs(vz) * kTwoEpsilon;
 
     Real_v Az = vz * vz;
     Real_v Bz = pz0 * vz;
@@ -159,17 +159,17 @@ struct EllipticalConeImplementation {
     Real_v D  = B * B - A * C;
 
     // 0) Check if point is leaving the solid
-    Real_v sfz = vecCore::math::Abs(pz) - ellipticalcone.fZCut;
-    Real_v nz  = vecCore::math::Sqrt(Cr);
+    Real_v sfz = Abs(pz) - ellipticalcone.fZCut;
+    Real_v nz  = Sqrt(Cr);
     Real_v sfr = (nz + pz0) * ellipticalcone.cosAxisMin;
-    if (vecCore::math::Abs(p.x()) + vecCore::math::Abs(p.y()) < Real_v(0.1) * kHalfTolerance) nz = Real_v(1.);
+    if (Abs(p.x()) + Abs(p.y()) < Real_v(0.1) * kHalfTolerance) nz = Real_v(1.);
     Real_v pzA           = pz0 + ellipticalcone.dApex; // slightly shifted apex position for "flying away" check
     Real_v lateralMotion = Br + nz * vz;
     bool done =
         (sfz >= -kHalfTolerance && pz * vz >= Real_v(0.)) || (sfr >= -kHalfTolerance && lateralMotion >= Real_v(0.)) ||
         (pz0 * ellipticalcone.cosAxisMin > -kHalfTolerance && (Cr - pzA * pzA) <= Real_v(0.) && A >= Real_v(0.));
     // lateralMotion is nz times the lateral-surface derivative; scale the tolerance by the same factor.
-    done |= sfz <= kHalfTolerance && vecCore::math::Abs(sfr) <= kHalfTolerance && lateralMotion >= -kHalfTolerance * nz;
+    done |= sfz <= kHalfTolerance && Abs(sfr) <= kHalfTolerance && lateralMotion >= -kHalfTolerance * nz;
 
     // 2) Check if scratching (D < eps & A > 0) or no intersection (D < 0)
     // 3) if (D < eps & A < 0) then trajectory traverses the apex area - continue calculation
@@ -179,18 +179,18 @@ struct EllipticalConeImplementation {
 
     // Find intersection with Z planes
     Real_v invz  = Real_v(-1.) / NonZero(vz);
-    Real_v dz    = vecCore::math::CopySign(Real_v(ellipticalcone.fZCut), invz);
+    Real_v dz    = CopySign(Real_v(ellipticalcone.fZCut), invz);
     Real_v tzin  = (pz - dz) * invz;
     Real_v tzout = (pz + dz) * invz;
 
     // Find roots of the quadratic equation
-    Real_v tmp = -B - vecCore::math::CopySign(vecCore::math::Sqrt(D), B);
+    Real_v tmp = -B - CopySign(Sqrt(D), B);
     Real_v t1  = tmp / A;
     Real_v t2(0.);
     if (tmp != Real_v(0.)) t2 = C / tmp;
     if (tinyA && B != Real_v(0.)) t2 = -C / (Real_v(2.) * B0); // A ~ 0, t = -C / 2B
-    Real_v tmin = vecCore::math::Min(t1, t2);
-    Real_v tmax = vecCore::math::Max(t1, t2);
+    Real_v tmin = Min(t1, t2);
+    Real_v tmax = Max(t1, t2);
 
     // Set default - intersection with lower nappe (A > 0)
     Real_v trin  = tmin;
@@ -209,8 +209,8 @@ struct EllipticalConeImplementation {
 
     // Set distance
     // No special check for inside points, distance for inside points will be negative
-    Real_v tin  = vecCore::math::Max(tzin, trin);
-    Real_v tout = vecCore::math::Min(tzout, trout);
+    Real_v tin  = Max(tzin, trin);
+    Real_v tout = Min(tzout, trout);
     if ((tout - tin) >= kHalfTolerance) distance = tin + offset;
   }
 
@@ -245,12 +245,12 @@ struct EllipticalConeImplementation {
     Real_v py  = point.y() * ellipticalcone.invDy;
     Real_v pz  = point.z();
     Real_v pz0 = pz - ellipticalcone.fDz; // pz if apex would be in origin
-    Real_v hp  = vecCore::math::Sqrt(px * px + py * py) + pz;
+    Real_v hp  = Sqrt(px * px + py * py) + pz;
     Real_v sfr = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    Real_v sfz = vecCore::math::Abs(pz) - ellipticalcone.fZCut;
+    Real_v sfz = Abs(pz) - ellipticalcone.fZCut;
 
     // Check if point is outside
-    bool outside = vecCore::math::Max(sfr, sfz) > kHalfTolerance;
+    bool outside = Max(sfr, sfz) > kHalfTolerance;
     if (outside) {
       distance = Real_v(-1.);
       return;
@@ -266,8 +266,8 @@ struct EllipticalConeImplementation {
     // 1) Check if A = 0
     // If so, slightly modify vz to avoid degeneration of the quadratic equation
     // The magnitude of vz will be modified in a way that point is leaving the solid
-    bool tinyA = vecCore::math::Abs(Ar - vz * vz) < kTwoEpsilon * vz * vz;
-    if (tinyA) vz += vecCore::math::Abs(vz) * kTwoEpsilon;
+    bool tinyA = Abs(Ar - vz * vz) < kTwoEpsilon * vz * vz;
+    if (tinyA) vz += Abs(vz) * kTwoEpsilon;
 
     Real_v Az = vz * vz;
     Real_v Bz = pz0 * vz;
@@ -287,16 +287,16 @@ struct EllipticalConeImplementation {
 
     // Find intersection with Z planes
     Real_v tzout = kMaximum;
-    if (vz != Real_v(0.)) tzout = (vecCore::math::CopySign(Real_v(ellipticalcone.fZCut), vz) - pz) / direction.z();
+    if (vz != Real_v(0.)) tzout = (CopySign(Real_v(ellipticalcone.fZCut), vz) - pz) / direction.z();
 
     // Find roots of the quadratic equation
-    Real_v tmp = -B - vecCore::math::CopySign(vecCore::math::Sqrt(D), B);
+    Real_v tmp = -B - CopySign(Sqrt(D), B);
     Real_v t1  = tmp / A;
     Real_v t2(0.);
     if (tmp != Real_v(0.)) t2 = C / tmp;
     if (tinyA && B0 != Real_v(0.)) t2 = -C / (Real_v(2.) * B0); // A ~ 0, t = -C / 2B
-    Real_v tmin = vecCore::math::Min(t1, t2);
-    Real_v tmax = vecCore::math::Max(t1, t2);
+    Real_v tmin = Min(t1, t2);
+    Real_v tmax = Max(t1, t2);
 
     // Set default - intersection with lower nappe (A > 0)
     Real_v trout = tmax;
@@ -312,7 +312,7 @@ struct EllipticalConeImplementation {
 
     // Set distance
     // No special check for inside points, distance for inside points will be negative
-    distance = vecCore::math::Min(tzout, trout);
+    distance = Min(tzout, trout);
   }
 
   /// @brief Computes an outside safety estimate to the elliptical cone.
@@ -327,11 +327,11 @@ struct EllipticalConeImplementation {
     Real_v px = point.x() * ellipticalcone.invDx;
     Real_v py = point.y() * ellipticalcone.invDy;
     Real_v pz = point.z();
-    Real_v hp = vecCore::math::Sqrt(px * px + py * py) + pz;
+    Real_v hp = Sqrt(px * px + py * py) + pz;
     Real_v ds = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    Real_v dz = vecCore::math::Abs(pz) - ellipticalcone.fZCut;
-    safety    = vecCore::math::Max(ds, dz);
-    if (vecCore::math::Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    Real_v dz = Abs(pz) - ellipticalcone.fZCut;
+    safety    = Max(ds, dz);
+    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
   }
 
   /// @brief Computes an inside safety estimate to the elliptical cone boundary.
@@ -346,11 +346,11 @@ struct EllipticalConeImplementation {
     Real_v px = point.x() * ellipticalcone.invDx;
     Real_v py = point.y() * ellipticalcone.invDy;
     Real_v pz = point.z();
-    Real_v hp = vecCore::math::Sqrt(px * px + py * py) + pz;
+    Real_v hp = Sqrt(px * px + py * py) + pz;
     Real_v ds = (ellipticalcone.fDz - hp) * ellipticalcone.cosAxisMin;
-    Real_v dz = ellipticalcone.fZCut - vecCore::math::Abs(pz);
-    safety    = vecCore::math::Min(ds, dz);
-    if (vecCore::math::Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    Real_v dz = ellipticalcone.fZCut - Abs(pz);
+    safety    = Min(ds, dz);
+    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
   }
 
   /// @brief Returns the outward normal for a point on the elliptical cone boundary.
@@ -375,17 +375,17 @@ struct EllipticalConeImplementation {
     Real_v px = point.x();
     Real_v py = point.y();
     Real_v pz = point.z();
-    Real_v dz = vecCore::math::Abs(pz) - ellipticalcone.fZCut;
-    if (vecCore::math::Abs(dz) <= kHalfTolerance) normal[2] = vecCore::math::Sign(pz);
+    Real_v dz = Abs(pz) - ellipticalcone.fZCut;
+    if (Abs(dz) <= kHalfTolerance) normal[2] = Sign(pz);
 
     // Check lateral surface
     Real_v nx = px * ellipticalcone.invDx * ellipticalcone.invDx;
     Real_v ny = py * ellipticalcone.invDy * ellipticalcone.invDy;
-    Real_v nz = vecCore::math::Sqrt(px * nx + py * ny);
+    Real_v nz = Sqrt(px * nx + py * ny);
     if ((nx * nx + ny * ny) == Real_v(0.)) nz = Real_v(1.); // z-axis
     Vector3D<Real_v> nside(nx, ny, nz);
     Real_v ds = (nz + pz - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    if (vecCore::math::Abs(ds) <= kHalfTolerance) normal = (normal + nside.Unit()).Unit();
+    if (Abs(ds) <= kHalfTolerance) normal = (normal + nside.Unit()).Unit();
 
     // Check if done
     bool done = normal.Mag2() > Real_v(0.);
@@ -394,7 +394,7 @@ struct EllipticalConeImplementation {
     // Point is not on the surface - normally, this should never be
     // Return normal to the nearest surface
     valid     = false;
-    normal[2] = vecCore::math::Sign(pz);
+    normal[2] = Sign(pz);
     if (ds > dz) normal = nside.Unit();
     return normal;
   }

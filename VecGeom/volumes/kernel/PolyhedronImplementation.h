@@ -644,7 +644,7 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
                                                            : segment.inner.GetSideVectors()[0].GetNormals()[phiIndex];
   // Compute the projection of the point vectoron the vout vector. This
   // corresponds to a "radius" or the point.
-  Precision rdotvout = vecCore::math::Abs<Precision>(point.Dot(vout));
+  Precision rdotvout = Abs<Precision>(point.Dot(vout));
   // Now compare the point radius with the ranges corresponding to the lower
   // and upper segments
   bool in1 = (rdotvout > unplaced.fRMin[zIndex] - kTolerance) && (rdotvout < unplaced.fRMax[zIndex] + kTolerance);
@@ -673,9 +673,9 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
   if (phiIndex < 0) return EInside::kOutside;
 
   // Z range
-  Precision dz = vecCore::math::Abs(point[2] - unplaced.fBoundingTubeOffset) -
+  Precision dz = Abs(point[2] - unplaced.fBoundingTubeOffset) -
                  0.5 * (unplaced.fZPlanes[unplaced.fZSegments.size()] - unplaced.fZPlanes[0]);
-  //  if (vecCore::math::Abs(dz) < kHalfTolerance) return EInside::kSurface;
+  //  if (Abs(dz) < kHalfTolerance) return EInside::kSurface;
   if (dz > kHalfTolerance) return EInside::kOutside;
 
   if (unplaced.fSameZ[zIndex]) return InsideSegBorder(unplaced, point, zIndex);
@@ -701,7 +701,7 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
     if (insidePhi != EInside::kInside) return insidePhi;
   }
 
-  if (vecCore::math::Abs(dz) < kHalfTolerance) return EInside::kSurface;
+  if (Abs(dz) < kHalfTolerance) return EInside::kSurface;
   return EInside::kInside;
 }
 
@@ -822,7 +822,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
     }
     Vector3D<Precision> const &vout = (segment.outer.size()) ? segment.outer.GetSideVectors()[0].GetNormals()[phiIndex]
                                                              : segment.inner.GetSideVectors()[0].GetNormals()[phiIndex];
-    Precision rdotvout              = vecCore::math::Abs<Precision>(localPoint.Dot(vout));
+    Precision rdotvout              = Abs<Precision>(localPoint.Dot(vout));
     bool in1                        = (rdotvout >= unplaced.fRMin[zIndex]) && (rdotvout <= unplaced.fRMax[zIndex]);
     bool in2 = (rdotvout >= unplaced.fRMin[zIndex + 1]) && (rdotvout <= unplaced.fRMax[zIndex + 1]);
     inside   = (in1 | in2);
@@ -918,8 +918,8 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
 
   // After the radial and phi checks, the point can still be on the global Z
   // endcap boundary. Classify that tolerance band as surface rather than inside.
-  Precision dz = vecCore::math::Abs(vecCore::math::Abs(localPoint[2] - unplaced.fBoundingTubeOffset) -
-                                    0.5 * (unplaced.fZPlanes[unplaced.fZSegments.size()] - unplaced.fZPlanes[0]));
+  Precision dz = Abs(Abs(localPoint[2] - unplaced.fBoundingTubeOffset) -
+                     0.5 * (unplaced.fZPlanes[unplaced.fZSegments.size()] - unplaced.fZPlanes[0]));
   inside       = dz < kTolerance ? EInside::kSurface : EInside::kInside;
 }
 
@@ -1100,7 +1100,7 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   }
 
   SafetyToEndcapsSquared(unplaced, localPoint, result, iz);
-  safety = vecCore::math::Sqrt(result);
+  safety = Sqrt(result);
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
@@ -1144,7 +1144,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   }
 
   SafetyToEndcapsSquared(unplaced, localPoint, result, iz);
-  safety = vecCore::math::Sqrt(result);
+  safety = Sqrt(result);
 }
 
 } // namespace VECGEOM_IMPL_NAMESPACE

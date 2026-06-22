@@ -50,7 +50,7 @@ struct GenericPolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Precision StrictOuterSurfaceDistance(
       ConeStruct<Precision> const &cone, Vector3D<Precision> const &point, Precision rho)
   {
-    if (vecCore::math::Abs(cone._frmax1 - cone._frmax2) < cone.fOuterTolerance) {
+    if (Abs(cone._frmax1 - cone._frmax2) < cone.fOuterTolerance) {
       return rho - cone._frmax2;
     }
 
@@ -71,7 +71,7 @@ struct GenericPolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Precision StrictInnerSurfaceDistance(
       ConeStruct<Precision> const &cone, Vector3D<Precision> const &point, Precision rho)
   {
-    if (vecCore::math::Abs(cone._frmin1 - cone._frmin2) < cone.fInnerTolerance) {
+    if (Abs(cone._frmin1 - cone._frmin2) < cone.fInnerTolerance) {
       return rho - cone._frmin2;
     }
 
@@ -97,8 +97,7 @@ struct GenericPolyconeImplementation {
     const Precision planeZ      = upperPlane ? cone.fDz : -cone.fDz;
     const Precision surfaceRMin = upperPlane ? cone._frmin2 : cone._frmin1;
     const Precision surfaceRMax = upperPlane ? cone._frmax2 : cone._frmax1;
-    return vecCore::math::Abs(point.z() - planeZ) < kTolerance && rho > (surfaceRMin - kTolerance) &&
-           rho < (surfaceRMax + kTolerance);
+    return Abs(point.z() - planeZ) < kTolerance && rho > (surfaceRMin - kTolerance) && rho < (surfaceRMax + kTolerance);
   }
 
   /// @brief Test whether a point is on any strictly owned cone surface.
@@ -114,7 +113,7 @@ struct GenericPolyconeImplementation {
                                                                                  Vector3D<Precision> const &point,
                                                                                  Precision rho)
   {
-    if (vecCore::math::Abs(point.z()) > (cone.fDz + kTolerance)) {
+    if (Abs(point.z()) > (cone.fDz + kTolerance)) {
       return false;
     }
 
@@ -122,12 +121,12 @@ struct GenericPolyconeImplementation {
       return true;
     }
 
-    if (vecCore::math::Abs(StrictOuterSurfaceDistance(cone, point, rho)) < kTolerance) {
+    if (Abs(StrictOuterSurfaceDistance(cone, point, rho)) < kTolerance) {
       return true;
     }
 
     if ((cone._frmin1 > Precision(0.) || cone._frmin2 > Precision(0.)) &&
-        vecCore::math::Abs(StrictInnerSurfaceDistance(cone, point, rho)) < kTolerance) {
+        Abs(StrictInnerSurfaceDistance(cone, point, rho)) < kTolerance) {
       return true;
     }
 
@@ -196,18 +195,18 @@ struct GenericPolyconeImplementation {
     const Precision minRadius    = rawMinRadius > Precision(0.) ? rawMinRadius : Precision(0.);
     const Precision maxRadius    = section.fCoaxialCones->fMaxR + kConeTolerance;
     const Precision rho2         = localPoint.Perp2();
-    if (vecCore::math::Abs(localPoint.z()) > section.fCoaxialCones->fDz + kTolerance || rho2 < minRadius * minRadius ||
+    if (Abs(localPoint.z()) > section.fCoaxialCones->fDz + kTolerance || rho2 < minRadius * minRadius ||
         rho2 > maxRadius * maxRadius) {
       return false;
     }
 
-    const Precision rho = vecCore::math::Sqrt(rho2);
+    const Precision rho = Sqrt(rho2);
     for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
       if (IsOnStrictConeSurface(*cone, localPoint, rho)) return true;
     }
 
-    return vecCore::math::Abs(rho - section.fCoaxialCones->fMinR) < kConeTolerance ||
-           vecCore::math::Abs(rho - section.fCoaxialCones->fMaxR) < kConeTolerance;
+    return Abs(rho - section.fCoaxialCones->fMinR) < kConeTolerance ||
+           Abs(rho - section.fCoaxialCones->fMaxR) < kConeTolerance;
   }
 
   /// @brief Check whether a section z boundary is exposed to the polycone exterior.
@@ -226,8 +225,8 @@ struct GenericPolyconeImplementation {
       UnplacedStruct_t const &polycone, int index, GenericPolyconeSection const &section,
       Vector3D<Precision> const &globalPoint, Vector3D<Precision> const &localPoint)
   {
-    const bool onLowerPlane = vecCore::math::Abs(localPoint.z() + section.fCoaxialCones->fDz) < kTolerance;
-    const bool onUpperPlane = vecCore::math::Abs(localPoint.z() - section.fCoaxialCones->fDz) < kTolerance;
+    const bool onLowerPlane = Abs(localPoint.z() + section.fCoaxialCones->fDz) < kTolerance;
+    const bool onUpperPlane = Abs(localPoint.z() - section.fCoaxialCones->fDz) < kTolerance;
 
     if (!onLowerPlane && !onUpperPlane) {
       return false;
@@ -286,7 +285,7 @@ struct GenericPolyconeImplementation {
     onRing      = false;
     for (auto const *cone : coaxialCones.fConeStructVector) {
       const Precision planeZ = lowerPlane ? -cone->fDz : cone->fDz;
-      const bool onPlane     = vecCore::math::Abs(localPoint.z() - planeZ) < kTolerance;
+      const bool onPlane     = Abs(localPoint.z() - planeZ) < kTolerance;
       if (!onPlane) continue;
 
       const Precision rmin      = lowerPlane ? cone->_frmin1 : cone->_frmin2;
@@ -323,8 +322,8 @@ struct GenericPolyconeImplementation {
                                                                    Vector3D<Precision> const &globalPoint,
                                                                    Vector3D<Precision> const &localPoint)
   {
-    const bool onLowerPlane = vecCore::math::Abs(localPoint.z() + section.fCoaxialCones->fDz) < kTolerance;
-    const bool onUpperPlane = vecCore::math::Abs(localPoint.z() - section.fCoaxialCones->fDz) < kTolerance;
+    const bool onLowerPlane = Abs(localPoint.z() + section.fCoaxialCones->fDz) < kTolerance;
+    const bool onUpperPlane = Abs(localPoint.z() - section.fCoaxialCones->fDz) < kTolerance;
     if (!onLowerPlane && !onUpperPlane) return false;
 
     const int neighborIndex = onLowerPlane ? index - 1 : index + 1;
@@ -355,16 +354,16 @@ struct GenericPolyconeImplementation {
     Precision r        = 0.;
     const Precision r2 = localPoint.Perp2();
     for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
-      if (vecCore::math::Abs(localPoint.z()) > cone->fDz + kTolerance) continue;
+      if (Abs(localPoint.z()) > cone->fDz + kTolerance) continue;
 
-      const Precision outerRadius = vecCore::math::Abs(cone->_frmax1 - cone->_frmax2) < cone->fOuterTolerance
+      const Precision outerRadius = Abs(cone->_frmax1 - cone->_frmax2) < cone->fOuterTolerance
                                         ? cone->_frmax2
                                         : cone->fRmax2 - cone->fDz * cone->fTanRMax + localPoint.z() * cone->fTanRMax;
       const Precision outerLimit  = outerRadius + kConeTolerance * cone->fSecRMax;
       if (r2 > outerLimit * outerLimit) continue;
 
       if (cone->_frmin1 > Precision(0.) || cone->_frmin2 > Precision(0.)) {
-        const Precision innerRadius = vecCore::math::Abs(cone->_frmin1 - cone->_frmin2) < cone->fInnerTolerance
+        const Precision innerRadius = Abs(cone->_frmin1 - cone->_frmin2) < cone->fInnerTolerance
                                           ? cone->_frmin2
                                           : cone->fRmin2 - cone->fDz * cone->fTanRMin + localPoint.z() * cone->fTanRMin;
         const Precision innerLimit  = Max(Precision(0.), innerRadius - kConeTolerance * cone->fSecRMin);
@@ -374,7 +373,7 @@ struct GenericPolyconeImplementation {
       // The squared radial band rejects most non-owning cone pieces. Only the
       // remaining candidates pay the sqrt needed by the exact side safeties.
       if (!haveRadius) {
-        r          = vecCore::math::Sqrt(r2);
+        r          = Sqrt(r2);
         haveRadius = true;
       }
 
@@ -461,8 +460,8 @@ struct GenericPolyconeImplementation {
     if (!surfacePoint) {
       surfacePoint = sec.fCoaxialCones->Normal(localPointPrecision, normal);
     }
-    const bool onSectionZBoundary = vecCore::math::Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
-                                    vecCore::math::Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
+    const bool onSectionZBoundary = Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
+                                    Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
     if (surfacePoint &&
         (!onSectionZBoundary ||
          IsExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(point.x(), point.y(), point.z()),
@@ -639,7 +638,7 @@ struct GenericPolyconeImplementation {
 
     distance      = kInfLength;
     int increment = (v.z() > 0) ? 1 : -1;
-    if (vecCore::math::Abs(v.z()) < kTolerance) increment = 0;
+    if (Abs(v.z()) < kTolerance) increment = 0;
     int index = polycone.GetSectionIndex(p.z());
     if (index == -1) index = 0;
     if (index == -2) index = polycone.GetNSections() - 1;
@@ -647,9 +646,8 @@ struct GenericPolyconeImplementation {
     if (index >= 0 && index < polycone.GetNSections()) {
       GenericPolyconeSection const &sec = polycone.GetSection(index);
       const auto localPoint             = p - Vector3D<Precision>(0, 0, sec.fShift);
-      const bool onSectionZBoundary =
-          vecCore::math::Abs(localPoint.z() - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
-          vecCore::math::Abs(localPoint.z() + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
+      const bool onSectionZBoundary     = Abs(localPoint.z() - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
+                                          Abs(localPoint.z() + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
       if (onSectionZBoundary) {
         const Vector3D<Precision> localPointPrecision(localPoint.x(), localPoint.y(), localPoint.z());
         if (IsNonExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(p.x(), p.y(), p.z()),
@@ -678,10 +676,9 @@ struct GenericPolyconeImplementation {
       CoaxialConesImplementation::template DistanceToIn<Real_v>(*sec.fCoaxialCones, localPoint, v, stepMax, distance);
 
       if (distance > Real_v(kTolerance) && distance < Real_v(kInfLength)) {
-        const Real_v localHitZ = p.z() + distance * v.z() - Real_v(sec.fShift);
-        const bool onSectionZBoundary =
-            vecCore::math::Abs(localHitZ - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
-            vecCore::math::Abs(localHitZ + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
+        const Real_v localHitZ        = p.z() + distance * v.z() - Real_v(sec.fShift);
+        const bool onSectionZBoundary = Abs(localHitZ - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
+                                        Abs(localHitZ + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
         if (onSectionZBoundary) {
           const Vector3D<Real_v> hit = p + distance * v;
           const Vector3D<Precision> localHitPrecision(hit.x(), hit.y(), localHitZ);
@@ -691,7 +688,7 @@ struct GenericPolyconeImplementation {
           if (IsNonExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(hit.x(), hit.y(), hit.z()),
                                            localHitPrecision)) {
             distance = kInfLength;
-          } else if (vecCore::math::Abs(v.z()) > Real_v(0.)) {
+          } else if (Abs(v.z()) > Real_v(0.)) {
             const Real_v planeZ =
                 Real_v(sec.fShift) + (localHitPrecision.z() > Precision(0.) ? Real_v(sec.fCoaxialCones->fDz)
                                                                             : -Real_v(sec.fCoaxialCones->fDz));
@@ -702,9 +699,8 @@ struct GenericPolyconeImplementation {
 
       bool correctedZero = false;
       if (distance >= Real_v(0.) && distance <= Real_v(kTolerance)) {
-        const bool onSectionZBoundary =
-            vecCore::math::Abs(localPoint.z() - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
-            vecCore::math::Abs(localPoint.z() + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
+        const bool onSectionZBoundary = Abs(localPoint.z() - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
+                                        Abs(localPoint.z() + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
         if (onSectionZBoundary) {
           Vector3D<Precision> localPointPrecision(localPoint.x(), localPoint.y(), localPoint.z());
           if (IsNonExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(p.x(), p.y(), p.z()),
@@ -718,13 +714,12 @@ struct GenericPolyconeImplementation {
       }
 
       if (!correctedZero && distance > Real_v(0.) && distance < Real_v(kInfLength)) {
-        if (vecCore::math::Abs(localPoint.z()) < Real_v(sec.fCoaxialCones->fDz + kTolerance)) {
+        if (Abs(localPoint.z()) < Real_v(sec.fCoaxialCones->fDz + kTolerance)) {
           Vector3D<Precision> localPointPrecision(localPoint.x(), localPoint.y(), localPoint.z());
           if (IsNearSectionSurface(sec, localPointPrecision)) {
             Vector3D<Precision> normal;
-            const bool onSectionZBoundary =
-                vecCore::math::Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
-                vecCore::math::Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
+            const bool onSectionZBoundary = Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
+                                            Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
             const bool strictSurfaceEntry = TryGetStrictSectionSurfaceNormal(sec, localPointPrecision, normal);
             bool surfaceEntry             = strictSurfaceEntry;
             if (!surfaceEntry && !onSectionZBoundary) {
@@ -784,7 +779,7 @@ struct GenericPolyconeImplementation {
     Vector3D<Real_v> pn = point;
     Precision dist      = 0.;
     int increment       = (dir.z() > 0) ? 1 : -1;
-    if (vecCore::math::Abs(dir.z()) < kTolerance) increment = 0;
+    if (Abs(dir.z()) < kTolerance) increment = 0;
 
     // specialization for N==1??? It should be a cone in the first place
     if (polycone.GetNSections() == 1) {

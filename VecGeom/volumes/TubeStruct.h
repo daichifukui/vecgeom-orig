@@ -45,7 +45,7 @@ struct TubeStruct {
   {
     fTolIz  = fZ - kHalfTolerance;
     fTolOz  = fZ + kHalfTolerance;
-    fMaxVal = vecCore::math::Max(fRmax, fZ);
+    fMaxVal = Max(fRmax, fZ);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -66,7 +66,7 @@ struct TubeStruct {
     fTolIrmax  = (fRmax - kHalfTolerance);
     fTolOrmax2 = fTolOrmax * fTolOrmax;
     fTolIrmax2 = fTolIrmax * fTolIrmax;
-    fMaxVal    = vecCore::math::Max(fRmax, fZ);
+    fMaxVal    = Max(fRmax, fZ);
   }
 
 public:
@@ -80,8 +80,8 @@ private:
   VECCORE_ATT_HOST_DEVICE
   static void GetAlongVectorToPhiSector(Precision phi, Precision &x, Precision &y)
   {
-    x = std::cos(phi);
-    y = std::sin(phi);
+    x = Cos(phi);
+    y = Sin(phi);
   }
 
 public:
@@ -115,9 +115,9 @@ public:
   {
     // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
     if (sPhi < 0) {
-      fSphi = kTwoPi - std::fmod(std::fabs(sPhi), kTwoPi);
+      fSphi = kTwoPi - Fmod(Abs(sPhi), kTwoPi);
     } else {
-      fSphi = std::fmod(sPhi, kTwoPi);
+      fSphi = Fmod(sPhi, kTwoPi);
     }
     if (fSphi + fDphi > kTwoPi) {
       fSphi -= kTwoPi;
@@ -159,7 +159,7 @@ public:
     GetAlongVectorToPhiSector(fSphi, fAlongPhi1x, fAlongPhi1y);
     GetAlongVectorToPhiSector(fSphi + fDphi, fAlongPhi2x, fAlongPhi2y);
 
-    fMaxVal = vecCore::math::Max(fRmax, fZ);
+    fMaxVal = Max(fRmax, fZ);
   }
 
 public:

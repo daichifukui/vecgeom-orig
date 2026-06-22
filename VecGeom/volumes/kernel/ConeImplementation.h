@@ -211,7 +211,7 @@ struct ConeImplementation {
     const bool onUpperEnd = point.z() >= Real_v(0.);
     const Precision rmin  = onUpperEnd ? cone._frmin2 : cone._frmin1;
     const Precision rmax  = onUpperEnd ? cone._frmax2 : cone._frmax1;
-    if (vecCore::math::Abs(rmax - rmin) >= kTolerance) return false;
+    if (Abs(rmax - rmin) >= kTolerance) return false;
 
     const Real_v rsq = point.Perp2();
     return (rsq <= MakePlusTolerantSquare<true>(rmax, cone.fOuterTolerance)) &&
@@ -717,7 +717,7 @@ struct ConeImplementation {
 
     Real_v safeZ = distz;
     // Reuse the squared radius already computed for the inside test; the conical safety helper needs rho only here.
-    Real_v rho                  = vecCore::math::Sqrt(rsq);
+    Real_v rho                  = Sqrt(rsq);
     Real_v safeDistOuterSurface = -SafeDistanceToConicalSurface<Real_v, false>(cone, point, rho);
 
     Real_v safeDistInnerSurface(-kInfLength);
@@ -730,7 +730,7 @@ struct ConeImplementation {
       safety = Max(safetyPhi, safety);
     }
 
-    if (vecCore::math::Abs(safety) < kTolerance) safety = Real_v(0.);
+    if (Abs(safety) < kTolerance) safety = Real_v(0.);
   }
 
   template <typename Real_v>
@@ -786,7 +786,7 @@ struct ConeImplementation {
     if (checkPhiTreatment<coneTypeT>(cone)) {
       safety = Min(safetyPhi, safety);
     }
-    if (vecCore::math::Abs(safety) < kTolerance) safety = Real_v(0.);
+    if (Abs(safety) < kTolerance) safety = Real_v(0.);
   }
 
   template <typename Real_v, bool ForInnerSurface>

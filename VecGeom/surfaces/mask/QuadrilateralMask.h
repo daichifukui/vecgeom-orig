@@ -13,7 +13,7 @@ namespace vgbrep {
 /// @tparam Real_t Precision type
 template <typename Real_t>
 struct QuadrilateralMask {
-  using value_type = Real_t;
+  using value_type      = Real_t;
   Point2D<Real_t> p_[4] = {Real_t(0)}; ///< 2D coordinates of the vertices.
   Point2D<Real_t> n_[4] = {Real_t(0)}; ///< 2D coordinates of the outwards normals to segments
 
@@ -80,10 +80,10 @@ struct QuadrilateralMask {
     aMax.Set(-vecgeom::InfinityLength<Real_t>());
     aMin.z() = aMax.z() = Real_t(0);
     for (int i = 0; i < 4; ++i) {
-      aMin.x() = vecCore::math::Min(aMin.x(), p_[i].x());
-      aMax.x() = vecCore::math::Max(aMax.x(), p_[i].x());
-      aMin.y() = vecCore::math::Min(aMin.y(), p_[i].y());
-      aMax.y() = vecCore::math::Max(aMax.y(), p_[i].y());
+      aMin.x() = vecgeom::Min(aMin.x(), p_[i].x());
+      aMax.x() = vecgeom::Max(aMax.x(), p_[i].x());
+      aMin.y() = vecgeom::Min(aMin.y(), p_[i].y());
+      aMax.y() = vecgeom::Max(aMax.y(), p_[i].y());
     }
   }
 
@@ -94,10 +94,8 @@ struct QuadrilateralMask {
     window.rangeU.Set(p_[0].x());
     window.rangeV.Set(p_[0].y());
     for (int i = 0; i < 4; ++i) {
-      window.rangeU.Set(vecCore::math::Min(window.rangeU[0], p_[i].x()),
-                        vecCore::math::Max(window.rangeU[1], p_[i].x()));
-      window.rangeV.Set(vecCore::math::Min(window.rangeV[0], p_[i].y()),
-                        vecCore::math::Max(window.rangeV[1], p_[i].y()));
+      window.rangeU.Set(vecgeom::Min(window.rangeU[0], p_[i].x()), vecgeom::Max(window.rangeU[1], p_[i].x()));
+      window.rangeV.Set(vecgeom::Min(window.rangeV[0], p_[i].y()), vecgeom::Max(window.rangeV[1], p_[i].y()));
     }
   }
 
@@ -134,9 +132,9 @@ struct QuadrilateralMask {
     Real_t dseg_squared = vecgeom::InfinityLength<Real_t>();
     for (int i = 0; i < 4; ++i) {
       if (!withinBound[i])
-        dseg_squared = vecCore::math::Min(dseg_squared, DistanceToSegmentSquared(local2D, p_[i], p_[(i + 1) % 4]));
+        dseg_squared = vecgeom::Min(dseg_squared, DistanceToSegmentSquared(local2D, p_[i], p_[(i + 1) % 4]));
     }
-    safety = vecCore::math::Sqrt(dseg_squared + safetySurf * safetySurf);
+    safety = vecgeom::Sqrt(dseg_squared + safetySurf * safetySurf);
 
     return safety;
   }
@@ -151,9 +149,9 @@ struct QuadrilateralMask {
     Vector2D<Real_t> const local2D(local.x(), local.y());
     Real_t safety_squared = vecgeom::InfinityLength<Real_t>();
     for (int i = 0; i < 4; ++i) {
-      safety_squared = vecCore::math::Min(safety_squared, DistanceToSegmentSquared(local2D, p_[i], p_[(i + 1) % 4]));
+      safety_squared = vecgeom::Min(safety_squared, DistanceToSegmentSquared(local2D, p_[i], p_[(i + 1) % 4]));
     }
-    return vecCore::math::Sqrt(safety_squared);
+    return vecgeom::Sqrt(safety_squared);
   }
 
   /// @brief Safe distance from a point assumed outside the quadrilateral
@@ -166,9 +164,9 @@ struct QuadrilateralMask {
     Vector2D<Real_t> const local2D(local.x(), local.y());
     Real_t safety_squared = vecgeom::InfinityLength<Real_t>();
     for (int i = 0; i < 3; ++i) {
-      safety_squared = vecCore::math::Min(safety_squared, DistanceToSegmentSquared(local2D, p_[i], p_[(i + 1) % 4]));
+      safety_squared = vecgeom::Min(safety_squared, DistanceToSegmentSquared(local2D, p_[i], p_[(i + 1) % 4]));
     }
-    return vecCore::math::Sqrt(safety_squared);
+    return vecgeom::Sqrt(safety_squared);
   }
 };
 

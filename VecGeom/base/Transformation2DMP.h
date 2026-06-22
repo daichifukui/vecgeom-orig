@@ -60,7 +60,7 @@ private:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  constexpr Transformation2DMP() : fIdentity(true), fHasRotation(false), fHasTranslation(false){};
+  constexpr Transformation2DMP() : fIdentity(true), fHasRotation(false), fHasTranslation(false) {};
 
   /**
    * Constructor from other transformation in other precision.
@@ -213,7 +213,7 @@ public:
     auto const data1 = &tx_;
     auto const data2 = &rhs.tx_;
     for (int i = 0; i < 7; ++i)
-      if (vecCore::math::Abs(data1[i] - data2[i]) > tolerance) return false;
+      if (Abs(data1[i] - data2[i]) > tolerance) return false;
     return true;
   }
 
@@ -244,13 +244,13 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void FixZeroes()
   {
-    if (std::abs(tx_) < vecgeom::kTolerance) tx_ = 0.;
-    if (std::abs(ty_) < vecgeom::kTolerance) ty_ = 0.;
-    if (std::abs(tz_) < vecgeom::kTolerance) tz_ = 0.;
-    if (std::abs(rxx_) < vecgeom::kTolerance) rxx_ = 0.;
-    if (std::abs(ryx_) < vecgeom::kTolerance) ryx_ = 0.;
-    if (std::abs(rxy_) < vecgeom::kTolerance) rxy_ = 0.;
-    if (std::abs(ryy_) < vecgeom::kTolerance) ryy_ = 0.;
+    if (Abs(tx_) < vecgeom::kTolerance) tx_ = 0.;
+    if (Abs(ty_) < vecgeom::kTolerance) ty_ = 0.;
+    if (Abs(tz_) < vecgeom::kTolerance) tz_ = 0.;
+    if (Abs(rxx_) < vecgeom::kTolerance) rxx_ = 0.;
+    if (Abs(ryx_) < vecgeom::kTolerance) ryx_ = 0.;
+    if (Abs(rxy_) < vecgeom::kTolerance) rxy_ = 0.;
+    if (Abs(ryy_) < vecgeom::kTolerance) ryy_ = 0.;
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -326,9 +326,9 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void SetProperties()
   {
-    fHasTranslation = (fabs(tx_) > kTolerance || fabs(ty_) > kTolerance || fabs(tz_) > kTolerance) ? true : false;
-    fHasRotation    = (fabs(rxx_ - 1.) > kTolerance) || (fabs(ryx_) > kTolerance) || (fabs(rxy_) > kTolerance) ||
-                           (fabs(ryy_ - 1.) > kTolerance)
+    fHasTranslation = (Abs(tx_) > kTolerance || Abs(ty_) > kTolerance || Abs(tz_) > kTolerance) ? true : false;
+    fHasRotation    = (Abs(rxx_ - 1.) > kTolerance) || (Abs(ryx_) > kTolerance) || (Abs(rxy_) > kTolerance) ||
+                              (Abs(ryy_ - 1.) > kTolerance)
                           ? true
                           : false;
     fIdentity       = !fHasTranslation && !fHasRotation;

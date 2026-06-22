@@ -276,8 +276,6 @@ Vector3D<Precision> UnplacedTrd::SamplePointOnSurface() const
 VECCORE_ATT_HOST_DEVICE
 bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
-  using vecCore::math::Abs;
-  using vecCore::math::Min;
 
   int noSurfaces = 0;
   Vector3D<Precision> sumnorm(0., 0., 0.), vecnorm(0., 0., 0.);

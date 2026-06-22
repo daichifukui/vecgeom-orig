@@ -554,7 +554,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Contain
   if (unplaced.fTslHelper) {
     // Check Z range
     inside = false;
-    if (vecCore::math::Abs(point.z()) > unplaced.fDz) return; // rejected by Z slab
+    if (Abs(point.z()) > unplaced.fDz) return; // rejected by Z slab
     inside = unplaced.fTslHelper->Contains(point);
     return;
   }
@@ -576,7 +576,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Inside(
   if (unplaced.fTslHelper) {
     // Planar-case dispatcher with tessellated helper
     inside         = EInside::kOutside;
-    Precision safZ = vecCore::math::Abs(point.z()) - unplaced.fDz;
+    Precision safZ = Abs(point.z()) - unplaced.fDz;
     if (safZ > kTolerance) return;     // definitely outside along Z
     bool insideZ = safZ < -kTolerance; // strictly between the Z planes
     inside       = unplaced.fTslHelper->Inside(point);

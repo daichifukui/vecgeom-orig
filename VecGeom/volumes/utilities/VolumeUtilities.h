@@ -123,11 +123,11 @@ inline Vector3D<Precision> SampleDirectionIsotropic()
 {
 
   Precision phi  = 2 * kPi * RNG::Instance().uniform();
-  Precision sphi = vecCore::math::Sin(phi);
-  Precision cphi = vecCore::math::Cos(phi);
-  Precision the  = vecCore::math::ACos(1 - 2 * RNG::Instance().uniform());
-  Precision sthe = vecCore::math::Sin(the);
-  Precision cthe = vecCore::math::Cos(the);
+  Precision sphi = Sin(phi);
+  Precision cphi = Cos(phi);
+  Precision the  = ACos(1 - 2 * RNG::Instance().uniform());
+  Precision sthe = Sin(the);
+  Precision cthe = Cos(the);
   // This is normalized by construction
   Vector3D<Precision> dir(sthe * cphi, sthe * sphi, cthe);
   return dir;

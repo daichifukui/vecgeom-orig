@@ -45,11 +45,11 @@ struct CutTubeStruct {
   {
     fCutPlanes.Set(0, bottomNormal.Unit(), Vector3D<T>(0., 0., -z));
     fCutPlanes.Set(1, topNormal.Unit(), Vector3D<T>(0., 0., z));
-    fCosPhi1 = vecCore::math::Cos(sphi);
-    fSinPhi1 = vecCore::math::Sin(sphi);
-    fCosPhi2 = vecCore::math::Cos(sphi + dphi);
-    fSinPhi2 = vecCore::math::Sin(sphi + dphi);
-    fMaxVal  = vecCore::math::Max(rmax, z);
+    fCosPhi1 = Cos(sphi);
+    fSinPhi1 = Sin(sphi);
+    fCosPhi2 = Cos(sphi + dphi);
+    fSinPhi2 = Sin(sphi + dphi);
+    fMaxVal  = Max(rmax, z);
   }
 
   VECCORE_ATT_HOST_DEVICE

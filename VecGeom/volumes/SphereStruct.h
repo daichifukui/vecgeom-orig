@@ -56,14 +56,14 @@ struct SphereStruct {
     cPhi  = fSPhi + hDPhi;
     ePhi  = fSPhi + fDPhi;
 
-    sinCPhi    = std::sin(cPhi);
-    cosCPhi    = vecCore::math::Cos(cPhi);
-    cosHDPhiIT = vecCore::math::Cos(hDPhi - 0.5 * kAngTolerance); // inner/outer tol half dphi
-    cosHDPhiOT = vecCore::math::Cos(hDPhi + 0.5 * kAngTolerance);
-    sinSPhi    = std::sin(fSPhi);
-    cosSPhi    = vecCore::math::Cos(fSPhi);
-    sinEPhi    = std::sin(ePhi);
-    cosEPhi    = vecCore::math::Cos(ePhi);
+    sinCPhi    = Sin(cPhi);
+    cosCPhi    = Cos(cPhi);
+    cosHDPhiIT = Cos(hDPhi - 0.5 * kAngTolerance); // inner/outer tol half dphi
+    cosHDPhiOT = Cos(hDPhi + 0.5 * kAngTolerance);
+    sinSPhi    = Sin(fSPhi);
+    cosSPhi    = Cos(fSPhi);
+    sinEPhi    = Sin(ePhi);
+    cosEPhi    = Cos(ePhi);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -72,16 +72,16 @@ struct SphereStruct {
   {
     eTheta = fSTheta + fDTheta;
 
-    sinSTheta = std::sin(fSTheta);
-    cosSTheta = vecCore::math::Cos(fSTheta);
-    sinETheta = std::sin(eTheta);
-    cosETheta = vecCore::math::Cos(eTheta);
+    sinSTheta = Sin(fSTheta);
+    cosSTheta = Cos(fSTheta);
+    sinETheta = Sin(eTheta);
+    cosETheta = Cos(eTheta);
 
     tanSTheta     = sinSTheta / cosSTheta;
-    fabsTanSTheta = std::fabs(tanSTheta);
+    fabsTanSTheta = Abs(tanSTheta);
     tanSTheta2    = tanSTheta * tanSTheta;
     tanETheta     = sinETheta / cosETheta;
-    fabsTanETheta = std::fabs(tanETheta);
+    fabsTanETheta = Abs(tanETheta);
     tanETheta2    = tanETheta * tanETheta;
   }
 
@@ -131,9 +131,9 @@ struct SphereStruct {
     // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
 
     if (sPhi < 0) {
-      fSPhi = 2 * kPi - std::fmod(std::fabs(sPhi), 2 * kPi);
+      fSPhi = 2 * kPi - Fmod(Abs(sPhi), 2 * kPi);
     } else {
-      fSPhi = std::fmod(sPhi, 2 * kPi);
+      fSPhi = Fmod(sPhi, 2 * kPi);
     }
     if (fSPhi + fDPhi > 2 * kPi) {
       fSPhi -= 2 * kPi;
@@ -188,7 +188,7 @@ struct SphereStruct {
   void SetInsideRadius(Precision newRmin)
   {
     fRmin          = newRmin;
-    fRminTolerance = (fRmin) ? std::max(kRadTolerance, fEpsilon * fRmin) : 0;
+    fRminTolerance = (fRmin) ? Max(kRadTolerance, fEpsilon * fRmin) : 0;
     Initialize();
 #ifndef VECCORE_CUDA
     CalcCapacity();
@@ -205,8 +205,8 @@ struct SphereStruct {
   void SetOuterRadius(Precision newRmax)
   {
     fRmax       = newRmax;
-    mkTolerance = std::max(kRadTolerance,
-                           fEpsilon * fRmax); // RELOOK at kTolerance, may be we will take directly from base/global.h
+    mkTolerance = Max(kRadTolerance,
+                      fEpsilon * fRmax); // RELOOK at kTolerance, may be we will take directly from base/global.h
     Initialize();
 #ifndef VECCORE_CUDA
     CalcCapacity();
@@ -313,8 +313,8 @@ struct SphereStruct {
     if (fCubicVolume != 0.) {
       ;
     } else {
-      fCubicVolume = fDPhi * (vecCore::math::Cos(fSTheta) - vecCore::math::Cos(fSTheta + fDTheta)) *
-                     (fRmax * fRmax * fRmax - fRmin * fRmin * fRmin) / 3.;
+      fCubicVolume =
+          fDPhi * (Cos(fSTheta) - Cos(fSTheta + fDTheta)) * (fRmax * fRmax * fRmax - fRmin * fRmin * fRmin) / 3.;
     }
   }
   VECCORE_ATT_HOST_DEVICE
@@ -334,8 +334,7 @@ struct SphereStruct {
       }
       if (fSTheta > 0) {
         Precision acos1 = 0.;
-        if (fDPhi != kTwoPi)
-          acos1 = vecCore::math::ACos((sinSTheta * sinSTheta) * vecCore::math::Cos(fDPhi) + (cosSTheta * cosSTheta));
+        if (fDPhi != kTwoPi) acos1 = ACos((sinSTheta * sinSTheta) * Cos(fDPhi) + (cosSTheta * cosSTheta));
         if (fDPhi > kPi) {
           fSurfaceArea = fSurfaceArea + 0.5 * (Rsq - rsq) * (2 * kPi - acos1);
         } else {
@@ -344,8 +343,7 @@ struct SphereStruct {
       }
       if (eTheta < kPi) {
         Precision acos2 = 0.;
-        if (fDPhi != kTwoPi)
-          acos2 = vecCore::math::ACos((sinETheta * sinETheta) * vecCore::math::Cos(fDPhi) + (cosETheta * cosETheta));
+        if (fDPhi != kTwoPi) acos2 = ACos((sinETheta * sinETheta) * Cos(fDPhi) + (cosETheta * cosETheta));
         if (fDPhi > kPi) {
           fSurfaceArea = fSurfaceArea + 0.5 * (Rsq - rsq) * (2 * kPi - acos2);
         } else {

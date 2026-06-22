@@ -296,10 +296,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  VecType Abs() const
-  {
-    return VecType(vecCore::math::Abs(vec[0]), vecCore::math::Abs(vec[1]), vecCore::math::Abs(vec[2]));
-  }
+  VecType Abs() const { return VecType(vecgeom::Abs(vec[0]), vecgeom::Abs(vec[1]), vecgeom::Abs(vec[2])); }
 
   template <typename BoolType>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void MaskedAssign(Vector3D<BoolType> const &condition,
@@ -334,15 +331,14 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  static VecType FromCylindrical(Type r, Type phi, Type z) { return VecType(r * cos(phi), r * sin(phi), z); }
+  static VecType FromCylindrical(Type r, Type phi, Type z) { return VecType(r * Cos(phi), r * Sin(phi), z); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   VecType &FixZeroes()
   {
-    using vecCore::math::Abs;
     for (int i = 0; i < 3; ++i) {
-      vecCore::MaskedAssign(vec[i], Abs(vec[i]) < kTolerance, Type(0.0));
+      vecCore::MaskedAssign(vec[i], vecgeom::Abs(vec[i]) < kTolerance, Type(0.0));
     }
     return *this;
   }
@@ -520,7 +516,7 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 template <typename T>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<T> Min(Vector3D<T> const &v1, Vector3D<T> const &v2)
 {
-  Vector3D<T> result(vecgeom::Min(v1.x(), v2.x()), vecgeom::Min(v1.y(), v2.y()), vecgeom::Min(v1.z(), v2.z()));
+  Vector3D<T> result(Min(v1.x(), v2.x()), Min(v1.y(), v2.y()), Min(v1.z(), v2.z()));
   return result;
 }
 
@@ -536,7 +532,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<T> Min(Vector3D<T> const &
 template <typename T>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<T> Max(Vector3D<T> const &v1, Vector3D<T> const &v2)
 {
-  Vector3D<T> result(vecgeom::Max(v1.x(), v2.x()), vecgeom::Max(v1.y(), v2.y()), vecgeom::Max(v1.z(), v2.z()));
+  Vector3D<T> result(Max(v1.x(), v2.x()), Max(v1.y(), v2.y()), Max(v1.z(), v2.z()));
   return result;
 }
 } // namespace VECGEOM_IMPL_NAMESPACE
