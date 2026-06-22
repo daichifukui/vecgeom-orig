@@ -15,9 +15,7 @@
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-G4GeoManager::G4GeoManager() : fNavigator(nullptr)
-{
-}
+G4GeoManager::G4GeoManager() : fNavigator(nullptr) {}
 
 void G4GeoManager::LoadG4Geometry(std::string gdmlfile, bool validate)
 {
@@ -69,5 +67,5 @@ void G4GeoManager::LoadG4Geometry(G4VPhysicalVolume *world)
   // voxelize
   G4GeometryManager::GetInstance()->CloseGeometry(fNavigator->GetWorldVolume());
 }
-}
-} // end namespaces
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom

@@ -16,5 +16,5 @@ std::ostream &operator<<(std::ostream &os, Scale3D const &scale)
   return os;
 }
 
-} // End impl namespace
-} // End global namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom

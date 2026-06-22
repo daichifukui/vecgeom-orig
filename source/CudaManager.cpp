@@ -73,7 +73,7 @@ void CopyUnplacedVolumes(std::vector<vecgeom::cxx::VUnplacedVolume const *> &&vo
                                                 std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::VUnplacedVolume>>>>
       typesToCopy;
   for (auto i = 0u; i < volumesToCopy.size(); ++i) {
-    auto* host_ptr = volumesToCopy[i];
+    auto *host_ptr = volumesToCopy[i];
     const std::type_index tidx{typeid(*host_ptr)};
     typesToCopy[tidx].first.push_back(host_ptr);
     typesToCopy[tidx].second.push_back(std::move(devPtrs[i]));
@@ -291,7 +291,7 @@ template <typename Coll>
 bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, bool isforplacedvol,
                                              size_t min_align /* = 1*/)
 {
-  // NOTE: Code need to be enhanced to propage the error correctly.
+  // NOTE: Code need to be enhanced to propagate the error correctly.
 
   if (verbose_ > 2) std::cerr << "Allocating " << verbose_title << "...";
 

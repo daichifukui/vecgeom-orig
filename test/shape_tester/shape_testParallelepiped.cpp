@@ -4,7 +4,7 @@
 
 /// Shape test for Paralleliped.
 /// @file test/shape_tester/shape_testParallelepiped.cpp
-/// @author: Ceated by Mihaela Gheata
+/// @author: Created by Mihaela Gheata
 
 #include "../benchmark/ArgParser.h"
 #include "VecGeomTest/ShapeTester.h"

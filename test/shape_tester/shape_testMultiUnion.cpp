@@ -37,7 +37,7 @@ int main(int argc, char *argv[])
   Precision sized = size * std::pow(0.5 / nsolids, 1. / 3.);
   for (int i = 0; i < nsolids; ++i) {
     Vector3D<Precision> pos(RNG::Instance().uniform(-size, size), RNG::Instance().uniform(-size, size),
-                         RNG::Instance().uniform(-size, size));
+                            RNG::Instance().uniform(-size, size));
     Precision sizernd = RNG::Instance().uniform(0.8 * sized, 1.2 * sized);
     Transformation3D trans(pos.x(), pos.y(), pos.z(), RNG::Instance().uniform(-180, 180),
                            RNG::Instance().uniform(-180, 180), RNG::Instance().uniform(-180, 180));

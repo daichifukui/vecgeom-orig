@@ -11,8 +11,8 @@
 #ifndef VECGEOM_VOLUMES_KERNEL_SHAPETYPES_CONETYPES_H_
 #define VECGEOM_VOLUMES_KERNEL_SHAPETYPES_CONETYPES_H_
 
-//#include "VecGeom/volumes/UnplacedCone.h"
-//#include "VecGeom/volumes/ConeStruct.h"
+// #include "VecGeom/volumes/UnplacedCone.h"
+// #include "VecGeom/volumes/ConeStruct.h"
 
 namespace vecgeom {
 
@@ -44,7 +44,7 @@ namespace ConeTypes {
 // A cone that encompasses all cases - not specialized and will do extra checks at runtime
 DEFINE_CONE_TYPE(UniversalCone);
 
-//#ifndef VECGEOM_NO_SPECIALIZATION
+// #ifndef VECGEOM_NO_SPECIALIZATION
 
 // A cone not having rmin or phi sector
 DEFINE_CONE_TYPE(NonHollowCone);
@@ -64,7 +64,7 @@ DEFINE_CONE_TYPE(HollowConeWithBiggerThanPiSector);
 // A cone with rmin and a phi sector equal to pi
 DEFINE_CONE_TYPE(HollowConeWithPiSector);
 
-//#endif // VECGEOM_NO_SPECIALIZATION
+// #endif // VECGEOM_NO_SPECIALIZATION
 
 #undef DEFINE_CONE_TYPE
 
@@ -96,9 +96,7 @@ struct NeedsPhiTreatment<UniversalCone> {
 };
 
 template <typename T, typename UnplacedCone>
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-bool checkPhiTreatment(const UnplacedCone &cone)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkPhiTreatment(const UnplacedCone &cone)
 {
   if (NeedsPhiTreatment<T>::value != kUnknown)
     return NeedsPhiTreatment<T>::value == kYes;
@@ -139,9 +137,7 @@ struct NeedsRminTreatment<UniversalCone> {
 };
 
 template <typename T, typename UnplacedCone>
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-bool checkRminTreatment(const UnplacedCone &cone)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkRminTreatment(const UnplacedCone &cone)
 {
   if (NeedsRminTreatment<T>::value != kUnknown)
     return NeedsRminTreatment<T>::value == kYes;
@@ -196,8 +192,8 @@ struct SectorType<HollowConeWithBiggerThanPiSector> {
 
 #endif // VECGEOM_NO_SPECIALIZATION
 
-} // End namespace CONETYPES
-} // End VECGEOM_IMPL_NAMESPACE
-} // End global namespace vecgeom
+} // namespace ConeTypes
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_SHAPETYPES_CONETYPES_H_

@@ -99,5 +99,5 @@ void LoggerMessage::setstate(std::ostream::iostate state)
 }
 
 //---------------------------------------------------------------------------//
-}  // namespace detail
+} // namespace detail
 } // namespace vecgeom

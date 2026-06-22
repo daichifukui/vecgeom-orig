@@ -9,15 +9,9 @@
 
 namespace vecgeom {
 
-void UnplacedRootVolume::Print() const
-{
-  printf("UnplacedRootVolume");
-}
+void UnplacedRootVolume::Print() const { printf("UnplacedRootVolume"); }
 
-void UnplacedRootVolume::Print(std::ostream &os) const
-{
-  os << "UnplacedRootVolume";
-}
+void UnplacedRootVolume::Print(std::ostream &os) const { os << "UnplacedRootVolume"; }
 
 VPlacedVolume *UnplacedRootVolume::SpecializedVolume(LogicalVolume const *const volume,
                                                      Transformation3D const *const transformation,

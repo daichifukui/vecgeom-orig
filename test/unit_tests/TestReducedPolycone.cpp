@@ -144,7 +144,7 @@ bool TestReducedPolycone()
   contour = p.Check();
   VECGEOM_VALIDATE(!contour, << "Square Spikes in beginning Fails ....");
 
-  std::cout << "================================= PLUS symbole ===================================" << std::endl;
+  std::cout << "================================= PLUS symbol ===================================" << std::endl;
   rzVect.clear();
   rzVect.push_back(Vector2D<Precision>(0., 0.));
   rzVect.push_back(Vector2D<Precision>(0., 1.));
@@ -161,7 +161,7 @@ bool TestReducedPolycone()
   rzVect.push_back(Vector2D<Precision>(0., -1.));
   p.SetRZ(rzVect);
   contour = p.Check();
-  VECGEOM_VALIDATE(contour, << "PLUS symbole Fails ....");
+  VECGEOM_VALIDATE(contour, << "PLUS symbol Fails ....");
 
   std::cout << "========================== Contour with only three points ========================" << std::endl;
   rzVect.clear();
@@ -170,9 +170,9 @@ bool TestReducedPolycone()
   rzVect.push_back(Vector2D<Precision>(2., -1.));
   p.SetRZ(rzVect);
   contour = p.Check();
-  VECGEOM_VALIDATE(contour, << "X symbole (X) Fails ....");
+  VECGEOM_VALIDATE(contour, << "X symbol (X) Fails ....");
 
-  std::cout << "================================= X symbole ======================================" << std::endl;
+  std::cout << "================================= X symbol ======================================" << std::endl;
   rzVect.clear();
   rzVect.push_back(Vector2D<Precision>(1., 3.));
   rzVect.push_back(Vector2D<Precision>(1., 1.));
@@ -182,7 +182,7 @@ bool TestReducedPolycone()
   rzVect.push_back(Vector2D<Precision>(2., 3.));
   p.SetRZ(rzVect);
   contour = p.Check();
-  VECGEOM_VALIDATE(!contour, << "X2 symbole (X2) Fails ....");
+  VECGEOM_VALIDATE(!contour, << "X2 symbol (X2) Fails ....");
 
   std::cout << "======================  (Trivial Using UnplacedPolycone) =========================" << std::endl;
   const int numRZ    = 10;

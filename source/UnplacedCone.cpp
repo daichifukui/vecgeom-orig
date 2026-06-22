@@ -57,10 +57,7 @@ void UnplacedCone::Print() const
          fCone.fRmin1, fCone.fRmax1, fCone.fRmin2, fCone.fRmax2, fCone.fDz, fCone.fSPhi, fCone.fDPhi);
 }
 
-void UnplacedCone::Print(std::ostream &os) const
-{
-  os << "UnplacedCone; please implement Print to outstream\n";
-}
+void UnplacedCone::Print(std::ostream &os) const { os << "UnplacedCone; please implement Print to outstream\n"; }
 
 #ifndef VECCORE_CUDA
 SolidMesh *UnplacedCone::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
@@ -165,11 +162,11 @@ void UnplacedCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
   if (fCone.fDPhi == kTwoPi) return;
 
   // check how many of phi=90, 180, 270, 360deg are outside this tube
-  auto Rin       = 0.5 * (max + min);
-  bool phi0out   = !fCone.fPhiWedge.Contains(Vector3D<Precision>(Rin, 0, 0));
-  bool phi90out  = !fCone.fPhiWedge.Contains(Vector3D<Precision>(0, Rin, 0));
-  bool phi180out = !fCone.fPhiWedge.Contains(Vector3D<Precision>(-Rin, 0, 0));
-  bool phi270out = !fCone.fPhiWedge.Contains(Vector3D<Precision>(0, -Rin, 0));
+  auto rMid      = 0.5 * (max + min);
+  bool phi0out   = !fCone.fPhiWedge.Contains(Vector3D<Precision>(rMid, 0, 0));
+  bool phi90out  = !fCone.fPhiWedge.Contains(Vector3D<Precision>(0, rMid, 0));
+  bool phi180out = !fCone.fPhiWedge.Contains(Vector3D<Precision>(-rMid, 0, 0));
+  bool phi270out = !fCone.fPhiWedge.Contains(Vector3D<Precision>(0, -rMid, 0));
 
   // if none of those 4 phis is outside, largest box still required
   if (!(phi0out || phi90out || phi180out || phi270out)) return;
@@ -282,7 +279,7 @@ Vector3D<Precision> UnplacedCone::SamplePointOnSurface() const
   Vector3D<Precision> retPt;
   do {
 
-    Precision Aone, Atwo, Athree, Afour, Afive, slin, slout, phi;
+    Precision Aone, Atwo, Athree, Afour, Afive, slantIn, slout, phi;
     Precision zRand, cosu, sinu, rRand1, rRand2, chose, rone, rtwo, qone, qtwo;
     rone = (fCone.fRmax1 - fCone.fRmax2) / (2. * fCone.fDz);
     rtwo = (fCone.fRmin1 - fCone.fRmin2) / (2. * fCone.fDz);
@@ -294,13 +291,13 @@ Vector3D<Precision> UnplacedCone::SamplePointOnSurface() const
     if (fCone.fRmin1 != fCone.fRmin2) {
       qtwo = fCone.fDz * (fCone.fRmin1 + fCone.fRmin2) / (fCone.fRmin1 - fCone.fRmin2);
     }
-    slin   = Sqrt((fCone.fRmin1 - fCone.fRmin2) * (fCone.fRmin1 - fCone.fRmin2) + 4. * fCone.fDz * fCone.fDz);
-    slout  = Sqrt((fCone.fRmax1 - fCone.fRmax2) * (fCone.fRmax1 - fCone.fRmax2) + 4. * fCone.fDz * fCone.fDz);
-    Aone   = 0.5 * fCone.fDPhi * (fCone.fRmax2 + fCone.fRmax1) * slout;
-    Atwo   = 0.5 * fCone.fDPhi * (fCone.fRmin2 + fCone.fRmin1) * slin;
-    Athree = 0.5 * fCone.fDPhi * (fCone.fRmax1 * fCone.fRmax1 - fCone.fRmin1 * fCone.fRmin1);
-    Afour  = 0.5 * fCone.fDPhi * (fCone.fRmax2 * fCone.fRmax2 - fCone.fRmin2 * fCone.fRmin2);
-    Afive  = fCone.fDz * (fCone.fRmax1 - fCone.fRmin1 + fCone.fRmax2 - fCone.fRmin2);
+    slantIn = Sqrt((fCone.fRmin1 - fCone.fRmin2) * (fCone.fRmin1 - fCone.fRmin2) + 4. * fCone.fDz * fCone.fDz);
+    slout   = Sqrt((fCone.fRmax1 - fCone.fRmax2) * (fCone.fRmax1 - fCone.fRmax2) + 4. * fCone.fDz * fCone.fDz);
+    Aone    = 0.5 * fCone.fDPhi * (fCone.fRmax2 + fCone.fRmax1) * slout;
+    Atwo    = 0.5 * fCone.fDPhi * (fCone.fRmin2 + fCone.fRmin1) * slantIn;
+    Athree  = 0.5 * fCone.fDPhi * (fCone.fRmax1 * fCone.fRmax1 - fCone.fRmin1 * fCone.fRmin1);
+    Afour   = 0.5 * fCone.fDPhi * (fCone.fRmax2 * fCone.fRmax2 - fCone.fRmin2 * fCone.fRmin2);
+    Afive   = fCone.fDz * (fCone.fRmax1 - fCone.fRmin1 + fCone.fRmax2 - fCone.fRmin2);
 
     phi    = RNG::Instance().uniform(fCone.fSPhi, fCone.fSPhi + fCone.fDPhi);
     cosu   = std::cos(phi);

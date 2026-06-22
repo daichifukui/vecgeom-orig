@@ -32,15 +32,9 @@ std::ostream &UnplacedCoaxialCones::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCoaxialCones::Print() const
-{
-  printf("CoaxialCones");
-}
+void UnplacedCoaxialCones::Print() const { printf("CoaxialCones"); }
 
-void UnplacedCoaxialCones::Print(std::ostream &os) const
-{
-  os << "CoaxialCones";
-}
+void UnplacedCoaxialCones::Print(std::ostream &os) const { os << "CoaxialCones"; }
 
 #ifndef VECCORE_CUDA
 VPlacedVolume *UnplacedCoaxialCones::Create(LogicalVolume const *const logical_volume,
@@ -91,7 +85,7 @@ VPlacedVolume *UnplacedCoaxialCones::SpecializedVolume(LogicalVolume const *cons
 DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialCones::CopyToGpu(
     DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  /* Transfer the geometry dimension arrays to the GPU and then use construtor
+  /* Transfer the geometry dimension arrays to the GPU and then use constructor
    * to create the geometry on GPU
    */
   Precision *rmin1_gpu_ptr = AllocateOnGpu<Precision>(fCoaxialCones.fRmin1Vect.size() * sizeof(Precision));

@@ -247,7 +247,7 @@ int main(int argc, char *argv[])
         }
 
         if (aRootNChild != 0) {
-          // For the surfaces, we can decide wether to include the BVH only for LVs with children
+          // For the surfaces, we can decide whether to include the BVH only for LVs with children
           if (i == 1) {
             // Get the shell for this volume
             auto shell = surfdata.fShells[lvol_id];

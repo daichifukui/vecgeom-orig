@@ -24,7 +24,7 @@ struct OrbStruct {
   VECCORE_ATT_HOST_DEVICE
   OrbStruct(const T r) : fR(r) {}
 };
-}
-} // end
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif

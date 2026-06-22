@@ -31,11 +31,11 @@ set(DOXYGEN_FILE_PATTERNS
   "*.md"
 )
 set(DOXYGEN_EXCLUDE_PATTERNS
-  "vecgeom::evolution" 
+  "vecgeom::evolution"
   "vecgeom::cuda"
   "vecgeom::cxx"
   "vecgeom::Bench*"
-  "vecgeom::kCuda*" 
+  "vecgeom::kCuda*"
   "Alignment*"
   "Polyhedra*"
   "VECGEOM_NAMESPACE"
@@ -63,4 +63,4 @@ doxygen_add_docs(doxygen
   "${PROJECT_BINARY_DIR}/VecGeom/base/Config.h"
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
   COMMENT "Processing C++ documentation with Doxygen"
-)  
+)

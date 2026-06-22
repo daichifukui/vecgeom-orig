@@ -93,10 +93,7 @@ Vector3D<Precision> UnplacedTet::SamplePointOnSurface() const
   return (1. - u - v) * fTet.fVertex[i0] + u * fTet.fVertex[i1] + v * fTet.fVertex[i2];
 }
 
-std::string UnplacedTet::GetEntityType() const
-{
-  return "Tet\n";
-}
+std::string UnplacedTet::GetEntityType() const { return "Tet\n"; }
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedTet::GetParametersList(int, Precision *aArray) const
@@ -255,10 +252,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTet::CopyToGpu(DevicePtr<cuda::VUnplace
   return gpugentet;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTet::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedTet>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedTet::CopyToGpu() const { return CopyToGpuImpl<UnplacedTet>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

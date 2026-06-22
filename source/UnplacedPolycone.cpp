@@ -810,7 +810,7 @@ Vector3D<Precision> UnplacedPolycone::SamplePointOnSurface() const
 
   for (i = 0; i < numPlanes; i++) {
     PolyconeSection const &sec = GetSection(i);
-    Area                       = (sec.fSolid.fRmin1 + sec.fSolid.fRmin2) *
+    Area = (sec.fSolid.fRmin1 + sec.fSolid.fRmin2) *
            std::sqrt((sec.fSolid.fRmin1 - sec.fSolid.fRmin2) * (sec.fSolid.fRmin1 - sec.fSolid.fRmin2) +
                      4. * sec.fSolid.fDz * sec.fSolid.fDz);
 

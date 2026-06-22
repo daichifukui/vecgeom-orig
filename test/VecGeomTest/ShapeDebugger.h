@@ -75,7 +75,7 @@ private:
 
 #endif
 };
-}
+} // namespace cxx
 } // End namespace vecgeom
 
 #endif // VECGEOM_UTILITIES_SHAPEDEBUGGER_H_

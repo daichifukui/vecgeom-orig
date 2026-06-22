@@ -50,7 +50,7 @@ void UnplacedScaledShape::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> 
   pos = 0.5 * (aMin + aMax);
   Vector3D<Precision> center, semilengths;
   fScaled.fScale.InverseTransform(pos, center);
-  // The lenghts are also scaled
+  // The lengths are also scaled
   pos = 0.5 * (aMax - aMin);
   fScaled.fScale.InverseTransform(pos, semilengths);
   aMin = center - semilengths;
@@ -119,10 +119,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShape::CopyToGpu(DevicePtr<cuda::
 }
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShape::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedScaledShape>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShape::CopyToGpu() const { return CopyToGpuImpl<UnplacedScaledShape>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 

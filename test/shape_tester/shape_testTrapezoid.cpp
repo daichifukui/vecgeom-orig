@@ -27,7 +27,7 @@ Trap_t *buildBoxLikeTrap(double dx, double dy, double dz)
 template <typename Trap_t>
 Trap_t *buildTrapFromCorners()
 {
-  // validate construtor for input corner points -- add an xy-offset for non-zero theta,phi
+  // validate constructor for input corner points -- add an xy-offset for non-zero theta,phi
   vecgeom::TrapCorners xyz;
   Precision xoffset = 9;
   Precision yoffset = -6;

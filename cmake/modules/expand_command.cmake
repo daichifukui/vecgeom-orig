@@ -56,4 +56,3 @@ else()
         message(${stderr_type} "${error}")
     endif()
 endif()
-

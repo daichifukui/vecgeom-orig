@@ -124,10 +124,7 @@ inline bool operator==(const Auxiliary &lhs, const Auxiliary &rhs)
 }
 
 /// Return true if input Auxiliary instances are not equal
-inline bool operator!=(const Auxiliary &lhs, const Auxiliary &rhs)
-{
-  return !(lhs == rhs);
-}
+inline bool operator!=(const Auxiliary &lhs, const Auxiliary &rhs) { return !(lhs == rhs); }
 
 } // namespace vgdml
 

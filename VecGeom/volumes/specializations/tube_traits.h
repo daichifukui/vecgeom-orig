@@ -67,8 +67,7 @@ struct NeedsPhiTreatment<UniversalTube> {
 };
 
 template <typename T>
-VECGEOM_FORCE_INLINE
-bool checkPhiTreatment(const UnplacedTube &tube)
+VECGEOM_FORCE_INLINE bool checkPhiTreatment(const UnplacedTube &tube)
 {
   if (NeedsPhiTreatment<T>::value != UNKNOWN)
     return NeedsPhiTreatment<T>::value == YES;
@@ -103,8 +102,7 @@ struct NeedsRminTreatment<UniversalTube> {
 };
 
 template <typename T>
-VECGEOM_FORCE_INLINE
-bool checkRminTreatment(const UnplacedTube &tube)
+VECGEOM_FORCE_INLINE bool checkRminTreatment(const UnplacedTube &tube)
 {
   if (NeedsRminTreatment<T>::value != UNKNOWN)
     return NeedsRminTreatment<T>::value == YES;

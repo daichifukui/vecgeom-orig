@@ -20,15 +20,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedParaboloid::PrintType() const
-{
-  printf("PlacedParaboloid");
-}
+void PlacedParaboloid::PrintType() const { printf("PlacedParaboloid"); }
 
-void PlacedParaboloid::PrintType(std::ostream &s) const
-{
-  s << "PlacedParaboloid";
-}
+void PlacedParaboloid::PrintType(std::ostream &s) const { s << "PlacedParaboloid"; }
 
 #ifndef VECCORE_CUDA
 

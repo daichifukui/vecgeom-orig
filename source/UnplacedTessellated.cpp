@@ -23,10 +23,7 @@ BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-void UnplacedTessellated::Print() const
-{
-  printf("UnplacedTessellated {%zu facets}", fTessellated.fFacets.size());
-}
+void UnplacedTessellated::Print() const { printf("UnplacedTessellated {%zu facets}", fTessellated.fFacets.size()); }
 
 void UnplacedTessellated::Print(std::ostream &os) const
 {

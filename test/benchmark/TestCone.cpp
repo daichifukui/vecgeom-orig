@@ -13,8 +13,7 @@
 // to test compilation and functionality of the cone
 using namespace vecgeom;
 
-struct SomeCone {
-};
+struct SomeCone {};
 
 void testInstantiation()
 {
@@ -32,7 +31,4 @@ void testInstantiation()
   printf("have volume %lf\n", scone.Capacity());
 }
 
-int main()
-{
-  testInstantiation();
-}
+int main() { testInstantiation(); }

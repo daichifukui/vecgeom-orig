@@ -5,13 +5,12 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <typename SpecializationT>
-VECCORE_ATT_DEVICE
-VPlacedVolume *CreateSpecializedWithPlacement(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation,
+VECCORE_ATT_DEVICE VPlacedVolume *CreateSpecializedWithPlacement(LogicalVolume const *const logical_volume,
+                                                                 Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                              const int id, const int copy_no, const int child_id,
+                                                                 const int id, const int copy_no, const int child_id,
 #endif
-                                              VPlacedVolume *const placement)
+                                                                 VPlacedVolume *const placement)
 {
 
   if (placement) {

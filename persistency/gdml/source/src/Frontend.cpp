@@ -26,12 +26,12 @@ std::unique_ptr<Middleware> Parser::Load(std::string const &aFilename, bool vali
   auto aBackend      = vgdml::Backend(validate);
   auto const aDOMDoc = aBackend.Load(aFilename);
   if (!aDOMDoc) {
-      VECGEOM_LOG(error) << "GDML file " << aFilename << " could not be loaded";
+    VECGEOM_LOG(error) << "GDML file " << aFilename << " could not be loaded";
     return nullptr;
   }
 
   vecgeom::GeoManager::SetMillimeterUnit((vecgeom::Precision)mm_unit);
-  VECGEOM_LOG(debug) << "VecGeom millimeter is " << mm_unit ;
+  VECGEOM_LOG(debug) << "VecGeom millimeter is " << mm_unit;
 
   auto aMiddleware = std::unique_ptr<Middleware>(new Middleware());
   if (!aMiddleware->Load(aDOMDoc)) {

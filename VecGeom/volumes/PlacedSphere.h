@@ -137,7 +137,7 @@ public:
   VECGEOM_FORCE_INLINE
   bool IsFullThetaSphere() const { return GetUnplacedVolume()->IsFullThetaSphere(); }
 
-  // Function to return all Trignometric values
+  // Function to return all trigonometric values
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Precision GetHDPhi() const { return GetUnplacedVolume()->GetHDPhi(); }

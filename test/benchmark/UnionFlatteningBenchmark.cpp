@@ -60,7 +60,7 @@ int main(int argc, char *argv[])
       lbool = new LogicalVolume(pair->Flatten());
     else
       lbool = new LogicalVolume(pair);
-    last    = lbool->Place();
+    last = lbool->Place();
   }
 
   Transformation3D placement(0, 0, 0);

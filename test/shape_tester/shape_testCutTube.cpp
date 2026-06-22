@@ -57,7 +57,7 @@ int main(int argc, char *argv[])
   tester.setDebug(debug);
   tester.setStat(stat);
   tester.SetMaxPoints(npoints);
-  //tester.SetTestBoundaryErrors(true);
+  // tester.SetTestBoundaryErrors(true);
   tester.SetSolidTolerance(vecgeom::kTolerance);
 
   int errCode = tester.Run(cuttube);

@@ -19,15 +19,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTessellated::PrintType() const
-{
-  printf("PlacedTessellated");
-}
+void PlacedTessellated::PrintType() const { printf("PlacedTessellated"); }
 
-void PlacedTessellated::PrintType(std::ostream &s) const
-{
-  s << "PlacedTessellated";
-}
+void PlacedTessellated::PrintType(std::ostream &s) const { s << "PlacedTessellated"; }
 
 #ifndef VECCORE_CUDA
 
@@ -70,7 +64,7 @@ G4VSolid const *PlacedTessellated::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // End impl namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 
@@ -90,4 +84,4 @@ template void DevicePtr<cuda::SpecializedTessellated>::Construct(DevicePtr<cuda:
 
 #endif
 
-} // End global namespace
+} // namespace vecgeom

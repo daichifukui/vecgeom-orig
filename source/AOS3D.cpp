@@ -17,7 +17,7 @@ template size_t DevicePtr<cuda::AOS3D<Precision>>::SizeOf();
 template void DevicePtr<cuda::AOS3D<Precision>>::Construct(DevicePtr<cuda::Vector3D<Precision>> content,
                                                            size_t size) const;
 
-} // End cxx namespace
+} // namespace cxx
 
 #endif
 

@@ -32,7 +32,7 @@ bool CreateTrdSurfaces(vecgeom::UnplacedTrd const &trd, int logical_id, bool int
                                   {-dx2, -dy2, dz},  {dx2, -dy2, dz},  {dx2, dy2, dz},  {-dx2, dy2, dz}};
   auto assertWindow            = [](int isurf) {
     VECGEOM_ASSERT(isurf >= 0 &&
-                              CPUsurfData<Real_t>::Instance().fLocalSurfaces[isurf].fFrame.type == FrameType::kWindow);
+                   CPUsurfData<Real_t>::Instance().fLocalSurfaces[isurf].fFrame.type == FrameType::kWindow);
   };
   std::vector<Vector3> vert;
   // surface at -dx:

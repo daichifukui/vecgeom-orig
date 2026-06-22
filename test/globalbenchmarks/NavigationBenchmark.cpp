@@ -6,7 +6,7 @@
  */
 
 #undef VERBOSE
-//#define VERBOSE
+// #define VERBOSE
 
 #include "VecGeom/base/Config.h"
 
@@ -108,15 +108,14 @@ int main(int argc, char *argv[])
   int nDevice;
   cudaGetDeviceCount(&nDevice);
 
-  if(nDevice > 0) {
+  if (nDevice > 0) {
     cudaDeviceReset();
-  }
-  else {
+  } else {
     std::cout << "\n ***** No Cuda Capable Device!!! *****\n" << std::endl;
     return 0;
   }
 #else
-  std::cerr<<"... VECGEOM_ENABLE_CUDA not defined at compilation?!?\n";
+  std::cerr << "... VECGEOM_ENABLE_CUDA not defined at compilation?!?\n";
 #endif
 
   if (geometry.compare("navBench") == 0) {
@@ -176,13 +175,13 @@ int main(int argc, char *argv[])
       Transformation3D const &trf1  = *(daughter->GetTransformation());
       visualizer.AddVolume(*daughter, trf1);
 
-      Vector<Daughter> const* daughters2 = daughter->GetLogicalVolume()->GetDaughtersp();
-      for (int ii=0; ii < (int)daughters2->size(); ++ii) {
-	VPlacedVolume const* daughter2 = (*daughters2)[ii];
-	Transformation3D const& trf2 = *(daughter2->GetTransformation());
-	Transformation3D comb = trf1;
-	comb.MultiplyFromRight(trf2);
-	visualizer.AddVolume(*daughter2, comb);
+      Vector<Daughter> const *daughters2 = daughter->GetLogicalVolume()->GetDaughtersp();
+      for (int ii = 0; ii < (int)daughters2->size(); ++ii) {
+        VPlacedVolume const *daughter2 = (*daughters2)[ii];
+        Transformation3D const &trf2   = *(daughter2->GetTransformation());
+        Transformation3D comb          = trf1;
+        comb.MultiplyFromRight(trf2);
+        visualizer.AddVolume(*daughter2, comb);
       }
     }
 
@@ -231,9 +230,8 @@ int main(int argc, char *argv[])
   bool ok = validateVecGeomNavigation(np, points, dirs, maxSteps);
   if (!ok) {
     std::cout << "VecGeom validation failed." << std::endl;
-    //return 1;
-  }
-  else {
+    // return 1;
+  } else {
     std::cout << "VecGeom validation passed." << std::endl;
   }
 

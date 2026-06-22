@@ -10,15 +10,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTrapezoid::PrintType() const
-{
-  printf("PlacedTrapezoid");
-}
+void PlacedTrapezoid::PrintType() const { printf("PlacedTrapezoid"); }
 
-void PlacedTrapezoid::PrintType(std::ostream &s) const
-{
-  s << "PlacedTrapezoid";
-}
+void PlacedTrapezoid::PrintType(std::ostream &s) const { s << "PlacedTrapezoid"; }
 
 #ifndef VECCORE_CUDA
 

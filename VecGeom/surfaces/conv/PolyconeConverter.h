@@ -275,7 +275,7 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
 
     logic.push_back(lminus);                 // ')' // close parenthesis after section
     if (i < nSect - 1) logic.push_back(lor); // union with next section if any
-  }                                          // end loop over sections
+  } // end loop over sections
   builder::AddLogicToShell<Real_t>(logical_id, logic);
 
   return true;

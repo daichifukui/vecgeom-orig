@@ -19,10 +19,7 @@
 //---------------------------------------------------------------------------//
 //! Inject the source code provenance (current file and line)
 #define VECGEOM_CODE_PROVENANCE \
-  ::vecgeom::Provenance         \
-  {                             \
-    __FILE__, __LINE__          \
-  }
+  ::vecgeom::Provenance { __FILE__, __LINE__ }
 
 /*!
  * \def VECGEOM_LOG

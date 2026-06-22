@@ -43,4 +43,4 @@ struct Provenance {
 using LogHandler = std::function<void(Provenance, LogLevel, std::string)>;
 
 //---------------------------------------------------------------------------//
-}  // namespace vecgeom::VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom

@@ -9,9 +9,9 @@ namespace vecgeom {
 
 class VecGeomTidyModule : public ClangTidyModule {
 public:
-  void addCheckFactories(ClangTidyCheckFactories &CheckFactories) override {
-    CheckFactories.registerCheck<MaskedAssignCheck>(
-        "vecgeom-MaskedAssign");
+  void addCheckFactories(ClangTidyCheckFactories &CheckFactories) override
+  {
+    CheckFactories.registerCheck<MaskedAssignCheck>("vecgeom-MaskedAssign");
   }
 };
 

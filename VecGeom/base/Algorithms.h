@@ -9,13 +9,12 @@ namespace vecgeom {
 namespace algo {
 
 ///< A variant of the quicksort algorithm, avoiding recursiveness by using a limited-size
-///< stack as 'max_levels'. Upon exhausing the stack sorting can fail, so the return value must be
+///< stack as 'max_levels'. Upon exhausting the stack sorting can fail, so the return value must be
 ///< checked. The maximum levels needed for sorting an array of size `len` is approximately:
 ///<     max_levels ~ 3 * log10(len)
 ///< returns success
 template <typename Type, int max_levels = 32>
-VECCORE_ATT_HOST_DEVICE
-bool quickSort(Type const *arr, size_t elements, size_t *sorted)
+VECCORE_ATT_HOST_DEVICE bool quickSort(Type const *arr, size_t elements, size_t *sorted)
 {
   ///< Implementation credits go to: https://stackoverflow.com/a/55011578
 

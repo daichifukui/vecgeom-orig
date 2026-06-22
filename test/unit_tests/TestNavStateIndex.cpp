@@ -11,7 +11,4 @@
 
 static_assert(std::is_trivially_destructible<vecgeom::NavStateIndex>::value, "");
 
-int main(int argc, char *argv[])
-{
-  return 0;
-}
+int main(int argc, char *argv[]) { return 0; }

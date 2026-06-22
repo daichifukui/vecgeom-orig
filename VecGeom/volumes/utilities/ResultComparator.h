@@ -27,8 +27,8 @@ void CompareDistanceToOut(VPlacedVolume const *vol, Precision vecgeomresult, Vec
                           Vector3D<Precision> const &direction,
                           Precision const stepMax = VECGEOM_NAMESPACE::kInfLength);
 
-} // end inner namespace
-}
-} // end namespace
+} // namespace DistanceComparator
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_RESULTCOMPARATOR_H_

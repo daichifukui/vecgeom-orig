@@ -30,7 +30,7 @@ bool CreateTetSurfaces(vecgeom::UnplacedTet const &tet, int logical_id, bool int
   auto const *corners = tetstr.fVertex;
   auto assertFace     = [](int isurf) {
     VECGEOM_ASSERT(isurf >= 0 &&
-                       CPUsurfData<Real_t>::Instance().fLocalSurfaces[isurf].fFrame.type == FrameType::kTriangle);
+                   CPUsurfData<Real_t>::Instance().fLocalSurfaces[isurf].fFrame.type == FrameType::kTriangle);
   };
 
   // surface 1:

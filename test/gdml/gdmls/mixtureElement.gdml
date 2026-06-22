@@ -13,15 +13,15 @@
     <isotope name="D" Z="1" N="2">
       <atom type="A" value="2."/>
     </isotope>
-    
+
     <element Z="8" formula="O" name="Oxygen" >
       <atom value="16" />
     </element>
-    
+
     <element Z="1" formula="D" name="Deuterium" >
       <fraction ref="D" n="1." />
     </element>
-  
+
     <material formula="D2O" name="HeavyWater" >
       <D value="1.06" />
       <composite n="2" ref="Deuterium" />

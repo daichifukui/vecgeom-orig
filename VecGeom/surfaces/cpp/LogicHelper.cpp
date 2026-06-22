@@ -59,7 +59,7 @@ bool string_to_logic(std::string s, LogicExpressionCPU &logic)
     }
   }
   if (num_lplus != num_lminus) {
-    std::cout << "logic parantheses mismatch\n";
+    std::cout << "logic parentheses mismatch\n";
     return false;
   }
   return true;

@@ -33,7 +33,7 @@ public:
 
   inline const_pointer adress(const_reference r) const { return &r; }
 
-  inline pointer allocate(size_type n) { return (pointer) vecCore::AlignedAlloc(N, n * sizeof(value_type)); }
+  inline pointer allocate(size_type n) { return (pointer)vecCore::AlignedAlloc(N, n * sizeof(value_type)); }
 
   inline void deallocate(pointer p, size_type) { vecCore::AlignedFree(p); }
 

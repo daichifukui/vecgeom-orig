@@ -67,7 +67,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedTessellated() : fTessellated() { fGlobalConvexity = false; }
 
-  /// Special constructor where we can inject existing tesselated data. Useful for GPU instanteation
+  /// Special constructor where we can inject existing tessellated data. Useful for GPU instanteation
   VECCORE_ATT_HOST_DEVICE
   UnplacedTessellated(size_t ntriangles, TriangularTile<double> *triangle_ptr, BVH<float> *bvh)
       : fTessellatedRuntime(ntriangles, triangle_ptr, bvh), fTessellated()

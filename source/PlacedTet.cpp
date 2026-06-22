@@ -18,15 +18,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTet::PrintType() const
-{
-  printf("PlacedTet");
-}
+void PlacedTet::PrintType() const { printf("PlacedTet"); }
 
-void PlacedTet::PrintType(std::ostream &s) const
-{
-  s << "PlacedTet";
-}
+void PlacedTet::PrintType(std::ostream &s) const { s << "PlacedTet"; }
 
 #ifndef VECCORE_CUDA
 

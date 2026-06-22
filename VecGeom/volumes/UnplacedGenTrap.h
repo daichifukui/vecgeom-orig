@@ -93,15 +93,15 @@ public:
   const Precision *GetVerticesX() const
   {
     static bool printed_once{false};
-    auto vertx = new Precision[8];
+    auto verticesX = new Precision[8];
     for (auto i = 0; i < 8; ++i)
-      vertx[i] = fGenTrap.fVertices[i].x();
+      verticesX[i] = fGenTrap.fVertices[i].x();
     if (!printed_once) {
       VECGEOM_LOG(warning)
           << "GetVerticesX is deprecated and you now own the allocated array. Use GetVertices instead.";
       printed_once = true;
     }
-    return vertx;
+    return verticesX;
   }
 
   /** @brief Getter for the array of Y coordinates of vertices */
@@ -109,15 +109,15 @@ public:
   const Precision *GetVerticesY() const
   {
     static bool printed_once{false};
-    auto verty = new Precision[8];
+    auto verticesY = new Precision[8];
     for (auto i = 0; i < 8; ++i)
-      verty[i] = fGenTrap.fVertices[i].y();
+      verticesY[i] = fGenTrap.fVertices[i].y();
     if (!printed_once) {
       VECGEOM_LOG(warning)
           << "GetVerticesY is deprecated and you now own the allocated array. Use GetVertices instead.";
       printed_once = true;
     }
-    return verty;
+    return verticesY;
   }
 
   /** @brief Getter for the list of vertices */

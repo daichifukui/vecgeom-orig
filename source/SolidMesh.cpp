@@ -12,10 +12,7 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 typedef Utils3D::Polygon Polygon;
 
-void SolidMesh::ApplyTransformation(const Transformation3D &trans)
-{
-  fMesh.Transform(trans);
-}
+void SolidMesh::ApplyTransformation(const Transformation3D &trans) { fMesh.Transform(trans); }
 
 void SolidMesh::TransformVertices(const Transformation3D &trans)
 {

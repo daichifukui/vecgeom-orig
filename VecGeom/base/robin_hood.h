@@ -80,7 +80,7 @@
 #error Unsupported bitness
 #endif
 
-// endianess
+// endianness
 #ifdef _WIN32
 #define ROBIN_HOOD_PRIVATE_DEFINITION_LITTLE_ENDIAN() 1
 #define ROBIN_HOOD_PRIVATE_DEFINITION_BIG_ENDIAN() 0
@@ -113,12 +113,10 @@
 #include <intrin.h>
 #pragma intrinsic(ROBIN_HOOD(BITSCANFORWARD))
 #define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x)                                                          \
-  [](size_t mask) noexcept->int                                                                      \
-  {                                                                                                  \
+  [](size_t mask) noexcept -> int {                                                                  \
     unsigned long index;                                                                             \
     return ROBIN_HOOD(BITSCANFORWARD)(&index, mask) ? static_cast<int>(index) : ROBIN_HOOD(BITNESS); \
-  }                                                                                                  \
-  (x)
+  }(x)
 #else
 #if ROBIN_HOOD(BITNESS) == 32
 #define ROBIN_HOOD_PRIVATE_DEFINITION_CTZ() __builtin_ctzl
@@ -176,8 +174,7 @@ namespace robin_hood {
 // c++11 compatibility layer
 namespace ROBIN_HOOD_STD {
 template <class T>
-struct alignment_of : std::integral_constant<std::size_t, alignof(typename std::remove_all_extents<T>::type)> {
-};
+struct alignment_of : std::integral_constant<std::size_t, alignof(typename std::remove_all_extents<T>::type)> {};
 
 template <class T, T... Ints>
 class integer_sequence {
@@ -296,20 +293,20 @@ inline T reinterpret_cast_no_cast_align_warning(void const *ptr) noexcept
 template <typename E, typename... Args>
 ROBIN_HOOD(NOINLINE)
 #if ROBIN_HOOD(HAS_EXCEPTIONS)
-void doThrow(Args &&... args)
+void doThrow(Args &&...args)
 {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
   throw E(std::forward<Args>(args)...);
 }
 #else
-void doThrow(Args &&... ROBIN_HOOD_UNUSED(args) /*unused*/)
+void doThrow(Args &&...ROBIN_HOOD_UNUSED(args) /*unused*/)
 {
   abort();
 }
 #endif
 
 template <typename E, typename T, typename... Args>
-T *assertNotNull(T *t, Args &&... args)
+T *assertNotNull(T *t, Args &&...args)
 {
   if (ROBIN_HOOD_UNLIKELY(nullptr == t)) {
     doThrow<E>(std::forward<Args>(args)...);
@@ -513,10 +510,9 @@ struct NodeAllocator<T, MinSize, MaxSize, true> {
 };
 
 template <typename T, size_t MinSize, size_t MaxSize>
-struct NodeAllocator<T, MinSize, MaxSize, false> : public BulkPoolAllocator<T, MinSize, MaxSize> {
-};
+struct NodeAllocator<T, MinSize, MaxSize, false> : public BulkPoolAllocator<T, MinSize, MaxSize> {};
 
-// dummy hash, unsed as mixer when robin_hood::hash is already used
+// dummy hash, unused as mixer when robin_hood::hash is already used
 template <typename T>
 struct identity_hash {
   constexpr size_t operator()(T const &obj) const noexcept { return static_cast<size_t>(obj); }
@@ -535,8 +531,7 @@ struct nothrow {
 
 } // namespace detail
 
-struct is_transparent_tag {
-};
+struct is_transparent_tag {};
 
 // A custom pair implementation is used in the map because std::pair is not is_trivially_copyable,
 // which means it would  not be allowed to be used in std::memcpy. This struct is copyable, which is
@@ -789,7 +784,7 @@ struct WrapKeyEqual : public T {
 //
 // * Node: either a DataNode that directly has the std::pair<key, val> as member,
 //   or a DataNode with a pointer to std::pair<key,val>. Which DataNode representation to use
-//   depends on how fast the swap() operation is. Heuristically, this is automatically choosen based
+//   depends on how fast the swap() operation is. Heuristically, this is automatically chosen based
 //   on sizeof(). there are always 2^n Nodes.
 //
 // * info: Each Node in the map has a corresponding info byte, so there are 2^n info bytes.
@@ -845,8 +840,7 @@ private:
   // objects. For large objects it is assumed that swap() is fairly slow, so we allocate these on
   // the heap so swap merely swaps a pointer.
   template <typename M, bool>
-  class DataNode {
-  };
+  class DataNode {};
 
   // Small: just allocate on the stack.
   template <typename M>
@@ -854,7 +848,7 @@ private:
   public:
     template <typename... Args>
     explicit DataNode(M &ROBIN_HOOD_UNUSED(map) /*unused*/,
-                      Args &&... args) noexcept(noexcept(value_type(std::forward<Args>(args)...)))
+                      Args &&...args) noexcept(noexcept(value_type(std::forward<Args>(args)...)))
         : mData(std::forward<Args>(args)...)
     {
     }
@@ -898,7 +892,7 @@ private:
   class DataNode<M, false> {
   public:
     template <typename... Args>
-    explicit DataNode(M &map, Args &&... args) : mData(map.allocate())
+    explicit DataNode(M &map, Args &&...args) : mData(map.allocate())
     {
       ::new (static_cast<void *>(mData)) value_type(std::forward<Args>(args)...);
     }
@@ -977,8 +971,7 @@ private:
   // Destroyer ///////////////////////////////////////////////////////
 
   template <typename M, bool IsFlatMapAndTrivial>
-  struct Destroyer {
-  };
+  struct Destroyer {};
 
   template <typename M>
   struct Destroyer<M, true> {
@@ -1018,8 +1011,7 @@ private:
 
   // Iter ////////////////////////////////////////////////////////////
 
-  struct fast_forward_tag {
-  };
+  struct fast_forward_tag {};
 
   // generic iterator for both const_iterator and iterator.
   template <bool IsConst>
@@ -1148,8 +1140,8 @@ private:
   }
 
   // Shift everything up by one element. Tries to move stuff around.
-  // True if some shifting has occured (entry under idx is a constructed object)
-  // Fals if no shift has occured (entry under idx is unconstructed memory)
+  // True if some shifting has occurred (entry under idx is a constructed object)
+  // False if no shift has occurred (entry under idx is unconstructed memory)
   void shiftUp(size_t idx, size_t const insertion_idx) noexcept(std::is_nothrow_move_assignable<Node>::value)
   {
     while (idx != insertion_idx) {
@@ -1271,7 +1263,7 @@ public:
 
   // Creates an empty hash map. Nothing is allocated yet, this happens at the first insert. This
   // tremendously speeds up ctor & dtor of a map that never receives an element. The penalty is
-  // payed at the first insert, and not before. Lookup of this empty map works because everybody
+  // paid at the first insert, and not before. Lookup of this empty map works because everybody
   // points to DummyInfoByte::b. parameter bucket_count is dictated by the standard, but we can
   // ignore it.
   explicit unordered_map(size_t ROBIN_HOOD_UNUSED(bucket_count) /*unused*/ = 0, const Hash &h = Hash{},
@@ -1330,9 +1322,9 @@ public:
         mMaxNumElementsAllowed = std::move(o.mMaxNumElementsAllowed);
         mInfoInc               = std::move(o.mInfoInc);
         mInfoHashShift         = std::move(o.mInfoHashShift);
-        WHash::operator        =(std::move(static_cast<WHash &>(o)));
-        WKeyEqual::operator    =(std::move(static_cast<WKeyEqual &>(o)));
-        DataPool::operator     =(std::move(static_cast<DataPool &>(o)));
+        WHash::operator=(std::move(static_cast<WHash &>(o)));
+        WKeyEqual::operator=(std::move(static_cast<WKeyEqual &>(o)));
+        DataPool::operator=(std::move(static_cast<DataPool &>(o)));
 
         o.init();
 
@@ -1386,9 +1378,9 @@ public:
       // clear also resets mInfo to 0, that's sometimes not necessary.
       destroy();
       init();
-      WHash::operator    =(static_cast<const WHash &>(o));
+      WHash::operator=(static_cast<const WHash &>(o));
       WKeyEqual::operator=(static_cast<const WKeyEqual &>(o));
-      DataPool::operator =(static_cast<DataPool const &>(o));
+      DataPool::operator=(static_cast<DataPool const &>(o));
 
       return *this;
     }
@@ -1409,9 +1401,9 @@ public:
       mInfo = reinterpret_cast<uint8_t *>(mKeyVals + o.mMask + 1);
       // sentinel is set in cloneData
     }
-    WHash::operator        =(static_cast<const WHash &>(o));
-    WKeyEqual::operator    =(static_cast<const WKeyEqual &>(o));
-    DataPool::operator     =(static_cast<DataPool const &>(o));
+    WHash::operator=(static_cast<const WHash &>(o));
+    WKeyEqual::operator=(static_cast<const WKeyEqual &>(o));
+    DataPool::operator=(static_cast<DataPool const &>(o));
     mNumElements           = o.mNumElements;
     mMask                  = o.mMask;
     mMaxNumElementsAllowed = o.mMaxNumElementsAllowed;
@@ -1503,7 +1495,7 @@ public:
   }
 
   template <typename... Args>
-  std::pair<iterator, bool> emplace(Args &&... args)
+  std::pair<iterator, bool> emplace(Args &&...args)
   {
     ROBIN_HOOD_TRACE(this);
     Node n{*this, std::forward<Args>(args)...};
@@ -1747,7 +1739,7 @@ public:
 
   ROBIN_HOOD(NODISCARD) size_t calcNumBytesInfo(size_t numElements) const { return numElements + sizeof(uint64_t); }
 
-  // calculation ony allowed for 2^n values
+  // calculation only allowed for 2^n values
   ROBIN_HOOD(NODISCARD) size_t calcNumBytesTotal(size_t numElements) const
   {
 #if ROBIN_HOOD(BITNESS) == 64

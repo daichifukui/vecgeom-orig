@@ -29,10 +29,10 @@ struct ReducedPoly {
   }
 
   /// @brief Helper function whether a polygon is convex
-  /// @param vertx vertices in x of original, global polygon
-  /// @param verty vertices in y of original, global polygon
+  /// @param verticesX vertices in x of original, global polygon
+  /// @param verticesY vertices in y of original, global polygon
   /// @return If the ReducedPoly polygon is convex
-  bool IsConvex(const vecgeom::Precision *vertx, const vecgeom::Precision *verty)
+  bool IsConvex(const vecgeom::Precision *verticesX, const vecgeom::Precision *verticesY)
   {
     if (Nvert == 3) return true;
     int j, k;
@@ -42,28 +42,28 @@ struct ReducedPoly {
     for (int i = 0; i < Nvert; i++) {
       j = (i + 1) % Nvert;
       k = (i + 2) % Nvert;
-      if (!IsRightSided<vecgeom::Precision>({vertx[ind_arr[i]], verty[ind_arr[i]], 0},
-                                            {vertx[ind_arr[j]], verty[ind_arr[j]], 0},
-                                            {vertx[ind_arr[k]], verty[ind_arr[k]], 0}))
+      if (!IsRightSided<vecgeom::Precision>({verticesX[ind_arr[i]], verticesY[ind_arr[i]], 0},
+                                            {verticesX[ind_arr[j]], verticesY[ind_arr[j]], 0},
+                                            {verticesX[ind_arr[k]], verticesY[ind_arr[k]], 0}))
         return false;
     }
     return true;
   };
 
   /// @brief Helper function whether a polygon is convex
-  /// @param vertx vertices in x of original, global polygon
-  /// @param verty vertices in y of original, global polygon
+  /// @param verticesX vertices in x of original, global polygon
+  /// @param verticesY vertices in y of original, global polygon
   /// @return If the ReducedPoly polygon is convex
-  bool IsSegConvex(const vecgeom::Precision *vertx, const vecgeom::Precision *verty, int i1, int i2 = -1)
+  bool IsSegConvex(const vecgeom::Precision *verticesX, const vecgeom::Precision *verticesY, int i1, int i2 = -1)
   {
     if (i2 < 0) i2 = (i1 + 1) % Nvert;
 
     for (int i = 0; i < Nvert; i++) {
       if (i == i1 || i == i2) continue;
 
-      if (!IsRightSided<vecgeom::Precision>({vertx[ind_arr[i]], verty[ind_arr[i]], 0},
-                                            {vertx[ind_arr[i1]], verty[ind_arr[i1]], 0},
-                                            {vertx[ind_arr[i2]], verty[ind_arr[i2]], 0}))
+      if (!IsRightSided<vecgeom::Precision>({verticesX[ind_arr[i]], verticesY[ind_arr[i]], 0},
+                                            {verticesX[ind_arr[i1]], verticesY[ind_arr[i1]], 0},
+                                            {verticesX[ind_arr[i2]], verticesY[ind_arr[i2]], 0}))
         return false;
     }
     return true;
@@ -92,26 +92,26 @@ struct ReducedPoly {
 
   /// @brief This function sets the array of convex indices ind_arr_conv,
   ///        and creates the list of gaps, which contains the list of concave indices per gap
-  /// @param vertx vertices in x of original, global polygon
-  /// @param verty vertices in y of original, global polygon
-  void GetConvIndices(const vecgeom::Precision *vertx, const vecgeom::Precision *verty)
+  /// @param verticesX vertices in x of original, global polygon
+  /// @param verticesY vertices in y of original, global polygon
+  void GetConvIndices(const vecgeom::Precision *verticesX, const vecgeom::Precision *verticesY)
   {
     int iseg = 0;
     int ivnew;
     std::unique_ptr<int[]> indconv(new int[Nvert]);
     std::memset(indconv.get(), 0, Nvert * sizeof(int));
 
-    while (iseg < Nvert) {                    // loop over all local indices
-      if (!IsSegConvex(vertx, verty, iseg)) { // if a segment is not convex
-                                              // Loop over segments to find the next convex segment.
-        if (iseg + 2 > Nvert) {               // finished loop over indices
+    while (iseg < Nvert) {                            // loop over all local indices
+      if (!IsSegConvex(verticesX, verticesY, iseg)) { // if a segment is not convex
+                                                      // Loop over segments to find the next convex segment.
+        if (iseg + 2 > Nvert) {                       // finished loop over indices
           break;
         }
         ivnew     = (iseg + 2) % Nvert; // next vertex
         bool conv = false;
         // check iseg with next vertices
         while (ivnew) {
-          if (IsSegConvex(vertx, verty, iseg, ivnew)) {
+          if (IsSegConvex(verticesX, verticesY, iseg, ivnew)) {
             conv = true;
             break;
           }
@@ -211,8 +211,8 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
   auto poly = ReducedPoly(idx_vec);
 
   // arrays of global vertices
-  const auto vertx = vertices_poly.x();
-  const auto verty = vertices_poly.y();
+  const auto verticesX = vertices_poly.x();
+  const auto verticesY = vertices_poly.y();
 
   LogicExpressionCPU logic;
   int isurf;
@@ -231,7 +231,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
   // recursive function to generate side surfaces of the extruded from a polygon
   std::function<void(const ReducedPoly &, int)> GenerateSurfaces = [&](ReducedPoly input_poly, int level = 0) {
     logic.push_back(lplus); // use parenthesis around each polygon
-    if (input_poly.IsConvex(vertx, verty)) {
+    if (input_poly.IsConvex(verticesX, verticesY)) {
 
       // if polygon is convex, the convex index array equals the full index array
       input_poly.ind_arr_conv = new int[input_poly.Nvert];
@@ -242,9 +242,9 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
 
       // For convex polygon, the surfaces can be directly generated
       for (int i = 0; i < input_poly.Nvert; ++i) {
-        vert1.Set(vertx[input_poly.ind_arr_conv[i]], verty[input_poly.ind_arr_conv[i]], 0);
-        vert2.Set(vertx[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]],
-                  verty[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]], 0);
+        vert1.Set(verticesX[input_poly.ind_arr_conv[i]], verticesY[input_poly.ind_arr_conv[i]], 0);
+        vert2.Set(verticesX[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]],
+                  verticesY[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]], 0);
 
         // for nested polygons:
         // Since real surfaces must point in the outwards direction of the original polygon,
@@ -285,14 +285,14 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
     } else { // else: polygon is concave
 
       // get convex indices, list of gaps with indices of all gaps
-      input_poly.GetConvIndices(vertx, verty);
+      input_poly.GetConvIndices(verticesX, verticesY);
 
-      // creating the outscribed convex polygone surfaces
+      // creating the outscribed convex polygon surfaces
       for (int i = 0; i < input_poly.Nconvex; ++i) {
 
-        vert1.Set(vertx[input_poly.ind_arr_conv[i]], verty[input_poly.ind_arr_conv[i]], 0);
-        vert2.Set(vertx[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]],
-                  verty[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]], 0);
+        vert1.Set(verticesX[input_poly.ind_arr_conv[i]], verticesY[input_poly.ind_arr_conv[i]], 0);
+        vert2.Set(verticesX[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]],
+                  verticesY[input_poly.ind_arr_conv[(i + 1) % input_poly.Nconvex]], 0);
 
         // for nested polygons:
         // Since real surfaces must point in the outwards direction of the original polygon,
@@ -336,7 +336,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
       logic.push_back(lplus); // bracket around gaps
 
       for (auto j = 0u; j < input_poly.list_of_gaps.size(); ++j) {
-        // creating the concave polygone that needs to be subtracted
+        // creating the concave polygon that needs to be subtracted
         auto subpoly = ReducedPoly(input_poly.list_of_gaps[j]);
         GenerateSurfaces(subpoly, level + 1);
         // the addition of gaps is their union
@@ -346,7 +346,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
       logic.push_back(lminus);
     }
     logic.push_back(lminus);
-  }; // end of defintion GenerateSurfaces
+  }; // end of definition GenerateSurfaces
 
   // generate side surfaces of polygon
   GenerateSurfaces(poly, 0);
@@ -373,7 +373,7 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
   auto IsEar = [&](int a, int b, int c, Vector3 const &vert_a, Vector3 const &vert_b, Vector3 const &vert_c) {
     for (int k = 0; k < n_vertices; k++) {
       if (k != a && k != b && k != c) {
-        Vector3 vert_p(vertx[k], verty[k], 0);
+        Vector3 vert_p(verticesX[k], verticesY[k], 0);
         if (IsInsideTriangle(vert_a, vert_b, vert_c, vert_p)) {
           return false;
         }
@@ -390,9 +390,9 @@ bool CreateSExtrudedSurfaces(vecgeom::UnplacedSExtruVolume const &xtru, int logi
       int a = idx_vec[(i + idx_vec.size() - 1) % idx_vec.size()];
       int b = idx_vec[i];
       int c = idx_vec[(i + 1) % idx_vec.size()];
-      Vector3 vert_a(vertx[a], verty[a], 0);
-      Vector3 vert_b(vertx[b], verty[b], 0);
-      Vector3 vert_c(vertx[c], verty[c], 0);
+      Vector3 vert_a(verticesX[a], verticesY[a], 0);
+      Vector3 vert_b(verticesX[b], verticesY[b], 0);
+      Vector3 vert_c(verticesX[c], verticesY[c], 0);
 
       if (IsEar(a, b, c, vert_a, vert_b, vert_c)) {
         triangles.push_back({vert_c, vert_b, vert_a});

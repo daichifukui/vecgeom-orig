@@ -40,8 +40,8 @@ public:
   virtual ~PlacedImplAs() {}
 
   VECCORE_ATT_HOST_DEVICE
-  virtual void PrintType() const override{};
-  virtual void PrintType(std::ostream &os) const override{};
+  virtual void PrintType() const override {};
+  virtual void PrintType(std::ostream &os) const override {};
 
 // Comparison specific
 #ifndef VECCORE_CUDA

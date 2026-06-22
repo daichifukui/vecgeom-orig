@@ -20,20 +20,11 @@ PlacedRootVolume::PlacedRootVolume(TGeoShape const *const rootShape, LogicalVolu
 {
 }
 
-void PlacedRootVolume::PrintType() const
-{
-  printf("PlacedRootVolume");
-}
+void PlacedRootVolume::PrintType() const { printf("PlacedRootVolume"); }
 
-void PlacedRootVolume::PrintType(std::ostream &os) const
-{
-  os << "PlacedRootVolume";
-}
+void PlacedRootVolume::PrintType(std::ostream &os) const { os << "PlacedRootVolume"; }
 
-Precision PlacedRootVolume::Capacity()
-{
-  return GetRootShape()->Capacity();
-}
+Precision PlacedRootVolume::Capacity() { return GetRootShape()->Capacity(); }
 
 void PlacedRootVolume::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {

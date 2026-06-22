@@ -24,7 +24,7 @@ using vecgeom::kTolerance;
 template <class EllipticalTube_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestEllipticalTube()
 {
-  // Check surfce area and volume
+  // Check surface area and volume
   //
   std::cout << "=== Check Set/Get, Print(), SurfaceArea(), Capacity(), Extent()" << std::endl;
 

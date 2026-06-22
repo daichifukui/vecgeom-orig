@@ -13,10 +13,7 @@
 namespace vecgeom {
 inline namespace cxx {
 
-ReflFactory::ReflFactory()
-{
-  fNameExtension = "_refl";
-}
+ReflFactory::ReflFactory() { fNameExtension = "_refl"; }
 
 bool ReflFactory::Place(Transformation3D const &pureTransform3D, Vector3 const &scale, std::string const &name,
                         vecgeom::LogicalVolume *LV, vecgeom::LogicalVolume *motherLV, int copyNo)
@@ -62,7 +59,7 @@ bool ReflFactory::Place(Transformation3D const &pureTransform3D, Vector3 const &
   if (LogicalVolume *reflMotherLV = GetReflectedLV(motherLV)) {
 
     // if mother was reflected
-    // place the refLV consituent in reflected mother
+    // place the refLV constituent in reflected mother
     auto newTransform3D = ConvertScaledToPureTransformation(pureTransform3D, scale);
 
     auto pv2 = LV->Place(name.c_str(), &newTransform3D);
@@ -74,7 +71,7 @@ bool ReflFactory::Place(Transformation3D const &pureTransform3D, Vector3 const &
 
 vecgeom::LogicalVolume *ReflFactory::GetConstituentLV(vecgeom::LogicalVolume *reflLV) const
 {
-  // Returns the consituent volume of the given reflected volume,
+  // Returns the constituent volume of the given reflected volume,
   // nullptr if the given reflected volume was not found.
 
   LogicalVolumesMapIterator it = fReflectedLVMap.find(reflLV);
@@ -84,7 +81,7 @@ vecgeom::LogicalVolume *ReflFactory::GetConstituentLV(vecgeom::LogicalVolume *re
 
 vecgeom::LogicalVolume *ReflFactory::GetReflectedLV(vecgeom::LogicalVolume *lv) const
 {
-  // Returns the reflected volume of the given consituent volume,
+  // Returns the reflected volume of the given constituent volume,
   // nullptr if the given volume was not reflected.
 
   LogicalVolumesMapIterator it = fConstituentLVMap.find(lv);

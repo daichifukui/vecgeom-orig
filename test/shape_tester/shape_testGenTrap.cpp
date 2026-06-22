@@ -81,7 +81,7 @@ int main(int argc, char *argv[])
     solid = new GenTrap_t("test_VecGeomGenTrap", verticesx5, verticesy5, 5);
     break;
   case 6:
-    // 3 vertexes top, 3 vertexes bottom
+    // 3 vertices top, 3 vertices bottom
     std::cout << "Testing degenerated planar trapezoid\n";
     solid = new GenTrap_t("test_VecGeomGenTrap", verticesx6, verticesy6, 5);
     break;

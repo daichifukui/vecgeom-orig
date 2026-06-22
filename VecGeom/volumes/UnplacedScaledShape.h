@@ -83,7 +83,7 @@ public:
          VECGEOM_ASSERT(globalConvexity == fPlaced->GetUnplacedVolume()->IsConvex())
        However due to the order we create the geometry on the GPU (i.e. all Unplaced *then* all
        Placed volume, we can not use this information (i.e. 'placed' points to uninitialized memory
-       at time this constructor is callled.
+       at time this constructor is called.
     */
   }
 #endif
@@ -131,7 +131,7 @@ public:
     // The fPlaced was owned by the class, but now it gets deleted before
     // the destructor by GeoManager. The class will be restructured to use
     // the VUnplaceVolume new navigation interfaces after migration of all
-    // shapes to VecCore, so this data member will dissapear.
+    // shapes to VecCore, so this data member will disappear.
 
     // delete fScaled.fPlaced;
   }

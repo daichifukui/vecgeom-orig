@@ -33,8 +33,8 @@ int main(int argC, char *argV[])
 
   auto const &aMiddleware = *loadedMiddleware;
   // Different maps can be retrieved from the middleware object
-  auto materialMap    = aMiddleware.GetMaterialMap();
-  auto volumeMatMap   = aMiddleware.GetVolumeMatMap();
+  auto materialMap  = aMiddleware.GetMaterialMap();
+  auto volumeMatMap = aMiddleware.GetVolumeMatMap();
 
   // Region cuts have length units incorporated, one needs to divide the value by the VecGeom millimeter unit
   auto const &lvmap = vecgeom::GeoManager::Instance().GetLogicalVolumesMap();

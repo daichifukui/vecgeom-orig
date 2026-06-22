@@ -9,6 +9,6 @@ std::ostream &operator<<(std::ostream &os, Plane const &plane)
   return os;
 }
 
-} // End inline implementation namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
 
-} // End global namespace
+} // namespace vecgeom

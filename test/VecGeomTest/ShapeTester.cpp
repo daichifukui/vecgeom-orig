@@ -474,17 +474,17 @@ int ShapeTester<ImplT>::ShapeDistances()
     It will give "DistanceToOut is not precise", or "DistanceToIn is not precise"
     error
     */
-    Vec_t pointSurf = point + dir * DistanceOut2;
-    Vec_t pointIn   = pointSurf - dir * 10. * tolerance;
-    // Compute distance to outside from pointIn
-    Precision DistanceOut = CallDistanceToOut(fVolume, pointIn, dir, norm, convex);
+    Vec_t pointSurf   = point + dir * DistanceOut2;
+    Vec_t pointInside = pointSurf - dir * 10. * tolerance;
+    // Compute distance to outside from pointInside
+    Precision DistanceOut = CallDistanceToOut(fVolume, pointInside, dir, norm, convex);
     // Compute a new point just after the boundary outside
     Vec_t pointOut = pointSurf + dir * 10. * tolerance;
     // Now shoot in the opposite direction and compute distance to inside
     Precision DistanceIn = fVolume->DistanceToIn(pointOut, -dir);
     // The distances to the boindary from points near boundary should be small
     if (DistanceOut > 1000. * tolerance)
-      ReportError(&nError, pointIn, dir, DistanceOut, "SD: DistanceToOut is not precise");
+      ReportError(&nError, pointInside, dir, DistanceOut, "SD: DistanceToOut is not precise");
     if (DistanceIn > 1000. * tolerance)
       ReportError(&nError, pointOut, dir, DistanceIn, "SD: DistanceToIn is not precise ");
 
@@ -587,7 +587,7 @@ int ShapeTester<ImplT>::TestNormalSolids()
   Vec_t point, normal;
 
   for (int i = 0; i < fMaxPoints; i++) {
-    point = fPoints[i];
+    point      = fPoints[i];
     bool valid = fVolume->Normal(point, normal);
     (void)valid;
     if (fIfSaveAllData) {
@@ -1278,7 +1278,7 @@ int ShapeTester<ImplT>::TestAccuracyDistanceToIn(Precision dist)
 {
   // Test accuracy of DistanceToIn method against required one
   int errCode = 0;
-  Vec_t point, pointSurf, pointIn, pointBB, v, direction, normal;
+  Vec_t point, pointSurf, pointInside, pointBB, v, direction, normal;
   bool convex = false;
   Precision distIn, distOut, distBB;
   Precision maxDistIn = 0., diff = 0., difMax = 0.;
@@ -1339,22 +1339,22 @@ int ShapeTester<ImplT>::TestAccuracyDistanceToIn(Precision dist)
           distOut = CallDistanceToOut(fVolume, point, vec, normal, convex);
 
           // Test for consistency for fPoints situated Inside
-          pointIn = pointSurf + vec * 1000. * tolerance;
-          if (fVolume->Inside(pointIn) == vecgeom::EInside::kInside) {
-            Precision distOut1 = CallDistanceToOut(fVolume, pointIn, vec, normal, convex);
-            Inside_t surfaceP  = fVolume->Inside(pointIn + distOut1 * vec);
+          pointInside = pointSurf + vec * 1000. * tolerance;
+          if (fVolume->Inside(pointInside) == vecgeom::EInside::kInside) {
+            Precision distOut1 = CallDistanceToOut(fVolume, pointInside, vec, normal, convex);
+            Inside_t surfaceP  = fVolume->Inside(pointInside + distOut1 * vec);
             if (distOut1 >= kInfLength) {
               iInInf++;
-              ReportError(&nError, pointIn, vec, distOut1, "TAD1: Distance ToOut is Infinity  for point Inside");
+              ReportError(&nError, pointInside, vec, distOut1, "TAD1: Distance ToOut is Infinity  for point Inside");
             }
             if (std::fabs(distOut1) < kTolerance) {
               iInZero++;
-              ReportError(&nError, pointIn, vec, distOut1, "TAD1: Distance ToOut < tolerance  for point Inside");
+              ReportError(&nError, pointInside, vec, distOut1, "TAD1: Distance ToOut < tolerance  for point Inside");
             }
             iIn++;
             if (surfaceP != vecgeom::EInside::kSurface) {
               iOutNoSurf++;
-              ReportError(&nError, pointIn, vec, distOut1, "TAD: Moved to Surface point is not on Surface");
+              ReportError(&nError, pointInside, vec, distOut1, "TAD: Moved to Surface point is not on Surface");
             }
           }
 

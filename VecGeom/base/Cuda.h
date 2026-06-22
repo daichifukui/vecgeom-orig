@@ -82,7 +82,7 @@
     inline float w() const { return w_; }
     inline void set(float a, float b, float c, float d){ x_=a; y_=b; z_=c; w_=d; }
   };
-  
+
   } // namespace wide
   #ifdef VECGEOM_ENABLE_CUDA
     // CUDA is enabled, but currently compiling regular C++ code.

@@ -35,9 +35,10 @@ class UnplacedGenTrap;
 ///        and to lookup VecGeom instances from ROOT ones and vice versa.
 ///
 /// \details Allows integration with ROOT geometries for compatibility reasons.
-///          Is not necessary for VecGeom, only compiled into the library if testing and use of 
+///          Is not necessary for VecGeom, only compiled into the library if testing and use of
 //           ROOT for testing is enabled in CMake.
-//           When VecGeom is compiled with specialization support, the conversion will return runtime-specialized versions.
+//           When VecGeom is compiled with specialization support, the conversion will return runtime-specialized
+//           versions.
 class RootGeoManager {
 
 private:
@@ -186,7 +187,7 @@ private:
   // return length unit
   double LUnit() const { return fUnitsInMM ? CMTOMM : 1.; }
 };
-}
-} // End global namespace
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_ROOTMANAGER_H_

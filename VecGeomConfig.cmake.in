@@ -12,8 +12,8 @@
 # - VecGeom::vgdml              - Present if the GDML parser component was built
 # - VecGeom::vecgeomcuda_static - Present if the CUDA backend was built.
 #                                 Static library containing all cuda-related parts of VecGeom with
-#                                 device code that can be linked/device-linked against if client code 
-#                                 uses VecGeom device functions/kernels. It automatically provides the 
+#                                 device code that can be linked/device-linked against if client code
+#                                 uses VecGeom device functions/kernels. It automatically provides the
 #                                 dependency to the vecgeom library.
 # - VecGeom::vecgeomcuda        - Present if the CUDA backend was built
 #                                 Shared library with same objects as VecGeom::vecgeomcuda_static and
@@ -49,7 +49,7 @@
 # - VecGeom_CUDA_ARCHITECTURES    - Value of ``CMAKE_CUDA_ARCHITECTURES`` used to compile/link
 #                                   VecGeom's CUDA library. Unset unless ``VecGeom_CUDA_FOUND`` is ``TRUE``.
 #
-# The ``VecGeom_<component>_FOUND`` variables provide support for component arguments 
+# The ``VecGeom_<component>_FOUND`` variables provide support for component arguments
 # to ``find_package``, allowing consumers to require that the found VecGeom supports the component
 # i.e.
 #

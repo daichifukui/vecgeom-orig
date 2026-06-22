@@ -5,7 +5,7 @@
 #
 #    \license Distributed under the Apache license 2.0
 
-# Find XercesC 
+# Find XercesC
 find_package(XercesC REQUIRED)
 
 add_subdirectory(source)

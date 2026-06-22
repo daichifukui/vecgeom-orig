@@ -30,8 +30,8 @@ template void DevicePtr<cuda::Vector<cuda::VPlacedVolume const *>>::Construct(
 template void DevicePtr<cuda::Vector<cuda::VPlacedVolume const *>>::Construct(
     DevicePtr<cuda::VPlacedVolume const *> const arr, const size_t size, const size_t maxsize) const;
 
-} // End cxx namespace
+} // namespace cxx
 
 #endif
 
-} // End global namespace
+} // namespace vecgeom

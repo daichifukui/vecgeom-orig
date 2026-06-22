@@ -237,7 +237,6 @@ bool TestGenTrap()
     VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, kInfLength));
   }
 
-
   // Check Extent and cached BBox
 
   Vec_t minExtent, maxExtent;

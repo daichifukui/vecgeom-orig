@@ -13,15 +13,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedGenericPolycone::PrintType() const
-{
-  printf("PlacedGenericPolycone");
-}
+void PlacedGenericPolycone::PrintType() const { printf("PlacedGenericPolycone"); }
 
-void PlacedGenericPolycone::PrintType(std::ostream &s) const
-{
-  s << "PlacedGenericPolycone";
-}
+void PlacedGenericPolycone::PrintType(std::ostream &s) const { s << "PlacedGenericPolycone"; }
 
 #ifndef VECCORE_CUDA
 

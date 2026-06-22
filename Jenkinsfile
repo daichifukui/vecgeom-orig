@@ -49,11 +49,11 @@ pipeline {
         docker {
           image "gitlab-registry.cern.ch/sft/docker/$LABEL"
           label "$DOCKER_LABEL"
-          args  """-v /cvmfs:/cvmfs 
-                   -v /ccache:/ccache 
+          args  """-v /cvmfs:/cvmfs
+                   -v /ccache:/ccache
                    -v /ec:/ec
-                   -e SHELL 
-                   -e gitlabMergedByUser 
+                   -e SHELL
+                   -e gitlabMergedByUser
                    -e gitlabMergeRequestIid
                    --net=host
                    --hostname ${LABEL}-docker

@@ -18,15 +18,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedPolyhedron::PrintType() const
-{
-  printf("PlacedPolyhedron");
-}
+void PlacedPolyhedron::PrintType() const { printf("PlacedPolyhedron"); }
 
-void PlacedPolyhedron::PrintType(std::ostream &s) const
-{
-  s << "PlacedPolyhedron";
-}
+void PlacedPolyhedron::PrintType(std::ostream &s) const { s << "PlacedPolyhedron"; }
 
 VECCORE_ATT_HOST_DEVICE
 int PlacedPolyhedron::PhiSegmentIndex(Vector3D<Precision> const &point) const

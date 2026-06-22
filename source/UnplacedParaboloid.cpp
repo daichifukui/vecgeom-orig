@@ -102,10 +102,7 @@ Vector3D<Precision> UnplacedParaboloid::SamplePointOnSurface() const
   }
 }
 
-std::string UnplacedParaboloid::GetEntityType() const
-{
-  return "Paraboloid\n";
-}
+std::string UnplacedParaboloid::GetEntityType() const { return "Paraboloid\n"; }
 
 /*
 VECCORE_ATT_HOST_DEVICE
@@ -259,10 +256,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloid::CopyToGpu(DevicePtr<cuda::V
   return CopyToGpuImpl<UnplacedParaboloid>(in_gpu_ptr, GetRlo(), GetRhi(), GetDz());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloid::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedParaboloid>();
-}
+DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloid::CopyToGpu() const { return CopyToGpuImpl<UnplacedParaboloid>(); }
 
 #endif // VECGEOM_CUDA_INTERFACE
 
