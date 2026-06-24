@@ -78,7 +78,7 @@ The following options are available for enabling, building, and running tests:
 |Option|Default|Description|
 |------|:-----:|-----------|
 |BUILD_TESTING|ON|Enable build of tests and integration with CTest|
-|VECGEOM_GEANT4|OFF|Build with support for Geant4 (https://geant4.web.cern.ch)|
+|VECGEOM_GEANT4|OFF|Build with support for Geant4 (https://geant4.org)|
 |VECGEOM_ROOT|OFF|Build with support for ROOT (https://root.cern)|
 |VECGEOM_TEST_BENCHMARK|OFF|Enable performance comparisons|
 |VECGEOM_TEST_COVERAGE|OFF|Enable coverage testing flags|
