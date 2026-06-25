@@ -9,10 +9,9 @@
 #ifndef VECGEOM_VOLUMES_TESSELLATEDSTRUCT_H_
 #define VECGEOM_VOLUMES_TESSELLATEDSTRUCT_H_
 
-#include "TessellatedCluster.h"
-#include "VecGeom/base/BitSet.h"
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/base/Config.h"
+#include "VecGeom/volumes/Tile.h"
 #include <vector>
 
 #include "VecGeom/base/Stopwatch.h"
@@ -32,19 +31,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
   used to represent the data and perform all calculations. It provides API for:
   - Adding triangular or quadrilateral facets
   - Initializing internally all data structures after adding all the facets that compose a closed tessellated
-  surface. This creates a temporary helper data structure of the type GridHelper, used to clusterize facets in
-  groups having as many elements as the vector size. The clusters are then used to construct a special navigation
-  acceleration structure.
-  - retrieving the hit clusters and the hit facets selected during navigation
+  surface. This creates a temporary GridHelper used for vertex de-duplication and then constructs the runtime BVH.
 */
 template <size_t NVERT, typename T = double>
 class TessellatedStruct {
 
-#ifndef VECGEOM_ENABLE_CUDA
-  using Real_v = vecgeom::VectorBackend::Real_v;
-#else
-  using Real_v = vecgeom::ScalarBackend::Real_v;
-#endif
   using Facet_t = Tile<NVERT, T>;
 
   // Here we should be able to use vecgeom::Vector
@@ -53,12 +44,11 @@ class TessellatedStruct {
 
   /** Structure representing a cell of a uniform grid embedding the tessellated solid bounding volume.
 
-  The cell just stores an array of indices for the facets intersecting it. The cell coordinates are known by the
+  The cell just stores an array of vertex indices. The cell coordinates are known by the
   GridHelper data structure owning it.
   */
   struct GridCell {
-    vector_t<int> fArray; ///< Array of facet indices
-    bool fUsed = false;   ///< Flag for cell usage
+    vector_t<int> fArray; ///< Array of vertex indices
 
     /// Default constructor for a grid cell.
     VECCORE_ATT_HOST_DEVICE
@@ -69,14 +59,13 @@ class TessellatedStruct {
 
   The grid helper is defined by the number of cells in X/Y/Z. It provides methods to retrieve the cell
   containing a space point, or associated to a triplet of indices on (x, y, z). The helper is used by the
-  TessellatedStruct for the facet clusterization.
+  TessellatedStruct while removing duplicate vertices during construction.
   */
   //__________________________________________________________________________
   struct GridHelper {
     int fNgrid       = 0;           ///< Grid size
     int fNcells      = 0;           ///< Number of cells in the grid
-    int fNcached     = 0;           ///< number of cached cells
-    GridCell **fGrid = nullptr;     ///< Grid for clustering facets
+    GridCell **fGrid = nullptr;     ///< Grid for vertex de-duplication
     Vector3D<T> fMinExtent;         ///< Minimum extent
     Vector3D<T> fMaxExtent;         ///< Maximum extent
     Vector3D<T> fInvExtSize;        ///< Inverse extent size
@@ -107,15 +96,6 @@ class TessellatedStruct {
       fGrid   = new GridCell *[fNcells];
       for (int i = 0; i < fNcells; ++i)
         fGrid[i] = new GridCell();
-    }
-
-    /// Clears the content of all cells.
-    VECCORE_ATT_HOST_DEVICE
-    VECGEOM_FORCE_INLINE
-    void ClearCells()
-    {
-      for (int icell = 0; icell < fNcells; ++icell)
-        fGrid[icell]->fArray.clear();
     }
 
     /// Retrieve a cell by its index triplet on (x,y,z).
@@ -157,16 +137,11 @@ public:
 
   BVH<float> *fBVH = nullptr; ///< The BVH structure
 
-  vector_t<int> fCluster;                                  ///< Cluster of facets storing just the indices
-  vector_t<int> fCandidates;                               ///< Candidates for the current cluster
-  vector_t<Vector3D<T>> fVertices;                         ///< Vector of unique vertices
-  vector_t<Facet_t *> fFacets;                             ///< Vector of triangular facets
-  vector_t<TessellatedCluster<NVERT, Real_v> *> fClusters; ///< Vector of facet clusters
-  BitSet *fSelected          = nullptr;                    ///< Facets already in clusters
-  int fNcldist[kVecSize + 1] = {0};                        ///< Distribution of number of cluster size
+  vector_t<Vector3D<T>> fVertices; ///< Vector of unique vertices
+  vector_t<Facet_t *> fFacets;     ///< Vector of triangular facets
 
 private:
-  /// Creates the navigation acceleration structure based ob the pre-computed clusters of facets.
+  /// Creates the navigation acceleration structure over the builder facets.
   void CreateABBoxes()
   {
     using BoxCorner_t       = ABBoxManager<Precision>::ABBox_s;
@@ -201,11 +176,7 @@ public:
 
   /// Destructor.
   VECCORE_ATT_HOST_DEVICE
-  ~TessellatedStruct()
-  {
-    delete fHelper;
-    if (fSelected) BitSet::ReleaseInstance(fSelected);
-  }
+  ~TessellatedStruct() { delete fHelper; }
 
   /// Adds a pre-defined facet and re-computes the extent.
   /** The vertices are added to the list of all vertices (including duplications) and the extent
@@ -275,12 +246,10 @@ public:
   /** The following sequence of operations is executed:
     - Creation of the grid of cells
     - Removal of duplicate facet indices and update of facets with  the unique vertex indices
-    - Filling the cells with facet indices crossing them and creation of clusters
     - Creation of the navigation acceleration structures
   */
   void Close()
   {
-    int ind[3];
     fInvExtSize = fMaxExtent - fMinExtent;
     if (fInvExtSize[0] * fInvExtSize[1] * fInvExtSize[2] < kTolerance) {
       std::cerr << "Tessellated structure is flat - not allowed\n";
@@ -309,47 +278,8 @@ public:
     // time = timer.Stop();
     // std::cerr << "Remove duplicates: " << time << " sec\n";
 
-    // Clear vertices and store facet indices in the grid helper
-    // timer.Start();
-    fHelper->ClearCells();
-    unsigned ifacet = 0;
-    for (auto facet : fFacets) {
-      fHelper->GetCell(facet->fCenter, ind)->fArray.push_back(ifacet);
-      //      for (int ivert = 0; ivert < 3; ++ivert) {
-      //        fHelper->GetCell(facet->fVertices[ivert], ind)->fArray.push_back(ifacet);
-      //      }
-      ifacet++;
-    }
-    // time = timer.Stop();
-    // std::cerr << "Store facets into grid: " << time << " sec\n";
-
-    // Make clusters
-    // timer.Start();
-    //    std::cerr << "=== Using dummy clusters\n";
-    //    CreateDummyClusters();
-
-    const int nfacets = fFacets.size();
-    fSelected         = BitSet::MakeInstance(nfacets);
-    fSelected->ResetAllBits();
-    fCandidates.clear();
-    ifacet = 0;
-    fCandidates.push_back(ifacet);
-    fSelected->SetBitNumber(ifacet);
-    TessellatedCluster<NVERT, Real_v> *cluster;
-    while (fCandidates.size()) {
-      // Use existing candidates in fCandidates to create the cluster
-      cluster = CreateCluster();
-      if (!cluster) cluster = MakePartialCluster();
-      fClusters.push_back(cluster);
-      // Fill cluster from the same cell or from a neighbor cell
-      if (!fCandidates.size()) {
-        ifacet = fSelected->FirstNullBit();
-        if (ifacet == fFacets.size()) break;
-        fCandidates.push_back(ifacet);
-        fSelected->SetBitNumber(ifacet);
-      }
-    }
-
+    // Runtime navigation consumes the scalar facet array plus BVH; the old
+    // vector cluster grouping was only a legacy host-side acceleration path.
     CreateABBoxes();
 
     // Generate a random direction non-parallel to any of the surfaces
@@ -374,183 +304,6 @@ public:
     direction.x()   = std::sin(theta) * std::cos(phi);
     direction.y()   = std::sin(theta) * std::sin(phi);
     direction.z()   = std::cos(theta);
-  }
-
-  /// Loop over facets and group them in clusters in the order of definition.
-  void CreateDummyClusters()
-  {
-    TessellatedCluster<NVERT, Real_v> *tcl = nullptr;
-    int i                                  = 0;
-    int j                                  = 0;
-    for (auto facet : fFacets) {
-      i = i % kVecSize;
-      if (i == 0) {
-        if (tcl) fClusters.push_back(tcl);
-        tcl = new TessellatedCluster<NVERT, Real_v>();
-      }
-      tcl->AddFacet(i++, facet, j++);
-    }
-    // The last cluster may not be yet full
-    for (; i < kVecSize; ++i)
-      tcl->AddFacet(i, tcl->fFacets[0], tcl->fIfacets[0]);
-  }
-
-  /// Create the next cluster of closest neighbour facets using the GridHelper structure.
-  /** @return Created cluster of neighbour facets */
-  TessellatedCluster<NVERT, Real_v> *CreateCluster()
-  {
-    // Create cluster starting from fCandidates list
-    unsigned nfacets = 0;
-    VECGEOM_ASSERT(fCandidates.size() > 0); // call the method with at least one candidate in the list
-    constexpr int rankmax = 3;              // ??? how to determine an appropriate value ???
-    int rank              = 0;
-    fCluster.clear();
-    int ifacet = fCandidates[0];
-    fCluster.push_back(ifacet);
-    while (fCandidates.size() < kVecSize && rank < rankmax) {
-      GatherNeighborCandidates(fCandidates[0], rank++);
-    }
-    if (fCandidates.size() < kVecSize) return nullptr;
-    fCandidates.erase(fCandidates.begin());
-    // Add facets with maximum neighborhood weight to existing cluster
-    int iref = 0;
-    while (nfacets < kVecSize) {
-      nfacets = AddCandidatesToCluster(4 >> iref++); // 4 common vertices, 2, 1 or none
-    }
-
-    // The cluster is now complete, create a tessellated cluster object
-    TessellatedCluster<NVERT, Real_v> *tcl = new TessellatedCluster<NVERT, Real_v>();
-    int i                                  = 0;
-    for (auto ifct : fCluster) {
-      Facet_t *facet = fFacets[ifct];
-      tcl->AddFacet(i++, facet, ifct);
-    }
-    fNcldist[fCluster.size()]++;
-    return tcl;
-  }
-
-  /// Create partial cluster starting from fCandidates list
-  /** @return Created cluster*/
-  TessellatedCluster<NVERT, Real_v> *MakePartialCluster()
-  {
-    for (auto ifacet : fCandidates) {
-      fCluster.push_back(ifacet);
-    }
-    fNcldist[fCluster.size()]++;
-    fCandidates.clear();
-    while (fCluster.size() < kVecSize)
-      fCluster.push_back(fCluster[0]);
-
-    // The cluster is now complete, create a tessellated cluster object
-    TessellatedCluster<NVERT, Real_v> *tcl = new TessellatedCluster<NVERT, Real_v>();
-    int i                                  = 0;
-    for (auto ifacet : fCluster) {
-      Facet_t *facet = fFacets[ifacet];
-      tcl->AddFacet(i++, facet, ifacet);
-    }
-    return tcl;
-  }
-
-  /// Add candidates to and existing cluster.
-  /** A neighbourhood weight is computed for each facet candidate according the number of vertices
-    contained in grid cells already occupied by the cluster.
-    @param  weightmin Minimum accepted weight
-    @return New size of the cluster
-  */
-  int AddCandidatesToCluster(int weightmin)
-  {
-    // Add all candidate having the required weight to the cluster, until cluster
-    // is complete
-    for (auto it = fCandidates.begin(); it != fCandidates.end() && fCluster.size() < kVecSize;) {
-      int weight = NeighborToCluster(*it);
-      if (weight >= weightmin) {
-        fCluster.push_back(*it);
-        it = fCandidates.erase(it);
-      } else {
-        ++it;
-      }
-    }
-    return fCluster.size();
-  }
-
-  /// Compute the weight of neighbourhood of a facet with respect to a cluster.
-  /** @param ifacet Facet index
-      @return Number of facet vertices contained by grid cells occupied by the cluster
-  */
-  int NeighborToCluster(int ifacet)
-  {
-    Facet_t *facet = fFacets[ifacet];
-    int weight     = 0;
-    for (auto icand : fCluster) {
-      Facet_t *other = fFacets[icand];
-      weight += facet->IsNeighbor(*other);
-    }
-    return weight;
-  }
-
-  /// Add all facets touching a cell to the list of candidates to be added to the next cluster.
-  /** @param ind Triplet of cell indices on (x,y,z) */
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  void AddCandidatesFromCell(int ind[3])
-  {
-    GridCell *cell = fHelper->GetCell(ind);
-    if (cell->fUsed) return;
-    for (auto neighbor : cell->fArray) {
-      if (!fSelected->TestBitNumber(neighbor)) {
-        fSelected->SetBitNumber(neighbor);
-        fCandidates.push_back(neighbor);
-      }
-    }
-    cell->fUsed = true;
-  }
-
-  /// Gather candidates from cells neighboring the cell containing the center of the facet
-  /** @param  ifacet Facet index for which neighbours are searched
-      @param  rank   Maximum distance between the reference cell containing the center of the facet
-        and the other cells where neighbours are looked for
-      @return Size of the list of candidates.
-  */
-  int GatherNeighborCandidates(int ifacet, int rank)
-  {
-    int ind0[3], ind[3];
-    const Facet_t *facet = fFacets[ifacet];
-    fHelper->GetCell(facet->fCenter, ind0);
-    if (rank == 0) {
-      AddCandidatesFromCell(ind0);
-      return (fCandidates.size());
-    }
-
-    // Establish cell index limits for the requested rank
-    int limits[6];
-    bool limited[6] = {false};
-    for (int i = 0; i < 3; ++i) {
-      limits[2 * i] = ind0[i] - rank;
-      if (limits[2 * i] < 0) {
-        limits[2 * i]  = 0;
-        limited[2 * i] = true;
-      }
-      limits[2 * i + 1] = ind0[i] + rank;
-      if (limits[2 * i + 1] > fHelper->fNgrid - 1) {
-        limits[2 * i + 1]  = fHelper->fNgrid - 1;
-        limited[2 * i + 1] = true;
-      }
-    }
-    // Gather all cells for the given rank
-    for (int iax1 = 0; iax1 < 3; ++iax1) {
-      int iax2 = (iax1 + 1) % 3;
-      int iax3 = (iax1 + 2) % 3;
-      for (int iside = 0; iside < 2; ++iside) {
-        if (limited[2 * iax1 + iside]) continue;
-        ind[iax1] = limits[2 * iax1 + iside];
-        for (ind[iax2] = limits[2 * iax2]; ind[iax2] <= limits[2 * iax2 + 1]; ind[iax2]++) {
-          for (ind[iax3] = limits[2 * iax3]; ind[iax3] <= limits[2 * iax3 + 1]; ind[iax3]++) {
-            AddCandidatesFromCell(ind);
-          }
-        }
-      }
-    }
-    return (fCandidates.size());
   }
 
   /// Method for adding a new triangular facet

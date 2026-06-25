@@ -31,13 +31,169 @@ class UnplacedExtruded;
 /// @brief Dispatches extruded-solid navigation to SExtru or tessellated helpers.
 /// @details Single-section simple extrusions use `SExtruImplementation`.
 /// General multi-section extrusions use tessellated helpers, with an optional
-/// host-only per-section path when `fUseTslSections` is enabled.
+/// per-section path when `fUseTslSections` is enabled.
 struct ExtrudedImplementation {
 
   using PlacedShape_t    = PlacedExtruded;
   using UnplacedStruct_t = ExtrudedStruct;
   using UnplacedVolume_t = UnplacedExtruded;
 
+private:
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static int FindRaySection(UnplacedStruct_t const &extruded,
+                                                                         Real_v const &pointZ, Real_v const &directionZ)
+  {
+    const int nseg = static_cast<int>(extruded.GetNSegments());
+    int zIndex     = extruded.FindZSegment(static_cast<Precision>(pointZ));
+    if (zIndex > 0 && zIndex < nseg && directionZ < Real_v(0.) &&
+        Abs(pointZ - Real_v(extruded.fZPlanes[zIndex])) <= Real_v(kTolerance)) {
+      --zIndex;
+    }
+    if (zIndex < 0) return 0;
+    if (zIndex >= nseg) return nseg - 1;
+    return zIndex;
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInSections(UnplacedStruct_t const &extruded,
+                                                                                Vector3D<Real_v> const &point,
+                                                                                Vector3D<Real_v> const &direction,
+                                                                                Real_v const &stepMax, Real_v &distance)
+  {
+    const int nseg = static_cast<int>(extruded.GetNSegments());
+    distance       = InfinityLength<Real_v>();
+    if (nseg <= 0) return;
+
+    const Real_v invdirz = Real_v(1.) / NonZero(direction.z());
+    int zIndex           = FindRaySection(extruded, point.z(), direction.z());
+    const int step       = direction.z() >= Real_v(0.) ? 1 : -1;
+
+    for (; zIndex >= 0 && zIndex < nseg; zIndex += step) {
+      // Each section owns one z interval; the first accepted interval hit is
+      // the first material entry along the ray.
+      const Real_v candidate =
+          extruded.fTslSections[zIndex]->template DistanceToIn<false>(point, direction, invdirz, stepMax);
+      if (candidate < Real_v(-kTolerance)) {
+        distance = -Real_v(1.);
+        return;
+      }
+      if (candidate >= Real_v(-kTolerance) && candidate < stepMax && candidate < InfinityLength<Real_v>()) {
+        distance = Max(candidate, Real_v(0.));
+        return;
+      }
+      if (direction.z() == Real_v(0.)) return;
+    }
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutSections(UnplacedStruct_t const &extruded,
+                                                                                 Vector3D<Real_v> const &point,
+                                                                                 Vector3D<Real_v> const &direction,
+                                                                                 Real_v const & /*stepMax*/,
+                                                                                 Real_v &distance)
+  {
+    const int nseg = static_cast<int>(extruded.GetNSegments());
+    distance       = -Real_v(1.);
+    if (nseg <= 0) return;
+    if (point.z() < Real_v(extruded.fZPlanes[0]) - Real_v(kTolerance) ||
+        point.z() > Real_v(extruded.fZPlanes[nseg]) + Real_v(kTolerance)) {
+      return;
+    }
+    // Starts on a global z cap moving out of, or tangent to, the solid leave at zero.
+    if ((Abs(point.z() - Real_v(extruded.fZPlanes[nseg])) <= Real_v(kTolerance) && direction.z() >= Real_v(0.)) ||
+        (Abs(point.z() - Real_v(extruded.fZPlanes[0])) <= Real_v(kTolerance) && direction.z() <= Real_v(0.))) {
+      distance = Real_v(0.);
+      return;
+    }
+
+    const Real_v invdirz = Real_v(1.) / NonZero(direction.z());
+    int zIndex           = FindRaySection(extruded, point.z(), direction.z());
+    const int step       = direction.z() >= Real_v(0.) ? 1 : -1;
+
+    bool startingSection = true;
+    for (; zIndex >= 0 && zIndex < nseg; zIndex += step) {
+      // Internal z planes connect adjacent sections; only side exits from the
+      // current segment or the final global cap can leave the full extruded.
+      const Real_v sideDistance = extruded.fTslSections[zIndex]->DistanceToOutRange(point, direction, invdirz);
+      if (sideDistance < Real_v(-kTolerance)) {
+        if (startingSection) {
+          distance = -Real_v(1.);
+          return;
+        }
+      } else if (sideDistance < InfinityLength<Real_v>()) {
+        distance = Max(sideDistance, Real_v(0.));
+        return;
+      }
+      startingSection = false;
+      if (direction.z() == Real_v(0.)) {
+        distance = InfinityLength<Real_v>();
+        return;
+      }
+      const int nextIndex = zIndex + step;
+      if (nextIndex < 0 || nextIndex >= nseg) {
+        const Real_v endZ = step > 0 ? Real_v(extruded.fZPlanes[nseg]) : Real_v(extruded.fZPlanes[0]);
+        distance          = Max((endZ - point.z()) / direction.z(), Real_v(0.));
+        return;
+      }
+    }
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToInSections(UnplacedStruct_t const &extruded,
+                                                                              Vector3D<Real_v> const &point,
+                                                                              Real_v &safety)
+  {
+    const int nseg = static_cast<int>(extruded.GetNSegments());
+    safety         = InfinityLength<Real_v>();
+    for (int iseg = 0; iseg < nseg; ++iseg)
+      safety = Min(safety, Real_v(extruded.fTslSections[iseg]->SafetyToIn(point)));
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOutSections(UnplacedStruct_t const &extruded,
+                                                                               Vector3D<Real_v> const &point,
+                                                                               Real_v &safety)
+  {
+    const int nseg = static_cast<int>(extruded.GetNSegments());
+    safety         = -Real_v(1.);
+    if (nseg <= 0) return;
+    if (point.z() < Real_v(extruded.fZPlanes[0]) - Real_v(kTolerance) ||
+        point.z() > Real_v(extruded.fZPlanes[nseg]) + Real_v(kTolerance)) {
+      return;
+    }
+
+    const int zIndex     = FindRaySection(extruded, point.z(), Real_v(1.));
+    const Real_v zCapSaf = Min(point.z() - Real_v(extruded.fZPlanes[0]), Real_v(extruded.fZPlanes[nseg]) - point.z());
+    safety               = Min(extruded.fTslSections[zIndex]->LateralSafetyToOut(point), zCapSaf);
+    // The closest side point can lie on a kink shared with an adjacent section;
+    // internal z planes are still not exits, so only lateral neighbor planes
+    // are allowed to reduce the conservative safety.
+    if (zIndex > 0) {
+      const Real_v neighborSafety = extruded.fTslSections[zIndex - 1]->LateralSafetyToOut(point);
+      if (neighborSafety > Real_v(0.)) safety = Min(safety, neighborSafety);
+    }
+    if (zIndex + 1 < nseg) {
+      const Real_v neighborSafety = extruded.fTslSections[zIndex + 1]->LateralSafetyToOut(point);
+      if (neighborSafety > Real_v(0.)) safety = Min(safety, neighborSafety);
+    }
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void InsideSectionsWithRuntimeFallback(
+      UnplacedStruct_t const &extruded, Vector3D<Real_v> const &point, Inside_t &inside)
+  {
+    Inside<Real_v>(extruded, point, inside);
+    if (inside != kOutside) return;
+
+    // Section classification is the cheap first pass, but wrong-side sentinels
+    // must not reject tolerated tessellated surface points owned by the runtime
+    // helper.
+    Inside_t runtimeInside;
+    TessellatedImplementation::Inside<Real_v>(extruded.fTslRuntimeHelper, point, runtimeInside);
+    if (runtimeInside != kOutside) inside = runtimeInside;
+  }
+
+public:
   /// @brief Test whether a local point is inside or on the tolerated surface.
   /// @tparam Real_v Floating-point scalar type.
   /// @param extruded Runtime extruded data.
@@ -53,20 +209,23 @@ struct ExtrudedImplementation {
       return;
     }
 
-#ifndef VECGEOM_ENABLE_CUDA
     if (extruded.fUseTslSections) {
       // Find the Z section
+      const int nseg = (int)extruded.GetNSegments();
+      if (point.z() < Real_v(extruded.fZPlanes[0]) - Real_v(kTolerance) ||
+          point.z() > Real_v(extruded.fZPlanes[nseg]) + Real_v(kTolerance)) {
+        return;
+      }
       int zIndex = extruded.FindZSegment(point[2]);
-      if ((zIndex < 0) || (zIndex >= (int)extruded.GetNSegments())) return;
-      inside = extruded.fTslSections[zIndex]->Contains(point);
+      if ((zIndex < 0) || (zIndex > nseg)) return;
+      inside = extruded.fTslSections[Min(zIndex, nseg - 1)]->Contains(point);
       return;
     }
-#endif
     TessellatedImplementation::Contains<Real_v>(extruded.fTslRuntimeHelper, point, inside);
   }
 
   /// @brief Classify a local point as inside, outside, or surface.
-  /// @details Dispatches to the simple-extruded helper, the host-only
+  /// @details Dispatches to the simple-extruded helper, the optional
   /// per-section tessellated helper, or the runtime tessellated helper. The
   /// per-section path promotes points on the first or last z section to
   /// `kSurface` when they are within tolerance of the section plane.
@@ -85,10 +244,13 @@ struct ExtrudedImplementation {
       return;
     }
 
-#ifndef VECGEOM_ENABLE_CUDA
     if (extruded.fUseTslSections) {
       const int nseg = (int)extruded.GetNSegments();
-      int zIndex     = extruded.FindZSegment(point[2]);
+      if (point.z() < Real_v(extruded.fZPlanes[0]) - Real_v(kTolerance) ||
+          point.z() > Real_v(extruded.fZPlanes[nseg]) + Real_v(kTolerance)) {
+        return;
+      }
+      int zIndex = extruded.FindZSegment(point[2]);
       if ((zIndex < 0) || (zIndex > nseg)) return;
       inside = extruded.fTslSections[Min(zIndex, nseg - 1)]->Inside(point);
       if (inside == EInside::kOutside) return;
@@ -102,14 +264,13 @@ struct ExtrudedImplementation {
       }
       return;
     }
-#endif
     TessellatedImplementation::Inside<Real_v>(extruded.fTslRuntimeHelper, point, inside);
   }
 
   /// @brief Compute distance from an outside or surface point to enter the solid.
   /// @details Simple extrusions are delegated to `SExtruImplementation`.
   /// General extrusions use the tessellated runtime helper unless the optional
-  /// host-only section accelerator is compiled in.
+  /// section accelerator is compiled in.
   /// @tparam Real_v Floating-point scalar type.
   /// @param extruded Runtime extruded data.
   /// @param point Local start point.
@@ -123,67 +284,15 @@ struct ExtrudedImplementation {
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const &stepMax, Real_v &distance)
   {
-// Note that Real_v is always double here
-#ifdef EFFICIENT_TSL_DISTANCETOIN
-    if (extruded.fUseTslSections) {
-      // Check if the bounding box is hit
-      const Vector3D<Real_v> invdir(Real_v(1.0) / NonZero(direction.x()), Real_v(1.0) / NonZero(direction.y()),
-                                    Real_v(1.0) / NonZero(direction.z()));
-      Vector3D<int> sign;
-      sign[0]  = invdir.x() < 0;
-      sign[1]  = invdir.y() < 0;
-      sign[2]  = invdir.z() < 0;
-      distance = ABBoxImplementation::IntersectCachedKernel2<Real_v, Real_v>(
-          &extruded.fTslRuntimeHelper.fMinExtent, point, invdir, sign.x(), sign.y(), sign.z(), -kTolerance,
-          InfinityLength<Real_v>());
-      if (distance >= stepMax) return;
-
-      // Perform explicit Inside check to detect wrong side points. This impacts
-      // DistanceToIn performance by about 5% for all topologies
-      // auto inside = ScalarInsideKernel(unplaced, point);
-      // if (inside == kInside) return -1.;
-
-      int zIndex     = extruded.FindZSegment(point[2]);
-      const int zMax = extruded.GetNSegments();
-      // Don't go out of bounds here, as the first/last segment should be checked
-      // even if the point is outside of Z-bounds
-      bool fromOutZ =
-          (point[2] < extruded.fZPlanes[0] + kTolerance) || (point[2] > extruded.fZPlanes[zMax] - kTolerance);
-      zIndex = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
-
-      // Traverse Z-segments left or right depending on sign of direction
-      bool goingRight = direction[2] >= 0;
-
-      distance = InfinityLength<Real_v>();
-      if (goingRight) {
-        for (int zSegCount = zMax; zIndex < zSegCount; ++zIndex) {
-          bool skipZ = fromOutZ && (zSegCount == 0);
-          if (skipZ)
-            distance = extruded.fTslSections[zIndex]->DistanceToIn<true>(point, direction, invdir.z(), stepMax);
-          else
-            distance = extruded.fTslSections[zIndex]->DistanceToIn<false>(point, direction, invdir.z(), stepMax);
-          // No segment further away can be at a shorter distance to the point, so
-          // if a valid distance is found, only endcaps remain to be investigated
-          if (distance >= -kTolerance && distance < InfinityLength<Precision>()) break;
-        }
-      } else {
-        // Going left
-        for (; zIndex >= 0; --zIndex) {
-          bool skipZ = fromOutZ && (zIndex == zMax);
-          if (skipZ)
-            distance = extruded.fTslSections[zIndex]->DistanceToIn<true>(point, direction, invdir.z(), stepMax);
-          else
-            distance = extruded.fTslSections[zIndex]->DistanceToIn<false>(point, direction, invdir.z(), stepMax);
-          // No segment further away can be at a shorter distance to the point, so
-          // if a valid distance is found, only endcaps remain to be investigated
-          if (distance >= -kTolerance && distance < InfinityLength<Precision>()) break;
-        }
-      }
-    }
-#endif
     if (extruded.fIsSxtru)
       SExtruImplementation::DistanceToIn<Real_v>(extruded.fSxtruHelper, point, direction, stepMax, distance);
-    else
+    else if (extruded.fUseTslSections) {
+      DistanceToInSections<Real_v>(extruded, point, direction, stepMax, distance);
+      if (distance == InfinityLength<Real_v>()) {
+        TessellatedImplementation::DistanceToIn<Real_v>(extruded.fTslRuntimeHelper, point, direction, stepMax,
+                                                        distance);
+      }
+    } else
       TessellatedImplementation::DistanceToIn<Real_v>(extruded.fTslRuntimeHelper, point, direction, stepMax, distance);
   }
 
@@ -204,7 +313,19 @@ struct ExtrudedImplementation {
   {
     if (extruded.fIsSxtru)
       SExtruImplementation::DistanceToOut<Real_v>(extruded.fSxtruHelper, point, direction, stepMax, distance);
-    else
+    else if (extruded.fUseTslSections) {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+      Inside_t inside;
+      InsideSectionsWithRuntimeFallback<Real_v>(extruded, point, inside);
+      // Section helpers are accelerator kernels; public wrong-side conventions
+      // must be decided before asking them for geometry exits.
+      if (inside == kOutside) {
+        distance = Real_v(-1.);
+        return;
+      }
+#endif
+      DistanceToOutSections<Real_v>(extruded, point, direction, stepMax, distance);
+    } else
       TessellatedImplementation::DistanceToOut<Real_v>(extruded.fTslRuntimeHelper, point, direction, stepMax, distance);
   }
 
@@ -220,7 +341,23 @@ struct ExtrudedImplementation {
   {
     if (extruded.fIsSxtru)
       SExtruImplementation::SafetyToIn<Real_v>(extruded.fSxtruHelper, point, safety);
-    else
+    else if (extruded.fUseTslSections) {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+      Inside_t inside;
+      InsideSectionsWithRuntimeFallback<Real_v>(extruded, point, inside);
+      // Entry safety is wrong-sided from material and exactly zero on the
+      // tolerated surface, independent of the section accelerator.
+      if (inside == kInside) {
+        safety = Real_v(-1.);
+        return;
+      }
+      if (inside == kSurface) {
+        safety = Real_v(0.);
+        return;
+      }
+#endif
+      SafetyToInSections<Real_v>(extruded, point, safety);
+    } else
       TessellatedImplementation::SafetyToIn<Real_v>(extruded.fTslRuntimeHelper, point, safety);
   }
 
@@ -236,7 +373,23 @@ struct ExtrudedImplementation {
   {
     if (extruded.fIsSxtru)
       SExtruImplementation::SafetyToOut<Real_v>(extruded.fSxtruHelper, point, safety);
-    else
+    else if (extruded.fUseTslSections) {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+      Inside_t inside;
+      InsideSectionsWithRuntimeFallback<Real_v>(extruded, point, inside);
+      // Exit safety is only defined from material; outside starts keep the
+      // public wrong-side sentinel before using section-local distances.
+      if (inside == kOutside) {
+        safety = Real_v(-1.);
+        return;
+      }
+      if (inside == kSurface) {
+        safety = Real_v(0.);
+        return;
+      }
+#endif
+      SafetyToOutSections<Real_v>(extruded, point, safety);
+    } else
       TessellatedImplementation::SafetyToOut<Real_v>(extruded.fTslRuntimeHelper, point, safety);
   }
 

@@ -85,14 +85,14 @@ private:
       if (!vecCore::MaskEmpty(inside)) {
         // loop lanes
         for (size_t i = 0; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(inside, i)) {
+          if (vecCore::Get(inside, i)) {
             corners = &boxes_v[index + 2 * (i + 1)];
             ABBoxImplementation::ABBoxContainsKernelGeneric<HybridManager2::Float_v, Precision, Bool_v>(
                 corners[0], corners[1], point, inside_d);
             if (!vecCore::MaskEmpty(inside_d)) {
               // loop lanes at second level
               for (size_t j = 0; j < kVS; ++j) {
-                if (vecCore::MaskLaneAt(inside_d, j)) {
+                if (vecCore::Get(inside_d, j)) {
                   VECGEOM_ASSERT(count < VECGEOM_MAXFACETS);
                   hitlist[count++] = nodeToDaughters[nodeindex + i][j];
                 }
@@ -128,16 +128,16 @@ private:
       auto hit = distance < maxstep;
       if (!vecCore::MaskEmpty(hit)) {
         for (size_t i = 0 /*hit.firstOne()*/; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(hit, i)) {
+          if (vecCore::Get(hit, i)) {
             distance = ABBoxImplementation::IntersectCachedKernel2<HybridManager2::Float_v, float>(
                 &boxes_v[index + 2 * (i + 1)], point, invdir, sign.x(), sign.y(), sign.z(), 0, maxstep);
             auto hit1 = distance < maxstep;
             if (!vecCore::MaskEmpty(hit1)) {
               for (size_t j = 0 /*hit1.firstOne()*/; j < kVS; ++j) { // leaf node
-                if (vecCore::MaskLaneAt(hit1, j)) {
+                if (vecCore::Get(hit1, j)) {
                   VECGEOM_ASSERT(count < VECGEOM_MAXFACETS);
-                  hitlist[count] = HybridManager2::BoxIdDistancePair_t(nodeToDaughters[nodeindex + i][j],
-                                                                       vecCore::LaneAt(distance, j));
+                  hitlist[count] =
+                      HybridManager2::BoxIdDistancePair_t(nodeToDaughters[nodeindex + i][j], vecCore::Get(distance, j));
                   count++;
                 }
               }

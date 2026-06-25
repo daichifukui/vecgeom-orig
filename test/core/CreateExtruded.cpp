@@ -53,105 +53,6 @@ void AddFacetToVisualizer(TriangleFacet<Precision> const *facet, Visualizer &vis
   visualizer.AddLine(pl);
 }
 
-void DrawCluster(TessellatedStruct<3, Precision> const &tsl, int icluster, Visualizer &visualizer, bool boxonly = false)
-{
-  // Draw only segments of the facets which are not shared within the cluster
-  TPolyLine3D pl(2);
-  pl.SetLineColor(kBlue);
-  if (boxonly) {
-    Vector3D<Precision> minext = tsl.fClusters[icluster]->fMinExtent;
-    Vector3D<Precision> maxext = tsl.fClusters[icluster]->fMaxExtent;
-    Vector3D<Precision> dext   = maxext - minext;
-    pl.SetPoint(0, minext.x(), minext.y(), minext.z());
-    pl.SetPoint(1, minext.x() + dext.x(), minext.y(), minext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x() + dext.x(), minext.y(), minext.z());
-    pl.SetPoint(1, minext.x() + dext.x(), minext.y() + dext.y(), minext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x() + dext.x(), minext.y() + dext.y(), minext.z());
-    pl.SetPoint(1, minext.x(), minext.y() + dext.y(), minext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x(), minext.y() + dext.y(), minext.z());
-    pl.SetPoint(1, minext.x(), minext.y(), minext.z());
-    visualizer.AddLine(pl);
-
-    pl.SetPoint(0, minext.x(), minext.y(), minext.z());
-    pl.SetPoint(1, minext.x(), minext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x() + dext.x(), minext.y(), minext.z());
-    pl.SetPoint(1, minext.x() + dext.x(), minext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x() + dext.x(), minext.y() + dext.y(), minext.z());
-    pl.SetPoint(1, minext.x() + dext.x(), minext.y() + dext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x(), minext.y() + dext.y(), minext.z());
-    pl.SetPoint(1, minext.x(), minext.y() + dext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-
-    pl.SetPoint(0, minext.x(), minext.y(), minext.z() + dext.z());
-    pl.SetPoint(1, minext.x() + dext.x(), minext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x() + dext.x(), minext.y(), minext.z() + dext.z());
-    pl.SetPoint(1, minext.x() + dext.x(), minext.y() + dext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x() + dext.x(), minext.y() + dext.y(), minext.z() + dext.z());
-    pl.SetPoint(1, minext.x(), minext.y() + dext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    pl.SetPoint(0, minext.x(), minext.y() + dext.y(), minext.z() + dext.z());
-    pl.SetPoint(1, minext.x(), minext.y(), minext.z() + dext.z());
-    visualizer.AddLine(pl);
-    return;
-  }
-
-  size_t nfacets = 0;
-  size_t ifacet  = 0;
-  size_t iother  = 0;
-  TriangleFacet<Precision> *facets[kVecSize];
-  while (ifacet < kVecSize) {
-    bool add = true;
-    for (unsigned i = 0; i < nfacets; ++i) {
-      if (tsl.fClusters[icluster]->fFacets[ifacet] == facets[i]) {
-        ifacet++;
-        add = false;
-        break;
-      }
-    }
-    if (add) facets[nfacets++] = tsl.fClusters[icluster]->fFacets[ifacet++];
-  }
-  // Loop facets
-  ifacet = 0;
-  size_t ivert[2];
-  while (ifacet < nfacets) {
-    // loop segments
-    for (size_t iseg = 0; iseg < 3; iseg++) {
-      bool shared = false;
-      ivert[0]    = facets[ifacet]->fIndices[iseg];
-      ivert[1]    = facets[ifacet]->fIndices[(iseg + 1) % 3];
-      // loop remaining facets
-      for (iother = 0; iother < nfacets; iother++) {
-        if (iother == ifacet) continue;
-        // check if the other facet has the 2 vertices
-        if (facets[iother]->fIndices[0] != ivert[0] && facets[iother]->fIndices[1] != ivert[0] &&
-            facets[iother]->fIndices[2] != ivert[0])
-          continue;
-        if (facets[iother]->fIndices[0] != ivert[1] && facets[iother]->fIndices[1] != ivert[1] &&
-            facets[iother]->fIndices[2] != ivert[1])
-          continue;
-        // The line is shared
-        shared = true;
-        break;
-      }
-      if (shared) continue;
-      // Add the line segment to the visualizer
-      pl.SetPoint(0, facets[ifacet]->fVertices[iseg].x(), facets[ifacet]->fVertices[iseg].y(),
-                  facets[ifacet]->fVertices[iseg].z());
-      pl.SetPoint(1, facets[ifacet]->fVertices[(iseg + 1) % 3].x(), facets[ifacet]->fVertices[(iseg + 1) % 3].y(),
-                  facets[ifacet]->fVertices[(iseg + 1) % 3].z());
-      visualizer.AddLine(pl);
-    }
-    ifacet++;
-  }
-}
 #endif // VECGEOM_ROOT
 #endif // VECGEOM_CUDA
 
@@ -214,10 +115,6 @@ int main(int argc, char *argv[])
 
     // for (size_t i = 0; i < xtru.GetStruct().fTslHelper.fNFacets; ++i)
     //   AddFacetToVisualizer(xtru.GetStruct().fTslHelper.fFacets[i], visualizer);
-
-    // Visualize clusters
-    //    for (unsigned icluster = 0; icluster < tsl.fClusters.size(); ++icluster)
-    //      DrawCluster(tsl, icluster, visualizer, false);
 
     TPolyMarker3D pm(npoints);
     pm.SetMarkerColor(kRed);

@@ -142,12 +142,7 @@ endfunction()
 
 if(NOT "$ENV{GIT_COMMIT}" STREQUAL "")
   set(CTEST_GIT_UPDATE_CUSTOM ${CTEST_GIT_COMMAND} checkout -f $ENV{GIT_COMMIT})
-
-  if("${MODEL}" MATCHES "Nightly|Experimental")
-    vecgeom_set_checkout_if_available("$ENV{GIT_PREVIOUS_COMMIT}" "previous Jenkins commit")
-  else()
-    vecgeom_set_checkout_if_available("$ENV{GIT_COMMIT}" "Jenkins commit")
-  endif()
+  vecgeom_set_checkout_if_available("$ENV{GIT_COMMIT}" "Jenkins commit")
 endif()
 
 ################################################################################

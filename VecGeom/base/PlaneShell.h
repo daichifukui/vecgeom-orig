@@ -127,8 +127,8 @@ public:
 
   template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(
-      Vector3D<Real_v> const &point, vecCore::Mask_v<Real_v> &completelyInside,
-      vecCore::Mask_v<Real_v> &completelyOutside) const
+      Vector3D<Real_v> const &point, vecCore::Mask<Real_v> &completelyInside,
+      vecCore::Mask<Real_v> &completelyOutside) const
   {
     // auto-vectorizable loop for Backend==scalar
     Real_v dist[N];
@@ -160,7 +160,7 @@ public:
                                                                    Vector3D<Real_v> const &dir, Real_v &smin,
                                                                    Real_v &smax) const
   {
-    using Bool_v = vecCore::Mask_v<Real_v>;
+    using Bool_v = vecCore::Mask<Real_v>;
     Bool_v done(false);
     Real_v distIn(kInfLength); // set for earlier returns
 
@@ -217,7 +217,7 @@ public:
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToOut(Vector3D<Real_v> const &point,
                                                                     Vector3D<Real_v> const &dir) const
   {
-    // using Bool_v = vecCore::Mask_v<Real_v>;
+    // using Bool_v = vecCore::Mask<Real_v>;
     // Bool_v done(false);
     Real_v distOut(kInfLength);
     // Real_v distOut1(kInfLength);
@@ -362,7 +362,7 @@ public:
     }
 
     // non-vectorizable part
-    using Bool_v    = vecCore::Mask_v<Real_v>;
+    using Bool_v    = vecCore::Mask<Real_v>;
     using Index_v   = vecCore::Index<Real_v>;
     Index_v closest = static_cast<Index_v>(-1);
     for (size_t i = 0; i < N; ++i) {

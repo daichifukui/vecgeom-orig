@@ -186,7 +186,7 @@ public:
 
   /// @brief Check whether a point is behind every supporting plane.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecCore::Mask_v<Real_v> Contains(Vector3D<Real_v> const &point) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecCore::Mask<Real_v> Contains(Vector3D<Real_v> const &point) const;
 
   /// @brief Classify a point against the whole quadrilateral shell.
   template <typename Real_v, typename Inside_v>
@@ -311,7 +311,7 @@ Vector3D<Precision> Quadrilaterals::GetPointOnFace(int index) const
 }
 
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE vecCore::Mask_v<Real_v> Quadrilaterals::Contains(Vector3D<Real_v> const &point) const
+VECCORE_ATT_HOST_DEVICE vecCore::Mask<Real_v> Quadrilaterals::Contains(Vector3D<Real_v> const &point) const
 {
   return fPlanes.Contains<Real_v>(point);
 }
@@ -344,7 +344,7 @@ struct AcceleratedDistanceToIn {
 
 #if defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
 using QuadrilateralsVectorReal          = vecgeom::VectorBackend::Real_v;
-using QuadrilateralsVectorBool          = vecCore::Mask_v<QuadrilateralsVectorReal>;
+using QuadrilateralsVectorBool          = vecCore::Mask<QuadrilateralsVectorReal>;
 constexpr int kQuadrilateralsVectorSize = vecCore::VectorSize<QuadrilateralsVectorReal>();
 
 template <>
@@ -453,7 +453,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       break;
     }
   } else {
-    using Bool_v = vecCore::Mask_v<Real_v>;
+    using Bool_v = vecCore::Mask<Real_v>;
     for (; i < n; ++i) {
       Vector3D<Precision> normal = fPlanes.GetNormal(i);
       Real_v distance            = point.Dot(normal) + fPlanes.GetDistance(i);
@@ -598,7 +598,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
       bestDistance = distanceTest;
     }
   } else {
-    using Bool_v = vecCore::Mask_v<Real_v>;
+    using Bool_v = vecCore::Mask<Real_v>;
     for (; i < n; ++i) {
       Vector3D<Precision> normal = fPlanes.GetNormal(i);
       Real_v distanceTest        = point.Dot(normal) + fPlanes.GetDistance(i);

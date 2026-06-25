@@ -50,6 +50,19 @@ public:
     ComputeBBox();
   }
 
+  /** @brief Constructor using a pre-copied tessellated section helper */
+  VECCORE_ATT_HOST_DEVICE
+  UnplacedGenTrap(const Precision verticesx[], const Precision verticesy[], Precision halfzheight,
+                  TessellatedSection<Precision> *tslHelper)
+      : fGenTrap(verticesx, verticesy, halfzheight)
+  {
+    // GPU copies cannot rebuild the helper with device-side allocation; the
+    // copied pointer preserves the host dispatch choice.
+    fGenTrap.fTslHelper = tslHelper;
+    fGlobalConvexity    = fGenTrap.IsPlanar();
+    ComputeBBox();
+  }
+
   /** @brief UnplacedGenTrap destructor */
   VECCORE_ATT_HOST_DEVICE
   virtual ~UnplacedGenTrap() {}

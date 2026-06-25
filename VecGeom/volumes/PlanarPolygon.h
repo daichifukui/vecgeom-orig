@@ -436,8 +436,8 @@ inline bool PlanarPolygon::Contains(Vector3D<Precision> const &point) const
 {
 
   using Real_v = vecgeom::VectorBackend::Real_v;
-  using Bool_v = vecCore::Mask_v<Real_v>;
-  using vecCore::FromPtr;
+  using Bool_v = vecCore::Mask<Real_v>;
+  using vecCore::Load;
 
   const auto kVectorS = vecCore::VectorSize<Real_v>();
 
@@ -452,13 +452,13 @@ inline bool PlanarPolygon::Contains(Vector3D<Precision> const &point) const
   const auto slopes  = fVertices.z();
   // treat vectorizable part of loop
   for (; i < SVector; i += kVectorS) {
-    const Real_v vertyI(FromPtr<Real_v>(&verty[i]));      // init vectors
-    const Real_v vertyJ(FromPtr<Real_v>(&fShiftedYJ[i])); // init vectors
+    const Real_v vertyI(Load<Real_v>(&verty[i]));      // init vectors
+    const Real_v vertyJ(Load<Real_v>(&fShiftedYJ[i])); // init vectors
 
     const auto condition1 = (vertyI > py) ^ (vertyJ > py); // xor
 
-    const Real_v vertexXI(FromPtr<Real_v>(&vertexX[i]));
-    const Real_v slope(FromPtr<Real_v>(&slopes[i]));
+    const Real_v vertexXI(Load<Real_v>(&vertexX[i]));
+    const Real_v slope(Load<Real_v>(&slopes[i]));
     const auto condition2 = px < (slope * (py - vertyI) + vertexXI);
 
     result = result ^ (condition1 & condition2);
@@ -466,17 +466,17 @@ inline bool PlanarPolygon::Contains(Vector3D<Precision> const &point) const
   // reduction over vector lanes
   bool reduction(false);
   for (size_t j = 0; j < kVectorS; ++j) {
-    if (vecCore::MaskLaneAt(result, j)) reduction = !reduction;
+    if (vecCore::Get(result, j)) reduction = !reduction;
   }
 
   // treat tail
   using Real_s = vecCore::Scalar<Real_v>;
   for (; i < S; ++i) {
-    const Real_s vertyI(FromPtr<Real_s>(&verty[i]));                     // init vectors
-    const Real_s vertyJ(FromPtr<Real_s>(&fShiftedYJ[i]));                // init vectors
+    const Real_s vertyI(Load<Real_s>(&verty[i]));                        // init vectors
+    const Real_s vertyJ(Load<Real_s>(&fShiftedYJ[i]));                   // init vectors
     const bool condition1 = (vertyI > point.y()) ^ (vertyJ > point.y()); // xor
-    const Real_s vertexXI(FromPtr<Real_s>(&vertexX[i]));
-    const Real_s slope(FromPtr<Real_s>(&slopes[i]));
+    const Real_s vertexXI(Load<Real_s>(&vertexX[i]));
+    const Real_s slope(Load<Real_s>(&slopes[i]));
     const bool condition2 = point.x() < (slope * (point.y() - vertyI) + vertexXI);
 
     reduction = reduction ^ (condition1 & condition2);
@@ -522,7 +522,7 @@ template <>
 inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point, int &closestid) const
 {
   using Real_v = vecgeom::VectorBackend::Real_v;
-  using vecCore::FromPtr;
+  using vecCore::Load;
 
   const auto kVectorS = vecCore::VectorSize<Real_v>();
   Precision safe(1E30);
@@ -534,8 +534,8 @@ inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point, int 
   const Real_v px(point.x());
   const Real_v py(point.y());
   for (size_t i = 0; i < S; i += kVectorS) {
-    const Real_v p1[2] = {FromPtr<Real_v>(&vertexX[i]), FromPtr<Real_v>(&verty[i])};
-    const Real_v p2[2] = {FromPtr<Real_v>(&fShiftedXJ[i]), FromPtr<Real_v>(&fShiftedYJ[i])};
+    const Real_v p1[2] = {Load<Real_v>(&vertexX[i]), Load<Real_v>(&verty[i])};
+    const Real_v p2[2] = {Load<Real_v>(&fShiftedXJ[i]), Load<Real_v>(&fShiftedYJ[i])};
 
     const auto dx = p2[0] - p1[0];
     const auto dy = p2[1] - p1[1];
@@ -581,7 +581,7 @@ inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point, int 
     using std::min;
 #endif
     for (size_t j = 0; j < kVectorS; ++j) {
-      Precision saftmp = vecCore::LaneAt(ssq, j);
+      Precision saftmp = vecCore::Get(ssq, j);
       if (saftmp < safe) {
         safe    = saftmp;
         isegmin = i + j;

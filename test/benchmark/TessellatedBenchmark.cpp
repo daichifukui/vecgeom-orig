@@ -164,6 +164,8 @@ int main(int argc, char *argv[])
   tester.SetToInBias(0.8);
   tester.SetPoolMultiplier(1);
   tester.SetTolerance(1E-4);
+  // Tessellated BVH safety is single precision; allow host/CUDA float rounding drift.
+  tester.SetSafetyTolerance(kToleranceDist<float>);
 
   // tester.RunToInBenchmark();
   tester.RunBenchmark();
@@ -194,8 +196,7 @@ int main(int argc, char *argv[])
     s += dist;
   }
   elapsed = timer.Stop();
-  std::cerr << "time took " << elapsed << " s "
-            << " CHECKSUM " << s << "\n";
+  std::cerr << "time took " << elapsed << " s " << " CHECKSUM " << s << "\n";
 #endif
   //  tester.RunToOutBenchmark();
   return 0; // tester.RunBenchmark();

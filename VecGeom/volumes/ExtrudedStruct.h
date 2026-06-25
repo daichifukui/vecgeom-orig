@@ -7,12 +7,9 @@
 #include "VecGeom/base/Config.h"
 
 #include "VecGeom/volumes/PolygonalShell.h"
+#include "VecGeom/volumes/TessellatedSection.h"
 #include "VecGeom/volumes/TessellatedStruct.h"
 #include <vector>
-
-#ifndef VECGEOM_ENABLE_CUDA
-#include "VecGeom/volumes/TessellatedSection.h"
-#endif
 
 namespace vecgeom {
 
@@ -159,18 +156,27 @@ public:
   // a VecGeom release. Geant4 and other visualization/export users should use
   // GetMeshHelper(), not the internal tessellated navigation representation.
   DeprecatedTslHelper fTslHelper;
-#ifndef VECGEOM_ENABLE_CUDA
   bool fUseTslSections = false;                           ///< Use tessellated section helper
   vector_t<TessellatedSection<Precision> *> fTslSections; ///< Tessellated sections
-#endif
-  vector_t<XtruVertex2> fVertices; ///< Polygon vertices
-  vector_t<XtruSection> fSections; ///< Vector of sections
-  PlanarPolygon fPolygon;          ///< Planar polygon
+  vector_t<XtruVertex2> fVertices;                        ///< Polygon vertices
+  vector_t<XtruSection> fSections;                        ///< Vector of sections
+  PlanarPolygon fPolygon;                                 ///< Planar polygon
 
 public:
   /** @brief Dummy constructor */
   VECCORE_ATT_HOST_DEVICE
   ExtrudedStruct() {}
+
+  /** @brief Constructor wrapping pre-copied runtime data without allocation */
+  VECCORE_ATT_HOST_DEVICE
+  ExtrudedStruct(size_t ntriangles, TriangularTile<double> *triangles, BVH<float> *bvh, Precision *zplanes,
+                 XtruSection *sections, size_t nsections, TessellatedSection<Precision> **tslSections,
+                 size_t ntslSections, bool useTslSections)
+      : fIsSxtru(false), fInitialized(true), fZPlanes(zplanes), fTslRuntimeHelper(ntriangles, triangles, bvh),
+        fUseTslSections(useTslSections), fTslSections(tslSections, static_cast<int>(ntslSections)),
+        fSections(sections, static_cast<int>(nsections))
+  {
+  }
 
   /** @brief Constructor providing polygon vertices and sections */
   ExtrudedStruct(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
@@ -205,11 +211,12 @@ public:
   {
     int index              = -1;
     Precision const *begin = fZPlanes;
-    Precision const *end   = fZPlanes + fSections.size() + 1;
+    Precision const *end   = fZPlanes + fSections.size();
     while (begin < end - 1 && pointZ - kTolerance > *begin) {
       ++index;
       ++begin;
     }
+    if (begin == end) return index;
     if (pointZ + kTolerance > *begin) return (index + 1);
     return index;
   }
@@ -219,22 +226,16 @@ public:
   {
     if (fInitialized) return;
     VECGEOM_ASSERT(nsections > 1 && nvertices > 2);
-    fZPlanes    = new Precision[nsections];
-    fZPlanes[0] = sections[0].fOrigin.z();
-#ifndef VECGEOM_ENABLE_CUDA
+    fZPlanes         = new Precision[nsections];
+    fZPlanes[0]      = sections[0].fOrigin.z();
     bool degenerated = false;
-#endif
     for (size_t i = 1; i < (size_t)nsections; ++i) {
       fZPlanes[i] = sections[i].fOrigin.z();
       // Make sure sections are defined in increasing order
       VECGEOM_VALIDATE(fZPlanes[i] >= fZPlanes[i - 1], << "Extruded sections not defined in increasing Z order");
-#ifndef VECGEOM_ENABLE_CUDA
       if (fZPlanes[i] - fZPlanes[i - 1] < kTolerance) degenerated = true;
-#endif
     }
-#ifndef VECGEOM_ENABLE_CUDA
     if (!degenerated) fUseTslSections = true;
-#endif
     // Check if this is an SXtru
     if (nsections == 2 && (sections[0].fOrigin - sections[1].fOrigin).Perp2() < kTolerance &&
         Abs(sections[0].fScale - sections[1].fScale) < kTolerance)
@@ -273,17 +274,15 @@ public:
       vy[i] = vertices[i].y;
     }
     fPolygon.Init(nvertices, vx, vy);
-#ifndef VECGEOM_ENABLE_CUDA
     fUseTslSections &= fPolygon.IsConvex();
     if (fUseTslSections) {
       // Create tessellated sections
-      fTslSections.reserve(nsections);
+      fTslSections.reserve(nsections - 1);
       for (size_t i = 0; i < nsections - 1; ++i) {
-        fTslSections[i] =
-            new TessellatedSection<Precision>(nvertices, sections[i].fOrigin.z(), sections[i + 1].fOrigin.z());
+        fTslSections.push_back(
+            new TessellatedSection<Precision>(nvertices, sections[i].fOrigin.z(), sections[i + 1].fOrigin.z()));
       }
     }
-#endif
     VectorBase<FacetInd> facets(nvertices);
     // TRIANGULATE POLYGON
     TriangulatePolygon(facets);
@@ -302,11 +301,9 @@ public:
         // Quadrilateral isect:(j, i)  isect+1: (i, j)
         tsl_builder_struct.AddQuadrilateralFacet(VertexToSection(j, isect), VertexToSection(i, isect),
                                                  VertexToSection(i, isect + 1), VertexToSection(j, isect + 1));
-#ifndef VECGEOM_ENABLE_CUDA
         if (fUseTslSections)
           fTslSections[isect]->AddQuadrilateralFacet(VertexToSection(j, isect), VertexToSection(i, isect),
                                                      VertexToSection(i, isect + 1), VertexToSection(j, isect + 1));
-#endif
       }
     }
     // Top (normals pointing up)
@@ -321,7 +318,7 @@ public:
     tsl_builder_struct.Close();
     fTslHelper.FillFrom(tsl_builder_struct);
     fTslRuntimeHelper.InitFrom(tsl_builder_struct);
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECCORE_CUDA
     if (getenv("NOTSLSECTIONS")) {
       // convenience mode to compare tsl sections against pure tessellated
       fUseTslSections = false;

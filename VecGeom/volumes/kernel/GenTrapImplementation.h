@@ -6,7 +6,7 @@
  * that operate on the immutable data stored in GenTrapStruct (see GenTrapStruct.h).
  *
  * Performance notes:
- *  - Planar cases can be short-circuited on host via TessellatedSection.
+ *  - Planar cases can be short-circuited via TessellatedSection.
  *  - Lateral twisted faces (bilinear patches) use a cheap v(z)-window
  *    to cull impossible distance ranges before doing any quadratic/UV work.
  *  - For ray/face intersection we adopt a half-open step window [lmin, lmax),
@@ -545,9 +545,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Contain
                                                                                   Vector3D<Real_v> const &point,
                                                                                   bool &inside)
 {
-#ifndef VECCORE_CUDA
-  // Use tessellated helper when available (planar case optimization)
-  // This path handles all lateral faces as triangles/quads on host,
+  // Use tessellated helper when available (planar case optimization).
+  // The helper is built on host and copied to device with scalar facet data.
+  // This path handles all lateral faces as triangles/quads,
   // and is typically faster than evaluating bilinear patch equations
   // when the shape is purely planar. Z-slab rejection is kept explicit
   // to avoid tessellated work when clearly outside along Z.
@@ -558,7 +558,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Contain
     inside = unplaced.fTslHelper->Contains(point);
     return;
   }
-#endif
   // Generic fallback
   bool unused  = false;
   bool outside = false;
@@ -572,7 +571,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Inside(
                                                                                 Vector3D<Real_v> const &point,
                                                                                 Inside_t &inside)
 {
-#ifndef VECCORE_CUDA
   if (unplaced.fTslHelper) {
     // Planar-case dispatcher with tessellated helper
     inside         = EInside::kOutside;
@@ -584,7 +582,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Inside(
     inside = EInside::kSurface;                         // on the faces within tolerance
     return;
   }
-#endif
   bool completelyinside;
   bool completelyoutside;
   GenericKernelForContainsAndInside<Real_v, true>(unplaced, point, completelyinside, completelyoutside);
@@ -603,14 +600,12 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
                                                                                       Real_v const &stepMax,
                                                                                       Real_v &distance)
 {
-#ifndef VECCORE_CUDA
   // Fast path for planar faces via tessellated helper
   if (unplaced.fTslHelper) {
     Precision invdirz = 1. / NonZero(direction.z());
     distance          = unplaced.fTslHelper->DistanceToIn<false>(point, direction, invdirz, stepMax);
     return;
   }
-#endif
   // Summary:
   //  1) Handle trivially-inside start (convention distance=-1).
   //  2) Intersect the AABB to get an upper bound and early-out if unreachable.
@@ -722,12 +717,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
     Real_v const & /*stepMax*/, Real_v &distance)
 {
-#ifndef VECCORE_CUDA
   if (unplaced.fTslHelper) {
     distance = unplaced.fTslHelper->DistanceToOut(point, direction);
     return;
   }
-#endif
   // Convention: if the start is already outside, return -1. Otherwise compute
   // the minimum positive distance to any exiting surface (Z slabs + laterals).
   // Z slabs are attempted first as they are cheaper; lateral faces use the
@@ -768,12 +761,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SafetyT
                                                                                     Vector3D<Real_v> const &point,
                                                                                     Real_v &safety)
 {
-#ifndef VECCORE_CUDA
   if (unplaced.fTslHelper) {
     safety = unplaced.fTslHelper->SafetyToIn(point);
     return;
   }
-#endif
   // If outside the bounding box, use the box safety (cheap and conservative)
   bool inside;
   BoxImplementation::Contains(BoxStruct<Precision>(unplaced.fBBdimensions), point - unplaced.fBBorigin, inside);
@@ -794,12 +785,10 @@ VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SafetyToOut(UnplacedStruct_t
                                                                 Vector3D<Real_v> const &point, Real_v &safety)
 {
   // Dispatcher for SafetyToOut
-#ifndef VECCORE_CUDA
   if (unplaced.fTslHelper) {
     safety = unplaced.fTslHelper->SafetyToOut(point);
     return;
   }
-#endif
   // Generic implementation for SafetyToOut
   // Safety convention:
   //  - positive value is a *lower bound* to the distance to exit

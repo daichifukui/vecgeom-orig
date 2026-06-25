@@ -99,7 +99,7 @@ public:
   void FlipSign(int index);
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecCore::Mask_v<Real_v> Contains(Vector3D<Real_v> const &point) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecCore::Mask<Real_v> Contains(Vector3D<Real_v> const &point) const;
 
   template <typename Real_v, typename Inside_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_v Inside(Vector3D<Real_v> const &point) const;
@@ -153,15 +153,14 @@ namespace {
 
 #if defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
 using PlanesVectorReal          = vecgeom::VectorBackend::Real_v;
-using PlanesVectorBool          = vecCore::Mask_v<PlanesVectorReal>;
+using PlanesVectorBool          = vecCore::Mask<PlanesVectorReal>;
 constexpr int kPlanesVectorSize = vecCore::VectorSize<PlanesVectorReal>();
 #endif
 
 template <typename Real_v, bool = true>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains(int &, const int, SOA3D<Precision> const &,
                                                                       Array<Precision> const &,
-                                                                      Vector3D<Real_v> const &,
-                                                                      vecCore::Mask_v<Real_v> &)
+                                                                      Vector3D<Real_v> const &, vecCore::Mask<Real_v> &)
 {
   return;
 }
@@ -170,7 +169,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains(int &, con
 template <>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision, true>(
     int &i, const int n, SOA3D<Precision> const &normals, Array<Precision> const &distances,
-    Vector3D<Precision> const &point, vecCore::Mask_v<double> &result)
+    Vector3D<Precision> const &point, vecCore::Mask<double> &result)
 {
   for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
     PlanesVectorBool inside = PlanesVectorReal(normals.x() + i) * point[0] +
@@ -189,7 +188,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision,
 template <>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision, false>(
     int &i, const int n, SOA3D<Precision> const &normals, Array<Precision> const &distances,
-    Vector3D<Precision> const &point, vecCore::Mask_v<double> &result)
+    Vector3D<Precision> const &point, vecCore::Mask<double> &result)
 {
   for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
     PlanesVectorBool inside = PlanesVectorReal(normals.x() + i) * point[0] +
@@ -209,11 +208,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision,
 } // End anonymous namespace
 
 template <typename Real_v>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecCore::Mask_v<Real_v> Planes::Contains(
-    Vector3D<Real_v> const &point) const
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE vecCore::Mask<Real_v> Planes::Contains(Vector3D<Real_v> const &point) const
 {
 
-  vecCore::Mask_v<Real_v> result = vecCore::Mask_v<Real_v>(true);
+  vecCore::Mask<Real_v> result = vecCore::Mask<Real_v>(true);
 
   int i       = 0;
   const int n = size();

@@ -433,6 +433,8 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   cone_narrow_phi
   cone_thin_shell
   ellipsoid
+  extruded_convex_multilayer
+  extruded_multilayer
   generic_polycone_irregular
   generic_polycone_zigzag_profile
   hype

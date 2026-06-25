@@ -218,7 +218,7 @@ struct TessellatedImplementation {
   /// @param stepMax Maximum distance to consider.
   /// @param[out] distance Nearest exit candidate, `stepMax` when no exit is
   /// found before a finite limit, or `kInfLength` for an unbounded miss.
-  template <typename Real_v>
+  template <typename Real_v, bool AllowSurfaceZero>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutNoConv(UnplacedStruct_t const &tessellated,
                                                                                Vector3D<Real_v> const &point,
                                                                                Vector3D<Real_v> const &direction,
@@ -235,7 +235,7 @@ struct TessellatedImplementation {
       const auto plane_dist        = (point - facet.fVertices[0]).Dot(facet.fNormal);
       // Accept t=0 for tangent/outward surface starts on the current facet;
       // genuinely inward starts must continue to the next exit surface.
-      if (sp >= -kToleranceDist<Real_v> && Abs(plane_dist) < kToleranceDist<Real_v>) {
+      if (AllowSurfaceZero && sp >= -kToleranceDist<Real_v> && Abs(plane_dist) < kToleranceDist<Real_v>) {
         const auto safety_sq = facet.template SafetySq<Real_v>(point);
         if (safety_sq < kToleranceDistSquared<Real_v>) {
           distance     = Real_v(0.);
@@ -284,8 +284,12 @@ struct TessellatedImplementation {
       distance = Real_v(-1.);
       return;
     }
+    if (inside == kSurface) {
+      DistanceToOutNoConv<Real_v, true>(tessellated, point, direction, stepMax, distance);
+      return;
+    }
 #endif
-    DistanceToOutNoConv<Real_v>(tessellated, point, direction, stepMax, distance);
+    DistanceToOutNoConv<Real_v, false>(tessellated, point, direction, stepMax, distance);
   }
 
   /// @brief Compute unsigned safety to enter without wrong-side classification.
