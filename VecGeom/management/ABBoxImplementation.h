@@ -31,7 +31,7 @@ struct ABBoxImplementation {
                                                                                     basep t0, basep t1)
   {
 
-    using Bool_v = vecCore::Mask_v<Real_v>;
+    using Bool_v = vecCore::Mask<Real_v>;
 
     Real_v tmin  = (corners[signx].x() - Real_v(point.x())) * inverseray.x();
     Real_v tymax = (corners[1 - signy].y() - Real_v(point.y())) * inverseray.y();
@@ -65,7 +65,7 @@ struct ABBoxImplementation {
   // scalar and vector modes (aka backend) for boxes but only single points
   // should be useful to test one point against many bounding boxes
   // TODO: check if this can be unified with the normal generic box kernel
-  template <typename Real_v, typename Bool_v = typename vecCore::Mask_v<Real_v>>
+  template <typename Real_v, typename Bool_v = vecCore::Mask<Real_v>>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ABBoxContainsKernel(Vector3D<Real_v> const &lowercorner,
                                                                                Vector3D<Real_v> const &uppercorner,
                                                                                Vector3D<Precision> const &point,
@@ -115,7 +115,7 @@ struct ABBoxImplementation {
   {
 
     using Vector3D_v = Vector3D<Real_v>;
-    using Bool_v     = vecCore::Mask_v<Real_v>;
+    using Bool_v     = vecCore::Mask<Real_v>;
 
     const Vector3D_v kHalf(Real_v(static_cast<Real_s>(0.5)));
     const Vector3D_v origin((uppercorner + lowercorner) * kHalf);
@@ -175,7 +175,7 @@ struct ABBoxImplementation {
   {
 
     using Vector3D_v = Vector3D<Real_v>;
-    using Bool_v     = vecCore::Mask_v<Real_v>;
+    using Bool_v     = vecCore::Mask<Real_v>;
 
     const Vector3D_v kHalf(Real_v(static_cast<Real_s>(0.5)));
     const Vector3D_v origin((uppercorner + lowercorner) * kHalf);

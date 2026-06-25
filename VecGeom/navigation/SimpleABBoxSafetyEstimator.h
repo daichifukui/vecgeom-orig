@@ -55,9 +55,9 @@ public:
       constexpr auto kVS = vecCore::VectorSize<ABBoxManager<Precision>::Float_v>();
       if (!vecCore::MaskEmpty(hit)) {
         for (size_t i = 0; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(hit, i)) {
+          if (vecCore::Get(hit, i)) {
             boxsafetypairs[count] =
-                ABBoxManager<Precision>::BoxIdDistancePair_t(box * kVS + i, vecCore::LaneAt(safetytoboxsqr, i));
+                ABBoxManager<Precision>::BoxIdDistancePair_t(box * kVS + i, vecCore::Get(safetytoboxsqr, i));
             count++;
           }
         }

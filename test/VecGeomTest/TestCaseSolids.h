@@ -269,6 +269,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"extruded_multilayer", &MakeExtrudedMultiLayerTestSolid, "ExtrudedImplementation",
        MakeFastContractSampling(10000, 69, 47, 4., 25.), MakeMediumContractSampling(100000, 69, 47, 4., 25.), {},
        false, false, kPlanarTolerance},
+      {"extruded_convex_multilayer", &MakeExtrudedConvexMultiLayerTestSolid, "ExtrudedImplementation",
+       MakeFastContractSampling(10000, 88, 66, 4., 25.), MakeMediumContractSampling(100000, 88, 66, 4., 25.), {},
+       false, false, kPlanarTolerance},
 
       // Tessellated
       {"tessellated_orb", &MakeTessellatedOrbTestSolid, "TessellatedImplementation",

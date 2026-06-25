@@ -8,35 +8,9 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifndef VECCORE_CUDA
-std::ostream &operator<<(std::ostream &os, TessellatedCluster<3, typename vecgeom::VectorBackend::Real_v> const &tcl)
-{
-  os << " tessellated cluster of triangles:\n";
-  os << " vertices  0: " << tcl.fVertices[0] << " 1: " << tcl.fVertices[1] << " 2: " << tcl.fVertices[2] << std::endl;
-  os << " normals: {" << tcl.fNormals << "}\n";
-  os << " distances: {" << tcl.fDistances << "}\n";
-  os << " side vectors: {" << tcl.fSideVectors[0] << "}\n\t{" << tcl.fSideVectors[1] << "}\n\t{" << tcl.fSideVectors[2]
-     << "}";
-  return os;
-}
-
-std::ostream &operator<<(std::ostream &os, TessellatedCluster<4, typename vecgeom::VectorBackend::Real_v> const &tcl)
-{
-  os << " tessellated cluster of quadrilaterals:\n";
-  os << " vertices  0: " << tcl.fVertices[0] << " 1: " << tcl.fVertices[1] << " 2: " << tcl.fVertices[2]
-     << " 3: " << tcl.fVertices[3] << std::endl;
-  os << " normals: {" << tcl.fNormals << "}\n";
-  os << " distances: {" << tcl.fDistances << "}\n";
-  os << " side vectors: {" << tcl.fSideVectors[0] << "}\n\t{" << tcl.fSideVectors[1] << "}\n\t{" << tcl.fSideVectors[2]
-     << "}\n\t{" << tcl.fSideVectors[3] << "}";
-  return os;
-}
-
 std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> const &ts)
 {
-  os << " tessellated section with " << ts.GetNclusters() << "clusters:\n";
-  for (size_t i = 0; i < ts.GetNclusters(); ++i) {
-    os << ts.GetCluster(i) << "\n";
-  }
+  os << " tessellated section with " << ts.GetNfacets() << " facets:\n";
   for (size_t i = 0; i < ts.GetNfacets(); ++i) {
     os << ts.GetFacet(i) << "\n";
   }
@@ -44,4 +18,12 @@ std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> c
 }
 #endif
 } // namespace VECGEOM_IMPL_NAMESPACE
+
+#ifdef VECCORE_CUDA
+namespace cxx {
+template size_t DevicePtr<cuda::TessellatedSection<Precision>>::SizeOf();
+template void DevicePtr<cuda::TessellatedSection<Precision>>::Construct(cuda::Tile<4, Precision> *, size_t, Precision,
+                                                                        Precision) const;
+} // namespace cxx
+#endif
 } // namespace vecgeom

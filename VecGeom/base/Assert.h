@@ -238,7 +238,6 @@
     using ErrT_   = VECGEOM_DEVICE_API_SYMBOL(Error_t);                                                            \
     ErrT_ result_ = VECGEOM_DEVICE_API_SYMBOL(STMT);                                                               \
     if (VECGEOM_UNLIKELY(result_ != VECGEOM_DEVICE_API_SYMBOL(Success))) {                                         \
-      result_ = VECGEOM_DEVICE_API_SYMBOL(GetLastError)();                                                         \
       VECGEOM_RUNTIME_THROW(VECGEOM_DEVICE_PLATFORM_UPPER_STR, VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(result_), \
                             #STMT);                                                                                \
     }                                                                                                              \

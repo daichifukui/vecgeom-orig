@@ -61,6 +61,16 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
+  UnplacedExtruded(size_t ntriangles, TriangularTile<double> *triangle_ptr, BVH<float> *bvh, bool globalConvexity,
+                   Precision *zplanes, XtruSection *sections, size_t nsections,
+                   TessellatedSection<Precision> **tslSections, size_t ntslSections, bool useTslSections)
+      : fXtru(ntriangles, triangle_ptr, bvh, zplanes, sections, nsections, tslSections, ntslSections, useTslSections)
+  {
+    // Preserve the host section-helper dispatch on CUDA copies when available.
+    fGlobalConvexity = globalConvexity;
+  }
+
+  VECCORE_ATT_HOST_DEVICE
   UnplacedExtruded(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz, bool globalConvexity)
       : fXtru()
   {

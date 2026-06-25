@@ -160,6 +160,19 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(4. + 0.5 * vecgeom::kTolerance, -2., 0.), Vec_t(1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
        "Tolerated side-surface point moving outward must clamp the near-zero side hit to zero, not return a "
        "negative backward step."},
+      // Extruded
+      {"extruded_multilayer_concave_near_side_exit", "extruded_multilayer", "distance_to_out",
+       ShapeSampleCategory::kInside, Vec_t(0.30976205338747437, 0.5807234924341953, -3.402379472372207),
+       Vec_t(-0.45014257890416565, 0.77334640518889208, -0.44643812139973565), false, Vec_t(0., 0., 0.), 0.,
+       "Legacy ShapeTester replay: a near-side inside point in the concave multilayer extruded must not be "
+       "accepted as a zero surface exit."},
+      {"extruded_convex_multilayer_outside_wrong_side", "extruded_convex_multilayer", "contracts",
+       ShapeSampleCategory::kOutside, Vec_t(5., 0., 0.), Vec_t(-1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
+       "Outside lateral start on the convex section-helper path must keep wrong-side DistanceToOut and SafetyToOut "
+       "sentinels."},
+      {"extruded_convex_multilayer_inside_wrong_side", "extruded_convex_multilayer", "contracts",
+       ShapeSampleCategory::kInside, Vec_t(0., 0., 0.), Vec_t(1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
+       "Inside start on the convex section-helper path must keep the wrong-side SafetyToIn sentinel."},
       // Tube
       {"tube_fullphi_cap_grazing_entry_continuation", "tube_fullphi", "grazing_entry", ShapeSampleCategory::kOutside,
        Vec_t(12., 0., 20.), Vec_t(-1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,

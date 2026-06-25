@@ -46,7 +46,7 @@ private:
     // here the loop is over groups of bounding boxes
     // it is basically linear but vectorizable search
     for (int boxgroupid = 0; boxgroupid < size; ++boxgroupid) {
-      using Bool_v = vecCore::Mask_v<ABBoxManager<Precision>::Float_v>;
+      using Bool_v = vecCore::Mask<ABBoxManager<Precision>::Float_v>;
       Bool_v inBox;
       ABBoxImplementation::ABBoxContainsKernel(alignedbboxes[2 * boxgroupid], alignedbboxes[2 * boxgroupid + 1],
                                                localpoint, inBox);
@@ -55,7 +55,7 @@ private:
         // TODO: could start directly at first 1 in inBox
         for (size_t ii = 0; ii < kVS; ++ii) {
           auto daughterid = boxgroupid * kVS + ii;
-          if (daughterid < daughters->size() && vecCore::MaskLaneAt(inBox, ii)) {
+          if (daughterid < daughters->size() && vecCore::Get(inBox, ii)) {
 
             VPlacedVolume const *daughter = (*daughters)[daughterid];
             if (ExclV) {
@@ -87,7 +87,7 @@ private:
     // here the loop is over groups of bounding boxes
     // it is basically linear but vectorizable search
     for (int boxgroupid = 0; boxgroupid < size; ++boxgroupid) {
-      using Bool_v = vecCore::Mask_v<ABBoxManager<Precision>::Float_v>;
+      using Bool_v = vecCore::Mask<ABBoxManager<Precision>::Float_v>;
       Bool_v inBox;
       ABBoxImplementation::ABBoxContainsKernel(alignedbboxes[2 * boxgroupid], alignedbboxes[2 * boxgroupid + 1],
                                                localpoint, inBox);
@@ -96,7 +96,7 @@ private:
         // TODO: could start directly at first 1 in inBox
         for (size_t ii = 0; ii < kVS; ++ii) {
           auto daughterid = boxgroupid * kVS + ii;
-          if (daughterid < daughters->size() && vecCore::MaskLaneAt(inBox, ii)) {
+          if (daughterid < daughters->size() && vecCore::Get(inBox, ii)) {
 
             VPlacedVolume const *nextvolume = (*daughters)[daughterid];
             if (ExclV) {
@@ -175,7 +175,7 @@ using SimpleAssemblyAwareABBoxLevelLocator = TSimpleABBoxLevelLocator<true>;
 //    // here the loop is over groups of bounding boxes
 //    // it is basically linear but vectorizable search
 //    for (int boxgroupid = 0; boxgroupid < size; ++boxgroupid) {
-//      using Bool_v = vecCore::Mask_v<ABBoxManager<Precision>::Float_v>;
+//      using Bool_v = vecCore::Mask<ABBoxManager<Precision>::Float_v>;
 //      Bool_v inBox;
 //      ABBoxImplementation::ABBoxContainsKernel(alignedbboxes[2 * boxgroupid], alignedbboxes[2 * boxgroupid + 1],
 //                                               localpoint, inBox);
@@ -184,7 +184,7 @@ using SimpleAssemblyAwareABBoxLevelLocator = TSimpleABBoxLevelLocator<true>;
 //        // TODO: could start directly at first 1 in inBox
 //        for (size_t ii = 0; ii < kVS; ++ii) {
 //          auto daughterid = boxgroupid * kVS + ii;
-//          if (daughterid < daughters->size() && vecCore::MaskLaneAt(inBox, ii)) {
+//          if (daughterid < daughters->size() && vecCore::Get(inBox, ii)) {
 //            VPlacedVolume const *daughter = (*daughters)[daughterid];
 //            if (daughter->Contains(localpoint, daughterlocalpoint)) {
 //              outstate.Push(daughter);

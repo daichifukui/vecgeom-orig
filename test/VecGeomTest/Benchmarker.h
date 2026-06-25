@@ -74,6 +74,7 @@ private:
 
   // tolerance for comparisons
   Precision fTolerance;
+  Precision fSafetyTolerance;
 
   // containers to store problematic points
   // this can be filled during evaluation
@@ -120,6 +121,9 @@ public:
 
   /// \brief set tolerance for comparisons
   void SetTolerance(Precision tol) { fTolerance = tol; }
+
+  /// \brief set tolerance for safety comparisons
+  void SetSafetyTolerance(Precision tol) { fSafetyTolerance = tol; }
 
   /// \brief get pointer to PointPool (in order to make data available to external users);
   SOA3D<Precision> const *GetPointPool() const { return fPointPool; }

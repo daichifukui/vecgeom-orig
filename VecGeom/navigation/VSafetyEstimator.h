@@ -59,7 +59,7 @@ public:
   // on a boundary where the safety is zero anyway
 
   using Real_v = vecgeom::VectorBackend::Real_v;
-  using Bool_v = vecCore::Mask_v<Real_v>;
+  using Bool_v = vecCore::Mask<Real_v>;
 
 public:
   VECCORE_ATT_HOST_DEVICE

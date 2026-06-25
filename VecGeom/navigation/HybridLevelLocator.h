@@ -43,18 +43,18 @@ private:
     constexpr auto kVS          = vecCore::VectorSize<HybridManager2::Float_v>();
 
     for (int index = 0, nodeindex = 0; index < halfvectorsize * 2; index += 2 * (kVS + 1), nodeindex += kVS) {
-      using Bool_v = vecCore::Mask_v<HybridManager2::Float_v>;
+      using Bool_v = vecCore::Mask<HybridManager2::Float_v>;
       Bool_v inChildNodes;
       ABBoxImplementation::ABBoxContainsKernel(boxes_v[index], boxes_v[index + 1], localpoint, inChildNodes);
       if (!vecCore::MaskEmpty(inChildNodes)) {
         for (size_t i = 0 /*inChildNodes.firstOne()*/; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(inChildNodes, i)) {
+          if (vecCore::Get(inChildNodes, i)) {
             Bool_v inDaughterBox;
             ABBoxImplementation::ABBoxContainsKernel(boxes_v[index + 2 * i + 2], boxes_v[index + 2 * i + 3], localpoint,
                                                      inDaughterBox);
             if (!vecCore::MaskEmpty(inDaughterBox)) {
               for (size_t j = 0 /*inDaughterBox.firstOne()*/; j < kVS; ++j) { // leaf node
-                if (vecCore::MaskLaneAt(inDaughterBox, j)) {
+                if (vecCore::Get(inDaughterBox, j)) {
 
                   // final candidate check
                   VPlacedVolume const *candidate = lvol->GetDaughters()[nodeToDaughters[nodeindex + i][j]];
@@ -93,18 +93,18 @@ private:
     constexpr auto kVS          = vecCore::VectorSize<HybridManager2::Float_v>();
 
     for (int index = 0, nodeindex = 0; index < halfvectorsize * 2; index += 2 * (kVS + 1), nodeindex += kVS) {
-      using Bool_v = vecCore::Mask_v<HybridManager2::Float_v>;
+      using Bool_v = vecCore::Mask<HybridManager2::Float_v>;
       Bool_v inChildNodes;
       ABBoxImplementation::ABBoxContainsKernel(boxes_v[index], boxes_v[index + 1], localpoint, inChildNodes);
       if (!vecCore::MaskEmpty(inChildNodes)) {
         for (size_t i = 0 /*inChildNodes.firstOne()*/; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(inChildNodes, i)) {
+          if (vecCore::Get(inChildNodes, i)) {
             Bool_v inDaughterBox;
             ABBoxImplementation::ABBoxContainsKernel(boxes_v[index + 2 * i + 2], boxes_v[index + 2 * i + 3], localpoint,
                                                      inDaughterBox);
             if (!vecCore::MaskEmpty(inDaughterBox)) {
               for (size_t j = 0 /*inDaughterBox.firstOne()*/; j < kVS; ++j) { // leaf node
-                if (vecCore::MaskLaneAt(inDaughterBox, j)) {
+                if (vecCore::Get(inDaughterBox, j)) {
 
                   // final candidate check
                   VPlacedVolume const *candidate = lvol->GetDaughters()[nodeToDaughters[nodeindex + i][j]];

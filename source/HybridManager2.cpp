@@ -100,13 +100,13 @@ HybridManager2::HybridBoxAccelerationStructure *HybridManager2::BuildStructure(
       Vector3D<Precision> lowerCorner = abboxes[2 * daughterIndex];
       Vector3D<Precision> upperCorner = abboxes[2 * daughterIndex + 1];
 
-      using vecCore::AssignLane;
-      AssignLane(boxes_v[vectorindex_v].x(), d, lowerCorner.x());
-      AssignLane(boxes_v[vectorindex_v].y(), d, lowerCorner.y());
-      AssignLane(boxes_v[vectorindex_v].z(), d, lowerCorner.z());
-      AssignLane(boxes_v[vectorindex_v + 1].x(), d, upperCorner.x());
-      AssignLane(boxes_v[vectorindex_v + 1].y(), d, upperCorner.y());
-      AssignLane(boxes_v[vectorindex_v + 1].z(), d, upperCorner.z());
+      using vecCore::Set;
+      Set(boxes_v[vectorindex_v].x(), d, lowerCorner.x());
+      Set(boxes_v[vectorindex_v].y(), d, lowerCorner.y());
+      Set(boxes_v[vectorindex_v].z(), d, lowerCorner.z());
+      Set(boxes_v[vectorindex_v + 1].x(), d, upperCorner.x());
+      Set(boxes_v[vectorindex_v + 1].y(), d, upperCorner.y());
+      Set(boxes_v[vectorindex_v + 1].z(), d, upperCorner.z());
       for (int axis = 0; axis < 3; axis++) {
         lowerCornerFirstLevelNode[axis] = std::min(lowerCornerFirstLevelNode[axis], lowerCorner[axis]);
         upperCornerFirstLevelNode[axis] = std::max(upperCornerFirstLevelNode[axis], upperCorner[axis]);
@@ -117,13 +117,13 @@ HybridManager2::HybridBoxAccelerationStructure *HybridManager2::BuildStructure(
     int indexForInternalNode  = i / kVS;
     indexForInternalNode      = 2 * (kVS + 1) * indexForInternalNode;
     int offsetForInternalNode = i % kVS;
-    using vecCore::AssignLane;
-    AssignLane(boxes_v[indexForInternalNode].x(), offsetForInternalNode, lowerCornerFirstLevelNode.x());
-    AssignLane(boxes_v[indexForInternalNode].y(), offsetForInternalNode, lowerCornerFirstLevelNode.y());
-    AssignLane(boxes_v[indexForInternalNode].z(), offsetForInternalNode, lowerCornerFirstLevelNode.z());
-    AssignLane(boxes_v[indexForInternalNode + 1].x(), offsetForInternalNode, upperCornerFirstLevelNode.x());
-    AssignLane(boxes_v[indexForInternalNode + 1].y(), offsetForInternalNode, upperCornerFirstLevelNode.y());
-    AssignLane(boxes_v[indexForInternalNode + 1].z(), offsetForInternalNode, upperCornerFirstLevelNode.z());
+    using vecCore::Set;
+    Set(boxes_v[indexForInternalNode].x(), offsetForInternalNode, lowerCornerFirstLevelNode.x());
+    Set(boxes_v[indexForInternalNode].y(), offsetForInternalNode, lowerCornerFirstLevelNode.y());
+    Set(boxes_v[indexForInternalNode].z(), offsetForInternalNode, lowerCornerFirstLevelNode.z());
+    Set(boxes_v[indexForInternalNode + 1].x(), offsetForInternalNode, upperCornerFirstLevelNode.x());
+    Set(boxes_v[indexForInternalNode + 1].y(), offsetForInternalNode, upperCornerFirstLevelNode.y());
+    Set(boxes_v[indexForInternalNode + 1].z(), offsetForInternalNode, upperCornerFirstLevelNode.z());
   }
   structure->fNumberOfOriginalBoxes = numberofdaughters;
   structure->fABBoxes_v             = boxes_v;

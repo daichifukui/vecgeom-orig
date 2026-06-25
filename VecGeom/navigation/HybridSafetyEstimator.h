@@ -72,16 +72,16 @@ public:
       auto closer = safetytoboxsqr < HybridManager2::Float_v(upper_squared_limit);
       if (!vecCore::MaskEmpty(closer)) {
         for (size_t i = 0 /*closer.firstOne()*/; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(closer, i)) {
+          if (vecCore::Get(closer, i)) {
             safetytoboxsqr =
                 ABBoxImplementation::ABBoxSafetySqr(boxes_v[index + 2 * i + 2], boxes_v[index + 2 * i + 3], pointfloat);
             auto closer1 = safetytoboxsqr < HybridManager2::Float_v(upper_squared_limit);
             if (!vecCore::MaskEmpty(closer1)) {
               for (size_t j = 0 /*closer.firstOne()*/; j < kVS; ++j) { // leaf node
-                if (vecCore::MaskLaneAt(closer1, j)) {
+                if (vecCore::Get(closer1, j)) {
                   VECGEOM_ASSERT(count < VECGEOM_MAXFACETS);
                   boxsafetypairs[count] = HybridManager2::BoxIdDistancePair_t(nodeToDaughters[nodeindex + i][j],
-                                                                              vecCore::LaneAt(safetytoboxsqr, j));
+                                                                              vecCore::Get(safetytoboxsqr, j));
                   count++;
                 }
               }
@@ -129,13 +129,13 @@ public:
           ABBoxImplementation::ABBoxSafetyRangeSqr(boxes_v[index], boxes_v[index + 1], pointfloat, distmaxsqr);
       // Find minimum of distmaxsqr
       for (size_t i = 0; i < kVS; ++i) {
-        Precision distmaxsqr_s = vecCore::LaneAt(distmaxsqr, i);
+        Precision distmaxsqr_s = vecCore::Get(distmaxsqr, i);
         if (distmaxsqr_s < upper_squared_limit) upper_squared_limit = distmaxsqr_s;
       }
       auto hit = safetytonodesqr < ABBoxManager<Precision>::Real_s(upper_squared_limit);
       if (!vecCore::MaskEmpty(hit)) {
         for (size_t i = 0; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(hit, i)) {
+          if (vecCore::Get(hit, i)) {
             Float_v safetytoboxsqr = ABBoxImplementation::ABBoxSafetyRangeSqr(
                 boxes_v[index + 2 * (i + 1)], boxes_v[index + 2 * (i + 1) + 1], pointfloat, distmaxsqr);
 
@@ -143,11 +143,11 @@ public:
             if (!vecCore::MaskEmpty(hit1)) {
               // loop bounding boxes in the cluster
               for (size_t j = 0; j < kVS; ++j) {
-                if (vecCore::MaskLaneAt(hit1, j)) {
+                if (vecCore::Get(hit1, j)) {
                   VECGEOM_ASSERT(count < VECGEOM_MAXFACETS);
                   hitlist[count]         = HybridManager2::BoxIdDistancePair_t(nodeToDaughters[nodeindex + i][j],
-                                                                               vecCore::LaneAt(safetytoboxsqr, j));
-                  Precision distmaxsqr_s = vecCore::LaneAt(distmaxsqr, j);
+                                                                               vecCore::Get(safetytoboxsqr, j));
+                  Precision distmaxsqr_s = vecCore::Get(distmaxsqr, j);
                   // Reduce the upper limit
                   if (distmaxsqr_s < upper_squared_limit) upper_squared_limit = distmaxsqr_s;
                   count++;

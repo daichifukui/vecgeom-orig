@@ -23,9 +23,7 @@
 #include <VecGeom/base/Global.h>
 #include <VecGeom/base/Vector3D.h>
 #include <VecGeom/base/Vector2D.h>
-#ifndef VECCORE_CUDA
 #include <VecGeom/volumes/TessellatedSection.h>
-#endif
 
 // ------------------------------------------------------------------
 // Hybrid precompute switch:
@@ -477,9 +475,7 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
   Vector3D<T> fG1[4];   ///< D - C  (generator at j,    z=+2Dz)
 #endif
 
-#ifndef VECCORE_CUDA
-  TessellatedSection<T> *fTslHelper = nullptr; ///< SIMD helper using tessellated clusters for the planar case
-#endif
+  TessellatedSection<T> *fTslHelper = nullptr; ///< Section helper for the planar case
 
   GenTrapStruct() = default;
 
@@ -507,7 +503,8 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
    *  - Orientation fix to ensure clockwise order in XY
    *  - Robust validation: no crossing opposite segments; convex quads
    *  - Per-face classification: planar vs twisted; plane or twist coefficients
-   *  - Optional TessellatedSection build for pure planar case (host only)
+   *  - Optional TessellatedSection build for pure planar case; GPU copies wrap
+   *    the same scalar facet data without rebuilding the helper on device.
    *  - AABB computation
    *
    * \return true on success; validation failures are guarded by VECGEOM_VALIDATE
@@ -617,7 +614,8 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
     // fSurfaceShell.Initialize(fVertices, fDz);
 
 #ifndef VECCORE_CUDA
-    //  Create the tessellated helper if the faces are planar (host-side acceleration)
+    // Create the planar helper on host; CopyToGpu preserves this dispatch by
+    // copying the scalar facet buffer and constructing a device wrapper.
     if (IsPlanar()) {
       fTslHelper = new TessellatedSection<T>(4, -fDz, fDz);
       fTslHelper->AddQuadrilateralFacet(fVertices[0], fVertices[4], fVertices[5], fVertices[1]);

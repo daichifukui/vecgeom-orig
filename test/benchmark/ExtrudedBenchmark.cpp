@@ -83,6 +83,8 @@ int main(int argc, char *argv[])
   tester.SetPointCount(npoints);
   tester.SetToInBias(0.8);
   tester.SetPoolMultiplier(1);
+  // Tessellated BVH safety is single precision; allow host/CUDA float rounding drift.
+  if (tsl) tester.SetSafetyTolerance(kToleranceDist<float>);
   delete[] x;
   delete[] y;
 

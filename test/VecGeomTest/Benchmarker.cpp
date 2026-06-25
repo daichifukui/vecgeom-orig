@@ -34,7 +34,7 @@ Benchmarker::Benchmarker() : Benchmarker(NULL) {}
 Benchmarker::Benchmarker(VPlacedVolume const *const world, bool benchmarkTop)
     : fPointCount(1024), fPoolMultiplier(1), fRepetitions(1024), fMeasurementCount(1), fVerbosity(1), fToInBias(0.8),
       fInsideBias(0.5), fPointPool(NULL), fDirectionPool(NULL), fStepMax(NULL), fTolerance(kTolerance),
-      fBenchmarkTop(benchmarkTop)
+      fSafetyTolerance(kTolerance), fBenchmarkTop(benchmarkTop)
 #ifdef VECGEOM_ROOT
       ,
       fOkToRunROOT(true)
@@ -372,15 +372,16 @@ int Benchmarker::CompareSafeties(SOA3D<Precision> *points, SOA3D<Precision> *dir
         mismatchOutput << specialized[i] << " / " << unspecialized[i];
       }
       if (!(specialized[i] == kInfLength && unspecialized[i] == kInfLength) &&
-          std::fabs(specialized[i] - unspecialized[i]) > kTolerance) {
+          std::fabs(specialized[i] - unspecialized[i]) > fSafetyTolerance) {
         mismatch = true;
-        better &= specialized[i] >= unspecialized[i] - kTolerance;
+        better &= specialized[i] >= unspecialized[i] - fSafetyTolerance;
       }
 #ifdef VECGEOM_ROOT
       if (fOkToRunROOT) {
-        if (std::fabs(specialized[i] - root[i]) > kTolerance && !(specialized[i] == kInfLength && root[i] == 1e30)) {
+        if (std::fabs(specialized[i] - root[i]) > fSafetyTolerance &&
+            !(specialized[i] == kInfLength && root[i] == 1e30)) {
           // mismatch = true;
-          better &= specialized[i] >= root[i] - kTolerance;
+          better &= specialized[i] >= root[i] - fSafetyTolerance;
         }
         if (fVerbosity > 2) mismatchOutput << " / " << root[i];
       }
@@ -388,20 +389,20 @@ int Benchmarker::CompareSafeties(SOA3D<Precision> *points, SOA3D<Precision> *dir
 #ifdef VECGEOM_GEANT4
       if (fOkToRunG4) {
         if (geant4) {
-          if (std::fabs(specialized[i] - geant4[i]) > kTolerance &&
+          if (std::fabs(specialized[i] - geant4[i]) > fSafetyTolerance &&
               !(specialized[i] == kInfLength && geant4[i] == ::kInfinity)) {
             //  mismatch = true;
-            better &= specialized[i] >= geant4[i] - kTolerance;
+            better &= specialized[i] >= geant4[i] - fSafetyTolerance;
           }
           if (fVerbosity > 2) mismatchOutput << " / " << geant4[i];
         }
       }
 #endif
 #ifdef VECGEOM_ENABLE_CUDA
-      if (std::fabs(specialized[i] - cuda[i]) > kTolerance &&
+      if (std::fabs(specialized[i] - cuda[i]) > fSafetyTolerance &&
           !(specialized[i] == kInfLength && cuda[i] == kInfLength)) {
         mismatch = true;
-        better &= specialized[i] >= cuda[i] - kTolerance;
+        better &= specialized[i] >= cuda[i] - fSafetyTolerance;
       }
       if (fVerbosity > 2) mismatchOutput << " / " << cuda[i];
 #endif
@@ -470,12 +471,13 @@ int Benchmarker::CheckSafetiesOnBoundary(SOA3D<Precision> *points, SOA3D<Precisi
         mismatchOutput << specialized[i] << " / " << unspecialized[i];
       }
       if (!(specialized[i] == kInfLength && unspecialized[i] == kInfLength) &&
-          std::fabs(specialized[i] - unspecialized[i]) > kTolerance) {
+          std::fabs(specialized[i] - unspecialized[i]) > fSafetyTolerance) {
         mismatch = true;
       }
 #ifdef VECGEOM_ROOT
       if (fOkToRunROOT) {
-        if (std::fabs(specialized[i] - root[i]) > kTolerance && !(specialized[i] == kInfLength && root[i] == 1e30)) {
+        if (std::fabs(specialized[i] - root[i]) > fSafetyTolerance &&
+            !(specialized[i] == kInfLength && root[i] == 1e30)) {
           // mismatch = true;
           // better &= specialized[i] >= root[i];
         }
@@ -485,7 +487,7 @@ int Benchmarker::CheckSafetiesOnBoundary(SOA3D<Precision> *points, SOA3D<Precisi
 #ifdef VECGEOM_GEANT4
       if (fOkToRunG4) {
         if (geant4) {
-          if (std::fabs(specialized[i] - geant4[i]) > kTolerance &&
+          if (std::fabs(specialized[i] - geant4[i]) > fSafetyTolerance &&
               !(specialized[i] == kInfLength && geant4[i] == ::kInfinity)) {
             // mismatch = true;
             // better &= specialized[i] >= geant4[i];
@@ -495,7 +497,7 @@ int Benchmarker::CheckSafetiesOnBoundary(SOA3D<Precision> *points, SOA3D<Precisi
       }
 #endif
 #ifdef VECGEOM_ENABLE_CUDA
-      if (std::fabs(specialized[i] - cuda[i]) > kTolerance &&
+      if (std::fabs(specialized[i] - cuda[i]) > fSafetyTolerance &&
           !(specialized[i] == kInfLength && cuda[i] == kInfLength)) {
         mismatch = true;
         // better &= specialized[i] >= cuda[i];

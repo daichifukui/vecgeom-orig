@@ -65,7 +65,7 @@ private:
     sign[1]       = invdirfloat.y() < 0;
     sign[2]       = invdirfloat.z() < 0;
     using Float_v = ABBoxManager<Precision>::Float_v;
-    using Bool_v  = vecCore::Mask_v<Float_v>;
+    using Bool_v  = vecCore::Mask<Float_v>;
     for (size_t box = 0; box < vecsize; ++box) {
       Float_v distance = ABBoxImplementation::IntersectCachedKernel2<Float_v, float>(
           &corners[2 * box], pfloat, invdirfloat, sign[0], sign[1], sign[2], 0, InfinityLength<float>());
@@ -76,10 +76,10 @@ private:
         // VecCore does not have firstOne() function; iterating from zero
         // consider putting a firstOne into vecCore or in VecGeom
         for (size_t i = 0; i < kVS; ++i) {
-          if (vecCore::MaskLaneAt(hit, i)) {
+          if (vecCore::Get(hit, i)) {
             VECGEOM_ASSERT(hitcount < VECGEOM_MAXDAUGHTERS);
             hitlist[hitcount] =
-                (ABBoxManager<Precision>::BoxIdDistancePair_t(box * kVS + i, vecCore::LaneAt(distance, i)));
+                (ABBoxManager<Precision>::BoxIdDistancePair_t(box * kVS + i, vecCore::Get(distance, i)));
             hitcount++;
           }
         }
