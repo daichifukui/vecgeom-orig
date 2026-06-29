@@ -88,6 +88,17 @@ bool testTorus()
   // Rtor="<<std::sqrt(1230.99*1230.99+1078.07*1078.07)<<std::endl;
   VECGEOM_ASSERT(cmsEECool3->Inside(Vec_t(1230.993171, 1078.075896, -2.947036)) == vecgeom::EInside::kInside);
 
+  Torus_t hgtdCoolingFluid("HGTD coolant torus regression", 0., 1.5, 840., 0., vecgeom::kTwoPi);
+  Vec_t hgtdPoint(-206.033436179085726, 814.772780111559882, 1.44022770625633711);
+  Vec_t hgtdDirection(0.784141950420071621, -0.620581325680648943, 0.000468836703701973085);
+  hgtdDirection = hgtdDirection.Unit();
+  VECGEOM_ASSERT(hgtdCoolingFluid.Inside(hgtdPoint) == vecgeom::EInside::kInside);
+  Dist = hgtdCoolingFluid.SafetyToOut(hgtdPoint);
+  VECGEOM_ASSERT(Dist > 0. && Dist < 1.e-6);
+  Dist = hgtdCoolingFluid.DistanceToOut(hgtdPoint, hgtdDirection);
+  VECGEOM_ASSERT(Dist > 1. && Dist < 1.1);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 1.0542877299938214));
+
   Vec_t p1t6(60.73813233071262, -27.28494547459707, 37.47827539879173);
 
   Vec_t vt6(0.3059312222729116, 0.8329513862588347, -0.461083588265824);

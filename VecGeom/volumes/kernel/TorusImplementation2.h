@@ -127,22 +127,25 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
   // special case when f is zero
   if (Abs(f) < T(1.e-5)) {
     delta = e * e - 4. * g;
-    if (delta < 0.) return 0;
-    delta = Sqrt(delta);
-    h     = 0.5 * (-e - delta);
-    if (h >= 0) {
-      h          = Sqrt(h);
-      x[ireal++] = -h - 0.25 * a;
-      x[ireal++] = h - 0.25 * a;
+    if (delta >= 0.) {
+      delta = Sqrt(delta);
+      h     = 0.5 * (-e - delta);
+      if (h >= 0) {
+        h          = Sqrt(h);
+        x[ireal++] = -h - 0.25 * a;
+        x[ireal++] = h - 0.25 * a;
+      }
+      h = 0.5 * (-e + delta);
+      if (h >= 0) {
+        h          = Sqrt(h);
+        x[ireal++] = -h - 0.25 * a;
+        x[ireal++] = h - 0.25 * a;
+      }
+      if (ireal > 0) {
+        Sort4(x);
+        return ireal;
+      }
     }
-    h = 0.5 * (-e + delta);
-    if (h >= 0) {
-      h          = Sqrt(h);
-      x[ireal++] = -h - 0.25 * a;
-      x[ireal++] = h - 0.25 * a;
-    }
-    Sort4(x);
-    return ireal;
   }
 
   if (Abs(g) < 1E-6) {
