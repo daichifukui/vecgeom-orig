@@ -218,6 +218,12 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Section sphere replay where the generated phi-plane grazing ray must not report both DistanceToIn and "
        "DistanceToOut as zero."},
 
+      // Torus2
+      {"torus2_hgtd_cooling_fluid_near_biquadratic_exit", "torus2_hgtd_cooling_fluid", "distance_to_out",
+       ShapeSampleCategory::kInside, Vec_t(-206.03343617908573, 814.77278011155988, 1.4402277062563371),
+       Vec_t(0.78414195042007162, -0.62058132568064894, 0.00046883670370197308), false, Vec_t(0., 0., 0.), 0.,
+       "HGTD coolant-torus ray where the near-biquadratic quartic shortcut must fall back to the generic solver."},
+
       // Boolean
       {"boolean_intersection_rotated_boxes_rotated_face_normal", "boolean_intersection_rotated_boxes", "normals",
        ShapeSampleCategory::kSurface, Vec_t(0.20710678118654757, -0.79289321881345243, 0.),

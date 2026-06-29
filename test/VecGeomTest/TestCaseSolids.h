@@ -246,6 +246,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"torus2_general", &MakeTorus2GeneralTestSolid, "TorusImplementation2",
        MakeFastContractSampling(10000, 65, 43, 4., 25.), MakeMediumContractSampling(100000, 65, 43, 4., 25.), {},
        false, false, kSecondOrderTolerance},
+      {"torus2_hgtd_cooling_fluid", &MakeTorus2HGTDCoolingFluidTestSolid, "TorusImplementation2",
+       MakeFastContractSampling(10000, 89, 67, 4., 25.), MakeMediumContractSampling(100000, 89, 67, 4., 25.), {},
+       false, false, kSecondOrderTolerance},
 
       // Polyhedron
       {"polyhedron_phi_section", &MakePolyhedronPhiSectionTestSolid, "PolyhedronImplementation",

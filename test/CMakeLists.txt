@@ -448,6 +448,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   sphere_narrow_phi
   sphere_section
   tessellated_orb
+  torus2_hgtd_cooling_fluid
   tube_fullphi
   )
 
