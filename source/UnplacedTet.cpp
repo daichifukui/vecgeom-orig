@@ -9,9 +9,27 @@
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedTet.h"
 #include "VecGeom/base/RNG.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include <stdio.h>
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+#ifndef VECCORE_CUDA
+namespace {
+
+/// Add the exact tetrahedron as one convex envelope piece.
+void AddTetEnvelope(BoundingEnvelope &envelope, Vector3D<Precision> const *vertices)
+{
+  constexpr int face_counts[]    = {3, 3, 3, 3};
+  constexpr int face_indices[]   = {0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2};
+  constexpr int face_index_count = sizeof(face_indices) / sizeof(face_indices[0]);
+  envelope.AddLocalConvexPolyhedron(vertices, 4, face_indices, face_index_count, face_counts, 4);
+}
+
+} // namespace
+#endif
 
 VECCORE_ATT_HOST_DEVICE
 UnplacedTet::UnplacedTet()
@@ -47,6 +65,16 @@ void UnplacedTet::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) c
     aMax.z() = Max(aMax.z(), fTet.fVertex[i].z());
   }
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedTet::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                  Precision &min, Precision &max) const
+{
+  BoundingEnvelope envelope;
+  AddTetEnvelope(envelope, fTet.fVertex);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedTet::SamplePointOnSurface() const
 {

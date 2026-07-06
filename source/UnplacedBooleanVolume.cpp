@@ -208,6 +208,7 @@ void CollectHalfSpacePlanes(VPlacedVolume const *placed, std::vector<HalfSpacePl
   }
 }
 
+/// Check whether a bounding box is finite enough to support half-space clipping.
 bool ExtentIsFinite(Vector3D<Precision> const &lower, Vector3D<Precision> const &upper)
 {
   for (int i = 0; i < 3; ++i) {
@@ -623,6 +624,20 @@ void TransformedExtent(VPlacedVolume const *pvol, Vector3D<Precision> &aMin, Vec
   aMax.z() = maxz;
 }
 
+#ifndef VECCORE_CUDA
+namespace {
+
+/// Query a Boolean operand while preserving VecGeom's local-to-mother transform convention.
+bool CalculateBooleanOperandExtent(VPlacedVolume const *operand, Axis axis, VoxelLimits const &limits,
+                                   Transformation3D const &transform, Precision &min, Precision &max)
+{
+  Transformation3D operand_transform = *operand->GetTransformation() * transform;
+  return operand->GetUnplacedVolume()->CalculateExtent(axis, limits, operand_transform, min, max);
+}
+
+} // namespace
+#endif
+
 template <>
 VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kSubtraction>::Extent(Vector3D<Precision> &aMin,
                                                                          Vector3D<Precision> &aMax) const
@@ -660,6 +675,53 @@ VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kIntersection>::Extent(Vector
   aMax = Vector3D<Precision>(Min(maxLeft.x(), maxRight.x()), Min(maxLeft.y(), maxRight.y()),
                              Min(maxLeft.z(), maxRight.z()));
 }
+
+#ifndef VECCORE_CUDA
+template <>
+bool UnplacedBooleanVolume<kSubtraction>::CalculateExtent(Axis axis, VoxelLimits const &limits,
+                                                          Transformation3D const &transform, Precision &min,
+                                                          Precision &max) const
+{
+  // Subtraction cannot enlarge A, matching Geant4's Boolean extent policy.
+  return CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min, max);
+}
+
+template <>
+bool UnplacedBooleanVolume<kUnion>::CalculateExtent(Axis axis, VoxelLimits const &limits,
+                                                    Transformation3D const &transform, Precision &min,
+                                                    Precision &max) const
+{
+  Precision min_left = 0., max_left = 0., min_right = 0., max_right = 0.;
+  const bool touches_left =
+      CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min_left, max_left);
+  const bool touches_right =
+      CalculateBooleanOperandExtent(fBoolean.fRightVolume, axis, limits, transform, min_right, max_right);
+  if (!touches_left && !touches_right) return false;
+
+  min = touches_left ? min_left : min_right;
+  max = touches_left ? max_left : max_right;
+  if (touches_left && touches_right) {
+    min = Min(min_left, min_right);
+    max = Max(max_left, max_right);
+  }
+  return true;
+}
+
+template <>
+bool UnplacedBooleanVolume<kIntersection>::CalculateExtent(Axis axis, VoxelLimits const &limits,
+                                                           Transformation3D const &transform, Precision &min,
+                                                           Precision &max) const
+{
+  Precision min_left = 0., max_left = 0., min_right = 0., max_right = 0.;
+  if (!CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min_left, max_left)) return false;
+  if (!CalculateBooleanOperandExtent(fBoolean.fRightVolume, axis, limits, transform, min_right, max_right))
+    return false;
+
+  min = Max(min_left, min_right);
+  max = Min(max_left, max_right);
+  return max >= min;
+}
+#endif
 
 template <>
 VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kSubtraction>::Normal(Vector3D<Precision> const &point,

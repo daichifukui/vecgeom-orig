@@ -8,11 +8,55 @@
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedGenericPolycone.h"
 #include "VecGeom/base/RNG.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include <stdio.h>
 #include <cmath>
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+#ifndef VECCORE_CUDA
+namespace {
+
+/// Builds a conservative union of angular frustum cells from reduced sections.
+///
+/// GenericPolycone sections may contain several coaxial cone pieces. Each piece
+/// is already a section-local conical frustum, so the clipped extent can reuse
+/// BoundingEnvelope's circumscribed angular-cell envelope without consulting
+/// the original visualization contour.
+///
+/// @return True when at least one finite coaxial-cone envelope was added.
+bool AddGenericPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedGenericPolycone const &polycone)
+{
+  GenericPolyconeStruct<Precision> const &storage = polycone.GetStruct();
+  bool added_piece                                = false;
+  for (int section_index = 0; section_index < storage.GetNSections(); ++section_index) {
+    GenericPolyconeSection const &section              = storage.GetSection(section_index);
+    CoaxialConesStruct<Precision> const *coaxial_cones = section.fCoaxialCones;
+    if (coaxial_cones == nullptr) continue;
+
+    const Precision dz = Abs(coaxial_cones->fDz);
+    if (dz <= kTolerance) continue;
+    const Precision z1 = section.fShift - dz;
+    const Precision z2 = section.fShift + dz;
+
+    for (unsigned int cone_index = 0; cone_index < coaxial_cones->fConeStructVector.size(); ++cone_index) {
+      ConeStruct<Precision> const *cone = coaxial_cones->fConeStructVector[cone_index];
+      if (cone == nullptr) continue;
+      const Precision rmax1 = Max(cone->fRmax1, cone->fOriginalRmax1);
+      const Precision rmax2 = Max(cone->fRmax2, cone->fOriginalRmax2);
+      envelope.AddLocalConicalFrustum(cone->fRmin1, rmax1, cone->fRmin2, rmax2, z1, z2, polycone.GetSPhi(),
+                                      polycone.GetDPhi());
+      added_piece = true;
+    }
+  }
+  return added_piece;
+}
+
+} // namespace
+#endif
 
 /*
  * All the required Parametric Constructor
@@ -155,6 +199,17 @@ Vector3D<Precision> UnplacedGenericPolycone::SamplePointOnSurface() const
 
   return VUnplacedVolume::SamplePointOnSurface();
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedGenericPolycone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                              Precision &min, Precision &max) const
+{
+  BoundingEnvelope envelope;
+  if (!AddGenericPolyconeEnvelope(envelope, *this))
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedGenericPolycone::Print() const

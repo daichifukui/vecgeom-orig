@@ -132,6 +132,16 @@ void UnplacedTessellated::Close()
   fTessellatedRuntime.InitFrom(fTessellated);
 }
 
+#ifndef VECCORE_CUDA
+bool UnplacedTessellated::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                          Precision &min, Precision &max) const
+{
+  // Geant4's production Tessellated CalculateExtent clips the full mesh bounding box;
+  // keep the same conservative policy rather than using the disabled facet loop.
+  return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
+
 Vector3D<Precision> UnplacedTessellated::SamplePointOnSurface() const
 {
   int surface  = ChooseSurface();

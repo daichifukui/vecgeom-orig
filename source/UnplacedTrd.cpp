@@ -8,6 +8,7 @@
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/UnplacedTrd.h"
 #include "VecGeom/volumes/SpecializedTrd.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 #include "VecGeom/base/RNG.h"
 #ifdef VECGEOM_ROOT
@@ -128,6 +129,26 @@ SolidMesh *UnplacedTrd::CreateMesh3D(Transformation3D const &trans, size_t nSegm
   sm->AddPolygon(4, {3, 7, 4, 0}, true);
 
   return sm;
+}
+
+bool UnplacedTrd::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                  Precision &min, Precision &max) const
+{
+  const Vector3D<Precision> lower[] = {
+      Vector3D<Precision>(-fTrd.fDX1, -fTrd.fDY1, -fTrd.fDZ),
+      Vector3D<Precision>(fTrd.fDX1, -fTrd.fDY1, -fTrd.fDZ),
+      Vector3D<Precision>(fTrd.fDX1, fTrd.fDY1, -fTrd.fDZ),
+      Vector3D<Precision>(-fTrd.fDX1, fTrd.fDY1, -fTrd.fDZ),
+  };
+  const Vector3D<Precision> upper[] = {
+      Vector3D<Precision>(-fTrd.fDX2, -fTrd.fDY2, fTrd.fDZ),
+      Vector3D<Precision>(fTrd.fDX2, -fTrd.fDY2, fTrd.fDZ),
+      Vector3D<Precision>(fTrd.fDX2, fTrd.fDY2, fTrd.fDZ),
+      Vector3D<Precision>(-fTrd.fDX2, fTrd.fDY2, fTrd.fDZ),
+  };
+  BoundingEnvelope envelope;
+  envelope.AddLocalPrism(lower, 4, upper, 4);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif
 

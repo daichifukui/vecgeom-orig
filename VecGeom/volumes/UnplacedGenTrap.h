@@ -180,6 +180,16 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
+
+  /// @brief Calculate a conservative clipped extent using the GenericTrap prism envelope.
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the transformed GenericTrap envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE

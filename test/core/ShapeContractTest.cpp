@@ -48,6 +48,7 @@ enum class ShapeContractTestFamily {
   kDistanceToIn,
   kSafeties,
   kHitConsistency,
+  kClippedExtent,
   kManualEdgeCases,
   kAll
 };
@@ -138,6 +139,11 @@ struct ShapeHitConsistencyOutcome {
   vecgeom::test::ShapeCheckResult result;
 };
 
+struct ShapeClippedExtentOutcome {
+  vecgeom::test::ShapeClippedExtentCheckSummary summary;
+  vecgeom::test::ShapeCheckResult result;
+};
+
 // Translate enum selections back into the stable user-facing CLI spellings.
 const char *TierLabel(ShapeContractTier tier)
 {
@@ -182,6 +188,8 @@ const char *TestFamilyLabel(ShapeContractTestFamily family)
     return "safeties";
   case ShapeContractTestFamily::kHitConsistency:
     return "hit_consistency";
+  case ShapeContractTestFamily::kClippedExtent:
+    return "clipped_extent";
   case ShapeContractTestFamily::kManualEdgeCases:
     return "manual_edge_cases";
   case ShapeContractTestFamily::kAll:
@@ -221,6 +229,10 @@ const char *TestFamilyDescription(ShapeContractTier tier, ShapeContractTestFamil
     return tier == ShapeContractTier::kFast ? "Fast shape hit-consistency test"
                                             : (tier == ShapeContractTier::kMedium ? "Medium shape hit-consistency test"
                                                                                   : "Slow shape hit-consistency test");
+  case ShapeContractTestFamily::kClippedExtent:
+    return tier == ShapeContractTier::kFast ? "Fast shape clipped-extent test"
+                                            : (tier == ShapeContractTier::kMedium ? "Medium shape clipped-extent test"
+                                                                                  : "Slow shape clipped-extent test");
   case ShapeContractTestFamily::kManualEdgeCases:
     return "Manual shape edge-case test";
   case ShapeContractTestFamily::kAll:
@@ -240,12 +252,14 @@ ShapeContractTestFamily ParseTestFamilySelection(const std::string &family_name)
   if (family_name == "distance_to_in") return ShapeContractTestFamily::kDistanceToIn;
   if (family_name == "safeties") return ShapeContractTestFamily::kSafeties;
   if (family_name == "hit_consistency") return ShapeContractTestFamily::kHitConsistency;
+  if (family_name == "clipped_extent") return ShapeContractTestFamily::kClippedExtent;
   if (family_name == "manual_edge_cases") return ShapeContractTestFamily::kManualEdgeCases;
   if (family_name == "all") return ShapeContractTestFamily::kAll;
   VECGEOM_VALIDATE(false, << "Unknown shape contract test family '" << family_name
                           << "'. Use -test_family contracts, -test_family normals, -test_family surface, "
                           << "-test_family distance_to_out, -test_family distance_to_in, -test_family safeties, "
-                          << "-test_family hit_consistency, -test_family manual_edge_cases, or -test_family all.");
+                          << "-test_family hit_consistency, -test_family clipped_extent, "
+                          << "-test_family manual_edge_cases, or -test_family all.");
   return ShapeContractTestFamily::kContracts;
 }
 
@@ -287,7 +301,7 @@ std::string JoinConfiguredFamilyNames()
 std::string JoinConfiguredTestFamilyNames()
 {
   return "contracts, normals, surface, distance_to_out, distance_to_in, safeties, hit_consistency, "
-         "manual_edge_cases, all";
+         "clipped_extent, manual_edge_cases, all";
 }
 
 bool IsManualGrazingEntryMethod(const std::string &method) { return method == "grazing_entry"; }
@@ -316,22 +330,22 @@ void PrintUsage(const char *argv0)
   std::cout
       << "Tiered shape contract, normal, and manual edge-case checks for the configured reusable test solids.\n\n";
   std::cout << "Usage:\n";
-  std::cout
-      << "  " << argv0
-      << " [-tier <fast|medium|slow>] "
-         "[-test_family "
-         "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|manual_edge_cases|all>] "
-         "[-case_name <name|all>] [-family <name|all>]\n"
-      << "             [-npoints <count>] [-seed <seed>] [-stream_id <id>] [-replay_index <index>]\n"
-      << "             [-benchmark] [-benchmark_repetitions <count>] [-benchmark_warmup <count>]\n"
-      << "             [-benchmark_target_calls <count>]\n"
-      << "             [-manual_case_name <name|all>] "
-         "[-manual_method "
-         "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|grazing_entry|"
-         "grazing_miss|surface_exit|finite_distance_to_out|all>]\n"
-      << "             [-manual_topology <inside|surface|edge|outside|all>]\n"
-      << "             [-grazing_tolerance <value>]\n"
-      << "             [-list_cases] [-list_families] [-list_test_families] [-list_manual_cases] [-help]\n\n";
+  std::cout << "  " << argv0
+            << " [-tier <fast|medium|slow>] "
+               "[-test_family "
+               "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|clipped_extent|"
+               "manual_edge_cases|all>] "
+               "[-case_name <name|all>] [-family <name|all>]\n"
+            << "             [-npoints <count>] [-seed <seed>] [-stream_id <id>] [-replay_index <index>]\n"
+            << "             [-benchmark] [-benchmark_repetitions <count>] [-benchmark_warmup <count>]\n"
+            << "             [-benchmark_target_calls <count>]\n"
+            << "             [-manual_case_name <name|all>] "
+               "[-manual_method "
+               "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|clipped_extent|"
+               "grazing_entry|grazing_miss|surface_exit|finite_distance_to_out|all>]\n"
+            << "             [-manual_topology <inside|surface|edge|outside|all>]\n"
+            << "             [-grazing_tolerance <value>]\n"
+            << "             [-list_cases] [-list_families] [-list_test_families] [-list_manual_cases] [-help]\n\n";
   std::cout << "Behavior:\n";
   std::cout << "  With no options, runs the fast contracts family for every configured solid.\n";
   std::cout << "  Use -tier fast for the smaller smoke-style sampling profile.\n";
@@ -344,6 +358,7 @@ void PrintUsage(const char *argv0)
   std::cout << "  Use -test_family distance_to_in to run only the extracted outside entry-distance checks.\n";
   std::cout << "  Use -test_family safeties to run only the extracted safety-sphere checks.\n";
   std::cout << "  Use -test_family hit_consistency to run only the extracted propagated-hit consistency checks.\n";
+  std::cout << "  Use -test_family clipped_extent to run only clipped-extent coverage checks.\n";
   std::cout << "  Use -test_family manual_edge_cases to run curated hand-picked solid/ray reproductions.\n";
   std::cout << "  Use -test_family all to run every available helper family for the selected solid and tier.\n";
   std::cout << "  Use -family <name> to run all configured solids in one shape family.\n";
@@ -389,6 +404,7 @@ void PrintUsage(const char *argv0)
   std::cout << "  " << argv0 << " -tier fast -test_family distance_to_in -case_name box\n";
   std::cout << "  " << argv0 << " -tier fast -test_family safeties -case_name box\n";
   std::cout << "  " << argv0 << " -tier fast -test_family hit_consistency -case_name box\n";
+  std::cout << "  " << argv0 << " -tier fast -test_family clipped_extent -case_name box\n";
   std::cout << "  " << argv0
             << " -test_family manual_edge_cases -case_name box -manual_method surface -manual_topology surface\n";
   std::cout << "  " << argv0
@@ -579,7 +595,8 @@ void PrintDefaultRunSummary(const ShapeContractOptions &options)
                "for the heavier seeded tier, -tier slow for the nightly-style tier, -test_family normals, "
                "-test_family surface, "
                "-test_family distance_to_out, -test_family distance_to_in, -test_family safeties, "
-               "-test_family hit_consistency, -test_family manual_edge_cases, -test_family all, or -benchmark for "
+               "-test_family hit_consistency, -test_family clipped_extent, -test_family manual_edge_cases, "
+               "-test_family all, or -benchmark for "
                "hot-cache timing on the selected helper workloads."
                " Use grouped family "
                "execution, -list_cases to inspect the configured cases, or -list_families to inspect the available "
@@ -597,7 +614,8 @@ void ValidateManualMethodSelection(const std::string &manual_method)
   const auto parsed = ParseTestFamilySelection(manual_method);
   VECGEOM_VALIDATE(parsed != ShapeContractTestFamily::kManualEdgeCases && parsed != ShapeContractTestFamily::kAll,
                    << "Use -manual_method contracts, normals, surface, distance_to_out, distance_to_in, safeties, "
-                   << "hit_consistency, grazing_entry, grazing_miss, surface_exit, finite_distance_to_out, or all.");
+                   << "hit_consistency, clipped_extent, grazing_entry, grazing_miss, surface_exit, "
+                   << "finite_distance_to_out, or all.");
 }
 
 void ValidateManualTopologySelection(const std::string &manual_topology)
@@ -797,6 +815,13 @@ std::string MakeHowToDebugHint(const std::string &executable_path, const std::st
     out << " -grazing_tolerance " << grazing_tolerance;
   }
   out << " -replay_index " << context.sample_index << "\n";
+  if (test_family == ShapeContractTestFamily::kClippedExtent) {
+    out << "  replay_function: vecgeom::test::ReplayShapeClippedExtentSample\n";
+    out << "  evaluator_function: vecgeom::test::RunShapeClippedExtentChecks\n";
+    out << "  geometry_function: vecgeom::VUnplacedVolume::CalculateExtent\n";
+    out << "  support_function: vecgeom::VoxelLimits + transformed AABB fallback\n";
+    return out.str();
+  }
   out << "  replay_function: " << vecgeom::test::ShapeContractReplayFunctionName(context) << "\n";
   out << "  evaluator_function: " << vecgeom::test::ShapeContractEvaluatorFunctionName(context) << "\n";
   out << "  geometry_function: " << vecgeom::test::ShapeContractGeometryFunctionName(context) << "\n";
@@ -956,6 +981,18 @@ public:
     return fHitConsistencyOutcome;
   }
 
+  const ShapeClippedExtentOutcome &ClippedExtentOutcome()
+  {
+    if (!fClippedExtentOutcomeReady) {
+      auto view = vecgeom::test::MakeShapeContractSampleView(Samples());
+      vecgeom::test::ShapeContractViolationSink sink(fClippedExtentOutcome.result, ViolationDisplayLimit(fTier));
+      fClippedExtentOutcome.summary =
+          vecgeom::test::RunShapeClippedExtentChecks(fShape.get(), view, fSolidTolerance, sink);
+      fClippedExtentOutcomeReady = true;
+    }
+    return fClippedExtentOutcome;
+  }
+
 private:
   void EnsureSamples()
   {
@@ -984,6 +1021,7 @@ private:
   ShapeDistanceToInOutcome fDistanceToInOutcome;
   ShapeSafetyOutcome fSafetyOutcome;
   ShapeHitConsistencyOutcome fHitConsistencyOutcome;
+  ShapeClippedExtentOutcome fClippedExtentOutcome;
   bool fSamplesReady               = false;
   bool fContractOutcomeReady       = false;
   bool fNormalOutcomeReady         = false;
@@ -992,6 +1030,7 @@ private:
   bool fDistanceToInOutcomeReady   = false;
   bool fSafetyOutcomeReady         = false;
   bool fHitConsistencyOutcomeReady = false;
+  bool fClippedExtentOutcomeReady  = false;
 };
 
 struct ShapeBenchmarkSlice {
@@ -1114,6 +1153,9 @@ std::vector<ShapeBenchmarkWorkload> BuildBenchmarkWorkloadsForFamily(
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kDistanceToIn, outside_samples);
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kSafetyToIn, outside_samples);
     break;
+  case ShapeContractTestFamily::kClippedExtent:
+    VECGEOM_VALIDATE(false, << "clipped_extent is a construction-time validation family, not a benchmark family.");
+    break;
   case ShapeContractTestFamily::kAll:
     add_contracts();
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kNormal, surface_samples);
@@ -1163,6 +1205,9 @@ std::vector<ShapeBenchmarkWorkload> BuildReplayBenchmarkWorkloads(ShapeContractT
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kDistanceToOut, replay_sample);
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kSafetyToIn, replay_sample);
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kSafetyToOut, replay_sample);
+    break;
+  case ShapeContractTestFamily::kClippedExtent:
+    VECGEOM_VALIDATE(false, << "clipped_extent replay is not benchmarked.");
     break;
   case ShapeContractTestFamily::kAll:
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kInside, replay_sample);
@@ -1874,6 +1919,20 @@ void ValidateManualEdgeCase(const vecgeom::test::ManualEdgeCase &manual_case, co
                 << vecgeom::test::DescribeShapeHitConsistencyRayReplay(replay) << std::endl;
     break;
   }
+  case ShapeContractTestFamily::kClippedExtent: {
+    auto replay = vecgeom::test::ReplayShapeClippedExtentSample(shape.get(), view, sample_index, solid_tolerance);
+    if (!ManualReplayPassed(replay)) {
+      VECGEOM_VALIDATE(false, << "Manual edge case '" << manual_case.name << "' for solid '"
+                              << manual_case.solid_case_name << "' failed.\n"
+                              << DescribeManualEdgeCase(manual_case) << "\n"
+                              << vecgeom::test::DescribeShapeClippedExtentReplay(replay)
+                              << MakeManualEdgeCaseDebugHint(executable_path, tier, manual_case, grazing_tolerance));
+    }
+    if (verbose_on_success)
+      std::cout << DescribeManualEdgeCase(manual_case) << "\n"
+                << vecgeom::test::DescribeShapeClippedExtentReplay(replay) << std::endl;
+    break;
+  }
   case ShapeContractTestFamily::kManualEdgeCases:
   case ShapeContractTestFamily::kAll:
     VECGEOM_VALIDATE(false, << "Manual edge case '" << manual_case.name << "' has unsupported target family '"
@@ -2025,6 +2084,19 @@ void ReplayHitConsistencySample(ShapeContractExecutionCache &cache, const ShapeC
   auto replay = vecgeom::test::ReplayShapeHitConsistencySample(cache.Shape(), view, options.replay_index,
                                                                cache.SolidTolerance(), MakeDistanceToOutCaller());
   std::cout << vecgeom::test::DescribeShapeHitConsistencyRayReplay(replay) << std::endl;
+}
+
+void ReplayClippedExtentSample(ShapeContractExecutionCache &cache, const ShapeContractOptions &options)
+{
+  auto view = vecgeom::test::MakeShapeContractSampleView(cache.Samples());
+
+  VECGEOM_VALIDATE(options.replay_index >= 0 && options.replay_index < view.TotalPoints(),
+                   << "Replay index " << options.replay_index << " is outside [0, " << view.TotalPoints()
+                   << ") for solid '" << cache.SolidCase().name << "'.");
+
+  auto replay =
+      vecgeom::test::ReplayShapeClippedExtentSample(cache.Shape(), view, options.replay_index, cache.SolidTolerance());
+  std::cout << vecgeom::test::DescribeShapeClippedExtentReplay(replay) << std::endl;
 }
 
 void ValidateContractsFamily(ShapeContractExecutionCache &cache, const std::string &executable_path)
@@ -2207,6 +2279,35 @@ void ValidateHitConsistencyFamily(ShapeContractExecutionCache &cache, const std:
   }
 }
 
+void ValidateClippedExtentFamily(ShapeContractExecutionCache &cache, const std::string &executable_path)
+{
+  auto const &outcome    = cache.ClippedExtentOutcome();
+  auto const &solid_case = cache.SolidCase();
+  auto const &config     = cache.Config();
+  const auto tier        = cache.Tier();
+
+  VECGEOM_VALIDATE(outcome.summary.Passed() && outcome.result.CountErrors() == 0,
+                   << TestFamilyDescription(tier, ShapeContractTestFamily::kClippedExtent) << " '" << solid_case.name
+                   << "' failed." << " seed=" << config.seed << " stream_id=" << config.stream_id
+                   << " npoints=" << config.max_points << " limits_checked=" << outcome.summary.limits_checked
+                   << " oracle_points_checked=" << outcome.summary.oracle_points_checked << " sampled_empty_limits="
+                   << outcome.summary.sampled_empty_limits << " errors=" << outcome.result.CountErrors()
+                   << vecgeom::test::DescribeShapeCheckResult(outcome.result)
+                   << MakeHowToDebugHint(executable_path, solid_case.name, outcome.result, config, solid_case, tier,
+                                         ShapeContractTestFamily::kClippedExtent, cache.GrazingTolerance()));
+
+  VECGEOM_ASSERT(outcome.result.CountErrors() == 0);
+
+  if (tier != ShapeContractTier::kFast) {
+    std::cout << TestFamilyDescription(tier, ShapeContractTestFamily::kClippedExtent) << " '" << solid_case.name
+              << "' passed" << " seed=" << config.seed << " stream_id=" << config.stream_id
+              << " npoints=" << config.max_points << " limits_checked=" << outcome.summary.limits_checked
+              << " oracle_points_checked=" << outcome.summary.oracle_points_checked
+              << " sampled_empty_limits=" << outcome.summary.sampled_empty_limits
+              << " fingerprint=" << cache.Fingerprint() << std::endl;
+  }
+}
+
 // Dispatch one sampled solid through the requested helper family, reusing a
 // single execution cache when `-test_family all` groups several families
 // together for the same solid/tier invocation.
@@ -2237,6 +2338,9 @@ void ValidateSelectedFamilies(const vecgeom::test::TestCaseSolid &solid_case, co
   case ShapeContractTestFamily::kHitConsistency:
     ValidateHitConsistencyFamily(cache, executable_path);
     break;
+  case ShapeContractTestFamily::kClippedExtent:
+    ValidateClippedExtentFamily(cache, executable_path);
+    break;
   case ShapeContractTestFamily::kManualEdgeCases:
     VECGEOM_VALIDATE(false, << "manual_edge_cases should be handled before sampled family dispatch.");
     break;
@@ -2248,6 +2352,7 @@ void ValidateSelectedFamilies(const vecgeom::test::TestCaseSolid &solid_case, co
     ValidateDistanceToInFamily(cache, executable_path);
     ValidateSafetyFamily(cache, executable_path);
     ValidateHitConsistencyFamily(cache, executable_path);
+    ValidateClippedExtentFamily(cache, executable_path);
     break;
   }
 }
@@ -2278,6 +2383,9 @@ void ReplaySelectedFamily(const vecgeom::test::TestCaseSolid &solid_case, const 
     break;
   case ShapeContractTestFamily::kHitConsistency:
     ReplayHitConsistencySample(cache, options);
+    break;
+  case ShapeContractTestFamily::kClippedExtent:
+    ReplayClippedExtentSample(cache, options);
     break;
   case ShapeContractTestFamily::kManualEdgeCases:
     VECGEOM_VALIDATE(false, << "manual_edge_cases do not use -replay_index. Rerun the selected manual case instead.");

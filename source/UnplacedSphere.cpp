@@ -7,6 +7,7 @@
 #include "VecGeom/volumes/PlacedOrb.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/UnplacedImplAs.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 #include "VecGeom/volumes/SpecializedSphere.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
@@ -158,6 +159,20 @@ void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax
     aMin.y() = temp < aMin.y() ? temp : aMin.y();
   }
   return;
+}
+#endif
+
+#ifndef VECCORE_CUDA
+bool UnplacedSphere::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                     Precision &min, Precision &max) const
+{
+  if (GetOuterRadius() <= kTolerance || !IsFullPhiSphere() || !IsFullThetaSphere()) {
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  }
+
+  BoundingEnvelope envelope;
+  envelope.AddLocalSphere(GetOuterRadius());
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif
 

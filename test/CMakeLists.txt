@@ -207,6 +207,7 @@ set(TEST_EXECUTABLES_CORE
   core/RNGTest.cpp
   core/SafetyEstimatorTest.cpp
   core/ShapeCheckResultTest.cpp
+  core/ClippedExtentTest.cpp
   core/ShapeContractDeterministicTest.cpp
   core/ShapeSampleSetTest.cpp
   core/ContainerTest.cpp
@@ -457,13 +458,13 @@ set(SHAPE_CONTRACT_CTEST_TIERS ${VECGEOM_SHAPE_CONTRACT_CTEST_TIER})
 
 foreach(SHAPE_CONTRACT_CTEST_TIER_NAME ${SHAPE_CONTRACT_CTEST_TIERS})
   if(SHAPE_CONTRACT_CTEST_TIER_NAME STREQUAL "fast")
-    set(SHAPE_CONTRACT_CASE_LABELS "fast;contracts;normals;surface;distance_to_out;distance_to_in;safeties;hit_consistency")
+    set(SHAPE_CONTRACT_CASE_LABELS "fast;contracts;normals;surface;distance_to_out;distance_to_in;safeties;hit_consistency;clipped_extent")
     set(SHAPE_CONTRACT_MANUAL_LABELS "fast;manual_edge_cases")
   elseif(SHAPE_CONTRACT_CTEST_TIER_NAME STREQUAL "medium")
-    set(SHAPE_CONTRACT_CASE_LABELS "medium;contracts;normals;surface;distance_to_out;distance_to_in;safeties;hit_consistency;seeded")
+    set(SHAPE_CONTRACT_CASE_LABELS "medium;contracts;normals;surface;distance_to_out;distance_to_in;safeties;hit_consistency;clipped_extent;seeded")
     set(SHAPE_CONTRACT_MANUAL_LABELS "medium;manual_edge_cases")
   elseif(SHAPE_CONTRACT_CTEST_TIER_NAME STREQUAL "slow")
-    set(SHAPE_CONTRACT_CASE_LABELS "slow;contracts;normals;surface;distance_to_out;distance_to_in;safeties;hit_consistency;seeded")
+    set(SHAPE_CONTRACT_CASE_LABELS "slow;contracts;normals;surface;distance_to_out;distance_to_in;safeties;hit_consistency;clipped_extent;seeded")
     set(SHAPE_CONTRACT_MANUAL_LABELS "slow;manual_edge_cases")
   endif()
 

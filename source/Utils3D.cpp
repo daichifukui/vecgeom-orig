@@ -2,6 +2,7 @@
 /// \file Utils3D.cpp
 /// \author Andrei Gheata (andrei.gheata@cern.ch)
 
+#include "VecGeom/base/Triangulation.h"
 #include "VecGeom/base/Utils3D.h"
 
 namespace vecgeom {
@@ -132,30 +133,14 @@ bool Polygon::isPointInsideTriangle(const Vec_t &p, size_t i0, size_t i1, size_t
 
 void Polygon::TriangulatePolygon(vector_t<Polygon> &polys) const
 {
-
-  vector_t<size_t> ind = fInd;
-
-  for (size_t i0 = 0, i1 = 1, i2 = 2; ind.size() > 2;) {
-
-    while (!isConvexVertex(ind[i0], ind[i1], ind[i2]))
-      i0++, i1++, i2 = (i2 + 1) % ind.size();
-
-    // (*fVert)[ind[i1]] is a convex vertex
-    bool pointInsideTriangle = false;
-    for (size_t j = 0; j < ind.size(); j++) {
-      if (j != i0 && j != i1 && j != i2 && isPointInsideTriangle((*fVert)[ind[j]], ind[i0], ind[i1], ind[i2])) {
-        pointInsideTriangle = true;
-        i0++, i1++, i2 = (i2 + 1) % ind.size();
-        break;
-      }
-    }
-
-    if (!pointInsideTriangle) {
-      polys.push_back({3, (*fVert), {ind[i0], ind[i1], ind[i2]}, true});
-      ind.erase(ind.begin() + i1);
-      i0 = 0, i1 = 1, i2 = 2;
-    }
-  }
+  const bool triangulated = TriangulateEarClipping(
+      fInd.size(), polys,
+      [this](size_t i0, size_t i1, size_t i2) { return Polygon{3, (*fVert), {fInd[i0], fInd[i1], fInd[i2]}, true}; },
+      [this](size_t i0, size_t i1, size_t i2) { return isConvexVertex(fInd[i0], fInd[i1], fInd[i2]); },
+      [this](size_t i0, size_t i1, size_t i2, size_t index) {
+        return isPointInsideTriangle((*fVert)[fInd[index]], fInd[i0], fInd[i1], fInd[i2]);
+      });
+  VECGEOM_VALIDATE(triangulated, << "Triangulation failed");
 }
 
 bool Line::IsPointOnLine(const Vec_t &p)

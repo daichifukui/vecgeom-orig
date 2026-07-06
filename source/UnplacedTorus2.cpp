@@ -86,6 +86,22 @@ SolidMesh *UnplacedTorus2::CreateMesh3D(Transformation3D const &trans, size_t nS
 #endif
 
 #ifndef VECCORE_CUDA
+bool UnplacedTorus2::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                     Precision &min, Precision &max) const
+{
+  const Precision router = rtor() + rmax() + kTolerance;
+  if (rmax() <= kTolerance || router <= kTolerance || dphi() <= 0.)
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  // Use the same conservative tube model as Extent(), rebuilt from current
+  // parameters, and reuse Tube's annular phi-sector clipped extent.
+  const Precision rinner = Max(0., rtor() - rmax() - kTolerance);
+  GenericUnplacedTube bounding_tube(rinner, router, rmax(), sphi(), dphi());
+  return bounding_tube.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
+
+#ifndef VECCORE_CUDA
 VPlacedVolume *UnplacedTorus2::SpecializedVolume(LogicalVolume const *const volume,
                                                  Transformation3D const *const transformation,
                                                  VPlacedVolume *const placement) const

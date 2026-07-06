@@ -123,6 +123,25 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &, Vector3D<Precision> &) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent from an elliptical envelope.
+  ///
+  /// @details
+  /// The ellipsoid is covered by a full-phi elliptical cylinder over the
+  /// existing z-cut interval. This matches the local z bounds from `Extent()`
+  /// while replacing the x/y box with a circumscribed elliptical envelope that
+  /// rejects corner voxel limits outside the curved cross-section.
+  ///
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative ellipsoid envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   Precision Capacity() const override { return fEllipsoid.fCubicVolume; }
 
   Precision SurfaceArea() const override { return fEllipsoid.fSurfaceArea; }

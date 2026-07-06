@@ -122,6 +122,18 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent by combining operand extents.
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Boolean local-to-mother transform.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative Boolean result intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   Vector3D<Precision> SamplePointOnSurface() const override;
 
   std::string GetEntityType() const { return "BooleanVolume"; }

@@ -869,6 +869,17 @@ struct ShapeHitConsistencyCheckSummary {
   bool Passed() const { return inside_hits_passed && outside_hits_passed; }
 };
 
+struct ShapeClippedExtentCheckSummary {
+  int limits_checked        = 0;
+  int oracle_points_checked = 0;
+  int sampled_empty_limits  = 0;
+  bool axis_results_passed  = true;
+  bool bounds_passed        = true;
+  bool coverage_passed      = true;
+
+  bool Passed() const { return axis_results_passed && bounds_passed && coverage_passed; }
+};
+
 struct ShapeDistanceToOutRayReplay {
   ShapeCheckContext context;
   Vec_t point;
@@ -947,6 +958,19 @@ struct ShapeHitConsistencyRayReplay {
   vecgeom::EnumInside exit_inside_result = vecgeom::EnumInside::kOutside;
   Precision exit_safety_to_in            = 0.;
   Precision exit_safety_to_out           = 0.;
+  std::vector<ShapeContractFailure> failures;
+
+  bool Passed() const { return failures.empty(); }
+};
+
+struct ShapeClippedExtentReplay {
+  ShapeCheckContext context;
+  Vec_t point;
+  vecgeom::EnumInside point_inside_result = vecgeom::EnumInside::kOutside;
+  VoxelLimits limits;
+  bool axis_result[3] = {false, false, false};
+  ClippedBox returned_box;
+  ClippedBox fallback_box;
   std::vector<ShapeContractFailure> failures;
 
   bool Passed() const { return failures.empty(); }
@@ -1250,6 +1274,62 @@ inline std::string DescribeShapeHitConsistencyRayReplay(const ShapeHitConsistenc
     out << "\n- " << FormatShapeCheckContext(failure.context);
     if (!failure.contract_label.empty()) out << "\n  contract: " << failure.contract_label;
     out << "\n  debug_hint: " << DescribeShapeContractDebugHint(failure.context);
+    out << "\n  message: " << failure.message;
+    out << "\n  observed_distance: " << failure.distance;
+  }
+  return out.str();
+}
+
+inline std::string FormatVoxelLimits(const VoxelLimits &limits)
+{
+  std::ostringstream out;
+  out << std::setprecision(17);
+  out << "{";
+  for (int axis = 0; axis < 3; ++axis) {
+    if (axis != 0) out << " ";
+    const Axis clipped_axis = AxisFromIndex(axis);
+    out << AxisName(clipped_axis) << "=";
+    if (limits.IsLimited(clipped_axis)) {
+      out << "(" << limits.Min(clipped_axis) << "," << limits.Max(clipped_axis) << ")";
+    } else {
+      out << "(-,-)";
+    }
+  }
+  out << "}";
+  if (limits.IsEmpty()) out << " empty";
+  return out.str();
+}
+
+inline std::string FormatClippedBox(const ClippedBox &box)
+{
+  std::ostringstream out;
+  out << std::setprecision(17);
+  if (!box.exists) return "empty";
+  out << "min=" << FormatVec(box.min) << " max=" << FormatVec(box.max);
+  return out.str();
+}
+
+inline std::string DescribeShapeClippedExtentReplay(const ShapeClippedExtentReplay &replay)
+{
+  std::ostringstream out;
+  out << "Replaying " << FormatShapeCheckContext(replay.context) << "\n";
+  out << "point=" << FormatVec(replay.point) << "\n";
+  out << "Inside(point)=" << InsideLabel(replay.point_inside_result) << "\n";
+  out << "voxel_limits=" << FormatVoxelLimits(replay.limits) << "\n";
+  out << "axis_results=(" << (replay.axis_result[0] ? "true" : "false") << ", "
+      << (replay.axis_result[1] ? "true" : "false") << ", " << (replay.axis_result[2] ? "true" : "false") << ")\n";
+  out << "returned_box=" << FormatClippedBox(replay.returned_box) << "\n";
+  out << "fallback_box=" << FormatClippedBox(replay.fallback_box) << "\n";
+
+  if (replay.failures.empty()) {
+    out << "failing_contracts=none";
+    return out.str();
+  }
+
+  out << "failing_contracts:";
+  for (auto const &failure : replay.failures) {
+    out << "\n- " << FormatShapeCheckContext(failure.context);
+    if (!failure.contract_label.empty()) out << "\n  contract: " << failure.contract_label;
     out << "\n  message: " << failure.message;
     out << "\n  observed_distance: " << failure.distance;
   }
@@ -3131,6 +3211,313 @@ ShapeSurfaceCheckSummary RunShapeSurfaceChecks(
   summary.shallow_passed             = (summary.score & shallow_mask) == 0;
   summary.tangential_material_passed = (summary.score & (std::uint64_t(1) << kSurfaceTangentContinuation)) == 0;
   return summary;
+}
+
+template <typename ImplT>
+ClippedBox ShapeClippedExtentFallbackBox(ImplT const *volume)
+{
+  Vector3D<Precision> local_min, local_max;
+  volume->GetUnplacedVolume()->Extent(local_min, local_max);
+  return TransformLocalAABBToMother(local_min, local_max, *volume->GetTransformation());
+}
+
+inline Precision ShapeClippedExtentHalfWidth(ClippedBox const &fallback_box, Axis axis)
+{
+  const int index        = AxisIndex(axis);
+  const Precision extent = fallback_box.max[index] - fallback_box.min[index];
+  const Precision scaled = static_cast<Precision>(0.025) * extent;
+  return scaled > static_cast<Precision>(10.) * kAABBPadding ? scaled : static_cast<Precision>(10.) * kAABBPadding;
+}
+
+inline void AppendAxisSlab(std::vector<VoxelLimits> &limits, Axis axis, Precision min, Precision max)
+{
+  VoxelLimits slab;
+  slab.AddLimit(axis, min, max);
+  if (!slab.IsEmpty()) limits.push_back(slab);
+}
+
+inline void AppendPointCenteredLimits(std::vector<VoxelLimits> &limits, ClippedBox const &fallback_box,
+                                      Vec_t const &point)
+{
+  for (int axis = 0; axis < 3; ++axis) {
+    const Axis clipped_axis = AxisFromIndex(axis);
+    const Precision half    = ShapeClippedExtentHalfWidth(fallback_box, clipped_axis);
+    AppendAxisSlab(limits, clipped_axis, point[axis] - half, point[axis] + half);
+  }
+
+  const Axis pairs[3][2] = {{Axis::kX, Axis::kY}, {Axis::kY, Axis::kZ}, {Axis::kX, Axis::kZ}};
+  for (auto const &pair : pairs) {
+    VoxelLimits voxel;
+    for (Axis clipped_axis : pair) {
+      const int index      = AxisIndex(clipped_axis);
+      const Precision half = ShapeClippedExtentHalfWidth(fallback_box, clipped_axis);
+      voxel.AddLimit(clipped_axis, point[index] - half, point[index] + half);
+    }
+    if (!voxel.IsEmpty()) limits.push_back(voxel);
+  }
+
+  VoxelLimits voxel3d;
+  for (int axis = 0; axis < 3; ++axis) {
+    const Axis clipped_axis = AxisFromIndex(axis);
+    const Precision half    = ShapeClippedExtentHalfWidth(fallback_box, clipped_axis);
+    voxel3d.AddLimit(clipped_axis, point[axis] - half, point[axis] + half);
+  }
+  if (!voxel3d.IsEmpty()) limits.push_back(voxel3d);
+}
+
+inline VoxelLimits MakeShapeClippedExtentPointVoxel(ClippedBox const &fallback_box, Vec_t const &point)
+{
+  VoxelLimits voxel;
+  for (int axis = 0; axis < 3; ++axis) {
+    const Axis clipped_axis = AxisFromIndex(axis);
+    const Precision half    = ShapeClippedExtentHalfWidth(fallback_box, clipped_axis);
+    voxel.AddLimit(clipped_axis, point[axis] - half, point[axis] + half);
+  }
+  return voxel;
+}
+
+inline std::vector<VoxelLimits> MakeShapeClippedExtentLimits(const ShapeContractSampleView &samples,
+                                                             ClippedBox const &fallback_box)
+{
+  std::vector<VoxelLimits> limits;
+  limits.reserve(32);
+  limits.emplace_back();
+
+  const Vec_t center = static_cast<Precision>(0.5) * (fallback_box.min + fallback_box.max);
+  AppendPointCenteredLimits(limits, fallback_box, center);
+
+  for (int axis = 0; axis < 3; ++axis) {
+    const Axis clipped_axis = AxisFromIndex(axis);
+    const Precision width   = ShapeClippedExtentHalfWidth(fallback_box, clipped_axis);
+    AppendAxisSlab(limits, clipped_axis, fallback_box.max[axis] + width, fallback_box.max[axis] + 3. * width);
+  }
+
+  int added_sample_points       = 0;
+  const int sample_ranges[2][2] = {
+      {samples.offset_inside, samples.offset_inside + samples.max_points_inside},
+      {samples.offset_surface, samples.offset_surface + samples.max_points_surface + samples.max_points_edge}};
+  for (auto const &range : sample_ranges) {
+    for (int sample_index = range[0]; sample_index < range[1] && added_sample_points < 4; ++sample_index) {
+      AppendPointCenteredLimits(limits, fallback_box, samples.Point(sample_index));
+      ++added_sample_points;
+    }
+  }
+
+  return limits;
+}
+
+inline std::vector<Vec_t> MakeShapeClippedExtentVoxelProbePoints(ClippedBox fallback_box, VoxelLimits const &limits)
+{
+  std::vector<Vec_t> points;
+  if (!IntersectBoxWithLimits(fallback_box, limits)) return points;
+  const Precision fractions[] = {0.25, 0.5, 0.75};
+  points.reserve(27);
+  for (Precision fx : fractions) {
+    for (Precision fy : fractions) {
+      for (Precision fz : fractions) {
+        Vec_t point(fallback_box.min.x() + fx * (fallback_box.max.x() - fallback_box.min.x()),
+                    fallback_box.min.y() + fy * (fallback_box.max.y() - fallback_box.min.y()),
+                    fallback_box.min.z() + fz * (fallback_box.max.z() - fallback_box.min.z()));
+        points.push_back(point);
+      }
+    }
+  }
+  return points;
+}
+
+template <typename ImplT>
+bool QueryShapeClippedExtentBox(ImplT const *volume, VoxelLimits const &limits, ClippedBox &box, bool axis_result[3])
+{
+  Precision min_values[3] = {0., 0., 0.};
+  Precision max_values[3] = {0., 0., 0.};
+  for (int axis = 0; axis < 3; ++axis) {
+    axis_result[axis] = volume->GetUnplacedVolume()->CalculateExtent(
+        AxisFromIndex(axis), limits, *volume->GetTransformation(), min_values[axis], max_values[axis]);
+  }
+
+  box = ClippedBox();
+  if (!(axis_result[0] && axis_result[1] && axis_result[2])) return false;
+  box.exists = true;
+  box.min.Set(min_values[0], min_values[1], min_values[2]);
+  box.max.Set(max_values[0], max_values[1], max_values[2]);
+  return true;
+}
+
+inline bool ShapeClippedExtentAxisResultsConsistent(bool axis_result[3])
+{
+  return axis_result[0] == axis_result[1] && axis_result[0] == axis_result[2];
+}
+
+inline void RecordShapeClippedExtentFailure(ShapeContractViolationSink &sink, ShapeClippedExtentCheckSummary &summary,
+                                            bool ShapeClippedExtentCheckSummary::*flag,
+                                            ShapeCheckContext const &context, Vec_t const &point,
+                                            std::string const &message)
+{
+  summary.*flag = false;
+  sink.Record(message, point, Vec_t(0., 0., 0.), 0., context);
+}
+
+inline void CheckShapeClippedExtentBounds(ClippedBox const &box, VoxelLimits const &limits,
+                                          ShapeContractViolationSink &sink, ShapeClippedExtentCheckSummary &summary,
+                                          ShapeCheckContext const &context, Vec_t const &point)
+{
+  if (!box.exists) return;
+  for (int axis = 0; axis < 3; ++axis) {
+    if (!(std::isfinite(static_cast<double>(box.min[axis])) && std::isfinite(static_cast<double>(box.max[axis])) &&
+          box.min[axis] <= box.max[axis])) {
+      std::ostringstream message;
+      message << "clipped_extent returned non-finite or unordered bounds returned_box=" << FormatClippedBox(box)
+              << " limits=" << FormatVoxelLimits(limits);
+      RecordShapeClippedExtentFailure(sink, summary, &ShapeClippedExtentCheckSummary::bounds_passed, context, point,
+                                      message.str());
+      return;
+    }
+    const Axis clipped_axis = AxisFromIndex(axis);
+    if (!limits.IsLimited(clipped_axis)) continue;
+    const Precision limit_margin = kTolerance;
+    if (box.min[axis] < limits.Min(clipped_axis) - limit_margin ||
+        box.max[axis] > limits.Max(clipped_axis) + limit_margin) {
+      std::ostringstream message;
+      message << "clipped_extent exceeded limited axis " << AxisName(clipped_axis)
+              << " returned_box=" << FormatClippedBox(box) << " limits=" << FormatVoxelLimits(limits);
+      RecordShapeClippedExtentFailure(sink, summary, &ShapeClippedExtentCheckSummary::bounds_passed, context, point,
+                                      message.str());
+      return;
+    }
+  }
+}
+
+inline void CheckShapeClippedExtentOraclePoint(ClippedBox const &box, bool has_extent, VoxelLimits const &limits,
+                                               Vec_t const &point, ShapeCheckContext const &context,
+                                               ShapeContractViolationSink &sink,
+                                               ShapeClippedExtentCheckSummary &summary)
+{
+  ++summary.oracle_points_checked;
+  if (!has_extent) {
+    std::ostringstream message;
+    message << "clipped_extent returned false for a voxel containing an oracle point" << " point=" << FormatVec(point)
+            << " limits=" << FormatVoxelLimits(limits);
+    RecordShapeClippedExtentFailure(sink, summary, &ShapeClippedExtentCheckSummary::coverage_passed, context, point,
+                                    message.str());
+    return;
+  }
+  if (!box.Contains(point, kAABBPadding)) {
+    std::ostringstream message;
+    message << "clipped_extent under-covered an oracle point" << " point=" << FormatVec(point)
+            << " returned_box=" << FormatClippedBox(box) << " limits=" << FormatVoxelLimits(limits);
+    RecordShapeClippedExtentFailure(sink, summary, &ShapeClippedExtentCheckSummary::coverage_passed, context, point,
+                                    message.str());
+  }
+}
+
+template <typename ImplT>
+ShapeClippedExtentCheckSummary RunShapeClippedExtentChecks(ImplT const *volume, const ShapeContractSampleView &samples,
+                                                           Precision solid_tolerance, ShapeContractViolationSink &sink)
+{
+  ShapeClippedExtentCheckSummary summary;
+  const ClippedBox fallback_box = ShapeClippedExtentFallbackBox(volume);
+  const auto limits_list        = MakeShapeClippedExtentLimits(samples, fallback_box);
+  const auto *unplaced          = volume->GetUnplacedVolume();
+  const auto *transform         = volume->GetTransformation();
+
+  for (auto const &limits : limits_list) {
+    ++summary.limits_checked;
+    bool axis_result[3] = {false, false, false};
+    ClippedBox returned_box;
+    const bool has_extent = QueryShapeClippedExtentBox(volume, limits, returned_box, axis_result);
+    const Vec_t center =
+        fallback_box.exists ? static_cast<Precision>(0.5) * (fallback_box.min + fallback_box.max) : Vec_t(0., 0., 0.);
+    ShapeCheckContext limit_context;
+    limit_context.sample_index = -1;
+
+    if (!ShapeClippedExtentAxisResultsConsistent(axis_result)) {
+      std::ostringstream message;
+      message << "clipped_extent axis queries disagreed for one limits object" << " axis_results=(" << axis_result[0]
+              << "," << axis_result[1] << "," << axis_result[2] << ")" << " limits=" << FormatVoxelLimits(limits);
+      RecordShapeClippedExtentFailure(sink, summary, &ShapeClippedExtentCheckSummary::axis_results_passed,
+                                      limit_context, center, message.str());
+    }
+    CheckShapeClippedExtentBounds(returned_box, limits, sink, summary, limit_context, center);
+
+    const int oracle_before = summary.oracle_points_checked;
+    for (int i = 0; i < samples.max_points_inside; ++i) {
+      const int sample_index = samples.offset_inside + i;
+      const Vec_t &point     = samples.Point(sample_index);
+      if (!limits.Inside(point, solid_tolerance)) continue;
+      CheckShapeClippedExtentOraclePoint(returned_box, has_extent, limits, point,
+                                         MakeShapeCheckContext(samples, sample_index), sink, summary);
+    }
+    for (int i = 0; i < samples.max_points_surface + samples.max_points_edge; ++i) {
+      const int sample_index = samples.offset_surface + i;
+      const Vec_t &point     = samples.Point(sample_index);
+      if (!limits.Inside(point, solid_tolerance)) continue;
+      CheckShapeClippedExtentOraclePoint(returned_box, has_extent, limits, point,
+                                         MakeShapeCheckContext(samples, sample_index), sink, summary);
+    }
+
+    for (auto const &mother_point : MakeShapeClippedExtentVoxelProbePoints(fallback_box, limits)) {
+      const Vec_t local_point = transform->Transform(mother_point);
+      const auto local_inside = unplaced->Inside(local_point);
+      const bool real_oracle_inside =
+          local_inside == vecgeom::EnumInside::kInside || local_inside == vecgeom::EnumInside::kSurface;
+      if (!real_oracle_inside) continue;
+      ShapeCheckContext context;
+      context.sample_group =
+          local_inside == vecgeom::EnumInside::kInside ? ShapeSampleCategory::kInside : ShapeSampleCategory::kSurface;
+      CheckShapeClippedExtentOraclePoint(returned_box, has_extent, limits, mother_point, context, sink, summary);
+    }
+
+    if (summary.oracle_points_checked == oracle_before && !has_extent) ++summary.sampled_empty_limits;
+  }
+
+  return summary;
+}
+
+template <typename ImplT>
+ShapeClippedExtentReplay ReplayShapeClippedExtentSample(ImplT const *volume, const ShapeContractSampleView &samples,
+                                                        int sample_index, Precision solid_tolerance)
+{
+  ShapeClippedExtentReplay replay;
+  replay.context             = MakeShapeCheckContext(samples, sample_index);
+  replay.point               = samples.Point(sample_index);
+  replay.fallback_box        = ShapeClippedExtentFallbackBox(volume);
+  replay.limits              = MakeShapeClippedExtentPointVoxel(replay.fallback_box, replay.point);
+  replay.point_inside_result = volume->Inside(replay.point);
+  const bool has_extent = QueryShapeClippedExtentBox(volume, replay.limits, replay.returned_box, replay.axis_result);
+
+  auto record_failure = [&](const std::string &message) {
+    replay.failures.push_back({replay.context, "clipped_extent", message, 0.});
+  };
+
+  if (!ShapeClippedExtentAxisResultsConsistent(replay.axis_result)) {
+    std::ostringstream message;
+    message << "axis queries disagreed limits=" << FormatVoxelLimits(replay.limits);
+    record_failure(message.str());
+  }
+  if (has_extent) {
+    for (int axis = 0; axis < 3; ++axis) {
+      if (!(std::isfinite(static_cast<double>(replay.returned_box.min[axis])) &&
+            std::isfinite(static_cast<double>(replay.returned_box.max[axis])) &&
+            replay.returned_box.min[axis] <= replay.returned_box.max[axis])) {
+        record_failure("returned non-finite or unordered bounds");
+        break;
+      }
+    }
+  }
+  const bool oracle_point = replay.point_inside_result == vecgeom::EnumInside::kInside ||
+                            replay.point_inside_result == vecgeom::EnumInside::kSurface ||
+                            (replay.context.sample_group == ShapeSampleCategory::kInside ||
+                             replay.context.sample_group == ShapeSampleCategory::kSurface ||
+                             replay.context.sample_group == ShapeSampleCategory::kEdge);
+  if (oracle_point && replay.limits.Inside(replay.point, solid_tolerance)) {
+    if (!has_extent) {
+      record_failure("returned false for a voxel containing the replay oracle point");
+    } else if (!replay.returned_box.Contains(replay.point, kAABBPadding)) {
+      record_failure("returned box under-covers the replay oracle point");
+    }
+  }
+
+  return replay;
 }
 
 template <typename ImplT, typename DistanceToOutCaller>

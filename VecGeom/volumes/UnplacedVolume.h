@@ -15,6 +15,7 @@
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
+#include "VecGeom/volumes/utilities/ClippedExtent.h"
 #include <string>
 #include <ostream>
 
@@ -194,6 +195,27 @@ public:
    */
   VECCORE_ATT_HOST_DEVICE
   virtual void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const = 0;
+
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped mother-frame extent interval.
+  ///
+  /// @details
+  /// The default host-only implementation transforms the ordinary local
+  /// `Extent()` AABB to the mother frame using the same padding policy as the
+  /// current AABB path, then intersects it with `limits`. Solid overrides may
+  /// return tighter conservative intervals. Returning false means the
+  /// implementation guarantees that its conservative envelope does not
+  /// intersect the limits.
+  ///
+  /// @param axis Axis to project in the mother frame.
+  /// @param limits Mother-frame clipping limits.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when an overlap exists.
+  /// @param[out] max Upper extent along `axis` when an overlap exists.
+  /// @return True when the conservative envelope intersects `limits`.
+  virtual bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                               Precision &max) const;
+#endif
 
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE

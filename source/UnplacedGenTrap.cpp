@@ -10,10 +10,43 @@
 #include "VecGeom/volumes/SpecializedGenTrap.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+#ifndef VECCORE_CUDA
+namespace {
+
+/// Add the conservative GenericTrap prism envelope used by the clipped extent path.
+void AddGenTrapEnvelope(BoundingEnvelope &envelope, Vector3D<Precision> const *vertices)
+{
+  Vector3D<Precision> lower[8];
+  Vector3D<Precision> upper[8];
+
+  for (int i = 0; i < 4; ++i) {
+    lower[2 * i] = vertices[i];
+    upper[2 * i] = vertices[i + 4];
+  }
+
+  // Match the G4GenericTrap extent envelope: choose the side diagonal from the
+  // relative orientation of the lower and upper base edges.
+  for (int side = 0; side < 4; ++side) {
+    const int corner               = 2 * side;
+    const int next_corner          = (corner + 2) % 8;
+    const auto lower_edge          = lower[next_corner] - lower[corner];
+    const auto upper_edge          = upper[next_corner] - upper[corner];
+    const bool split_to_next_lower = lower_edge.CrossZ(upper_edge) < 0.;
+    lower[corner + 1]              = split_to_next_lower ? lower[next_corner] : lower[corner];
+    upper[corner + 1]              = split_to_next_lower ? upper[corner] : upper[next_corner];
+  }
+
+  envelope.AddLocalPrism(lower, 8, upper, 8);
+}
+
+} // namespace
+#endif
 
 //______________________________________________________________________________
 Vector3D<Precision> UnplacedGenTrap::SamplePointOnSurface() const
@@ -242,6 +275,14 @@ SolidMesh *UnplacedGenTrap::CreateMesh3D(Transformation3D const &trans, size_t n
   }
 
   return sm;
+}
+
+bool UnplacedGenTrap::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                      Precision &min, Precision &max) const
+{
+  BoundingEnvelope envelope;
+  AddGenTrapEnvelope(envelope, fGenTrap.fVertices);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif
 

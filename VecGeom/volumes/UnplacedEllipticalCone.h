@@ -109,6 +109,25 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &, Vector3D<Precision> &) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent from an elliptical frustum envelope.
+  ///
+  /// @details
+  /// The clipped cone is covered by a full-phi circumscribed elliptical frustum
+  /// between the lower and upper z cuts. This follows the same 48-step
+  /// tangent-polygon envelope idea used by `G4EllipticalCone`, and is tighter
+  /// than the transformed local AABB for x/y corner voxel limits.
+  ///
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative elliptical-cone envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   Precision Capacity() const override { return fEllipticalCone.fCubicVolume; }
 
   Precision SurfaceArea() const override { return fEllipticalCone.fSurfaceArea; }

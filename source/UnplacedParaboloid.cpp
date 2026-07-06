@@ -9,6 +9,9 @@
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedParaboloid.h"
 #include "VecGeom/base/RNG.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include <stdio.h>
 
 namespace vecgeom {
@@ -74,6 +77,23 @@ void UnplacedParaboloid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &
   aMin.z() = -fParaboloid.fDz;
   aMax.z() = fParaboloid.fDz;
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedParaboloid::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                         Precision &min, Precision &max) const
+{
+  const Precision rmax = Max(GetRlo(), GetRhi());
+  if (rmax <= kTolerance || GetDz() <= kTolerance)
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  // A full circular cylinder encloses the paraboloid for all z. It is not a
+  // parabolic side envelope, but it conservatively rejects transformed AABB
+  // corner voxels without introducing z subdivision here.
+  BoundingEnvelope envelope;
+  envelope.AddLocalConicalFrustum(0., rmax, 0., rmax, -GetDz(), GetDz(), 0., kTwoPi);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedParaboloid::SamplePointOnSurface() const
 {

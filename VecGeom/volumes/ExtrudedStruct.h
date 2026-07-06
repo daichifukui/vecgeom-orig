@@ -5,7 +5,9 @@
 #define VECGEOM_EXTRUDED_STRUCT_H
 
 #include "VecGeom/base/Config.h"
+#include "VecGeom/base/Triangulation.h"
 
+#include "VecGeom/volumes/PlanarPolygonUtilities.h"
 #include "VecGeom/volumes/PolygonalShell.h"
 #include "VecGeom/volumes/TessellatedSection.h"
 #include "VecGeom/volumes/TessellatedStruct.h"
@@ -51,46 +53,12 @@ class ExtrudedStruct {
   template <typename Facets_t>
   void TriangulatePolygon(Facets_t &facets) const
   {
-    const size_t nvertices = GetNVertices();
-    vector_t<size_t> vtx;
-    for (size_t i = 0; i < nvertices; ++i)
-      vtx.push_back(i);
-
-    size_t i1 = 0;
-    size_t i2 = 1;
-    size_t i3 = 2;
-
-    while (vtx.size() > 2) {
-      size_t counter = 0;
-      while (!IsConvexSide(vtx[i1], vtx[i2], vtx[i3])) {
-        i1 = (i1 + 1) % vtx.size();
-        i2 = (i2 + 1) % vtx.size();
-        i3 = (i3 + 1) % vtx.size();
-        counter++;
-        VECGEOM_VALIDATE(counter < nvertices, << "Triangulation failed");
-        (void)counter; // silence unused variable warnings in release builds
-      }
-
-      bool good = true;
-      for (auto i : vtx) {
-        if (i == vtx[i1] || i == vtx[i2] || i == vtx[i3]) continue;
-        if (IsPointInside(vtx[i1], vtx[i2], vtx[i3], i)) {
-          good = false;
-          i1   = (i1 + 1) % vtx.size();
-          i2   = (i2 + 1) % vtx.size();
-          i3   = (i3 + 1) % vtx.size();
-          break;
-        }
-      }
-
-      if (good) {
-        facets.push_back(FacetInd(vtx[i1], vtx[i2], vtx[i3]));
-        vtx.erase(vtx.begin() + i2);
-        i1 = 0;
-        i2 = 1;
-        i3 = 2;
-      }
-    }
+    const bool triangulated = TriangulateEarClipping(
+        GetNVertices(), facets, [](size_t i1, size_t i2, size_t i3) { return FacetInd(i1, i2, i3); },
+        [this](size_t i1, size_t i2, size_t i3) { return IsConvexSide(i1, i2, i3); },
+        [this](size_t i1, size_t i2, size_t i3, size_t index) { return IsPointInside(i1, i2, i3, index); });
+    VECGEOM_VALIDATE(triangulated, << "Triangulation failed");
+    (void)triangulated;
   }
 
 public:
@@ -361,77 +329,35 @@ public:
   VECGEOM_FORCE_INLINE
   bool IsSameLine(size_t i, size_t i1, size_t i2) const
   {
-    const Precision *x   = fPolygon.GetVertices().x();
-    const Precision *y   = fPolygon.GetVertices().y();
-    const Precision dx   = x[i2] - x[i1];
-    const Precision dy   = y[i2] - y[i1];
-    const Precision tol  = 0.5 * kTolerance;
-    const Precision tol2 = tol * tol;
-
-    const Precision len2 = dx * dx + dy * dy;
-    if (len2 <= tol2) {
-      const Precision px = x[i] - x[i1];
-      const Precision py = y[i] - y[i1];
-      return px * px + py * py <= tol2;
-    }
-
-    // Compare squared perpendicular distance without dividing by the segment length.
-    const Precision cross = dx * (y[i] - y[i1]) - dy * (x[i] - x[i1]);
-    return cross * cross <= len2 * tol2;
+    return PlanarPolygonUtilities::IsSameLine(fPolygon, i, i1, i2);
   }
 
   /** @brief Return true if point i is on the line through i1, i2 and lies between i1 and i2 */
   VECGEOM_FORCE_INLINE
   bool IsSameLineSegment(size_t i, size_t i1, size_t i2) const
   {
-    const Precision *x = fPolygon.GetVertices().x();
-    const Precision *y = fPolygon.GetVertices().y();
-    if (x[i] < std::min(x[i1], x[i2]) - kTolerance * 0.5 || x[i] > std::max(x[i1], x[i2]) + kTolerance * 0.5 ||
-        y[i] < std::min(y[i1], y[i2]) - kTolerance * 0.5 || y[i] > std::max(y[i1], y[i2]) + kTolerance * 0.5)
-      return false;
-
-    return IsSameLine(i, i1, i2);
+    return PlanarPolygonUtilities::IsSameLineSegment(fPolygon, i, i1, i2);
   }
 
   /** @brief Return true if i and j are on the same side of the line through i1, i2 */
   VECGEOM_FORCE_INLINE
   bool IsSameSide(size_t i, size_t j, size_t i1, size_t i2) const
   {
-    const Precision *x = fPolygon.GetVertices().x();
-    const Precision *y = fPolygon.GetVertices().y();
-
-    return ((x[i] - x[i1]) * (y[i2] - y[i1]) - (x[i2] - x[i1]) * (y[i] - y[i1])) *
-               ((x[j] - x[i1]) * (y[i2] - y[i1]) - (x[i2] - x[i1]) * (y[j] - y[i1])) >
-           0;
+    return PlanarPolygonUtilities::IsSameSide(fPolygon, i, j, i1, i2);
   }
 
   /** Return true if i is inside of triangle (i1, i2, i3) or on its edges, else returns false */
   VECGEOM_FORCE_INLINE
   bool IsPointInside(size_t i1, size_t i2, size_t i3, size_t i) const
   {
-    const Precision *x = fPolygon.GetVertices().x();
-    const Precision *y = fPolygon.GetVertices().y();
-
-    // Check extent first
-    if ((x[i] < x[i1] && x[i] < x[i2] && x[i] < x[i3]) || (x[i] > x[i1] && x[i] > x[i2] && x[i] > x[i3]) ||
-        (y[i] < y[i1] && y[i] < y[i2] && y[i] < y[i3]) || (y[i] > y[i1] && y[i] > y[i2] && y[i] > y[i3]))
-      return false;
-
-    bool inside = IsSameSide(i, i1, i2, i3) && IsSameSide(i, i2, i1, i3) && IsSameSide(i, i3, i1, i2);
-
-    bool onEdge = IsSameLineSegment(i, i1, i2) || IsSameLineSegment(i, i2, i3) || IsSameLineSegment(i, i3, i1);
-
-    return inside || onEdge;
+    return PlanarPolygonUtilities::IsPointInsideTriangle(fPolygon, i1, i2, i3, i);
   }
 
   /** @brief Check if the polygon segments (i0, i1) and (i1, i2) make a convex side */
   VECGEOM_FORCE_INLINE
   bool IsConvexSide(size_t i0, size_t i1, size_t i2) const
   {
-    const Precision *x = fPolygon.GetVertices().x();
-    const Precision *y = fPolygon.GetVertices().y();
-    Precision cross    = (x[i1] - x[i0]) * (y[i2] - y[i1]) - (x[i2] - x[i1]) * (y[i1] - y[i0]);
-    return cross < 0.;
+    return PlanarPolygonUtilities::IsConvexCorner(fPolygon, i0, i1, i2);
   }
 
   /** @brief Returns convexity of polygon */

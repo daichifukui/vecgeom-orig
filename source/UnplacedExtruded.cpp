@@ -2,18 +2,22 @@
 /// @author Mihaela Gheata (mihaela.gheata@cern.ch)
 
 #include "VecGeom/volumes/Tessellated.h"
+#include "VecGeom/base/Triangulation.h"
 #include "VecGeom/volumes/UnplacedExtruded.h"
 #include "VecGeom/volumes/UnplacedSExtruVolume.h"
+#include "VecGeom/volumes/PlanarPolygonUtilities.h"
 #include "VecGeom/volumes/SpecializedExtruded.h"
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 #include "VecGeom/base/RNG.h"
 
 #include "VecGeom/management/VolumeFactory.h"
+#include <array>
 #include <cstddef> // offsetof
 #include <vector>
 
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/UnplacedImplAs.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 
 #ifndef VECCORE_CUDA
@@ -42,6 +46,120 @@ BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n);
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifndef VECCORE_CUDA
+namespace {
+
+/// @brief Triangulate a PlanarPolygon with the extruded ear-clipping loop.
+template <typename TriangleList>
+bool TriangulatePlanarPolygon(PlanarPolygon const &polygon, TriangleList &triangles)
+{
+  return TriangulateEarClipping(
+      polygon.GetNVertices(), triangles,
+      [](size_t i1, size_t i2, size_t i3) { return std::array<size_t, 3>{{i1, i2, i3}}; },
+      [&polygon](size_t first, size_t second, size_t third) {
+        return PlanarPolygonUtilities::IsConvexCorner(polygon, first, second, third);
+      },
+      [&polygon](size_t first, size_t second, size_t third, size_t index) {
+        return PlanarPolygonUtilities::IsPointInsideTriangle(polygon, first, second, third, index);
+      });
+}
+
+/// @brief Map a base polygon vertex to one extrusion section.
+Vector3D<Precision> VertexAtSection(PlanarPolygon const &polygon, size_t vertex, XtruSection const &section)
+{
+  return section.fOrigin + section.fScale * PlanarPolygonUtilities::Vertex2D(polygon, vertex);
+}
+
+/// @brief Add triangular-prism envelope pieces for all adjacent section pairs.
+bool AddExtrudedPolygonEnvelope(BoundingEnvelope &envelope, PlanarPolygon const &polygon,
+                                std::vector<XtruSection> const &sections)
+{
+  if (polygon.GetNVertices() < 3 || sections.size() < 2) return false;
+
+  for (auto const &section : sections) {
+    if (section.fScale <= 0.) return false;
+  }
+
+  std::vector<std::array<size_t, 3>> triangles;
+  if (!TriangulatePlanarPolygon(polygon, triangles)) return false;
+
+  // Match Geant4's base-triangle decomposition, but add one prism per adjacent
+  // section pair so each lateral face follows the piecewise-linear extrusion.
+  bool added_piece = false;
+  for (auto const &triangle : triangles) {
+    for (size_t isect = 0; isect + 1 < sections.size(); ++isect) {
+      if (sections[isect + 1].fOrigin.z() < sections[isect].fOrigin.z()) return false;
+      if (sections[isect + 1].fOrigin.z() < sections[isect].fOrigin.z() + kTolerance) continue;
+
+      Vector3D<Precision> lower[3];
+      Vector3D<Precision> upper[3];
+      for (int vertex = 0; vertex < 3; ++vertex) {
+        lower[vertex] = VertexAtSection(polygon, triangle[vertex], sections[isect]);
+        upper[vertex] = VertexAtSection(polygon, triangle[vertex], sections[isect + 1]);
+      }
+      envelope.AddLocalPrism(lower, 3, upper, 3);
+      added_piece = true;
+    }
+  }
+  return added_piece;
+}
+
+/// @brief Add envelope pieces for ExtrudedStruct using its existing mesh triangulation.
+bool AddExtrudedStructEnvelope(BoundingEnvelope &envelope, ExtrudedStruct const &xtru)
+{
+  const size_t nvertices = xtru.GetNVertices();
+  const size_t nsections = xtru.GetNSections();
+  if (nvertices < 3 || nsections < 2) return false;
+
+  for (size_t isect = 0; isect < nsections; ++isect) {
+    if (xtru.GetSection(static_cast<int>(isect)).fScale <= 0.) return false;
+  }
+
+  const auto mesh_helper  = xtru.GetMeshHelper();
+  const size_t ntriangles = nvertices - 2;
+  bool added_piece        = false;
+  for (size_t itri = 0; itri < ntriangles; ++itri) {
+    size_t mesh_indices[3] = {};
+    mesh_helper.GetFacetVertices(itri, mesh_indices);
+    size_t triangle[3] = {mesh_indices[0] % nvertices, mesh_indices[1] % nvertices, mesh_indices[2] % nvertices};
+
+    for (size_t isect = 0; isect + 1 < nsections; ++isect) {
+      const auto lower_section = xtru.GetSection(static_cast<int>(isect));
+      const auto upper_section = xtru.GetSection(static_cast<int>(isect + 1));
+      if (upper_section.fOrigin.z() < lower_section.fOrigin.z()) return false;
+      if (upper_section.fOrigin.z() < lower_section.fOrigin.z() + kTolerance) continue;
+
+      Vector3D<Precision> lower[3];
+      Vector3D<Precision> upper[3];
+      for (int vertex = 0; vertex < 3; ++vertex) {
+        lower[vertex] = xtru.VertexToSection(triangle[vertex], isect);
+        upper[vertex] = xtru.VertexToSection(triangle[vertex], isect + 1);
+      }
+      envelope.AddLocalPrism(lower, 3, upper, 3);
+      added_piece = true;
+    }
+  }
+  return added_piece;
+}
+
+/// @brief Adapt a two-plane PolygonalShell to the section format used here.
+std::vector<XtruSection> MakeSExtruSections(PolygonalShell const &shell)
+{
+  std::vector<XtruSection> sections(2);
+  sections[0].fOrigin.Set(0., 0., shell.GetLowerZ());
+  sections[0].fScale = 1.;
+  sections[1].fOrigin.Set(0., 0., shell.GetUpperZ());
+  sections[1].fScale = 1.;
+  return sections;
+}
+
+/// @brief Add envelope pieces for a simple SExtru polygonal shell.
+bool AddPolygonShellEnvelope(BoundingEnvelope &envelope, PolygonalShell const &shell)
+{
+  return AddExtrudedPolygonEnvelope(envelope, shell.GetPolygon(), MakeSExtruSections(shell));
+}
+
+} // namespace
+
 #ifdef VECGEOM_ROOT
 TGeoShape const *UnplacedExtruded::ConvertToRoot(char const *label) const
 {
@@ -181,6 +299,34 @@ void UnplacedExtruded::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
     aMax = fXtru.fTslRuntimeHelper.fMaxExtent;
   }
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedExtruded::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                       Precision &min, Precision &max) const
+{
+  if (fXtru.fIsSxtru) {
+    BoundingEnvelope envelope;
+    if (!AddPolygonShellEnvelope(envelope, fXtru.fSxtruHelper))
+      return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return envelope.CalculateExtent(axis, limits, transform, min, max);
+  }
+
+  BoundingEnvelope envelope;
+  if (!AddExtrudedStructEnvelope(envelope, fXtru))
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+
+bool UnplacedSExtruVolume::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                           Precision &min, Precision &max) const
+{
+  BoundingEnvelope envelope;
+  if (!AddPolygonShellEnvelope(envelope, fPolyShell))
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Precision UnplacedExtruded::Capacity() const
 {

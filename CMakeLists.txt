@@ -707,6 +707,7 @@ set(VECGEOM_COMMON_SRCS
   source/UnplacedBooleanVolume.cpp
   source/PlacedBooleanVolume.cpp
   source/ABBoxManager.cpp
+  source/BoundingEnvelope.cpp
   source/HybridManager2.cpp
   source/FlatVoxelManager.cpp
   source/BVH.cpp

@@ -8,6 +8,7 @@
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/UnplacedTrd.h"
 #include "VecGeom/volumes/UnplacedParallelepiped.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/management/VolumeFactory.h"
@@ -335,6 +336,20 @@ void UnplacedTrapezoid::Extent(Vec3D &aMin, Vec3D &aMax) const
   extB     = Min(ext45, ext67);
   aMin.y() = Min(extA, extB);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedTrapezoid::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                        Precision &min, Precision &max) const
+{
+  TrapCorners corners;
+  FromParametersToCorners(corners);
+  const Vector3D<Precision> lower[] = {corners[0], corners[1], corners[3], corners[2]};
+  const Vector3D<Precision> upper[] = {corners[4], corners[5], corners[7], corners[6]};
+  BoundingEnvelope envelope;
+  envelope.AddLocalPrism(lower, 4, upper, 4);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedTrapezoid::SamplePointOnSurface() const
 {

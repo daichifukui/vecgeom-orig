@@ -184,6 +184,19 @@ public:
   VECGEOM_FORCE_INLINE
   void Extent(Vector3D<Precision> &min, Vector3D<Precision> &max) const override { GetBoundingTube().Extent(min, max); }
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent from the torus annular bounding tube.
+  /// @details Keeps the phi cut and central radial hole while over-covering the tube profile.
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative torus envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   Vector3D<Precision> SamplePointOnSurface() const override;
 
   virtual int MemorySize() const override { return sizeof(*this); }

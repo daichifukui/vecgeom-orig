@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedParallelepiped.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 #include "VecGeom/base/RNG.h"
 
@@ -86,6 +87,34 @@ void UnplacedParallelepiped::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
   aMin.Set(-dx, -dy, -dz);
   aMax.Set(dx, dy, dz);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedParallelepiped::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                             Precision &min, Precision &max) const
+{
+  const Precision dx                = fPara.fDimensions[0];
+  const Precision dy                = fPara.fDimensions[1];
+  const Precision dz                = fPara.fDimensions[2];
+  const Precision dy_tan_alpha      = dy * fPara.fTanAlpha;
+  const Precision dz_tan_theta_cos  = dz * fPara.fTanThetaCosPhi;
+  const Precision dz_tan_theta_sin  = dz * fPara.fTanThetaSinPhi;
+  const Vector3D<Precision> lower[] = {
+      Vector3D<Precision>(-dz_tan_theta_cos - dy_tan_alpha - dx, -dz_tan_theta_sin - dy, -dz),
+      Vector3D<Precision>(-dz_tan_theta_cos - dy_tan_alpha + dx, -dz_tan_theta_sin - dy, -dz),
+      Vector3D<Precision>(-dz_tan_theta_cos + dy_tan_alpha + dx, -dz_tan_theta_sin + dy, -dz),
+      Vector3D<Precision>(-dz_tan_theta_cos + dy_tan_alpha - dx, -dz_tan_theta_sin + dy, -dz),
+  };
+  const Vector3D<Precision> upper[] = {
+      Vector3D<Precision>(dz_tan_theta_cos - dy_tan_alpha - dx, dz_tan_theta_sin - dy, dz),
+      Vector3D<Precision>(dz_tan_theta_cos - dy_tan_alpha + dx, dz_tan_theta_sin - dy, dz),
+      Vector3D<Precision>(dz_tan_theta_cos + dy_tan_alpha + dx, dz_tan_theta_sin + dy, dz),
+      Vector3D<Precision>(dz_tan_theta_cos + dy_tan_alpha - dx, dz_tan_theta_sin + dy, dz),
+  };
+  BoundingEnvelope envelope;
+  envelope.AddLocalPrism(lower, 4, upper, 4);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 //______________________________________________________________________________
 Vector3D<Precision> UnplacedParallelepiped::SamplePointOnSurface() const

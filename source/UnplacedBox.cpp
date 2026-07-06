@@ -1,4 +1,5 @@
 #include "VecGeom/volumes/UnplacedBox.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedBox.h"
 #include "VecGeom/base/RNG.h"
@@ -29,6 +30,15 @@ SolidMesh *UnplacedBox::CreateMesh3D(Transformation3D const &trans, const size_t
   sm->AddPolygon(4, {3, 7, 4, 0}, true);
 
   return sm;
+}
+#endif
+
+#ifndef VECCORE_CUDA
+bool UnplacedBox::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                  Precision &min, Precision &max) const
+{
+  const BoundingEnvelope envelope(-fBox.fDimensions, fBox.fDimensions);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif
 

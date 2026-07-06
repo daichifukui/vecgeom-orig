@@ -14,6 +14,7 @@
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedBox.h"
+#include "VecGeom/volumes/utilities/ClippedExtent.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/navigation/NavigationState.h"
@@ -82,9 +83,9 @@ public:
     pvol->GetUnplacedVolume()->Extent(lower, upper);
 
     auto transformation = pvol->GetTransformation();
-    TransformBoundingBox<Transformation3D>(lower, upper, *transformation);
-    *lowerc = Vector3D<Precision>(lower.x() - 1E-3, lower.y() - 1E-3, lower.z() - 1E-3);
-    *upperc = Vector3D<Precision>(upper.x() + 1E-3, upper.y() + 1E-3, upper.z() + 1E-3);
+    const auto box      = TransformLocalAABBToMother(lower, upper, *transformation);
+    *lowerc             = box.min;
+    *upperc             = box.max;
   }
 
   /** Split aligned bounding boxes
@@ -316,10 +317,10 @@ public:
       lowerc.Set(lower.x(), lower.y(), lower.z());
       upperc.Set(upper.x(), upper.y(), upper.z());
     } else {
-      lowerc.Set(std::max(lower_vol.x() - 1e-3, lower.x()), std::max(lower_vol.y() - 1e-3, lower.y()),
-                 std::max(lower_vol.z() - 1e-3, lower.z()));
-      upperc.Set(std::min(upper_vol.x() + 1e-3, upper.x()), std::min(upper_vol.y() + 1e-3, upper.y()),
-                 std::min(upper_vol.z() + 1e-3, upper.z()));
+      lowerc.Set(std::max(lower_vol.x() - kAABBPadding, lower.x()), std::max(lower_vol.y() - kAABBPadding, lower.y()),
+                 std::max(lower_vol.z() - kAABBPadding, lower.z()));
+      upperc.Set(std::min(upper_vol.x() + kAABBPadding, upper.x()), std::min(upper_vol.y() + kAABBPadding, upper.y()),
+                 std::min(upper_vol.z() + kAABBPadding, upper.z()));
 
       // if surface bounding box is outside of volume bounding box, remove it entirely
       if (lower.x() > upper_vol.x() + vecgeom::kTolerance || upper.x() < lower_vol.x() - vecgeom::kTolerance ||
