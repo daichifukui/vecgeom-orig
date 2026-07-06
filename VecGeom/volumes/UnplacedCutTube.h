@@ -198,6 +198,26 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent from the cut-tube radial envelope.
+  ///
+  /// @details
+  /// The cut planes define the finite z range through `Extent()`. Within that
+  /// range, the radial and phi part is covered by the same circumscribed
+  /// angular-cell envelope used by tube clipped extents. This follows the
+  /// Geant4 `G4CutTubs` envelope strategy and is conservative for tilted cut
+  /// planes without trying to clip exactly against those planes.
+  ///
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative cut-tube envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   Vector3D<Precision> SamplePointOnSurface() const override;
 
   Precision volume() const;

@@ -9,6 +9,9 @@
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedOrb.h"
 #include "VecGeom/base/RNG.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include <stdio.h>
 #ifdef VECGEOM_ROOT
 #include "TGeoSphere.h"
@@ -58,6 +61,18 @@ void UnplacedOrb::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) c
   aMin.Set(-fOrb.fR);
   aMax.Set(fOrb.fR);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedOrb::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                  Precision &min, Precision &max) const
+{
+  if (GetRadius() <= kTolerance) return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  BoundingEnvelope envelope;
+  envelope.AddLocalSphere(GetRadius());
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedOrb::SamplePointOnSurface() const
 {

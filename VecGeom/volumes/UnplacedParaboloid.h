@@ -138,6 +138,22 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &, Vector3D<Precision> &) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent using a circular radial envelope.
+  ///
+  /// The maximum end radius bounds the parabolic side, tightening radial AABB
+  /// corner voxels while keeping the envelope conservative.
+  ///
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative circular envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   /// Calculate the volume
   VECCORE_ATT_HOST_DEVICE
   void CalcCapacity();

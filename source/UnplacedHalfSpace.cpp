@@ -28,6 +28,20 @@ void UnplacedHalfSpace::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &a
   aMax.Set(kInfLength);
 }
 
+#ifndef VECCORE_CUDA
+bool UnplacedHalfSpace::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &, Precision &min,
+                                        Precision &max) const
+{
+  if (limits.IsEmpty()) return false;
+
+  // A half-space is unbounded; transforming its sentinel AABB would overflow.
+  // The voxel-limited interval is conservative and cannot make Boolean trees falsely empty.
+  min = limits.IsLimited(axis) ? limits.Min(axis) : -kInfLength;
+  max = limits.IsLimited(axis) ? limits.Max(axis) : kInfLength;
+  return true;
+}
+#endif
+
 Vector3D<Precision> UnplacedHalfSpace::SamplePointOnSurface() const { return fHalfSpace.fPoint; }
 
 VECCORE_ATT_HOST_DEVICE

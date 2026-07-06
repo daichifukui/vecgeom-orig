@@ -38,6 +38,21 @@ Vector3D<Precision> VUnplacedVolume::SamplePointOnSurface() const
 // #endif
 // }
 
+#ifndef VECCORE_CUDA
+bool VUnplacedVolume::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                      Precision &min, Precision &max) const
+{
+  Vector3D<Precision> local_min, local_max;
+  Extent(local_min, local_max);
+  ClippedBox box = TransformLocalAABBToMother(local_min, local_max, transform);
+  if (!IntersectBoxWithLimits(box, limits)) return false;
+  const int index = AxisIndex(axis);
+  min             = box.min[index];
+  max             = box.max[index];
+  return true;
+}
+#endif
+
 // estimating the surface area by sampling
 // based on the six-point method of G4
 Precision VUnplacedVolume::EstimateSurfaceArea(int nStat) const

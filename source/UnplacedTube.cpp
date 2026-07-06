@@ -5,6 +5,7 @@
 #include "VecGeom/volumes/SpecializedTube.h"
 #include "VecGeom/base/RNG.h"
 #ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #include <cmath>
 #include <iostream>
 #endif
@@ -87,6 +88,18 @@ SolidMesh *UnplacedTube::CreateMesh3D(Transformation3D const &trans, size_t nSeg
   }
 
   return sm;
+}
+#endif
+
+#ifndef VECCORE_CUDA
+bool UnplacedTube::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                   Precision &min, Precision &max) const
+{
+  if (z() <= kTolerance || dphi() <= 0.) return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  BoundingEnvelope envelope;
+  envelope.AddLocalConicalFrustum(rmin(), rmax(), rmin(), rmax(), -z(), z(), sphi(), dphi());
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif
 

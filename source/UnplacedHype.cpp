@@ -17,6 +17,7 @@
 
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/UnplacedImplAs.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 
 #include <stdio.h>
@@ -98,6 +99,22 @@ void UnplacedHype::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
   aMin.Set(-rMax, -rMax, -fHype.fDz);
   aMax.Set(rMax, rMax, fHype.fDz);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedHype::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                   Precision &min, Precision &max) const
+{
+  const Precision rmax = GetEndOuterRadius();
+  if (rmax <= kTolerance || GetDz() <= kTolerance)
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  // The outer hyperboloid radius is largest on the endcaps. A cylinder at that
+  // radius conservatively encloses the solid and over-covers any inner hole.
+  BoundingEnvelope envelope;
+  envelope.AddLocalConicalFrustum(0., rmax, 0., rmax, -GetDz(), GetDz(), 0., kTwoPi);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 std::string UnplacedHype::GetEntityType() const { return "Hyperboloid\n"; }
 

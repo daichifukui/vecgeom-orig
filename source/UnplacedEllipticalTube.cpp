@@ -10,6 +10,9 @@
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedEllipticalTube.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include "VecGeom/base/RNG.h"
 #include <stdio.h>
 #include <cmath>
@@ -68,6 +71,20 @@ void UnplacedEllipticalTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
   aMin.Set(-dx, -dy, -dz);
   aMax.Set(dx, dy, dz);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedEllipticalTube::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                             Precision &min, Precision &max) const
+{
+  if (GetDx() <= kTolerance || GetDy() <= kTolerance || GetDz() <= kTolerance) {
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  }
+
+  BoundingEnvelope envelope;
+  envelope.AddLocalEllipticalFrustum(GetDx(), GetDy(), GetDx(), GetDy(), -GetDz(), GetDz());
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedEllipticalTube::SamplePointOnSurface() const
 {

@@ -17,6 +17,7 @@
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/volumes/UnplacedImplAs.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 
 #ifdef VECGEOM_ROOT
@@ -37,6 +38,39 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+#ifndef VECCORE_CUDA
+namespace {
+
+/// Builds a conservative union of angular frustum cells from Polycone sections.
+///
+/// This mirrors the Geant4 polycone extent idea of replacing curved RZ-triangle
+/// rotations with circumscribed angular cells, but it uses VecGeom's reduced
+/// `PolyconeSection` stack directly instead of re-triangulating the RZ contour.
+///
+/// @return True when at least one finite section envelope was added.
+bool AddPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedPolycone const &polycone)
+{
+  bool added_piece = false;
+  for (int section_index = 0; section_index < polycone.GetNSections(); ++section_index) {
+    PolyconeSection const &section    = polycone.GetSection(section_index);
+    ConeStruct<Precision> const &cone = section.fSolid;
+    const Precision dz                = Abs(cone.fDz);
+    if (dz <= kTolerance) continue;
+
+    const Precision z1    = section.fShift - dz;
+    const Precision z2    = section.fShift + dz;
+    const Precision rmax1 = Max(cone.fRmax1, cone.fOriginalRmax1);
+    const Precision rmax2 = Max(cone.fRmax2, cone.fOriginalRmax2);
+    envelope.AddLocalConicalFrustum(cone.fRmin1, rmax1, cone.fRmin2, rmax2, z1, z2, polycone.GetStartPhi(),
+                                    polycone.GetDeltaPhi());
+    added_piece = true;
+  }
+  return added_piece;
+}
+
+} // namespace
+#endif
 
 template <>
 UnplacedPolycone *Maker<UnplacedPolycone>::MakeInstance(Precision phistart, Precision deltaphi, int Nz,
@@ -853,6 +887,16 @@ Vector3D<Precision> UnplacedPolycone::SamplePointOnSurface() const
   return Vector3D<Precision>(rRand * cosphi, rRand * sinphi, fPolycone->fZs[numPlanes]);
 }
 #endif // !VECCORE_CUDA
+
+#ifndef VECCORE_CUDA
+bool UnplacedPolycone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                       Precision &min, Precision &max) const
+{
+  BoundingEnvelope envelope;
+  if (!AddPolyconeEnvelope(envelope, *this)) return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const

@@ -10,6 +10,9 @@
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedEllipticalCone.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include "VecGeom/base/RNG.h"
 #include <stdio.h>
 #include <cmath>
@@ -72,6 +75,28 @@ void UnplacedEllipticalCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
   aMin.Set(-xmax, -ymax, -zcut);
   aMax.Set(xmax, ymax, zcut);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedEllipticalCone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                             Precision &min, Precision &max) const
+{
+  const Precision h    = GetZMax();
+  const Precision zcut = GetZTopCut();
+  if (GetSemiAxisX() <= kTolerance || GetSemiAxisY() <= kTolerance || h <= kTolerance || zcut <= kTolerance) {
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  }
+
+  const Precision lower_scale = h + zcut;
+  const Precision upper_scale = h - zcut;
+  const Precision upper_x     = Max(GetSemiAxisX() * upper_scale, kTolerance);
+  const Precision upper_y     = Max(GetSemiAxisY() * upper_scale, kTolerance);
+
+  BoundingEnvelope envelope;
+  envelope.AddLocalEllipticalFrustum(GetSemiAxisX() * lower_scale, GetSemiAxisY() * lower_scale, upper_x, upper_y,
+                                     -zcut, zcut, 48);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnLateralSurface() const
 {

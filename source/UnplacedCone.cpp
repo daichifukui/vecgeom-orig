@@ -14,6 +14,7 @@
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/volumes/UnplacedImplAs.h"
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 #ifdef VECGEOM_ROOT
 #include "TGeoCone.h"
@@ -114,6 +115,22 @@ SolidMesh *UnplacedCone::CreateMesh3D(Transformation3D const &trans, size_t nSeg
   }
 
   return sm;
+}
+#endif
+
+#ifndef VECCORE_CUDA
+bool UnplacedCone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                   Precision &min, Precision &max) const
+{
+  ConeStruct<Precision> const &cone = GetStruct();
+  if (cone.fDz <= kTolerance || cone.fDPhi <= 0.)
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+
+  const Precision rmax1 = Max(cone.fRmax1, cone.fOriginalRmax1);
+  const Precision rmax2 = Max(cone.fRmax2, cone.fOriginalRmax2);
+  BoundingEnvelope envelope;
+  envelope.AddLocalConicalFrustum(cone.fRmin1, rmax1, cone.fRmin2, rmax2, -cone.fDz, cone.fDz, cone.fSPhi, cone.fDPhi);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif
 

@@ -74,6 +74,18 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Return a conservative clipped extent without transforming the unbounded box.
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform; ignored because the extent is unbounded.
+  /// @param[out] min Lower extent along `axis` when the limits are non-empty.
+  /// @param[out] max Upper extent along `axis` when the limits are non-empty.
+  /// @return True when `limits` are non-empty.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   /// @brief Return a deterministic point on the limiting plane.
   /// @details Standalone uniform plane sampling is undefined for an infinite
   /// plane. Boolean samplers clip half-space planes to their finite result box.

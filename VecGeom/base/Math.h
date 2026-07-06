@@ -44,6 +44,11 @@ VECGEOM_CONST Precision kConeTolerance = 1e-7;
 VECGEOM_CONST Precision kFarAway       = 1e10;
 #endif
 
+// Padding applied to placed-volume axis-aligned bounding boxes. Keep AABB
+// construction and clipped-extent fallback in lockstep by changing this value
+// instead of local call sites.
+VECGEOM_CONST Precision kAABBPadding = 1.e-3;
+
 // Tolerace distance constant specializations
 template <typename Real_t>
 constexpr Real_t kToleranceDist = Real_t(0);

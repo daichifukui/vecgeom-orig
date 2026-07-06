@@ -255,6 +255,23 @@ public:
 
 #if !defined(VECCORE_CUDA)
 
+  /// @brief Calculate a conservative clipped extent from native polycone sections.
+  ///
+  /// @details
+  /// Each reduced cone section is covered by circumscribed angular frustum cells.
+  /// The result is tighter than the transformed local AABB for curved sections,
+  /// but still falls back to the base transformed-AABB extent if no finite
+  /// section envelope can be built.
+  ///
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative section envelope intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+
   /// @brief Sample one random point on the polycone surface.
   Vector3D<Precision> SamplePointOnSurface() const override;
 

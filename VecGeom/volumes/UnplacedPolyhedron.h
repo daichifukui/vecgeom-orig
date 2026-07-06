@@ -258,6 +258,16 @@ public:
   void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override;
 
 #ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent from native polyhedron section cells.
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative polyhedron envelope or fallback intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+
   Precision DistanceSquarePointToSegment(Vector3D<Precision> &v1, Vector3D<Precision> &v2,
                                          const Vector3D<Precision> &p) const;
   bool InsideTriangle(Vector3D<Precision> &v1, Vector3D<Precision> &v2, Vector3D<Precision> &v3,

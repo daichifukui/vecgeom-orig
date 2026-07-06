@@ -8,6 +8,9 @@
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/base/Assert.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 
 #include <cmath>
 #include <memory>
@@ -18,6 +21,71 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using Polyhedron::EInnerRadii;
 using Polyhedron::EPhiCutout;
+
+#ifndef VECCORE_CUDA
+namespace {
+
+/// Builds a conservative union of convex envelope cells from native Z/phi segments.
+///
+/// This follows the same clipped-envelope decomposition idea used by
+/// `G4Polyhedra::CalculateExtent`, but avoids re-triangulating the RZ contour:
+/// VecGeom already stores the rotated side cells as `ZSegment` quadrilateral
+/// corners. Each converted cell is the convex hull of the inner and outer
+/// corners for one side of one Z segment. Cells without an inner radius
+/// collapse their inner edge onto the local Z axis. Returning false asks the
+/// caller to use the default transformed-AABB fallback.
+bool AddPolyhedronEnvelope(BoundingEnvelope &envelope, UnplacedPolyhedron const &polyhedron)
+{
+  // Cell vertex layout:
+  //   0..3: lower z face: inner/axis phi_i, outer phi_i,
+  //         outer phi_{i+1}, inner/axis phi_{i+1}
+  //   4..7: upper z face, same order
+  // Face orientation is not significant; BoundingEnvelope orients planes from
+  // the piece centroid.
+  constexpr int face_counts[]  = {4, 4, 4, 4, 4, 4};
+  constexpr int face_indices[] = {
+      0, 1, 2, 3, // lower z face
+      4, 7, 6, 5, // upper z face
+      0, 4, 7, 3, // inner or collapsed-axis face
+      1, 5, 6, 2, // outer face
+      0, 4, 5, 1, // phi_i face
+      3, 2, 6, 7  // phi_{i+1} face
+  };
+  constexpr int face_index_count = sizeof(face_indices) / sizeof(face_indices[0]);
+
+  bool added_piece = false;
+  for (int zsegment = 0; zsegment < polyhedron.GetZSegmentCount(); ++zsegment) {
+    // Same-Z radial jumps are lower-dimensional border sections; keep them on
+    // the conservative AABB fallback until a dedicated flat-cell path exists.
+    if (Abs(polyhedron.GetZPlane(zsegment + 1) - polyhedron.GetZPlane(zsegment)) <= kTolerance) return false;
+
+    auto const &segment = polyhedron.GetZSegment(zsegment);
+    if (segment.outer.size() == 0) continue;
+
+    auto const *outer_corners = segment.outer.GetCorners();
+    const bool has_inner      = segment.inner.size() > 0;
+    auto const *inner_corners = has_inner ? segment.inner.GetCorners() : nullptr;
+
+    for (int side = 0; side < segment.outer.size(); ++side) {
+      Vector3D<Precision> lower_axis(0., 0., outer_corners[0][side].z());
+      Vector3D<Precision> upper_axis(0., 0., outer_corners[3][side].z());
+      Vector3D<Precision> vertices[] = {has_inner ? inner_corners[0][side] : lower_axis,
+                                        outer_corners[0][side],
+                                        outer_corners[1][side],
+                                        has_inner ? inner_corners[1][side] : lower_axis,
+                                        has_inner ? inner_corners[3][side] : upper_axis,
+                                        outer_corners[3][side],
+                                        outer_corners[2][side],
+                                        has_inner ? inner_corners[2][side] : upper_axis};
+      envelope.AddLocalConvexPolyhedron(vertices, 8, face_indices, face_index_count, face_counts, 6);
+      added_piece = true;
+    }
+  }
+  return added_piece;
+}
+
+} // namespace
+#endif
 
 UnplacedPolyhedron::UnplacedPolyhedron(const int sideCount, const int zPlaneCount, Precision const zPlanes[],
                                        Precision const rMin[], Precision const rMax[])
@@ -318,6 +386,15 @@ void UnplacedPolyhedron::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &
 }
 
 #ifndef VECCORE_CUDA
+bool UnplacedPolyhedron::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                         Precision &min, Precision &max) const
+{
+  BoundingEnvelope envelope;
+  if (!AddPolyhedronEnvelope(envelope, *this))
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+
 VECCORE_ATT_HOST_DEVICE
 Precision UnplacedPolyhedron::DistanceSquarePointToSegment(Vector3D<Precision> &v1, Vector3D<Precision> &v2,
                                                            const Vector3D<Precision> &p) const

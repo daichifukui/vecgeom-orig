@@ -260,6 +260,26 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &, Vector3D<Precision> &) const override;
 
+#ifndef VECCORE_CUDA
+  /// @brief Calculate a conservative clipped extent for full angular spheres.
+  ///
+  /// @details
+  /// Full-phi/full-theta spheres and spherical shells use a circumscribed outer
+  /// spherical envelope, which is tighter than the transformed local AABB for
+  /// corner voxel limits. Partial theta or phi sections keep the default
+  /// transformed-`Extent()` fallback, preserving the existing bounding-limit
+  /// behavior until a dedicated patch envelope is added.
+  ///
+  /// @param axis Mother-frame axis queried after applying `transform`.
+  /// @param limits Mother-frame voxel limits used to clip the extent.
+  /// @param transform Local-to-mother transform of this solid.
+  /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
+  /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
+  /// @return True when the conservative sphere envelope or fallback intersects `limits`.
+  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                       Precision &max) const override;
+#endif
+
   VECCORE_ATT_HOST_DEVICE
   bool Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const override
   {

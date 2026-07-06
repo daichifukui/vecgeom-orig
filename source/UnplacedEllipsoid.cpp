@@ -10,6 +10,9 @@
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/SpecializedEllipsoid.h"
+#ifndef VECCORE_CUDA
+#include "VecGeom/volumes/utilities/BoundingEnvelope.h"
+#endif
 #include "VecGeom/base/RNG.h"
 #include <stdio.h>
 #include <cmath>
@@ -166,6 +169,22 @@ void UnplacedEllipsoid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &a
   aMin.Set(-fEllipsoid.fXmax, -fEllipsoid.fYmax, fEllipsoid.fZBottomCut);
   aMax.Set(fEllipsoid.fXmax, fEllipsoid.fYmax, fEllipsoid.fZTopCut);
 }
+
+#ifndef VECCORE_CUDA
+bool UnplacedEllipsoid::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                        Precision &min, Precision &max) const
+{
+  if (fEllipsoid.fXmax <= kTolerance || fEllipsoid.fYmax <= kTolerance ||
+      fEllipsoid.fZTopCut <= fEllipsoid.fZBottomCut) {
+    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  }
+
+  BoundingEnvelope envelope;
+  envelope.AddLocalEllipticalFrustum(fEllipsoid.fXmax, fEllipsoid.fYmax, fEllipsoid.fXmax, fEllipsoid.fYmax,
+                                     fEllipsoid.fZBottomCut, fEllipsoid.fZTopCut);
+  return envelope.CalculateExtent(axis, limits, transform, min, max);
+}
+#endif
 
 Vector3D<Precision> UnplacedEllipsoid::SamplePointOnSurface() const
 {
