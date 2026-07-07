@@ -3331,7 +3331,7 @@ bool QueryShapeClippedExtentBox(ImplT const *volume, VoxelLimits const &limits, 
   Precision min_values[3] = {0., 0., 0.};
   Precision max_values[3] = {0., 0., 0.};
   for (int axis = 0; axis < 3; ++axis) {
-    axis_result[axis] = volume->GetUnplacedVolume()->CalculateExtent(
+    axis_result[axis] = volume->GetUnplacedVolume()->CalculateClippedExtent(
         AxisFromIndex(axis), limits, *volume->GetTransformation(), min_values[axis], max_values[axis]);
   }
 

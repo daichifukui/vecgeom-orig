@@ -889,11 +889,12 @@ Vector3D<Precision> UnplacedPolycone::SamplePointOnSurface() const
 #endif // !VECCORE_CUDA
 
 #ifndef VECCORE_CUDA
-bool UnplacedPolycone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                       Precision &min, Precision &max) const
+bool UnplacedPolycone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                              Precision &min, Precision &max) const
 {
   BoundingEnvelope envelope;
-  if (!AddPolyconeEnvelope(envelope, *this)) return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  if (!AddPolyconeEnvelope(envelope, *this))
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif

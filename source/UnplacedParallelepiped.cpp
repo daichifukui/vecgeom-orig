@@ -89,8 +89,9 @@ void UnplacedParallelepiped::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedParallelepiped::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                             Precision &min, Precision &max) const
+bool UnplacedParallelepiped::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                    Transformation3D const &transform, Precision &min,
+                                                    Precision &max) const
 {
   const Precision dx                = fPara.fDimensions[0];
   const Precision dy                = fPara.fDimensions[1];

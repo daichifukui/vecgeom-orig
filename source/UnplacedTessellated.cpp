@@ -133,12 +133,13 @@ void UnplacedTessellated::Close()
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedTessellated::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                          Precision &min, Precision &max) const
+bool UnplacedTessellated::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                 Transformation3D const &transform, Precision &min,
+                                                 Precision &max) const
 {
   // Geant4's production Tessellated CalculateExtent clips the full mesh bounding box;
   // keep the same conservative policy rather than using the disabled facet loop.
-  return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 }
 #endif
 

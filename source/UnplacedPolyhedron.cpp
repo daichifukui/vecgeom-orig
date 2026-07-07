@@ -386,12 +386,12 @@ void UnplacedPolyhedron::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedPolyhedron::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                         Precision &min, Precision &max) const
+bool UnplacedPolyhedron::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                                Precision &min, Precision &max) const
 {
   BoundingEnvelope envelope;
   if (!AddPolyhedronEnvelope(envelope, *this))
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 

@@ -73,11 +73,12 @@ void UnplacedEllipticalTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedEllipticalTube::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                             Precision &min, Precision &max) const
+bool UnplacedEllipticalTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                    Transformation3D const &transform, Precision &min,
+                                                    Precision &max) const
 {
   if (GetDx() <= kTolerance || GetDy() <= kTolerance || GetDz() <= kTolerance) {
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   }
 
   BoundingEnvelope envelope;

@@ -47,10 +47,10 @@ class FallbackSolid : public SolidT {
 public:
   using SolidT::SolidT;
 
-  bool CalculateExtent(Axis axis, vecgeom::VoxelLimits const &limits, vecgeom::Transformation3D const &transform,
-                       Precision &min, Precision &max) const override
+  bool CalculateClippedExtent(Axis axis, vecgeom::VoxelLimits const &limits, vecgeom::Transformation3D const &transform,
+                              Precision &min, Precision &max) const override
   {
-    return vecgeom::VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return vecgeom::VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   }
 };
 
@@ -60,10 +60,10 @@ class UnderCoveredBox : public vecgeom::UnplacedBox {
 public:
   using vecgeom::UnplacedBox::UnplacedBox;
 
-  bool CalculateExtent(Axis axis, vecgeom::VoxelLimits const &limits, vecgeom::Transformation3D const &transform,
-                       Precision &min, Precision &max) const override
+  bool CalculateClippedExtent(Axis axis, vecgeom::VoxelLimits const &limits, vecgeom::Transformation3D const &transform,
+                              Precision &min, Precision &max) const override
   {
-    const bool result = vecgeom::VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    const bool result = vecgeom::VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
     if (result && axis == Axis::kX && max > 0.) max = 0.;
     return result;
   }
@@ -73,8 +73,8 @@ class UnclippedBox : public vecgeom::UnplacedBox {
 public:
   using vecgeom::UnplacedBox::UnplacedBox;
 
-  bool CalculateExtent(Axis axis, vecgeom::VoxelLimits const &, vecgeom::Transformation3D const &transform,
-                       Precision &min, Precision &max) const override
+  bool CalculateClippedExtent(Axis axis, vecgeom::VoxelLimits const &, vecgeom::Transformation3D const &transform,
+                              Precision &min, Precision &max) const override
   {
     Vec_t local_min, local_max;
     Extent(local_min, local_max);
@@ -97,7 +97,8 @@ vecgeom::ClippedBox QueryClippedBox(vecgeom::VUnplacedVolume const &unplaced, ve
   Precision min_values[3] = {0., 0., 0.};
   Precision max_values[3] = {0., 0., 0.};
   for (int axis = 0; axis < 3; ++axis) {
-    if (!unplaced.CalculateExtent(vecgeom::AxisFromIndex(axis), limits, transform, min_values[axis], max_values[axis]))
+    if (!unplaced.CalculateClippedExtent(vecgeom::AxisFromIndex(axis), limits, transform, min_values[axis],
+                                         max_values[axis]))
       return {};
   }
   return vecgeom::ClippedBox(Vec_t(min_values[0], min_values[1], min_values[2]),
@@ -220,7 +221,7 @@ void CheckFallbackMatchesABBoxManager()
   vecgeom::VoxelLimits unlimited;
   for (int axis = 0; axis < 3; ++axis) {
     Precision min = 0., max = 0.;
-    VECGEOM_ASSERT(unplaced.CalculateExtent(vecgeom::AxisFromIndex(axis), unlimited, transform, min, max));
+    VECGEOM_ASSERT(unplaced.CalculateClippedExtent(vecgeom::AxisFromIndex(axis), unlimited, transform, min, max));
     VECGEOM_ASSERT(NearlyEqual(min, bbox_min[axis]));
     VECGEOM_ASSERT(NearlyEqual(max, bbox_max[axis]));
   }
@@ -229,13 +230,13 @@ void CheckFallbackMatchesABBoxManager()
   slab.AddLimit(Axis::kX, bbox_min.x() + 0.25 * (bbox_max.x() - bbox_min.x()),
                 bbox_min.x() + 0.5 * (bbox_max.x() - bbox_min.x()));
   Precision min = 0., max = 0.;
-  VECGEOM_ASSERT(unplaced.CalculateExtent(Axis::kX, slab, transform, min, max));
+  VECGEOM_ASSERT(unplaced.CalculateClippedExtent(Axis::kX, slab, transform, min, max));
   VECGEOM_ASSERT(NearlyEqual(min, slab.Min(Axis::kX)));
   VECGEOM_ASSERT(NearlyEqual(max, slab.Max(Axis::kX)));
 
   vecgeom::VoxelLimits outside;
   outside.AddLimit(Axis::kX, bbox_max.x() + 1., bbox_max.x() + 2.);
-  VECGEOM_ASSERT(!unplaced.CalculateExtent(Axis::kX, outside, transform, min, max));
+  VECGEOM_ASSERT(!unplaced.CalculateClippedExtent(Axis::kX, outside, transform, min, max));
 }
 
 template <typename ExactSolidT, typename FallbackSolidT>
@@ -668,14 +669,14 @@ void CheckHalfSpaceExtentHandlesEmptyAndPartialLimits()
   empty.AddLimit(Axis::kY, 2., 1.);
   Precision min = 0.;
   Precision max = 0.;
-  VECGEOM_ASSERT(!halfspace.CalculateExtent(Axis::kX, empty, vecgeom::Transformation3D::kIdentity, min, max));
+  VECGEOM_ASSERT(!halfspace.CalculateClippedExtent(Axis::kX, empty, vecgeom::Transformation3D::kIdentity, min, max));
 
   vecgeom::VoxelLimits x_slab;
   x_slab.AddLimit(Axis::kX, -3., -2.);
-  VECGEOM_ASSERT(halfspace.CalculateExtent(Axis::kX, x_slab, vecgeom::Transformation3D(1., 2., 3.), min, max));
+  VECGEOM_ASSERT(halfspace.CalculateClippedExtent(Axis::kX, x_slab, vecgeom::Transformation3D(1., 2., 3.), min, max));
   VECGEOM_ASSERT(NearlyEqual(min, -3.));
   VECGEOM_ASSERT(NearlyEqual(max, -2.));
-  VECGEOM_ASSERT(halfspace.CalculateExtent(Axis::kY, x_slab, vecgeom::Transformation3D(1., 2., 3.), min, max));
+  VECGEOM_ASSERT(halfspace.CalculateClippedExtent(Axis::kY, x_slab, vecgeom::Transformation3D(1., 2., 3.), min, max));
   VECGEOM_ASSERT(min == -vecgeom::kInfLength);
   VECGEOM_ASSERT(max == vecgeom::kInfLength);
 }
@@ -853,8 +854,8 @@ void CheckBooleanIntersectionDegeneratePlaneExtent()
   bool axis_result[3]     = {false, false, false};
   for (int axis = 0; axis < 3; ++axis) {
     axis_result[axis] =
-        intersection.CalculateExtent(vecgeom::AxisFromIndex(axis), plane_voxel, vecgeom::Transformation3D::kIdentity,
-                                     min_values[axis], max_values[axis]);
+        intersection.CalculateClippedExtent(vecgeom::AxisFromIndex(axis), plane_voxel,
+                                            vecgeom::Transformation3D::kIdentity, min_values[axis], max_values[axis]);
   }
   VECGEOM_ASSERT(axis_result[0] && axis_result[1] && axis_result[2]);
   VECGEOM_ASSERT(NearlyEqual(min_values[0], 1.));

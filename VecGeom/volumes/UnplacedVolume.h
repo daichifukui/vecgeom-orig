@@ -213,8 +213,8 @@ public:
   /// @param[out] min Lower extent along `axis` when an overlap exists.
   /// @param[out] max Upper extent along `axis` when an overlap exists.
   /// @return True when the conservative envelope intersects `limits`.
-  virtual bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
-                               Precision &max) const;
+  virtual bool CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                      Precision &min, Precision &max) const;
 #endif
 
   VECGEOM_FORCE_INLINE

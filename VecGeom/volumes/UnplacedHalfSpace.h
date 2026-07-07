@@ -82,8 +82,8 @@ public:
   /// @param[out] min Lower extent along `axis` when the limits are non-empty.
   /// @param[out] max Upper extent along `axis` when the limits are non-empty.
   /// @return True when `limits` are non-empty.
-  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
-                       Precision &max) const override;
+  bool CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                              Precision &max) const override;
 #endif
 
   /// @brief Return a deterministic point on the limiting plane.

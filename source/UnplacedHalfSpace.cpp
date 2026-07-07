@@ -29,8 +29,8 @@ void UnplacedHalfSpace::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &a
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedHalfSpace::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &, Precision &min,
-                                        Precision &max) const
+bool UnplacedHalfSpace::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &,
+                                               Precision &min, Precision &max) const
 {
   if (limits.IsEmpty()) return false;
 

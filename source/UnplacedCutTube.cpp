@@ -173,13 +173,13 @@ void UnplacedCutTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMa
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedCutTube::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                      Precision &min, Precision &max) const
+bool UnplacedCutTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                             Precision &min, Precision &max) const
 {
   Vector3D<Precision> local_min, local_max;
   Extent(local_min, local_max);
   if (local_min.z() >= local_max.z() || rmax() <= 0. || dphi() <= 0.)
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   BoundingEnvelope envelope;
   envelope.AddLocalConicalFrustum(rmin(), rmax(), rmin(), rmax(), local_min.z(), local_max.z(), sphi(), dphi());

@@ -265,8 +265,8 @@ public:
   /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
   /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
   /// @return True when the conservative polyhedron envelope or fallback intersects `limits`.
-  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
-                       Precision &max) const override;
+  bool CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                              Precision &max) const override;
 
   Precision DistanceSquarePointToSegment(Vector3D<Precision> &v1, Vector3D<Precision> &v2,
                                          const Vector3D<Precision> &p) const;

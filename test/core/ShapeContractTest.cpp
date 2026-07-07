@@ -818,7 +818,7 @@ std::string MakeHowToDebugHint(const std::string &executable_path, const std::st
   if (test_family == ShapeContractTestFamily::kClippedExtent) {
     out << "  replay_function: vecgeom::test::ReplayShapeClippedExtentSample\n";
     out << "  evaluator_function: vecgeom::test::RunShapeClippedExtentChecks\n";
-    out << "  geometry_function: vecgeom::VUnplacedVolume::CalculateExtent\n";
+    out << "  geometry_function: vecgeom::VUnplacedVolume::CalculateClippedExtent\n";
     out << "  support_function: vecgeom::VoxelLimits + transformed AABB fallback\n";
     return out.str();
   }

@@ -301,29 +301,30 @@ void UnplacedExtruded::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedExtruded::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                       Precision &min, Precision &max) const
+bool UnplacedExtruded::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                              Precision &min, Precision &max) const
 {
   if (fXtru.fIsSxtru) {
     BoundingEnvelope envelope;
     if (!AddPolygonShellEnvelope(envelope, fXtru.fSxtruHelper))
-      return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+      return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
     return envelope.CalculateExtent(axis, limits, transform, min, max);
   }
 
   BoundingEnvelope envelope;
   if (!AddExtrudedStructEnvelope(envelope, fXtru))
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 
-bool UnplacedSExtruVolume::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                           Precision &min, Precision &max) const
+bool UnplacedSExtruVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                  Transformation3D const &transform, Precision &min,
+                                                  Precision &max) const
 {
   BoundingEnvelope envelope;
   if (!AddPolygonShellEnvelope(envelope, fPolyShell))
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif

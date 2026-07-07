@@ -171,12 +171,12 @@ void UnplacedEllipsoid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &a
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedEllipsoid::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                        Precision &min, Precision &max) const
+bool UnplacedEllipsoid::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                               Precision &min, Precision &max) const
 {
   if (fEllipsoid.fXmax <= kTolerance || fEllipsoid.fYmax <= kTolerance ||
       fEllipsoid.fZTopCut <= fEllipsoid.fZBottomCut) {
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   }
 
   BoundingEnvelope envelope;

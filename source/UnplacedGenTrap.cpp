@@ -277,8 +277,8 @@ SolidMesh *UnplacedGenTrap::CreateMesh3D(Transformation3D const &trans, size_t n
   return sm;
 }
 
-bool UnplacedGenTrap::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                      Precision &min, Precision &max) const
+bool UnplacedGenTrap::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                             Precision &min, Precision &max) const
 {
   BoundingEnvelope envelope;
   AddGenTrapEnvelope(envelope, fGenTrap.fVertices);
