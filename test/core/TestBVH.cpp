@@ -39,16 +39,36 @@ struct SignedSafetyNavigator {
   }
 };
 
+// Exercises BVH::Intersect with both code paths, selected by the check_leaf_bb template parameter:
+//  - check_leaf_bb == true  : the BVH rejects leaf primitives whose bounding box is not crossed
+//                             before calling the hook.
+//  - check_leaf_bb == false : the BVH skips that test and calls the hook for *every* primitive of
+//                             every visited leaf node (this is how e.g. tessellated solids use it).
+// In both modes the hook is responsible for the precise per-primitive intersection, so it always
+// performs that test itself. The result is therefore identical for both modes, and a single set of
+// expectations applies. (Here the "primitive" is the axis-aligned box itself, so its precise
+// intersection is just the AABB distance.)
+template <bool check_leaf_bb = true>
 void QueryStructure(BVH<float> const &bvh)
 {
   // testing the looper + correct intersection by calculating
   // the sum of all box ids intersected
   int checkhitsum    = 0;
   float min_distance = 1.E20;
-  auto userhook      = [&](BVHIntersectContext<float> &ctx) {
-    checkhitsum += (ctx.primID + 1); // +1 just to detect also hit with the first box (whose id is 0)
-    if (ctx.tnear < min_distance) {
-      min_distance = ctx.tnear;
+
+  // The ray currently being queried, needed by the hook to do the precise primitive intersection.
+  Vector3D<Precision> qpos, qdir;
+
+  auto userhook = [&](BVHIntersectContext<float> &ctx) {
+    // Always do the precise primitive test. Independent of check_leaf_bb: with it, the BVH has
+    // already discarded primitives whose bounding box is missed; without it, this is the only test.
+    const auto &box = bvh.GetAABBs()[ctx.primID];
+    const float tnear =
+        box.Distance(Vector3D<float>(qpos[0], qpos[1], qpos[2]), Vector3D<float>(qdir[0], qdir[1], qdir[2]));
+    if (!(tnear < ctx.step_max)) return false; // primitive not actually crossed within the current step
+    checkhitsum += (ctx.primID + 1);           // +1 just to detect also hit with the first box (whose id is 0)
+    if (tnear < min_distance) {
+      min_distance = tnear;
     }
     return false; // do not stop after here
   };
@@ -62,38 +82,38 @@ void QueryStructure(BVH<float> const &bvh)
 
   {
     // for a ray passing all boxes left to right
-    Vector3D<Precision> pos(-1000, 0, 0);
-    Vector3D<Precision> dir(1., 0., 0);
+    qpos = {-1000, 0, 0};
+    qdir = {1., 0., 0};
 
     checkhitsum = 0;
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect(pos, dir, 1E20, userhook);
+    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(c == checkhitsum); // checks that all boxes have been hit
   }
 
   { // for a ray passing all boxes right to left
     // define the ray
-    Vector3D<Precision> pos(10000, 0, 0);
-    Vector3D<Precision> dir(-1., 0., 0);
+    qpos = {10000, 0, 0};
+    qdir = {-1., 0., 0};
 
     checkhitsum  = 0;
     min_distance = 1.E20;
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect(pos, dir, 1E20, userhook);
+    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(c == checkhitsum); // checks that all boxes have been hit
   }
 
   {
     // for a ray passing none of the boxes
     // define the ray
-    Vector3D<Precision> pos(1000., 1000., 0.);
-    Vector3D<Precision> dir(-1., 0., 0);
+    qpos = {1000., 1000., 0.};
+    qdir = {-1., 0., 0};
 
     float check  = 1.E20;
     checkhitsum  = 0;
     min_distance = check;
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect(pos, dir, 1E20, userhook);
+    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(0 == checkhitsum);
     VECGEOM_ASSERT(std::abs(check - min_distance) < 1.E-4);
   }
@@ -101,14 +121,14 @@ void QueryStructure(BVH<float> const &bvh)
   {
     // for a ray passing exactly one of the boxes
     // define the ray
-    Vector3D<Precision> pos(0., -100., 0.);
-    Vector3D<Precision> dir(0., 1., 0.);
+    qpos = {0., -100., 0.};
+    qdir = {0., 1., 0.};
 
     checkhitsum          = 0;
     min_distance         = 1.E20;
     float check_distance = 100.f - 4.f; // 4 is the half length of a box
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect(pos, dir, 1E20, userhook);
+    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(1 == checkhitsum); // should hit exactly the first box (index 0 + 1)
     VECGEOM_ASSERT(std::abs(check_distance - min_distance) < 1E-2);
   }
@@ -120,8 +140,8 @@ void QueryStructure(BVH<float> const &bvh)
 
     // for a ray passing all boxes right to left
     // define the ray
-    Vector3D<Precision> pos(10000, 0, 0);
-    Vector3D<Precision> dir(-1., 0., 0);
+    qpos = {10000, 0, 0};
+    qdir = {-1., 0., 0};
 
     auto pruning_userhook = [&](BVHIntersectContext<float> &ctx) {
       checkhitsum += (ctx.primID + 1); // +1 just to detect also hit with the first box (whose id is 0)
@@ -130,7 +150,7 @@ void QueryStructure(BVH<float> const &bvh)
     };
 
     checkhitsum = 0;
-    bvh.Intersect(pos, dir, 1E20, pruning_userhook);
+    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, pruning_userhook);
     VECGEOM_ASSERT(checkhitsum <= c); // should hit less leafes
   }
 
@@ -139,8 +159,8 @@ void QueryStructure(BVH<float> const &bvh)
 
     // for a ray passing all boxes right to left
     // define the ray
-    Vector3D<Precision> pos(10000, 0, 0);
-    Vector3D<Precision> dir(-1., 0., 0);
+    qpos = {10000, 0, 0};
+    qdir = {-1., 0., 0};
 
     auto pruning_userhook = [&](BVHIntersectContext<float> &ctx) {
       checkhitsum += (ctx.primID + 1); // +1 just to detect also hit with the first box (whose id is 0)
@@ -149,7 +169,7 @@ void QueryStructure(BVH<float> const &bvh)
     };
 
     checkhitsum = 0;
-    bvh.Intersect(pos, dir, 1., pruning_userhook);
+    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1., pruning_userhook);
     VECGEOM_ASSERT(checkhitsum == 0); // should not have hit anything because step_max bound
   }
 }
@@ -197,7 +217,8 @@ int main()
   // test for various numbers of aligned boxes
   for (int i = 4; i < 1000; i += 6) {
     auto structure = CreateBVHStructure(MakeABBoxes_linear(i), i);
-    QueryStructure(*structure);
+    QueryStructure<true>(*structure);  // BVH checks leaf bounding boxes, fills ctx.tnear
+    QueryStructure<false>(*structure); // BVH skips leaf bb test; hook does the precise test itself
     delete structure;
   }
 
