@@ -201,12 +201,13 @@ Vector3D<Precision> UnplacedGenericPolycone::SamplePointOnSurface() const
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedGenericPolycone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                              Precision &min, Precision &max) const
+bool UnplacedGenericPolycone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                     Transformation3D const &transform, Precision &min,
+                                                     Precision &max) const
 {
   BoundingEnvelope envelope;
   if (!AddGenericPolyconeEnvelope(envelope, *this))
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
 #endif

@@ -338,8 +338,8 @@ void UnplacedTrapezoid::Extent(Vec3D &aMin, Vec3D &aMax) const
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedTrapezoid::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                        Precision &min, Precision &max) const
+bool UnplacedTrapezoid::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                               Precision &min, Precision &max) const
 {
   TrapCorners corners;
   FromParametersToCorners(corners);

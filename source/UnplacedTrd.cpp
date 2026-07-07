@@ -131,8 +131,8 @@ SolidMesh *UnplacedTrd::CreateMesh3D(Transformation3D const &trans, size_t nSegm
   return sm;
 }
 
-bool UnplacedTrd::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                  Precision &min, Precision &max) const
+bool UnplacedTrd::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                         Precision &min, Precision &max) const
 {
   const Vector3D<Precision> lower[] = {
       Vector3D<Precision>(-fTrd.fDX1, -fTrd.fDY1, -fTrd.fDZ),

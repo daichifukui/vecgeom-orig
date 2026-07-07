@@ -39,8 +39,8 @@ Vector3D<Precision> VUnplacedVolume::SamplePointOnSurface() const
 // }
 
 #ifndef VECCORE_CUDA
-bool VUnplacedVolume::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                      Precision &min, Precision &max) const
+bool VUnplacedVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                             Precision &min, Precision &max) const
 {
   Vector3D<Precision> local_min, local_max;
   Extent(local_min, local_max);

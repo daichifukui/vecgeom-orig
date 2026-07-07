@@ -79,12 +79,12 @@ void UnplacedParaboloid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedParaboloid::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                         Precision &min, Precision &max) const
+bool UnplacedParaboloid::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                                Precision &min, Precision &max) const
 {
   const Precision rmax = Max(GetRlo(), GetRhi());
   if (rmax <= kTolerance || GetDz() <= kTolerance)
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   // A full circular cylinder encloses the paraboloid for all z. It is not a
   // parabolic side envelope, but it conservatively rejects transformed AABB

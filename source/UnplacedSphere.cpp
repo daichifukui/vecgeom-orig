@@ -163,11 +163,11 @@ void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedSphere::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                     Precision &min, Precision &max) const
+bool UnplacedSphere::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                            Precision &min, Precision &max) const
 {
   if (GetOuterRadius() <= kTolerance || !IsFullPhiSphere() || !IsFullThetaSphere()) {
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   }
 
   BoundingEnvelope envelope;

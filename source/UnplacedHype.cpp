@@ -101,12 +101,12 @@ void UnplacedHype::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedHype::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                   Precision &min, Precision &max) const
+bool UnplacedHype::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                          Precision &min, Precision &max) const
 {
   const Precision rmax = GetEndOuterRadius();
   if (rmax <= kTolerance || GetDz() <= kTolerance)
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   // The outer hyperboloid radius is largest on the endcaps. A cylinder at that
   // radius conservatively encloses the solid and over-covers any inner hole.

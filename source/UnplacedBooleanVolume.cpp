@@ -632,7 +632,7 @@ bool CalculateBooleanOperandExtent(VPlacedVolume const *operand, Axis axis, Voxe
                                    Transformation3D const &transform, Precision &min, Precision &max)
 {
   Transformation3D operand_transform = *operand->GetTransformation() * transform;
-  return operand->GetUnplacedVolume()->CalculateExtent(axis, limits, operand_transform, min, max);
+  return operand->GetUnplacedVolume()->CalculateClippedExtent(axis, limits, operand_transform, min, max);
 }
 
 } // namespace
@@ -678,18 +678,18 @@ VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kIntersection>::Extent(Vector
 
 #ifndef VECCORE_CUDA
 template <>
-bool UnplacedBooleanVolume<kSubtraction>::CalculateExtent(Axis axis, VoxelLimits const &limits,
-                                                          Transformation3D const &transform, Precision &min,
-                                                          Precision &max) const
+bool UnplacedBooleanVolume<kSubtraction>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                 Transformation3D const &transform, Precision &min,
+                                                                 Precision &max) const
 {
   // Subtraction cannot enlarge A, matching Geant4's Boolean extent policy.
   return CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min, max);
 }
 
 template <>
-bool UnplacedBooleanVolume<kUnion>::CalculateExtent(Axis axis, VoxelLimits const &limits,
-                                                    Transformation3D const &transform, Precision &min,
-                                                    Precision &max) const
+bool UnplacedBooleanVolume<kUnion>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                           Transformation3D const &transform, Precision &min,
+                                                           Precision &max) const
 {
   Precision min_left = 0., max_left = 0., min_right = 0., max_right = 0.;
   const bool touches_left =
@@ -708,9 +708,9 @@ bool UnplacedBooleanVolume<kUnion>::CalculateExtent(Axis axis, VoxelLimits const
 }
 
 template <>
-bool UnplacedBooleanVolume<kIntersection>::CalculateExtent(Axis axis, VoxelLimits const &limits,
-                                                           Transformation3D const &transform, Precision &min,
-                                                           Precision &max) const
+bool UnplacedBooleanVolume<kIntersection>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                  Transformation3D const &transform, Precision &min,
+                                                                  Precision &max) const
 {
   Precision min_left = 0., max_left = 0., min_right = 0., max_right = 0.;
   if (!CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min_left, max_left)) return false;

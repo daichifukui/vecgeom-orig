@@ -63,10 +63,10 @@ void UnplacedOrb::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) c
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedOrb::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                  Precision &min, Precision &max) const
+bool UnplacedOrb::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                         Precision &min, Precision &max) const
 {
-  if (GetRadius() <= kTolerance) return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  if (GetRadius() <= kTolerance) return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   BoundingEnvelope envelope;
   envelope.AddLocalSphere(GetRadius());

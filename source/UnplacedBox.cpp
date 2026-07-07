@@ -34,8 +34,8 @@ SolidMesh *UnplacedBox::CreateMesh3D(Transformation3D const &trans, const size_t
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedBox::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                  Precision &min, Precision &max) const
+bool UnplacedBox::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                         Precision &min, Precision &max) const
 {
   const BoundingEnvelope envelope(-fBox.fDimensions, fBox.fDimensions);
   return envelope.CalculateExtent(axis, limits, transform, min, max);

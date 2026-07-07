@@ -130,8 +130,8 @@ public:
   /// @param[out] min Lower extent along `axis` when the clipped envelope exists.
   /// @param[out] max Upper extent along `axis` when the clipped envelope exists.
   /// @return True when the conservative Boolean result intersects `limits`.
-  bool CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
-                       Precision &max) const override;
+  bool CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
+                              Precision &max) const override;
 #endif
 
   Vector3D<Precision> SamplePointOnSurface() const override;

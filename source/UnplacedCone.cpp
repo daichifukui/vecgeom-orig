@@ -119,12 +119,12 @@ SolidMesh *UnplacedCone::CreateMesh3D(Transformation3D const &trans, size_t nSeg
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedCone::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                   Precision &min, Precision &max) const
+bool UnplacedCone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                          Precision &min, Precision &max) const
 {
   ConeStruct<Precision> const &cone = GetStruct();
   if (cone.fDz <= kTolerance || cone.fDPhi <= 0.)
-    return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   const Precision rmax1 = Max(cone.fRmax1, cone.fOriginalRmax1);
   const Precision rmax2 = Max(cone.fRmax2, cone.fOriginalRmax2);

@@ -67,8 +67,8 @@ void UnplacedTet::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) c
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedTet::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                  Precision &min, Precision &max) const
+bool UnplacedTet::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                         Precision &min, Precision &max) const
 {
   BoundingEnvelope envelope;
   AddTetEnvelope(envelope, fTet.fVertex);

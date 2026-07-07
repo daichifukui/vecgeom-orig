@@ -92,10 +92,11 @@ SolidMesh *UnplacedTube::CreateMesh3D(Transformation3D const &trans, size_t nSeg
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedTube::CalculateExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                   Precision &min, Precision &max) const
+bool UnplacedTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
+                                          Precision &min, Precision &max) const
 {
-  if (z() <= kTolerance || dphi() <= 0.) return VUnplacedVolume::CalculateExtent(axis, limits, transform, min, max);
+  if (z() <= kTolerance || dphi() <= 0.)
+    return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   BoundingEnvelope envelope;
   envelope.AddLocalConicalFrustum(rmin(), rmax(), rmin(), rmax(), -z(), z(), sphi(), dphi());
