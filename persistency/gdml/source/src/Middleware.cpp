@@ -421,8 +421,28 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
   vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *firstSolid  = nullptr;
   vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *secondSolid = nullptr;
   std::string name1st, name2nd;
+  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> firstPosition;
+  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> firstRotation;
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> position;
   vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> rotation;
+  auto readPosition = [this](XERCES_CPP_NAMESPACE_QUALIFIER DOMElement const *element) {
+    auto const *const attributes = element->getAttributes();
+    auto const lengthMultiplier  = GetLengthMultiplier(element);
+    auto const x                 = lengthMultiplier * GetDoubleAttribute("x", attributes);
+    auto const y                 = lengthMultiplier * GetDoubleAttribute("y", attributes);
+    auto const z                 = lengthMultiplier * GetDoubleAttribute("z", attributes);
+    using Vector3D               = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>;
+    return Vector3D{x, y, z};
+  };
+  auto readRotation = [this](XERCES_CPP_NAMESPACE_QUALIFIER DOMElement const *element) {
+    auto const *const attributes = element->getAttributes();
+    auto const angleMultiplier   = GetAngleMultiplier(element);
+    auto const x                 = angleMultiplier * GetDoubleAttribute("x", attributes);
+    auto const y                 = angleMultiplier * GetDoubleAttribute("y", attributes);
+    auto const z                 = angleMultiplier * GetDoubleAttribute("z", attributes);
+    using Vector3D               = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>;
+    return Vector3D{x, y, z};
+  };
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     auto aDOMElement = dynamic_cast<XERCES_CPP_NAMESPACE_QUALIFIER DOMElement *>(it);
@@ -466,34 +486,36 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
     } else if (theChildNodeName == "rotationref") {
       auto const rotationName = GetAttribute("ref", aDOMElement->getAttributes());
       rotation                = rotationMap[rotationName];
+    } else if (theChildNodeName == "firstpositionref") {
+      auto const positionName = GetAttribute("ref", aDOMElement->getAttributes());
+      firstPosition           = positionMap[positionName];
+    } else if (theChildNodeName == "firstrotationref") {
+      auto const rotationName = GetAttribute("ref", aDOMElement->getAttributes());
+      firstRotation           = rotationMap[rotationName];
     } else if (theChildNodeName == "position") {
-      auto attributes = aDOMElement->getAttributes();
-      // auto const positionName = GetAttribute("name", attributes);
-      auto const lengthMultiplier = GetLengthMultiplier(aDOMElement);
-      DECLAREANDGETLENGTVAR(x)
-      DECLAREANDGETLENGTVAR(y)
-      DECLAREANDGETLENGTVAR(z)
-      position = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{x, y, z};
+      position = readPosition(aDOMElement);
     } else if (theChildNodeName == "rotation") {
-      auto const *const attributes = aDOMElement->getAttributes();
-      // auto const rotationName      = GetAttribute("name", attributes);
-      auto const angleMultiplier = GetAngleMultiplier(aDOMElement);
-      DECLAREANDGETANGLEVAR(x)
-      DECLAREANDGETANGLEVAR(y)
-      DECLAREANDGETANGLEVAR(z)
-      rotation = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{x, y, z};
+      rotation = readRotation(aDOMElement);
+    } else if (theChildNodeName == "firstposition") {
+      firstPosition = readPosition(aDOMElement);
+    } else if (theChildNodeName == "firstrotation") {
+      firstRotation = readRotation(aDOMElement);
     }
   }
   if (!secondSolid || !firstSolid) {
     VECGEOM_LOG(error) << "Middleware::processBoolean: one of the requested soilds not found";
     return nullptr;
   }
+  auto const firstRotxyz =
+      makeRotationMatrixFromCartesianAngles(firstRotation.x(), firstRotation.y(), firstRotation.z());
+  auto const firstTransformation =
+      vecgeom::Transformation3D(firstPosition.x(), firstPosition.y(), firstPosition.z(), firstRotxyz.Inverse());
   auto const rotxyz         = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
   auto const transformation = vecgeom::Transformation3D(position.x(), position.y(), position.z(), rotxyz.Inverse());
 
   auto const logicFirstVolume  = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name1st.c_str(), firstSolid);
   auto const logicSecondVolume = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name2nd.c_str(), secondSolid);
-  auto *placedFirstSolidPtr    = logicFirstVolume->Place();
+  auto *placedFirstSolidPtr    = logicFirstVolume->Place(&firstTransformation);
   auto *placedSecondSolidPtr   = logicSecondVolume->Place(&transformation);
 
   auto *booleanPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedBooleanVolume<Op>>(
@@ -677,7 +699,9 @@ double Middleware::GetLengthMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
   const double mm              = vecgeom::GeoManager::GetMillimeterUnit();
   auto const *const attributes = aDOMNode->getAttributes();
   auto const nodeName          = Helper::Transcode(aDOMNode->getNodeName());
-  auto const unitTag           = (nodeName == "position") ? "unit" : (nodeName == "auxiliary") ? "auxunit" : "lunit";
+  auto const unitTag           = (nodeName == "position" || nodeName == "firstposition") ? "unit"
+                                 : (nodeName == "auxiliary")                             ? "auxunit"
+                                                                                         : "lunit";
   auto const unit              = GetAttribute(unitTag, attributes);
   // if no unit attribute is specified, the default is mm
   auto const lengthMultiplier = (unit == "mm")   ? mm
@@ -694,7 +718,7 @@ double Middleware::GetAngleMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode con
 {
   auto const *const attributes = aDOMNode->getAttributes();
   auto const nodeName          = Helper::Transcode(aDOMNode->getNodeName());
-  auto const unitTag           = (nodeName == "rotation") ? "unit" : "aunit";
+  auto const unitTag           = (nodeName == "rotation" || nodeName == "firstrotation") ? "unit" : "aunit";
   auto const unit              = GetAttribute(unitTag, attributes);
   auto const angleMultiplier   = (unit == "deg") ? vecgeom::VECGEOM_IMPL_NAMESPACE::kPi / 180. : 1.;
   return angleMultiplier;
