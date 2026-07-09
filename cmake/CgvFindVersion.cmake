@@ -343,7 +343,7 @@ endfunction()
 #-----------------------------------------------------------------------------#
 
 function(_cgv_try_cmake)
-  if(NOT DEFINED "${${CGV_PROJECT}_VERSION}")
+  if(NOT DEFINED ${CGV_PROJECT}_VERSION OR "${${CGV_PROJECT}_VERSION}" STREQUAL "")
     message(AUTHOR_WARNING
       "No fallback version specified from ${CGV_PROJECT}_VERSION")
     return()
