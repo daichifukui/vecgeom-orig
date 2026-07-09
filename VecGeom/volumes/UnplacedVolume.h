@@ -47,8 +47,8 @@ private:
   Vector3D<Precision> fBBox[2]; ///< bounding box corners
 
 protected:
-  bool fGlobalConvexity;
-  bool fIsAssembly = false; // indicates if this volume is an assembly
+  bool fGlobalConvexity = false;
+  bool fIsAssembly      = false; // indicates if this volume is an assembly
 
 public:
   VECCORE_ATT_HOST_DEVICE

@@ -58,8 +58,9 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedScaledShape() : fScaled()
   {
-    fGlobalConvexity = fScaled.fPlaced->GetUnplacedVolume()->IsConvex();
-    ComputeBBox();
+    fGlobalConvexity = false;
+    Vector3D<Precision> zero(0., 0., 0.);
+    SetBBox(zero, zero);
   }
 
   /// Constructor based on placed volume

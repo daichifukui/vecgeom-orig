@@ -22,7 +22,7 @@ private:
   TGeoShape const *fRootShape;
 
 public:
-  UnplacedRootVolume(TGeoShape const *const rootShape) : fRootShape(rootShape) {}
+  UnplacedRootVolume(TGeoShape const *const rootShape) : fRootShape(rootShape) { fGlobalConvexity = false; }
 
   virtual ~UnplacedRootVolume() {}
 
