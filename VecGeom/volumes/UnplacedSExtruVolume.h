@@ -29,11 +29,16 @@ public:
   UnplacedSExtruVolume(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
       : fPolyShell(nvertices, x, y, lowerz, upperz)
   {
+    fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
     ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSExtruVolume(UnplacedSExtruVolume const &other) : fPolyShell(other.fPolyShell) { ComputeBBox(); }
+  UnplacedSExtruVolume(UnplacedSExtruVolume const &other) : fPolyShell(other.fPolyShell)
+  {
+    fGlobalConvexity = other.fGlobalConvexity;
+    ComputeBBox();
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE

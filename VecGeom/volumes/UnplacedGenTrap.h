@@ -70,7 +70,9 @@ public:
   VECCORE_ATT_HOST_DEVICE
   bool Initialize(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
   {
-    return fGenTrap.Initialize(verticesx, verticesy, halfzheight);
+    bool initialized = fGenTrap.Initialize(verticesx, verticesy, halfzheight);
+    fGlobalConvexity = initialized && fGenTrap.IsPlanar();
+    return initialized;
   }
 
   VECCORE_ATT_HOST_DEVICE

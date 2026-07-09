@@ -21,6 +21,11 @@
 #include "VecGeom/volumes/Polyhedron.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/ScaledShape.h"
+#include "VecGeom/volumes/UnplacedBox.h"
+#include "VecGeom/volumes/UnplacedCoaxialCones.h"
+#include "VecGeom/volumes/UnplacedGenTrap.h"
+#include "VecGeom/volumes/UnplacedSExtruVolume.h"
+#include "VecGeom/volumes/UnplacedScaledShape.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 #include "VecGeom/volumes/Hype.h"
 
@@ -424,6 +429,58 @@ bool test_ConvexityScaledOrb()
   return true;
 }
 
+bool test_ConvexityInitialization()
+{
+  vecgeom::Vector3D<Precision> boxDimensions(1., 2., 3.);
+  vecgeom::UnplacedBox vectorBox(boxDimensions);
+  VECGEOM_ASSERT(vectorBox.IsConvex());
+  vecgeom::UnplacedBox namedVectorBox("named_box", boxDimensions);
+  VECGEOM_ASSERT(namedVectorBox.IsConvex());
+
+  vecgeom::Precision convexX[4] = {-2., 2., 2., -2.};
+  vecgeom::Precision convexY[4] = {-2., -2., 2., 2.};
+  vecgeom::UnplacedSExtruVolume convexSExtru(4, convexX, convexY, -1., 1.);
+  VECGEOM_ASSERT(convexSExtru.IsConvex());
+  vecgeom::UnplacedSExtruVolume copiedSExtru(convexSExtru);
+  VECGEOM_ASSERT(copiedSExtru.IsConvex());
+
+  vecgeom::Precision concaveX[6] = {-4., 4., 4., 1., 1., -4.};
+  vecgeom::Precision concaveY[6] = {-4., -4., -1., -1., 4., 4.};
+  vecgeom::UnplacedSExtruVolume concaveSExtru(6, concaveX, concaveY, -1., 1.);
+  VECGEOM_ASSERT(!concaveSExtru.IsConvex());
+
+  vecgeom::UnplacedCoaxialCones defaultCoaxialCones;
+  VECGEOM_ASSERT(!defaultCoaxialCones.IsConvex());
+
+  vecgeom::Precision rmin1[1] = {0.};
+  vecgeom::Precision rmax1[1] = {1.};
+  vecgeom::Precision rmin2[1] = {0.};
+  vecgeom::Precision rmax2[1] = {2.};
+  vecgeom::UnplacedCoaxialCones coaxialCones(1, rmin1, rmax1, rmin2, rmax2, 3., 0., kTwoPi);
+  VECGEOM_ASSERT(!coaxialCones.IsConvex());
+
+  vecgeom::UnplacedScaledShape defaultScaledShape;
+  VECGEOM_ASSERT(!defaultScaledShape.IsConvex());
+
+  vecgeom::Precision planarX[8] = {-3., -3., 3., 3., -2., -2., 2., 2.};
+  vecgeom::Precision planarY[8] = {-3., 3., 3., -3., -2., 2., 2., -2.};
+  vecgeom::UnplacedGenTrap planarGenTrap(planarX, planarY, 5.);
+  VECGEOM_ASSERT(planarGenTrap.IsConvex());
+
+  vecgeom::Precision twistedY[8] = {-3., 3., 3., -3., -1.9, 2., 2., -2.};
+  vecgeom::UnplacedGenTrap twistedGenTrap(planarX, twistedY, 5.);
+  VECGEOM_ASSERT(!twistedGenTrap.IsConvex());
+
+  vecgeom::UnplacedGenTrap initializedPlanarGenTrap;
+  VECGEOM_ASSERT(initializedPlanarGenTrap.Initialize(planarX, planarY, 5.));
+  VECGEOM_ASSERT(initializedPlanarGenTrap.IsConvex());
+  vecgeom::UnplacedGenTrap initializedTwistedGenTrap;
+  VECGEOM_ASSERT(initializedTwistedGenTrap.Initialize(planarX, twistedY, 5.));
+  VECGEOM_ASSERT(!initializedTwistedGenTrap.IsConvex());
+
+  return true;
+}
+
 //_________________________________________________________________________________________
 
 int main()
@@ -445,6 +502,7 @@ int main()
 
   // Test for ScaledShapes
   test_ConvexityScaledOrb();
+  test_ConvexityInitialization();
 
   std::cout << "------------------------------" << std::endl;
   std::cout << "--- Convexity Tests Passed ---" << std::endl;
