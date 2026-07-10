@@ -54,8 +54,7 @@ int runTester(ImplT const *shape, int npoints, bool debug, bool stat)
   tester.setDebug(debug);
   tester.setStat(stat);
   tester.SetMaxPoints(npoints);
-  // tester.SetTestBoundaryErrors(false);
-  // tester.SetSolidTolerance(1.e-7);
+  tester.SetSolidTolerance(vecgeom::kConeTolerance);
   int errcode = tester.Run(shape);
 
   std::cout << "Final Error count for Shape *** " << shape->GetName() << "*** = " << errcode << "\n";

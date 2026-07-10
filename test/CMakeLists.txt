@@ -365,7 +365,10 @@ set(SHAPE_CONTRACT_SOLID_CASES
   sphere_section
 
   # Torus2
+  torus2_simple
   torus2_general
+  torus2_hgtd_cooling_fluid
+  torus2_ring_wire
 
   # Polyhedron
   polyhedron_phi_section
@@ -449,7 +452,10 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   sphere_narrow_phi
   sphere_section
   tessellated_orb
+  torus2_simple
+  torus2_general
   torus2_hgtd_cooling_fluid
+  torus2_ring_wire
   tube_fullphi
   )
 
