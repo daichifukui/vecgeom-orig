@@ -718,7 +718,9 @@ bool SafetyAccepted(double actual, double expected, double absTol, double relTol
   return actualEffective <= expectedEffective + absTol + relTol * scale;
 }
 
+#ifdef VECGEOM_CUDA_INTERFACE
 bool IsZeroReferenceStep(double step) { return std::abs(step) < 10000. * vecgeom::kToleranceStrict<Precision>; }
+#endif
 
 bool Close(Vector3D<Precision> const &a, Vector3D<Precision> const &b, double absTol, double relTol)
 {
@@ -727,6 +729,7 @@ bool Close(Vector3D<Precision> const &a, Vector3D<Precision> const &b, double ab
 
 char const *BoolLabel(bool value) { return value ? "true" : "false"; }
 
+#ifdef VECGEOM_CUDA_INTERFACE
 char const *InsideLabel(vecgeom::EnumInside inside)
 {
   if (inside == vecgeom::kInside) return "inside";
@@ -734,6 +737,7 @@ char const *InsideLabel(vecgeom::EnumInside inside)
   if (inside == vecgeom::kOutside) return "outside";
   return "unknown";
 }
+#endif
 
 std::string FormatVec(Vector3D<Precision> const &value)
 {
@@ -767,13 +771,14 @@ void PrintStateDetails(char const *label, NavigationState const &state)
     PrintBooleanOperands("level", placed);
     if (logical->GetDaughters().size() > 0 && logical->GetDaughters().size() <= 64) {
       for (std::size_t idaughter = 0; idaughter < logical->GetDaughters().size(); ++idaughter) {
-        auto const *daughter = logical->GetDaughters()[idaughter];
+        auto const *daughter         = logical->GetDaughters()[idaughter];
+        auto const *daughterUnplaced = daughter->GetUnplacedVolume();
         std::cout << "    daughter=" << idaughter << " placed_id=" << daughter->id()
                   << " child=" << daughter->GetChildId() << " placed=" << daughter->GetLabel()
                   << " logical_id=" << daughter->GetLogicalVolume()->id()
                   << " logical=" << daughter->GetLogicalVolume()->GetLabel()
                   << " placed_type=" << typeid(*daughter).name()
-                  << " unplaced_type=" << typeid(*daughter->GetUnplacedVolume()).name() << "\n";
+                  << " unplaced_type=" << typeid(*daughterUnplaced).name() << "\n";
         PrintBooleanOperands("daughter", daughter);
       }
     }
@@ -784,11 +789,12 @@ void PrintBooleanOperands(char const *prefix, VPlacedVolume const *placed)
 {
   auto const *unplaced = placed->GetUnplacedVolume();
   auto printOperand    = [](char const *name, VPlacedVolume const *operand) {
+    auto const *operandUnplaced = operand->GetUnplacedVolume();
     std::cout << "      " << name << "_placed_id=" << operand->id() << " " << name << "_placed=" << operand->GetLabel()
               << " " << name << "_logical_id=" << operand->GetLogicalVolume()->id() << " " << name
               << "_logical=" << operand->GetLogicalVolume()->GetLabel() << " " << name
               << "_placed_type=" << typeid(*operand).name() << " " << name
-              << "_unplaced_type=" << typeid(*operand->GetUnplacedVolume()).name() << "\n";
+              << "_unplaced_type=" << typeid(*operandUnplaced).name() << "\n";
   };
 
   if (auto const *boolean = dynamic_cast<UnplacedBooleanVolume<kUnion> const *>(unplaced)) {
@@ -806,6 +812,7 @@ void PrintBooleanOperands(char const *prefix, VPlacedVolume const *placed)
   }
 }
 
+#ifdef VECGEOM_CUDA_INTERFACE
 void PrintCandidateProbe(char const *label, NavigationState const &state, char const *sample,
                          Vector3D<Precision> const &point, Vector3D<Precision> const &direction, Precision stepLimit)
 {
@@ -828,6 +835,7 @@ void PrintCandidateProbe(char const *label, NavigationState const &state, char c
             << " local_dir=" << FormatVec(localDir) << " inside=" << InsideLabel(inside)
             << " d2in=" << std::setprecision(17) << d2in << " d2out=" << d2out << "\n";
 }
+#endif
 
 double StepChecksum(StepRecord const &step)
 {
