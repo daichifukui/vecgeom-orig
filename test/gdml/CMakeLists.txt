@@ -15,6 +15,12 @@ foreach(_vgdml_test TestXercesBackend TestXercesFrontend TestXercesMiddleware Re
   cuda_rdc_target_link_libraries(${_vgdml_test} PUBLIC ${_exec_extra_libs} vgdml vecgeom)
 endforeach()
 
+add_executable(BVHNavigationBenchmark BVHNavigationBenchmark/BVHNavigationBenchmark.cpp)
+if(VECGEOM_ENABLE_CUDA)
+  cuda_rdc_target_sources(BVHNavigationBenchmark PRIVATE BVHNavigationBenchmark/BVHNavigationBenchmark.cu)
+endif()
+cuda_rdc_target_link_libraries(BVHNavigationBenchmark PUBLIC ${_exec_extra_libs} vgdml)
+
 add_executable(TestVGDMLBuilderClosure TestVGDMLBuilderClosure/TestVGDMLBuilderClosure.cpp)
 cuda_rdc_target_link_libraries(TestVGDMLBuilderClosure PUBLIC
   ${_exec_extra_libs}
@@ -61,3 +67,13 @@ foreach(GDML trackML cms2018)
   add_test(NAME TestBVHNavigator-${GDML}
   COMMAND TestBVHNavigator -i 1000 ${GDML_FILE})
 endforeach()
+
+add_test(NAME BVHNavigationBenchmark-trackML
+  COMMAND BVHNavigationBenchmark
+          -ntracks 32
+          -maxSteps 8
+          -seed 12345
+          -repeat 1
+          -ongpu 0
+          -refout ${CMAKE_CURRENT_BINARY_DIR}/BVHNavigationBenchmark-trackML.ref
+          ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/trackML.gdml)
