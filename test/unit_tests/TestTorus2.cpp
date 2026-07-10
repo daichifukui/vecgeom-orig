@@ -111,6 +111,16 @@ bool testTorus()
   volCheck = vecgeom::kTwoPi * vecgeom::kPi * Rtor * (Rmax * Rmax);
   VECGEOM_ASSERT(ApproxEqual<Precision>(vol, volCheck));
 
+  Torus_t torusBigDPhi("VECGEOM-574 big dphi", 0, Rmax, Rtor, 1., 360.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(torusBigDPhi.GetUnplacedVolume()->sphi(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(torusBigDPhi.GetUnplacedVolume()->dphi(), vecgeom::kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(torusBigDPhi.Capacity(), volCheck));
+
+  Torus_t torusNegativeDPhi("VECGEOM-574 negative dphi", 0, Rmax, Rtor, 1., -1.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(torusNegativeDPhi.GetUnplacedVolume()->sphi(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(torusNegativeDPhi.GetUnplacedVolume()->dphi(), vecgeom::kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(torusNegativeDPhi.Capacity(), volCheck));
+
   vol      = t2.Capacity();
   volCheck = vecgeom::kPi / 2. * vecgeom::kPi * Rtor * (Rmax * Rmax - Rmin * Rmin);
 

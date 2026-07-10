@@ -126,17 +126,33 @@ struct PolyhedronStruct {
   VECCORE_ATT_HOST_DEVICE
   static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
 
+  VECCORE_ATT_HOST_DEVICE
+  static Precision CheckedPhiDelta(Precision phiDelta)
+  {
+    return (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) ? kTwoPi : phiDelta;
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  static Precision CheckedPhiStart(Precision phiStart, Precision phiDelta)
+  {
+    (void)phiDelta;
+    return NormalizeAngle(phiStart);
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  static bool HasPhiCutout(Precision phiDelta) { return CheckedPhiDelta(phiDelta) < kTwoPi; }
+
   PolyhedronStruct() = default;
 
   VECCORE_ATT_HOST_DEVICE
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                    Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
-      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(phiDelta < kTwoPi),
-        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle(phiStart)),
-        fPhiDelta((phiDelta > kTwoPi) ? kTwoPi : phiDelta), fPhiWedge(fPhiDelta, fPhiStart),
-        fZSegments(zPlaneCount - 1), fZPlanes(zPlaneCount), fRMin(zPlaneCount), fRMax(zPlaneCount), fSameZ(zPlaneCount),
-        fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true),
-        fConvexityPossible(true), fEqualRmax(true)
+      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
+        fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
+        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(zPlaneCount - 1),
+        fZPlanes(zPlaneCount), fRMin(zPlaneCount), fRMax(zPlaneCount), fSameZ(zPlaneCount), fPhiSections(sideCount + 1),
+        fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true), fConvexityPossible(true),
+        fEqualRmax(true)
   {
     // initialize polyhedron internals
     Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
@@ -145,12 +161,12 @@ struct PolyhedronStruct {
   VECCORE_ATT_HOST_DEVICE
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                    Precision const zPlanes[], Precision const rMin[], Precision const rMax[], AlignedAllocator &a)
-      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(phiDelta < kTwoPi),
-        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle(phiStart)),
-        fPhiDelta((phiDelta > kTwoPi) ? kTwoPi : phiDelta), fPhiWedge(fPhiDelta, fPhiStart),
-        fZSegments(zPlaneCount - 1, a), fZPlanes(zPlaneCount, a), fRMin(zPlaneCount, a), fRMax(zPlaneCount, a),
-        fSameZ(zPlaneCount, a), fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
-        fContinuousInSlope(true), fConvexityPossible(true), fEqualRmax(true)
+      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
+        fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
+        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(zPlaneCount - 1, a),
+        fZPlanes(zPlaneCount, a), fRMin(zPlaneCount, a), fRMax(zPlaneCount, a), fSameZ(zPlaneCount, a),
+        fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true),
+        fConvexityPossible(true), fEqualRmax(true)
   {
     // initialize polyhedron internals
     Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax, a);
@@ -158,10 +174,10 @@ struct PolyhedronStruct {
 
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
                    Precision const r[], Precision const z[])
-      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(phiDelta < kTwoPi),
-        fHasLargePhiCutout(phiDelta < kPi), fPhiStart(NormalizeAngle(phiStart)),
-        fPhiDelta((phiDelta > kTwoPi) ? kTwoPi : phiDelta), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(), fZPlanes(),
-        fRMin(), fRMax(), fSameZ(), fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
+      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
+        fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
+        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(), fZPlanes(), fRMin(),
+        fRMax(), fSameZ(), fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
         fContinuousInSlope(true), fConvexityPossible(true), fEqualRmax(true)
   {
     if (verticesCount < 3) throw std::runtime_error("A Polyhedron needs at least 3 (rz) vertices");
@@ -231,7 +247,10 @@ struct PolyhedronStruct {
     }
     if (Abs(zb - znew[(i0 + inc) % verticesCount1]) < kTolerance) i0 = (i0 + inc) % verticesCount1;
 
-    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) phiDelta = kTwoPi;
+    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) {
+      phiDelta = kTwoPi;
+    }
+    phiStart                  = NormalizeAngle(phiStart);
     Precision sidePhi         = phiDelta / sideCount;
     Precision cosHalfDeltaPhi = cos(0.5 * sidePhi);
 
@@ -470,9 +489,10 @@ struct PolyhedronStruct {
     }
 
     // Compute the cylindrical coordinate phi along which the corners are placed
-    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) phiDelta = kTwoPi;
-    phiStart = NormalizeAngle(phiStart);
-    if (phiDelta > kTwoPi) phiDelta = kTwoPi;
+    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) {
+      phiDelta = kTwoPi;
+    }
+    phiStart          = NormalizeAngle(phiStart);
     Precision sidePhi = phiDelta / sideCount;
 
     auto getPhi = [&](int side) {
@@ -639,9 +659,10 @@ struct PolyhedronStruct {
     }
 
     // Compute the cylindrical coordinate phi along which the corners are placed
-    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) phiDelta = kTwoPi;
-    phiStart = NormalizeAngle(phiStart);
-    if (phiDelta > kTwoPi) phiDelta = kTwoPi;
+    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) {
+      phiDelta = kTwoPi;
+    }
+    phiStart          = NormalizeAngle(phiStart);
     Precision sidePhi = phiDelta / sideCount;
 
     auto getPhi = [&](int side) {

@@ -93,6 +93,19 @@ bool TestPolyhedra()
 
   Polyhedra_t *MyPGon1 = new Polyhedra_t("MyPGon1", sphi1, dphi1, 4, 3, Z_Values1, RMINVec1, RMAXVec1);
 
+  Polyhedra_t *pgonBigDPhi  = new Polyhedra_t("VECGEOM-574 big dphi", 1., 360., 4, 3, Z_Values1, RMINVec1, RMAXVec1);
+  auto const &pgonBigStruct = pgonBigDPhi->GetUnplacedVolume()->GetStruct();
+  VECGEOM_ASSERT(!pgonBigStruct.fHasPhiCutout);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(pgonBigStruct.fPhiStart, 1.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(pgonBigStruct.fPhiDelta, vecgeom::kTwoPi));
+
+  Polyhedra_t *pgonNegativeDPhi =
+      new Polyhedra_t("VECGEOM-574 negative dphi", 1., -1., 4, 3, Z_Values1, RMINVec1, RMAXVec1);
+  auto const &pgonNegativeStruct = pgonNegativeDPhi->GetUnplacedVolume()->GetStruct();
+  VECGEOM_ASSERT(!pgonNegativeStruct.fHasPhiCutout);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(pgonNegativeStruct.fPhiStart, 1.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(pgonNegativeStruct.fPhiDelta, vecgeom::kTwoPi));
+
   constexpr int Nrz = 4, Nside = 6;
   Precision zz[Nrz] = {10, -10, -10, 10};
   Precision rr[Nrz] = {15, 15, 0, 0};
