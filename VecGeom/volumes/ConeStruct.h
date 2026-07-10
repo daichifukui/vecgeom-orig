@@ -371,18 +371,24 @@ struct ConeStruct {
   VECCORE_ATT_HOST_DEVICE
   void SetAndCheckSPhiAngle(Precision sPhi)
   {
-    // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
-    if (sPhi < 0) {
-      fSPhi = kTwoPi - Fmod(Abs(sPhi), kTwoPi);
+    // Full phi has no meaningful start angle.
+    if (fDPhi == kTwoPi) {
+      fSPhi = 0;
     } else {
-      fSPhi = Fmod(sPhi, kTwoPi);
-    }
-    if (fSPhi + fDPhi > kTwoPi) {
-      fSPhi -= kTwoPi;
+      // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
+      if (sPhi < 0) {
+        fSPhi = kTwoPi - Fmod(Abs(sPhi), kTwoPi);
+      } else {
+        fSPhi = Fmod(sPhi, kTwoPi);
+      }
+      if (fSPhi + fDPhi > kTwoPi) {
+        fSPhi -= kTwoPi;
+      }
     }
 
     // Update Wedge
-    fPhiWedge.SetStartPhi(fSPhi);
+    fPhiWedge.Set(fDPhi, fSPhi);
+    fPhiWedge.UpdateNormals();
     // Update cached values.
     GetAlongVectorToPhiSector(fSPhi, fAlongPhi1x, fAlongPhi1y);
     GetAlongVectorToPhiSector(fSPhi + fDPhi, fAlongPhi2x, fAlongPhi2y);
@@ -391,21 +397,15 @@ struct ConeStruct {
   VECCORE_ATT_HOST_DEVICE
   void SetAndCheckDPhiAngle(Precision dPhi)
   {
-    if (dPhi >= kTwoPi - 0.5 * kAngTolerance) {
+    if (dPhi <= 0 || dPhi >= kTwoPi - 0.5 * kAngTolerance) {
       fDPhi = kTwoPi;
       fSPhi = 0;
     } else {
-      if (dPhi > 0) {
-        fDPhi = dPhi;
-      } else {
-        //        std::ostringstream message;
-        //        message << "Invalid dphi.\n"
-        //                << "Negative or zero delta-Phi (" << dPhi << ")\n";
-        //        std::cerr<<"UnplacedTube::CheckDPhiAngle(): Fatal error: "<< message.str().c_str() <<"\n";
-      }
+      fDPhi = dPhi;
     }
     // Update Wedge
-    fPhiWedge.SetDeltaPhi(fDPhi);
+    fPhiWedge.Set(fDPhi, fSPhi);
+    fPhiWedge.UpdateNormals();
     // Update cached values.
     GetAlongVectorToPhiSector(fSPhi, fAlongPhi1x, fAlongPhi1y);
     GetAlongVectorToPhiSector(fSPhi + fDPhi, fAlongPhi2x, fAlongPhi2y);

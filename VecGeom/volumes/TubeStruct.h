@@ -113,15 +113,22 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void SetAndCheckSPhiAngle(T sPhi)
   {
-    // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
-    if (sPhi < 0) {
-      fSphi = kTwoPi - Fmod(Abs(sPhi), kTwoPi);
+    // Full phi has no meaningful start angle.
+    if (fDphi == kTwoPi) {
+      fSphi = 0;
     } else {
-      fSphi = Fmod(sPhi, kTwoPi);
+      // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
+      if (sPhi < 0) {
+        fSphi = kTwoPi - Fmod(Abs(sPhi), kTwoPi);
+      } else {
+        fSphi = Fmod(sPhi, kTwoPi);
+      }
+      if (fSphi + fDphi > kTwoPi) {
+        fSphi -= kTwoPi;
+      }
     }
-    if (fSphi + fDphi > kTwoPi) {
-      fSphi -= kTwoPi;
-    }
+    fPhiWedge.Set(fDphi, fSphi);
+    fPhiWedge.UpdateNormals();
     // Update cached values.
     GetAlongVectorToPhiSector(fSphi, fAlongPhi1x, fAlongPhi1y);
     GetAlongVectorToPhiSector(fSphi + fDphi, fAlongPhi2x, fAlongPhi2y);
@@ -131,20 +138,16 @@ public:
   VECCORE_ATT_HOST_DEVICE
   void SetAndCheckDPhiAngle(T dPhi)
   {
-    if (dPhi >= kTwoPi - 0.5 * kAngTolerance) {
+    if (dPhi <= 0 || dPhi >= kTwoPi - 0.5 * kAngTolerance) {
       fDphi = kTwoPi;
       fSphi = 0;
     } else {
-      if (dPhi > 0) {
-        fDphi = dPhi;
-      } else {
-        //        std::ostringstream message;
-        //        message << "Invalid dphi.\n"
-        //                << "Negative or zero delta-Phi (" << dPhi << ")\n";
-        //        std::cerr<<"UnplacedTube::CheckDPhiAngle(): Fatal error: "<< message.str().c_str() <<"\n";
-      }
+      fDphi = dPhi;
     }
+    fPhiWedge.Set(fDphi, fSphi);
+    fPhiWedge.UpdateNormals();
     // Update cached values.
+    GetAlongVectorToPhiSector(fSphi, fAlongPhi1x, fAlongPhi1y);
     GetAlongVectorToPhiSector(fSphi + fDphi, fAlongPhi2x, fAlongPhi2y);
   }
 
@@ -168,10 +171,12 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   TubeStruct(T const &_rmin, T const &_rmax, T const &_z, T const &_sphi, T const &_dphi)
-      : fRmin(_rmin < 0.0 ? 0.0 : _rmin), fRmax(_rmax), fZ(_z), fSphi(_sphi), fDphi(_dphi), fRmin2(0), fRmax2(0),
+      : fRmin(_rmin < 0.0 ? 0.0 : _rmin), fRmax(_rmax), fZ(_z), fSphi(0), fDphi(0), fRmin2(0), fRmax2(0),
         fAlongPhi1x(0), fAlongPhi1y(0), fAlongPhi2x(0), fAlongPhi2y(0), fTolIrmin2(0), fTolOrmin2(0), fTolIrmax2(0),
-        fTolOrmax2(0), fTolIz(0), fTolOz(0), fPhiWedge(_dphi, _sphi)
+        fTolOrmax2(0), fTolIz(0), fTolOz(0), fPhiWedge(0, 0)
   {
+    SetAndCheckDPhiAngle(_dphi);
+    SetAndCheckSPhiAngle(_sphi);
     CalculateCached();
     // DetectConvexity();
   }

@@ -35,10 +35,23 @@ struct TorusStruct2 {
   GenericUnplacedTube fBoundingTube;
 
   VECCORE_ATT_HOST_DEVICE
+  static T CheckedDPhi(T dphi) { return (dphi <= 0 || dphi >= kTwoPi - 0.5 * kAngTolerance) ? kTwoPi : dphi; }
+
+  VECCORE_ATT_HOST_DEVICE
+  static T CheckedSPhi(T sphi, T dphi)
+  {
+    const T checkedDphi = CheckedDPhi(dphi);
+    if (checkedDphi == kTwoPi) return 0;
+    T checkedSphi = (sphi < 0) ? kTwoPi - Fmod(Abs(sphi), kTwoPi) : Fmod(sphi, kTwoPi);
+    if (checkedSphi + checkedDphi > kTwoPi) checkedSphi -= kTwoPi;
+    return checkedSphi;
+  }
+
+  VECCORE_ATT_HOST_DEVICE
   TorusStruct2(const T rmin, const T rmax, const T rtor, const T sphi, const T dphi)
-      : fRmin(rmin), fRmax(rmax), fRtor(rtor), fSphi(sphi), fDphi(dphi), fRmin2(rmin * rmin), fRmax2(rmax * rmax),
-        fRtor2(rtor * rtor), fPhiWedge(dphi, sphi),
-        fBoundingTube(rtor - rmax - kTolerance, rtor + rmax + kTolerance, rmax, sphi, dphi)
+      : fRmin(rmin), fRmax(rmax), fRtor(rtor), fSphi(CheckedSPhi(sphi, dphi)), fDphi(CheckedDPhi(dphi)),
+        fRmin2(rmin * rmin), fRmax2(rmax * rmax), fRtor2(rtor * rtor), fPhiWedge(fDphi, fSphi),
+        fBoundingTube(rtor - rmax - kTolerance, rtor + rmax + kTolerance, rmax, fSphi, fDphi)
   {
   }
 

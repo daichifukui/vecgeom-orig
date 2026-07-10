@@ -128,8 +128,12 @@ struct SphereStruct {
   VECGEOM_FORCE_INLINE
   void CheckSPhiAngle(Precision sPhi)
   {
-    // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
+    if (fFullPhiSphere) {
+      fSPhi = 0;
+      return;
+    }
 
+    // Ensure fSphi in 0-2PI or -2PI-0 range if shape crosses 0
     if (sPhi < 0) {
       fSPhi = 2 * kPi - Fmod(Abs(sPhi), 2 * kPi);
     } else {
@@ -144,7 +148,7 @@ struct SphereStruct {
   VECGEOM_FORCE_INLINE
   void CheckDPhiAngle(Precision dPhi)
   {
-    if (dPhi >= 2 * kPi - kAngTolerance * 0.5) {
+    if (dPhi <= 0 || dPhi >= 2 * kPi - kAngTolerance * 0.5) {
 
       fDPhi          = 2 * kPi;
       fSPhi          = 0;
@@ -152,20 +156,7 @@ struct SphereStruct {
 
     } else {
       fFullPhiSphere = false;
-      if (dPhi > 0) {
-        fDPhi = dPhi;
-      } else {
-        /*
-      std::ostringstream message;
-      message << "Invalid dphi." << std::endl
-              << "Negative delta-Phi (" << dPhi << "), for solid: ";
-      return;
-         */
-
-        // << GetName();
-        // UUtils::Exception("USphere::CheckDPhiAngle()", "GeomSolids0002",
-        //                FatalError, 1, message.str().c_str());
-      }
+      fDPhi          = dPhi;
     }
   }
 
@@ -179,6 +170,8 @@ struct SphereStruct {
       CheckSPhiAngle(sPhi);
     }
     fFullSphere = fFullPhiSphere && fFullThetaSphere;
+    fPhiWedge.Set(fDPhi, fSPhi);
+    fPhiWedge.UpdateNormals();
 
     InitializePhiTrigonometry();
   }

@@ -167,6 +167,16 @@ bool TestCons()
   volCheck = 2 * VECGEOM_NAMESPACE::kPi * 50 * (100 * 100 - 50 * 50);
   VECGEOM_ASSERT(ApproxEqual<Precision>(vol, volCheck));
 
+  Cone_t coneBigDPhi("VECGEOM-574 big dphi", 50, 100, 50, 100, 50, 1., 360.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(coneBigDPhi.GetUnplacedVolume()->GetSPhi(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(coneBigDPhi.GetUnplacedVolume()->GetDPhi(), VECGEOM_NAMESPACE::kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(coneBigDPhi.Capacity(), volCheck));
+
+  Cone_t coneNegativeDPhi("VECGEOM-574 negative dphi", 50, 100, 50, 100, 50, 1., -1.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(coneNegativeDPhi.GetUnplacedVolume()->GetSPhi(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(coneNegativeDPhi.GetUnplacedVolume()->GetDPhi(), VECGEOM_NAMESPACE::kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(coneNegativeDPhi.Capacity(), volCheck));
+
   vol      = c6.Capacity();
   volCheck = 2 * VECGEOM_NAMESPACE::kPi * 50 * (150 * 150);
   VECGEOM_ASSERT(ApproxEqual<Precision>(vol, volCheck));

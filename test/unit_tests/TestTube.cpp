@@ -79,6 +79,16 @@ bool TestTubs()
   volCheck = 50 * 2 * kPi * 50 * 50;
   VECGEOM_ASSERT(ApproxEqual<Precision>(vol, volCheck));
 
+  Tube_t tubeBigDPhi("VECGEOM-574 big dphi", 0, 50, 50, 1., 360.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(tubeBigDPhi.GetUnplacedVolume()->sphi(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(tubeBigDPhi.GetUnplacedVolume()->dphi(), kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(tubeBigDPhi.Capacity(), volCheck));
+
+  Tube_t tubeNegativeDPhi("VECGEOM-574 negative dphi", 0, 50, 50, 1., -1.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(tubeNegativeDPhi.GetUnplacedVolume()->sphi(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(tubeNegativeDPhi.GetUnplacedVolume()->dphi(), kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(tubeNegativeDPhi.Capacity(), volCheck));
+
   {
     // add a test for a previously fixed bug -- point near phi-surface of a wedged tube
     using vecgeom::cxx::kDegToRad;

@@ -50,6 +50,16 @@ bool TestSphere()
   // std::cout<<"Capacity of B3 : "<<b3.Capacity()<<std::endl;
   VECGEOM_ASSERT(ApproxEqual<Precision>(b3.Capacity(), 27.22713633111));
 
+  Sphere_t sphereBigDPhi("VECGEOM-574 big dphi", fRmin, fRmax, 1., 360., fSTheta, fDTheta);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sphereBigDPhi.GetUnplacedVolume()->GetStartPhiAngle(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sphereBigDPhi.GetUnplacedVolume()->GetDeltaPhiAngle(), vecgeom::kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sphereBigDPhi.Capacity(), b1.Capacity()));
+
+  Sphere_t sphereNegativeDPhi("VECGEOM-574 negative dphi", fRmin, fRmax, 1., -1., fSTheta, fDTheta);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sphereNegativeDPhi.GetUnplacedVolume()->GetStartPhiAngle(), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sphereNegativeDPhi.GetUnplacedVolume()->GetDeltaPhiAngle(), vecgeom::kTwoPi));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sphereNegativeDPhi.Capacity(), b1.Capacity()));
+
   // std::cout<<"Capacity : "<<b2.Capacity()<<std::endl;
   // Check Surface area
   VECGEOM_ASSERT(ApproxEqual<Precision>(b1.SurfaceArea(), ((4 * PI) * fR * fR)));
