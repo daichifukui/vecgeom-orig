@@ -243,11 +243,17 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
        false, false, kSecondOrderTolerance},
 
       // Torus2
+      {"torus2_simple", &MakeTorus2SimpleTestSolid, "TorusImplementation2",
+       MakeFastContractSampling(10000, 91, 69, 4., 25.), MakeMediumContractSampling(100000, 91, 69, 4., 25.), {},
+       false, false, kSecondOrderTolerance},
       {"torus2_general", &MakeTorus2GeneralTestSolid, "TorusImplementation2",
        MakeFastContractSampling(10000, 65, 43, 4., 25.), MakeMediumContractSampling(100000, 65, 43, 4., 25.), {},
        false, false, kSecondOrderTolerance},
       {"torus2_hgtd_cooling_fluid", &MakeTorus2HGTDCoolingFluidTestSolid, "TorusImplementation2",
        MakeFastContractSampling(10000, 89, 67, 4., 25.), MakeMediumContractSampling(100000, 89, 67, 4., 25.), {},
+       false, false, kSecondOrderTolerance},
+      {"torus2_ring_wire", &MakeTorus2RingWireTestSolid, "TorusImplementation2",
+       MakeFastContractSampling(10000, 90, 68, 4., 25.), MakeMediumContractSampling(100000, 90, 68, 4., 25.), {},
        false, false, kSecondOrderTolerance},
 
       // Polyhedron

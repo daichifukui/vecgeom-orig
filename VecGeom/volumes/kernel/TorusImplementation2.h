@@ -97,6 +97,33 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Sort4(T *array)
   CmpAndSwap<T, 1, 2>(array);
 }
 
+/// @brief Solve the depressed biquadratic branch of a nearly even quartic.
+/// @details Finds roots of `y^4 + e*y^2 + g = 0` and shifts them back to the
+/// original `x = y - a/4` variable used by `SolveQuartic`.
+template <typename T>
+VECCORE_ATT_HOST_DEVICE unsigned int SolveBiquadratic(T a, T e, T g, T *x)
+{
+  T delta = e * e - T(4.) * g;
+  if (delta < T(0.)) return 0;
+
+  unsigned int ireal = 0;
+  delta              = Sqrt(delta);
+  T h                = T(0.5) * (-e - delta);
+  if (h >= T(0.)) {
+    h          = Sqrt(h);
+    x[ireal++] = -h - T(0.25) * a;
+    x[ireal++] = h - T(0.25) * a;
+  }
+  h = T(0.5) * (-e + delta);
+  if (h >= T(0.)) {
+    h          = Sqrt(h);
+    x[ireal++] = -h - T(0.25) * a;
+    x[ireal++] = h - T(0.25) * a;
+  }
+  if (ireal > 0) Sort4(x);
+  return ireal;
+}
+
 //_____________________________________________________________________________
 
 /// @brief Solve a monic quartic equation and keep its real roots.
@@ -125,30 +152,12 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
   unsigned int ireal = 0;
 
   // special case when f is zero
-  if (Abs(f) < T(1.e-5)) {
-    delta = e * e - 4. * g;
-    if (delta >= 0.) {
-      delta = Sqrt(delta);
-      h     = 0.5 * (-e - delta);
-      if (h >= 0) {
-        h          = Sqrt(h);
-        x[ireal++] = -h - 0.25 * a;
-        x[ireal++] = h - 0.25 * a;
-      }
-      h = 0.5 * (-e + delta);
-      if (h >= 0) {
-        h          = Sqrt(h);
-        x[ireal++] = -h - 0.25 * a;
-        x[ireal++] = h - 0.25 * a;
-      }
-      if (ireal > 0) {
-        Sort4(x);
-        return ireal;
-      }
-    }
+  if (Abs(f) < T(1.e-12)) {
+    ireal = SolveBiquadratic<T>(a, e, g, x);
+    if (ireal > 0) return ireal;
   }
 
-  if (Abs(g) < 1E-6) {
+  if (Abs(g) < T(1.e-12)) {
     x[ireal++] = -0.25 * a;
     // this actually wants to solve a second order equation
     // we should specialize if it happens often
@@ -162,6 +171,11 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
 
   ireal = SolveCubic<T>(2. * e, e * e - 4. * g, -f * f, xx);
   if (ireal == 1) {
+    T scale = Max(T(1.), Max(Abs(e), Abs(g)));
+    if (Abs(f) <= T(1.e-3) * scale && xx[0] <= T(1.e-8) * scale) {
+      unsigned int nbiquadratic = SolveBiquadratic<T>(a, e, g, x);
+      if (nbiquadratic > 0) return nbiquadratic;
+    }
     if (xx[0] <= 0) return 0;
     h = Sqrt(xx[0]);
   } else {
@@ -269,26 +283,34 @@ struct TorusImplementation2 {
       return;
     }
 
-    //=== Use InsideKernel() for a quick check, and if outside --> return -1
-    int locus = EInside::kOutside;
-    TorusImplementation2::InsideKernel<Real_v>(torus, point, locus);
-    if (locus == EInside::kOutside) {
-      distance = Real_v(-1.);
-      return;
+    //=== Classify the point locally, and if outside --> return -1
+    TorusLocalState state = ClassifyLocalState<Real_v>(torus, point, hasphi);
+    bool surfaceStart     = state.surface;
+    if (state.outside) {
+      if (!IsOnAnySurfaceAndMoving<Real_v, true>(torus, point, dir, hasrmin, hasphi)) {
+        distance = Real_v(-1.);
+        return;
+      }
+      surfaceStart = true;
     }
     bool skipZeroOuterBoundary = false;
     bool skipZeroInnerBoundary = false;
-    if (locus == EInside::kSurface) {
+    if (surfaceStart) {
+      bool outerRadialEntry = IsOnRadialSurfaceAndMoving<Real_v, false, false>(torus, point, dir);
+      bool innerRadialEntry = hasrmin && IsOnRadialSurfaceAndMoving<Real_v, true, false>(torus, point, dir);
       bool radialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
                         IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir) ||
                         (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
                                      IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, dir)));
-      skipZeroOuterBoundary = IsOnRadialSurfaceAndMovingTangentially<Real_v, false, true>(torus, point, dir);
-      skipZeroInnerBoundary = hasrmin && IsOnRadialSurfaceAndMovingTangentially<Real_v, true, true>(torus, point, dir);
-      auto const &wedge     = torus.fPhiWedge;
-      bool phiExit          = hasphi && InsideRadialCrossSection<Real_v>(torus, point) &&
-                              (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
-                               wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir));
+      skipZeroOuterBoundary =
+          outerRadialEntry || IsOnRadialSurfaceAndMovingTangentially<Real_v, false, true>(torus, point, dir);
+      skipZeroInnerBoundary =
+          hasrmin &&
+          (innerRadialEntry || IsOnRadialSurfaceAndMovingTangentially<Real_v, true, true>(torus, point, dir));
+      auto const &wedge = torus.fPhiWedge;
+      bool phiExit      = hasphi && state.inRadialCrossSection &&
+                          (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
+                           wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir));
       if (radialExit || phiExit) {
         distance = Real_v(0.);
         return;
@@ -340,7 +362,7 @@ struct TorusImplementation2 {
       }
     }
 
-    if (distance >= kInfLength) distance = (locus == EInside::kSurface) ? Real_v(0.) : Real_v(-1.);
+    if (distance >= kInfLength) distance = surfaceStart ? Real_v(0.) : Real_v(-1.);
   }
 
   /// @brief Classification helper used by `Contains` variants.
@@ -388,6 +410,53 @@ struct TorusImplementation2 {
     Real_v rxy   = Sqrt(point[0] * point[0] + point[1] * point[1]);
     Real_v radsq = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
     return radsq <= torus.rmax2() && radsq >= torus.rmin2();
+  }
+
+  struct TorusLocalState {
+    bool inside;
+    bool outside;
+    bool surface;
+    bool inRadialCrossSection;
+  };
+
+  /// @brief Classify a point and expose the radial annulus state for distance paths.
+  /// @details This mirrors `InsideKernel` classification without re-entering the
+  /// public navigation API, and keeps the strict radial-disk predicate used to
+  /// validate phi-plane hits from the same radial calculation.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static TorusLocalState ClassifyLocalState(UnplacedStruct_t const &torus,
+                                                                                         Vector3D<Real_v> const &point,
+                                                                                         bool hasphi)
+  {
+    VECGEOM_CONST Precision tol = 100. * vecgeom::kTolerance;
+
+    Real_v rxy   = Sqrt(point[0] * point[0] + point[1] * point[1]);
+    Real_v radsq = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
+
+    bool completelyoutside = radsq > (tol * torus.rmax() + torus.rmax2());
+    bool completelyinside  = radsq < (-tol * torus.rmax() + torus.rmax2());
+
+    if (!completelyoutside) {
+      completelyoutside |= radsq < (-tol * torus.rmin() + torus.rmin2());
+      completelyinside &= radsq > (tol * torus.rmin() + torus.rmin2());
+    }
+
+    if (!completelyoutside && hasphi) {
+      bool completelyoutsidephi = false;
+      bool completelyinsidephi  = false;
+      torus.fPhiWedge.template GenericKernelForContainsAndInside<true>(point, completelyinsidephi,
+                                                                       completelyoutsidephi);
+
+      completelyoutside |= completelyoutsidephi;
+      completelyinside &= completelyinsidephi;
+    }
+
+    TorusLocalState state;
+    state.outside              = completelyoutside;
+    state.inside               = !completelyoutside && completelyinside;
+    state.surface              = !state.outside && !state.inside;
+    state.inRadialCrossSection = radsq <= torus.rmax2() && radsq >= torus.rmin2();
+    return state;
   }
 
   template <typename Real_v, bool ForRmin, bool MovingOut>
@@ -469,6 +538,26 @@ struct TorusImplementation2 {
       }
     }
     return classified && (MovingToMaterial ? materialSide : !materialSide);
+  }
+
+  template <typename Real_v, bool MovingToMaterial>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnAnySurfaceAndMoving(UnplacedStruct_t const &torus,
+                                                                                   Vector3D<Real_v> const &point,
+                                                                                   Vector3D<Real_v> const &dir,
+                                                                                   bool hasrmin, bool hasphi)
+  {
+    bool radial = IsOnRadialSurfaceAndMoving<Real_v, false, !MovingToMaterial>(torus, point, dir) ||
+                  IsOnRadialSurfaceAndMovingTangentially<Real_v, false, MovingToMaterial>(torus, point, dir);
+    if (hasrmin) {
+      radial |= IsOnRadialSurfaceAndMoving<Real_v, true, !MovingToMaterial>(torus, point, dir) ||
+                IsOnRadialSurfaceAndMovingTangentially<Real_v, true, MovingToMaterial>(torus, point, dir);
+    }
+    if (radial) return true;
+    if (!hasphi || !InsideRadialCrossSection<Real_v>(torus, point)) return false;
+
+    auto const &wedge = torus.fPhiWedge;
+    return wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, !MovingToMaterial>(point, dir) ||
+           wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, !MovingToMaterial>(point, dir);
   }
 
   /// @brief Return inside/surface/outside classification for a point.
@@ -569,15 +658,16 @@ struct TorusImplementation2 {
     // to the torus is decreasing while moving along the given direction.
 
     // Compute coefficients of the quartic
-    Real_v s                    = vecgeom::kInfLength;
-    VECGEOM_CONST Real_v tol    = 100. * vecgeom::kTolerance;
-    VECGEOM_CONST Real_v dirTol = kToleranceDist<Real_v>;
-    Real_v r0sq                 = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
-    Real_v rdotn                = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
-    Real_v rsumsq               = 1. + radius * radius;
-    Real_v a                    = 4. * rdotn;
-    Real_v b                    = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * dir[2] * dir[2]);
-    Real_v c                    = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * pt[2] * dir[2]);
+    Real_v s                       = vecgeom::kInfLength;
+    VECGEOM_CONST Real_v radialTol = 100. * vecgeom::kTolerance;
+    Real_v const distanceTol       = radialTol / torus.rtor();
+    VECGEOM_CONST Real_v dirTol    = kToleranceDist<Real_v>;
+    Real_v r0sq                    = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
+    Real_v rdotn                   = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
+    Real_v rsumsq                  = 1. + radius * radius;
+    Real_v a                       = 4. * rdotn;
+    Real_v b                       = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * dir[2] * dir[2]);
+    Real_v c                       = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * pt[2] * dir[2]);
     Real_v d = r0sq * r0sq - 2. * r0sq * rsumsq + 4. * pt[2] * pt[2] + (1. - radius * radius) * (1. - radius * radius);
 
     Real_v x[4] = {vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength};
@@ -586,7 +676,7 @@ struct TorusImplementation2 {
     // Skipping a tangent entry can leave t^2 * (t^2 + a*t + b).
     // Solve the deflated quadratic so Newton cannot collapse the next root
     // back onto the skipped surface root.
-    if (skipZero && out && Abs(c) <= dirTol && Abs(d) <= tol) {
+    if (skipZero && out && Abs(c) <= dirTol && Abs(d) <= radialTol) {
       Real_v discriminant = a * a - Real_v(4.) * b;
       if (discriminant >= Real_v(0.)) {
         Real_v sqrtDiscriminant = Sqrt(discriminant);
@@ -597,7 +687,7 @@ struct TorusImplementation2 {
           candidate[1] = tmp;
         }
         for (int i = 0; i < 2; ++i) {
-          if (candidate[i] <= tol) continue;
+          if (candidate[i] <= distanceTol) continue;
           Vector3D<Real_v> r0 = pt + candidate[i] * dir;
           r0.z()              = 0.;
           r0.Normalize();
@@ -607,8 +697,15 @@ struct TorusImplementation2 {
       }
     }
 
+    // For surface starts the quartic has a zero-distance factor. Deflating it
+    // keeps close valid exits from being lost in the full quartic formula.
+    if (skipZero && out && Abs(d) <= radialTol) {
+      nsol = SolveCubic(a, b, c, x);
+      if (nsol) Sort4(x);
+    }
+
     // special condition
-    if (Abs(dir[2]) < Real_v(1E-3) && Abs(pt[2]) < Real_v(0.1) * radius) {
+    if (!nsol && Abs(dir[2]) < Real_v(1E-3) && Abs(pt[2]) < Real_v(0.1) * radius) {
       Real_v r0        = 1. - Sqrt((radius - pt[2]) * (radius + pt[2]));
       Real_v invdirxy2 = 1. / (1 - dir.z() * dir.z());
       Real_v b0        = (pt[0] * dir[0] + pt[1] * dir[1]) * invdirxy2;
@@ -616,23 +713,23 @@ struct TorusImplementation2 {
       Real_v delta     = b0 * b0 - c0;
       if (delta > Real_v(0.)) {
         x[nsol] = -b0 - Sqrt(delta);
-        if (x[nsol] > -tol) nsol++;
+        if (x[nsol] > -distanceTol) nsol++;
         x[nsol] = -b0 + Sqrt(delta);
-        if (x[nsol] > -tol) nsol++;
+        if (x[nsol] > -distanceTol) nsol++;
       }
       r0    = 1. + Sqrt((radius - pt[2]) * (radius + pt[2]));
       c0    = (pt[0] * pt[0] + (pt[1] - r0) * (pt[1] + r0)) * invdirxy2;
       delta = b0 * b0 - c0;
       if (delta > Real_v(0.)) {
         x[nsol] = -b0 - Sqrt(delta);
-        if (x[nsol] > -tol) nsol++;
+        if (x[nsol] > -distanceTol) nsol++;
         x[nsol] = -b0 + Sqrt(delta);
-        if (x[nsol] > -tol) nsol++;
+        if (x[nsol] > -distanceTol) nsol++;
       }
       if (nsol) {
         Sort4(x);
       }
-    } else { // generic case
+    } else if (!nsol) { // generic case
       nsol = SolveQuartic(a, b, c, d, x);
     }
     if (!nsol) {
@@ -644,7 +741,7 @@ struct TorusImplementation2 {
     bool inner = Abs(radius - torus.rmin() / torus.rtor()) < vecgeom::kTolerance;
     for (int i = 0; i < nsol; i++) {
       if (x[i] < Real_v(-100.)) continue;
-      if (skipZero && Abs(x[i]) <= tol) continue;
+      if (skipZero && Abs(x[i]) <= distanceTol) continue;
 
       Vector3D<Real_v> r0   = pt + x[i] * dir;
       Vector3D<Real_v> norm = r0;
@@ -676,11 +773,12 @@ struct TorusImplementation2 {
       Real_v deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
       Real_v eps0  = vecgeom::kInfLength;
       if (deriv != Real_v(0.)) eps0 = -delta / deriv;
-      int ntry = 0;
-      while (Abs(eps) > vecgeom::kTolerance) {
+      Real_v newtonTol = Min(Real_v(vecgeom::kTolerance), Real_v(vecgeom::kTolerance) / torus.rtor());
+      int ntry         = 0;
+      while (Abs(eps) > newtonTol) {
         if (Abs(eps0) > Real_v(200.)) break;
         s += eps0;
-        if (Abs(s + eps0) < vecgeom::kTolerance) break;
+        if (Abs(s + eps0) < newtonTol) break;
         delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
         deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
         if (delta == Real_v(0.) || deriv == Real_v(0.)) break;
@@ -692,12 +790,12 @@ struct TorusImplementation2 {
         eps0 = eps;
       }
       // discard this solution
-      if (s < -tol) continue;
-      if (skipZero && Abs(s) <= tol) {
+      if (s < -distanceTol) continue;
+      if (skipZero && Abs(s) <= distanceTol) {
         // For tangential exits, Newton can collapse the second root back onto
         // the skipped surface root. Keep the pre-refined positive root when it
         // is outside the zero-distance tolerance.
-        if (out && preRefinedS > tol) return preRefinedS;
+        if (out && preRefinedS > distanceTol) return preRefinedS;
         continue;
       }
       deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
@@ -706,6 +804,11 @@ struct TorusImplementation2 {
       } else {
         if (deriv >= -dirTol) continue;
       }
+      Vector3D<Real_v> boundaryPoint = pt + s * dir;
+      Real_v boundaryRxy             = Sqrt(boundaryPoint[0] * boundaryPoint[0] + boundaryPoint[1] * boundaryPoint[1]);
+      Real_v radialResidual          = (boundaryRxy - Real_v(1.)) * (boundaryRxy - Real_v(1.)) +
+                                       boundaryPoint[2] * boundaryPoint[2] - radius * radius;
+      if (Abs(radialResidual) > Real_v(10.) * radialTol * radius / torus.rtor()) continue;
       return Max(Real_v(0.), s);
     }
     return vecgeom::kInfLength;
@@ -794,7 +897,6 @@ struct TorusImplementation2 {
     // Check Bounding Cylinder first
     bool inBounds                = false;
     bool done                    = false;
-    int inside                   = EInside::kOutside;
     Real_v tubeDistance          = kInfLength;
     bool skipZeroSurfaceBoundary = false;
 
@@ -827,11 +929,11 @@ struct TorusImplementation2 {
     if (inBounds) {
       tubeDistance = Real_v(0.);
       // Check points on the wrong side (inside torus)
-      TorusImplementation2::InsideKernel<Real_v>(torus, point, inside);
-      if (inside == EInside::kInside) {
+      TorusLocalState state = ClassifyLocalState<Real_v>(torus, point, hasphi);
+      if (state.inside) {
         done     = true;
         distance = Real_v(-1.);
-      } else if (inside == EInside::kSurface) {
+      } else if (state.surface) {
         bool radialEntry = IsOnRadialSurfaceAndMoving<Real_v, false, false>(torus, point, direction) ||
                            (hasrmin && IsOnRadialSurfaceAndMoving<Real_v, true, false>(torus, point, direction));
         bool radialTangentEntry =
@@ -843,7 +945,7 @@ struct TorusImplementation2 {
             (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, direction) ||
                          IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, direction)));
         auto const &wedge       = torus.fPhiWedge;
-        bool inRadialDisk       = hasphi && InsideRadialCrossSection<Real_v>(torus, point);
+        bool inRadialDisk       = hasphi && state.inRadialCrossSection;
         bool phiEntry           = hasphi && inRadialDisk &&
                                   (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, false>(point, direction) ||
                                    wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, false>(point, direction));
@@ -852,6 +954,13 @@ struct TorusImplementation2 {
                                    wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, direction));
         skipZeroSurfaceBoundary = radialExit || phiExit;
         if ((radialEntry || radialTangentEntry || phiEntry) && !skipZeroSurfaceBoundary) {
+          distance = Real_v(0.);
+          return;
+        }
+      } else if (state.outside) {
+        if (IsOnAnySurfaceAndMoving<Real_v, false>(torus, point, direction, hasrmin, hasphi)) {
+          skipZeroSurfaceBoundary = true;
+        } else if (IsOnAnySurfaceAndMoving<Real_v, true>(torus, point, direction, hasrmin, hasphi)) {
           distance = Real_v(0.);
           return;
         }

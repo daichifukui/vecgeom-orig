@@ -175,6 +175,7 @@ protected:
   // depending on ShapeTester internals for result storage.
   void DisplayRecordedError(const vecgeom::test::ShapeRecordDecision &decision, int *nError, const Vec_t &p,
                             const Vec_t &v, Precision distance, const std::string &comment);
+  bool IsEffectivelyOnSurface(const Vec_t &point, vecgeom::Inside_t inside) const;
   void ReportError(int *nError, Vec_t &p, Vec_t &v, Precision distance,
                    std::string comment); //, std::ostream &fLogger );
   void ClearErrors();

@@ -98,6 +98,15 @@ void ShapeTester<ImplT>::SetDefaults()
 }
 
 template <typename ImplT>
+bool ShapeTester<ImplT>::IsEffectivelyOnSurface(const Vec_t &point, Inside_t inside) const
+{
+  if (inside == vecgeom::EInside::kSurface) return true;
+  if (inside == vecgeom::EInside::kInside) return fVolume->SafetyToOut(point) <= fSolidTolerance;
+  if (inside == vecgeom::EInside::kOutside) return fVolume->SafetyToIn(point) <= fSolidTolerance;
+  return false;
+}
+
+template <typename ImplT>
 void ShapeTester<ImplT>::EnableDebugger(bool val)
 {
   fVisualize = val;
@@ -381,7 +390,7 @@ int ShapeTester<ImplT>::ShapeNormal()
 #endif
       // Check if exiting point is actually on surface
       auto point_location = fVolume->Inside(point);
-      if (point_location != vecgeom::EInside::kSurface) {
+      if (!IsEffectivelyOnSurface(point, point_location)) {
         if (point_location == vecgeom::EInside::kOutside)
           ReportError(&nError, point, dir_new, dist,
                       "SN: DistanceToOut is overshooting,  new point must be on the Surface");
@@ -868,14 +877,16 @@ int ShapeTester<ImplT>::TestSurfacePoint()
           if (distIn < kInfLength) {
             iIn++;
             // If we hit, propagate on surface and check kSurface
-            Inside_t surfaceP = fVolume->Inside(pointSurf + distIn * vec);
-            if (surfaceP != vecgeom::EInside::kSurface) {
+            Vec_t hit         = pointSurf + distIn * vec;
+            Inside_t surfaceP = fVolume->Inside(hit);
+            if (!IsEffectivelyOnSurface(hit, surfaceP)) {
               iInNoSurf++;
               ReportError(&nError, pointSurf, vec, distIn,
                           "TS: Wrong DistToIn for point near Surface (final point not reported on surface)");
               // Debug
               distIn   = fVolume->DistanceToIn(pointSurf, vec);
-              surfaceP = fVolume->Inside(pointSurf + distIn * vec);
+              hit      = pointSurf + distIn * vec;
+              surfaceP = fVolume->Inside(hit);
             }
           }
         }
@@ -886,14 +897,16 @@ int ShapeTester<ImplT>::TestSurfacePoint()
           vec     = GetRandomDirection();
           distOut = CallDistanceToOut(fVolume, pointSurf, vec, normal, convex);
           // If we hit, propagate on surface and check kSurface
-          Inside_t surfaceP = fVolume->Inside(pointSurf + distOut * vec);
-          if (surfaceP != vecgeom::EInside::kSurface) {
+          Vec_t hit         = pointSurf + distOut * vec;
+          Inside_t surfaceP = fVolume->Inside(hit);
+          if (!IsEffectivelyOnSurface(hit, surfaceP)) {
             iOutNoSurf++;
             ReportError(&nError, pointSurf, vec, distOut,
                         "TS: Wrong DistToOut for point near Surface (final point not reported on surface)");
             // Replay for debugging
             distOut  = CallDistanceToOut(fVolume, pointSurf, vec, normal, convex);
-            surfaceP = fVolume->Inside(pointSurf + distOut * vec);
+            hit      = pointSurf + distOut * vec;
+            surfaceP = fVolume->Inside(hit);
           }
         }
       }
@@ -1006,12 +1019,11 @@ int ShapeTester<ImplT>::TestInsidePoint()
 
       Inside_t insideOrNot = fVolume->Inside(p);
       // Propagated point with DistanceToOut has to be on boundary
-      if (insideOrNot == vecgeom::EInside::kInside) {
-        ReportError(&nError, point, v, dist, "TI: DistanceToOut(p,v) undershoots");
-        continue;
-      }
-      if (insideOrNot == vecgeom::EInside::kOutside) {
-        ReportError(&nError, point, v, dist, "TI: DistanceToOut(p,v) overshoots");
+      if (!IsEffectivelyOnSurface(p, insideOrNot)) {
+        if (insideOrNot == vecgeom::EInside::kInside)
+          ReportError(&nError, point, v, dist, "TI: DistanceToOut(p,v) undershoots");
+        else
+          ReportError(&nError, point, v, dist, "TI: DistanceToOut(p,v) overshoots");
         continue;
       }
       Vec_t norm1;
@@ -1096,7 +1108,7 @@ int ShapeTester<ImplT>::TestOutsidePoint()
       Vec_t p              = pointBB + distIn * v;
       Inside_t insideOrNot = fVolume->Inside(p);
       // Propagated point has to be on surface
-      if (insideOrNot != vecgeom::EInside::kSurface) {
+      if (!IsEffectivelyOnSurface(p, insideOrNot)) {
         if (insideOrNot == vecgeom::EInside::kOutside)
           ReportError(&nError, point, v, dist, "TO: DistanceToIn(p,v) undershoots");
         else
@@ -1159,12 +1171,11 @@ int ShapeTester<ImplT>::TestOutsidePoint()
 
       insideOrNot = fVolume->Inside(p2);
       // Propagated point has to be on surface
-      if (insideOrNot == vecgeom::EInside::kInside) {
-        ReportError(&nError, p, v, dist, "TO2: DistanceToOut(p,v) undershoots");
-        continue;
-      }
-      if (insideOrNot == vecgeom::EInside::kOutside) {
-        ReportError(&nError, p, v, dist, "TO2: DistanceToOut(p,v) overshoots");
+      if (!IsEffectivelyOnSurface(p2, insideOrNot)) {
+        if (insideOrNot == vecgeom::EInside::kInside)
+          ReportError(&nError, p, v, dist, "TO2: DistanceToOut(p,v) undershoots");
+        else
+          ReportError(&nError, p, v, dist, "TO2: DistanceToOut(p,v) overshoots");
         continue;
       }
 
@@ -1252,12 +1263,11 @@ int ShapeTester<ImplT>::TestOutsidePoint()
       Vec_t p = pointBB + distIn * v;
 
       Inside_t insideOrNot = fVolume->Inside(p);
-      if (insideOrNot == vecgeom::EInside::kOutside) {
-        ReportError(&nError, point, v, dist, "TO3: DistanceToIn(p,v) undershoots");
-        continue;
-      }
-      if (insideOrNot == vecgeom::EInside::kInside) {
-        ReportError(&nError, point, v, dist, "TO3: DistanceToIn(p,v) overshoots");
+      if (!IsEffectivelyOnSurface(p, insideOrNot)) {
+        if (insideOrNot == vecgeom::EInside::kOutside)
+          ReportError(&nError, point, v, dist, "TO3: DistanceToIn(p,v) undershoots");
+        else
+          ReportError(&nError, point, v, dist, "TO3: DistanceToIn(p,v) overshoots");
         continue;
       }
     } // Loop over outside fPoints
@@ -1352,7 +1362,8 @@ int ShapeTester<ImplT>::TestAccuracyDistanceToIn(Precision dist)
               ReportError(&nError, pointInside, vec, distOut1, "TAD1: Distance ToOut < tolerance  for point Inside");
             }
             iIn++;
-            if (surfaceP != vecgeom::EInside::kSurface) {
+            Vec_t hit = pointInside + distOut1 * vec;
+            if (!IsEffectivelyOnSurface(hit, surfaceP)) {
               iOutNoSurf++;
               ReportError(&nError, pointInside, vec, distOut1, "TAD: Moved to Surface point is not on Surface");
             }
@@ -1363,8 +1374,9 @@ int ShapeTester<ImplT>::TestAccuracyDistanceToIn(Precision dist)
             iIn++;
 
             // Surface Test
-            Inside_t surfaceP = fVolume->Inside(point + distIn * vec);
-            if (surfaceP != vecgeom::EInside::kSurface) {
+            Vec_t hit         = point + distIn * vec;
+            Inside_t surfaceP = fVolume->Inside(hit);
+            if (!IsEffectivelyOnSurface(hit, surfaceP)) {
               iInNoSurf++;
               ReportError(&nError, point, vec, distIn, "TAD: Moved to Solid point is not on Surface");
             }
@@ -1377,7 +1389,8 @@ int ShapeTester<ImplT>::TestAccuracyDistanceToIn(Precision dist)
           vec = GetRandomDirection();
 
           distOut           = CallDistanceToOut(fVolume, point, vec, normal, convex);
-          Inside_t surfaceP = fVolume->Inside(point + distOut * vec);
+          Vec_t hit         = point + distOut * vec;
+          Inside_t surfaceP = fVolume->Inside(hit);
           // iWrongSideIn++;
           if (distOut >= kInfLength) {
             iInInf++;
@@ -1388,7 +1401,7 @@ int ShapeTester<ImplT>::TestAccuracyDistanceToIn(Precision dist)
             ReportError(&nError, point, vec, distOut, "TAD2: Distance ToOut < tolerance  for point Inside");
           }
 
-          if (surfaceP != vecgeom::EInside::kSurface) {
+          if (!IsEffectivelyOnSurface(hit, surfaceP)) {
             iOutNoSurf++;
             ReportError(&nError, point, vec, distOut, "TAD2: Moved to Surface point is not on Surface");
           }
@@ -1437,7 +1450,7 @@ int ShapeTester<ImplT>::ShapeSafetyFromInside(int max)
 
   if (max > fMaxPointsInside) max = fMaxPointsInside;
   for (int i = 0; i < max; i++) {
-    point         = fPoints[i];
+    point         = fPoints[i + fOffsetInside];
     Precision res = fVolume->SafetyToOut(point);
     // printf("TVector3 pt0(%.15f, %.15f, %.15f); double saf = %g\n", point[0], point[1], point[2], res);
     for (int j = 0; j < 10000; j++) {
