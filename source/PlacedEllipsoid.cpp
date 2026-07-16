@@ -9,7 +9,7 @@
 #include "VecGeom/volumes/SpecializedEllipsoid.h"
 
 #ifdef VECGEOM_GEANT4
-#include "G4Ellipsoid.hh"
+#include <G4Ellipsoid.hh>
 #endif
 
 #include <stdio.h>

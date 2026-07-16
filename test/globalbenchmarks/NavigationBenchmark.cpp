@@ -17,11 +17,11 @@
 
 #ifdef VECGEOM_GEANT4
 #include "VecGeomTest/G4GeoManager.h"
-#include "G4ThreeVector.hh"
-#include "G4LogicalVolume.hh"
-#include "G4LogicalVolumeStore.hh"
-#include "G4PVPlacement.hh"
-#include "G4GeometryManager.hh"
+#include <G4ThreeVector.hh>
+#include <G4LogicalVolume.hh>
+#include <G4LogicalVolumeStore.hh>
+#include <G4PVPlacement.hh>
+#include <G4GeometryManager.hh>
 #endif
 
 #include "VecGeomTest/NavigationBenchmarker.h"

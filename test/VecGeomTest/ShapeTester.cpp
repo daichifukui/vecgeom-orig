@@ -10,6 +10,8 @@
 #include <vector>
 #include <iostream>
 #include <fstream>
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #include "ShapeTester.h"
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -19,22 +21,22 @@
 #include "VecGeom/volumes/Box.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGraph2D.h"
-#include "TCanvas.h"
-#include "TApplication.h"
-#include "TGeoManager.h"
-#include "TPolyMarker3D.h"
-#include "TRandom3.h"
-#include "TColor.h"
-#include "TROOT.h"
-#include "TAttMarker.h"
-#include "TGraph.h"
-#include "TLegend.h"
-#include "TH1D.h"
-#include "TH2F.h"
-#include "TF1.h"
-#include "TVirtualPad.h"
-#include "TView3D.h"
+#include <TGraph2D.h>
+#include <TCanvas.h>
+#include <TApplication.h>
+#include <TGeoManager.h>
+#include <TPolyMarker3D.h>
+#include <TRandom3.h>
+#include <TColor.h>
+#include <TROOT.h>
+#include <TAttMarker.h>
+#include <TGraph.h>
+#include <TLegend.h>
+#include <TH1D.h>
+#include <TH2F.h>
+#include <TF1.h>
+#include <TVirtualPad.h>
+#include <TView3D.h>
 
 #include "RootGeoManager.h"
 
@@ -1854,9 +1856,6 @@ void ShapeTester<ImplT>::CreatePointsAndDirections()
     fResultVector.resize(fMaxPoints);
   }
 }
-
-#include <sys/types.h> // For stat().
-#include <sys/stat.h>  // For stat().
 
 int directoryExists(string s)
 {

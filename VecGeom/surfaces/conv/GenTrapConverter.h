@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_GENTRAPCONVERTER_H_
 #define VECGEOM_SURFACE_GENTRAPCONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/GenTrap.h>
+#include "VecGeom/volumes/GenTrap.h"
 
 namespace vgbrep {
 namespace conv {

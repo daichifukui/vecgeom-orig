@@ -12,11 +12,11 @@
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 #include "VecGeom/base/RNG.h"
 #ifdef VECGEOM_ROOT
-#include "TGeoTrd1.h"
-#include "TGeoTrd2.h"
+#include <TGeoTrd1.h>
+#include <TGeoTrd2.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4Trd.hh"
+#include <G4Trd.hh>
 #endif
 
 #ifndef VECCORE_CUDA

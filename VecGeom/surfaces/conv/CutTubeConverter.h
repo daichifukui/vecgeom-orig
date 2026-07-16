@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_CUTTUBECONVERTER_H_
 #define VECGEOM_SURFACE_CUTTUBECONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/CutTube.h>
+#include "VecGeom/volumes/CutTube.h"
 
 namespace vgbrep {
 namespace conv {

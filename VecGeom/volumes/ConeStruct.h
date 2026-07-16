@@ -10,7 +10,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
-#include <VecGeom/management/Logger.h>
+#include "VecGeom/management/Logger.h"
 
 namespace vecgeom {
 

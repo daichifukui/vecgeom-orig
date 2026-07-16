@@ -2,7 +2,7 @@
 #ifndef VECGEOM_SURFACE_LOGICEVALUATOR_H
 #define VECGEOM_SURFACE_LOGICEVALUATOR_H
 
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/Model.h"
 
 namespace vgbrep {
 

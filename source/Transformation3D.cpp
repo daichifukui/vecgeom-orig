@@ -6,7 +6,7 @@
 #include "VecGeom/base/Assert.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoMatrix.h"
+#include <TGeoMatrix.h>
 #endif
 
 #include <sstream>

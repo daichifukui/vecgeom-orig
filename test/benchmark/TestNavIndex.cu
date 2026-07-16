@@ -1,13 +1,13 @@
 /// \file TestNavIndex.cu
 /// \author Andrei Gheata (andrei.gheata@cern.ch)
 
-#include <VecGeom/base/Transformation3D.h>
-#include <VecGeom/management/GeoManager.h>
-#include <VecGeom/management/CudaManager.h>
-#include <VecGeom/management/TouchablePath.h>
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/volumes/PlacedVolume.h>
-#include <VecGeom/base/Stopwatch.h>
+#include "VecGeom/base/Transformation3D.h"
+#include "VecGeom/management/GeoManager.h"
+#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/TouchablePath.h"
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/volumes/PlacedVolume.h"
+#include "VecGeom/base/Stopwatch.h"
 
 #include <iomanip>
 #include "VecGeom/base/Assert.h"

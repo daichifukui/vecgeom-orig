@@ -8,10 +8,10 @@
 #include "VecGeom/volumes/PlacedParaboloid.h"
 #include "VecGeom/volumes/SpecializedParaboloid.h"
 #ifdef VECGEOM_ROOT
-#include "TGeoParaboloid.h"
+#include <TGeoParaboloid.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4Paraboloid.hh"
+#include <G4Paraboloid.hh>
 #endif
 
 #include <stdio.h>

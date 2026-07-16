@@ -3,7 +3,7 @@
 
 #include <cmath>
 #include <limits>
-#include "VecCore/Limits.h"
+#include <VecCore/Limits.h>
 
 namespace vecgeom {
 namespace algo {

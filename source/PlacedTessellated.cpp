@@ -6,11 +6,11 @@
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_GEANT4
-#include "G4TessellatedSolid.hh"
-#include "G4TriangularFacet.hh"
+#include <G4TessellatedSolid.hh>
+#include <G4TriangularFacet.hh>
 #endif
 #ifdef VECGEOM_ROOT
-#include "TGeoTessellated.h"
+#include <TGeoTessellated.h>
 #endif
 
 #endif // VECCORE_CUDA

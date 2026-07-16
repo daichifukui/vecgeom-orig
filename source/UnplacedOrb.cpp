@@ -14,10 +14,10 @@
 #endif
 #include <stdio.h>
 #ifdef VECGEOM_ROOT
-#include "TGeoSphere.h"
+#include <TGeoSphere.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4Orb.hh"
+#include <G4Orb.hh>
 #endif
 
 namespace vecgeom {

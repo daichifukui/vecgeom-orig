@@ -3,7 +3,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include <VecCore/VecCore>
-#include <VecGeom/volumes/PlacedImplAs.h>
+#include "VecGeom/volumes/PlacedImplAs.h"
 
 namespace vecgeom {
 

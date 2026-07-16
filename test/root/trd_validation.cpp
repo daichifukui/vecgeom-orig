@@ -2,7 +2,7 @@
 #include "VecGeom/volumes/UnplacedTrd.h"
 #include "VecGeom/volumes/kernel/TrdImplementation.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
-#include "TGeoTrd2.h"
+#include <TGeoTrd2.h>
 #include "VecGeom/base/RNG.h"
 
 using namespace VECGEOM_NAMESPACE;

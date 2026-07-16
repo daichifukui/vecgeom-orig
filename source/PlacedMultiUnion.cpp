@@ -5,10 +5,10 @@
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_GEANT4
-#include "G4MultiUnion.hh"
-#include "G4ThreeVector.hh"
-#include "G4RotationMatrix.hh"
-#include "G4Transform3D.hh"
+#include <G4MultiUnion.hh>
+#include <G4ThreeVector.hh>
+#include <G4RotationMatrix.hh>
+#include <G4Transform3D.hh>
 #endif
 
 #endif // VECCORE_CUDA

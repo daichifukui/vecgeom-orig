@@ -3,7 +3,7 @@
 #include "VecGeom/volumes/UnplacedAssembly.h"
 #include "VecGeom/volumes/PlacedAssembly.h"
 #include "VecGeom/navigation/SimpleLevelLocator.h"
-#include "VecGeom/management/ABBoxManager.h" // for Extent == bounding box calculation
+#include "VecGeom/management/ABBoxManager.h"
 #include "VecGeom/base/RNG.h"
 
 namespace vecgeom {

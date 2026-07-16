@@ -1,7 +1,7 @@
 #ifndef VECGEOM_PLANAR_IMPL_H
 #define VECGEOM_PLANAR_IMPL_H
 
-#include <VecGeom/surfaces/surf/SurfaceHelper.h>
+#include "VecGeom/surfaces/surf/SurfaceHelper.h"
 
 namespace vgbrep {
 

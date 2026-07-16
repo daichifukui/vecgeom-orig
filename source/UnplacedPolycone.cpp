@@ -21,11 +21,11 @@
 #endif
 
 #ifdef VECGEOM_ROOT
-#include "TGeoPcon.h"
+#include <TGeoPcon.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Polycone.hh"
+#include <G4Polycone.hh>
 #endif
 
 #include <iostream>

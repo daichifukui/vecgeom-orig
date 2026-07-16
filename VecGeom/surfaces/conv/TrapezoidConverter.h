@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_TRAPEZOIDCONVERTER_H_
 #define VECGEOM_SURFACE_TRAPEZOIDCONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/Trapezoid.h>
+#include "VecGeom/volumes/Trapezoid.h"
 
 namespace vgbrep {
 namespace conv {

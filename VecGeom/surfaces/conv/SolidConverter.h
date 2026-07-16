@@ -1,26 +1,26 @@
 #ifndef VECGEOM_SURFACE_SOLIDCONVERTER_H_
 #define VECGEOM_SURFACE_SOLIDCONVERTER_H_
 
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/surfaces/conv/BoxConverter.h>
-#include <VecGeom/surfaces/conv/TubeConverter.h>
-#include <VecGeom/surfaces/conv/CutTubeConverter.h>
-#include <VecGeom/surfaces/conv/EllipticalTubeConverter.h>
-#include <VecGeom/surfaces/conv/ParallelepipedConverter.h>
-#include <VecGeom/surfaces/conv/ConeConverter.h>
-#include <VecGeom/surfaces/conv/PolyconeConverter.h>
-#include <VecGeom/surfaces/conv/TorusConverter.h>
-#include <VecGeom/surfaces/conv/SExtrudedConverter.h>
-#include <VecGeom/surfaces/conv/TrdConverter.h>
-#include <VecGeom/surfaces/conv/TrapezoidConverter.h>
-#include <VecGeom/surfaces/conv/GenTrapConverter.h>
-#include <VecGeom/surfaces/conv/PolyhedronConverter.h>
-#include <VecGeom/surfaces/conv/BooleanConverter.h>
-#include <VecGeom/surfaces/conv/ScaledConverter.h>
-#include <VecGeom/surfaces/conv/TetConverter.h>
-#include <VecGeom/surfaces/conv/SphereConverter.h>
-#include <VecGeom/volumes/ScaledShape.h>
+#include "VecGeom/surfaces/conv/BoxConverter.h"
+#include "VecGeom/surfaces/conv/TubeConverter.h"
+#include "VecGeom/surfaces/conv/CutTubeConverter.h"
+#include "VecGeom/surfaces/conv/EllipticalTubeConverter.h"
+#include "VecGeom/surfaces/conv/ParallelepipedConverter.h"
+#include "VecGeom/surfaces/conv/ConeConverter.h"
+#include "VecGeom/surfaces/conv/PolyconeConverter.h"
+#include "VecGeom/surfaces/conv/TorusConverter.h"
+#include "VecGeom/surfaces/conv/SExtrudedConverter.h"
+#include "VecGeom/surfaces/conv/TrdConverter.h"
+#include "VecGeom/surfaces/conv/TrapezoidConverter.h"
+#include "VecGeom/surfaces/conv/GenTrapConverter.h"
+#include "VecGeom/surfaces/conv/PolyhedronConverter.h"
+#include "VecGeom/surfaces/conv/BooleanConverter.h"
+#include "VecGeom/surfaces/conv/ScaledConverter.h"
+#include "VecGeom/surfaces/conv/TetConverter.h"
+#include "VecGeom/surfaces/conv/SphereConverter.h"
+#include "VecGeom/volumes/ScaledShape.h"
 
 namespace vgbrep {
 namespace conv {

@@ -27,23 +27,23 @@
 #include <map>
 #include <sstream>
 
-#include "TGeoManager.h"
-#include "TGeoBBox.h"
-#include "TGeoNavigator.h"
-#include "TGeoManager.h"
-#include "TGeoVolume.h"
-#include "TGeoVoxelFinder.h"
+#include <TGeoManager.h>
+#include <TGeoBBox.h>
+#include <TGeoNavigator.h>
+#include <TGeoManager.h>
+#include <TGeoVolume.h>
+#include <TGeoVoxelFinder.h>
 
 #ifdef VECGEOM_GEANT4
-#include "G4Navigator.hh"
-#include "G4VPhysicalVolume.hh"
-#include "G4Box.hh"
-#include "G4ThreeVector.hh"
-#include "G4TouchableHistoryHandle.hh"
-#include "G4GDMLParser.hh"
-#include "G4LogicalVolumeStore.hh"
-#include "G4PVPlacement.hh"
-#include "G4GeometryManager.hh"
+#include <G4Navigator.hh>
+#include <G4VPhysicalVolume.hh>
+#include <G4Box.hh>
+#include <G4ThreeVector.hh>
+#include <G4TouchableHistoryHandle.hh>
+#include <G4GDMLParser.hh>
+#include <G4LogicalVolumeStore.hh>
+#include <G4PVPlacement.hh>
+#include <G4GeometryManager.hh>
 #include "VecGeomTest/G4GeoManager.h"
 #endif
 

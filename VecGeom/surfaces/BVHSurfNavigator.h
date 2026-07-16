@@ -1,9 +1,9 @@
 #ifndef BVH_SURF_NAVIGATOR_H
 #define BVH_SURF_NAVIGATOR_H
 
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/base/BVH.h>
-#include <VecGeom/surfaces/Navigator.h>
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/base/BVH.h"
+#include "VecGeom/surfaces/Navigator.h"
 
 namespace vgbrep {
 namespace protonav {

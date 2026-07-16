@@ -1,8 +1,8 @@
 #ifndef VECGEOM_SURFACE_HELPER_H
 #define VECGEOM_SURFACE_HELPER_H
 
-#include <VecGeom/surfaces/base/CommonTypes.h>
-#include <VecGeom/base/Vector3D.h>
+#include "VecGeom/surfaces/base/CommonTypes.h"
+#include "VecGeom/base/Vector3D.h"
 
 namespace vgbrep {
 

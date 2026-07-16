@@ -1,11 +1,11 @@
 #ifndef VECGEOM_SURFACE_EQUATIONS_H_
 #define VECGEOM_SURFACE_EQUATIONS_H_
 
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/base/Math.h>
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/base/Math.h"
 
 #include <VecCore/VecCore>
-#include <VecGeom/surfaces/base/CommonTypes.h>
+#include "VecGeom/surfaces/base/CommonTypes.h"
 
 namespace vgbrep {
 

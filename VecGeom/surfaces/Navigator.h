@@ -1,16 +1,16 @@
 #ifndef VECGEOM_SURFACE_NAVIGATOR_H_
 #define VECGEOM_SURFACE_NAVIGATOR_H_
 
-#include <VecGeom/management/Logger.h>
-#include <VecGeom/surfaces/SurfData.h>
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/surfaces/LogicEvaluator.h>
-#include <VecGeom/volumes/VolumeTree.h>
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/base/Algorithms.h>
+#include "VecGeom/management/Logger.h"
+#include "VecGeom/surfaces/SurfData.h"
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/surfaces/LogicEvaluator.h"
+#include "VecGeom/volumes/VolumeTree.h"
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/base/Algorithms.h"
 
-#include <VecGeom/volumes/utilities/VolumeUtilities.h>
-#include <VecGeom/base/BVH.h>
+#include "VecGeom/volumes/utilities/VolumeUtilities.h"
+#include "VecGeom/base/BVH.h"
 
 #include <iomanip>
 

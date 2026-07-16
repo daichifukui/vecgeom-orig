@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_TRDCONVERTER_H_
 #define VECGEOM_SURFACE_TRDCONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/Trd.h>
+#include "VecGeom/volumes/Trd.h"
 
 namespace vgbrep {
 namespace conv {

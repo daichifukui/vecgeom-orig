@@ -7,10 +7,10 @@
 #include <iostream>
 
 #ifdef VECGEOM_ROOT
-#include "TGeoShape.h"
+#include <TGeoShape.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4VSolid.hh"
+#include <G4VSolid.hh>
 #endif
 
 namespace vecgeom {

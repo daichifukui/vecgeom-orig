@@ -7,8 +7,8 @@
 //-- ensure asserts are compiled in
 #undef NDEBUG
 
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/volumes/utilities/VolumeUtilities.h>
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/utilities/VolumeUtilities.h"
 
 int test(int n)
 {

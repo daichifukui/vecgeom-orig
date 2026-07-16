@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_ELLIPTICALTUBECONVERTER_H_
 #define VECGEOM_SURFACE_ELLIPTICALTUBECONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/EllipticalTube.h>
+#include "VecGeom/volumes/EllipticalTube.h"
 
 namespace vgbrep {
 namespace conv {

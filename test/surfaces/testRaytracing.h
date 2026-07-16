@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <vector>
 
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/surfaces/Model.h"
 
 using Real_t = double;
 

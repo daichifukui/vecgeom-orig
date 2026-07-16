@@ -5,7 +5,7 @@
 #include "VecGeom/volumes/SpecializedHalfSpace.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoHalfSpace.h"
+#include <TGeoHalfSpace.h>
 #endif
 
 #include <stdio.h>

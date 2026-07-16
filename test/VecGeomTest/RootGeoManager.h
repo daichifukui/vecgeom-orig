@@ -16,7 +16,7 @@
 #include "VecGeom/management/GeoManager.h"
 #include <functional>
 
-#include "TGeoNode.h"
+#include <TGeoNode.h>
 class TGeoVolume;
 class TGeoMatrix;
 class TGeoTrap;

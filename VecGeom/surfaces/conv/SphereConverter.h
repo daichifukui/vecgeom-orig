@@ -1,11 +1,11 @@
 #ifndef VECGEOM_SURFACE_SPHERECONVERTER_H_
 #define VECGEOM_SURFACE_SPHERECONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/Sphere.h>
-#include <VecGeom/volumes/UnplacedOrb.h>
+#include "VecGeom/volumes/Sphere.h"
+#include "VecGeom/volumes/UnplacedOrb.h"
 
 namespace vgbrep {
 namespace conv {

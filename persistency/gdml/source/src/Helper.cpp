@@ -14,11 +14,11 @@
 #include <array>
 #include <algorithm>
 
-#include "xercesc/dom/DOMNamedNodeMap.hpp"
-#include "xercesc/dom/DOMNode.hpp"
-#include "xercesc/dom/DOMAttr.hpp"
-#include "xercesc/dom/DOMTypeInfo.hpp"
-#include "xercesc/dom/DOMElement.hpp"
+#include <xercesc/dom/DOMNamedNodeMap.hpp>
+#include <xercesc/dom/DOMNode.hpp>
+#include <xercesc/dom/DOMAttr.hpp>
+#include <xercesc/dom/DOMTypeInfo.hpp>
+#include <xercesc/dom/DOMElement.hpp>
 
 namespace {
 static const std::array<std::string, 13> nodeTypeNames{

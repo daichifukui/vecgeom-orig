@@ -9,16 +9,16 @@
 #ifndef BVH_NAVIGATOR_H
 #define BVH_NAVIGATOR_H
 
-#include <VecGeom/base/Global.h>
-#include <VecGeom/base/Math.h>
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/volumes/LogicalVolume.h>
-#include <VecGeom/management/BVHManager.h>
-#include <VecGeom/management/GeoManager.h>
+#include "VecGeom/base/Global.h"
+#include "VecGeom/base/Math.h"
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/management/BVHManager.h"
+#include "VecGeom/management/GeoManager.h"
 
 #ifdef VECGEOM_ENABLE_CUDA
-#include <VecGeom/backend/cuda/Interface.h>
+#include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 namespace vecgeom {

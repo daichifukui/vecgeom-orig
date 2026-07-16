@@ -10,11 +10,11 @@
 #include "VecGeom/navigation/GlobalLocator.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 
-#include "TGeoBBox.h"
-#include "TGeoManager.h"
-#include "TGeoMatrix.h"
-#include "TGeoTube.h"
-#include "TGeoVolume.h"
+#include <TGeoBBox.h>
+#include <TGeoManager.h>
+#include <TGeoMatrix.h>
+#include <TGeoTube.h>
+#include <TGeoVolume.h>
 
 using namespace VECGEOM_NAMESPACE;
 

@@ -13,9 +13,9 @@
 
 #ifdef VECGEOM_ROOT
 #include "VecGeomTest/Visualizer.h"
-#include "TPolyMarker3D.h"
-#include "TPolyLine3D.h"
-#include "TGraph.h"
+#include <TPolyMarker3D.h>
+#include <TPolyLine3D.h>
+#include <TGraph.h>
 #include "VecGeom/volumes/Box.h"
 #endif
 

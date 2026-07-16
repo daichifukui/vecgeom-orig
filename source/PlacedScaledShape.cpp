@@ -7,8 +7,8 @@
 #include <stdio.h>
 
 #ifdef VECGEOM_ROOT
-#include "TGeoScaledShape.h"
-#include "TGeoMatrix.h"
+#include <TGeoScaledShape.h>
+#include <TGeoMatrix.h>
 #endif
 
 namespace vecgeom {

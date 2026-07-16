@@ -31,19 +31,19 @@
 // #define SPECIALESTIMATOR CAHLSafetyEstimator
 
 #ifdef VECGEOM_ROOT
-#include "TGeoNavigator.h"
-#include "TGeoNode.h"
-#include "TGeoManager.h"
-#include "TGeoBranchArray.h"
-#include "TGeoBBox.h"
+#include <TGeoNavigator.h>
+#include <TGeoNode.h>
+#include <TGeoManager.h>
+#include <TGeoBranchArray.h>
+#include <TGeoBBox.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Navigator.hh"
-#include "G4VPhysicalVolume.hh"
-#include "G4ThreeVector.hh"
+#include <G4Navigator.hh>
+#include <G4VPhysicalVolume.hh>
+#include <G4ThreeVector.hh>
 #include "VecGeomTest/G4GeoManager.h"
-#include "G4VoxelNavigation.hh"
+#include <G4VoxelNavigation.hh>
 #endif
 
 #include <iostream>

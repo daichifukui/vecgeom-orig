@@ -9,7 +9,7 @@
 #ifndef VGDMLBackend_h
 #define VGDMLBackend_h
 
-#include "xercesc/util/XercesDefs.hpp"
+#include <xercesc/util/XercesDefs.hpp>
 
 #include <string>
 #include <memory>

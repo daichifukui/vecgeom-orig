@@ -5,7 +5,7 @@
 #define WINDOW_ACCURATE_SAFETY 0
 #endif
 
-#include <VecGeom/surfaces/base/CommonTypes.h>
+#include "VecGeom/surfaces/base/CommonTypes.h"
 
 namespace vgbrep {
 

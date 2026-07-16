@@ -7,11 +7,11 @@
 #include "VecGeom/volumes/SpecializedPolyhedron.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoPgon.h"
+#include <TGeoPgon.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Polyhedra.hh"
+#include <G4Polyhedra.hh>
 #endif
 
 namespace vecgeom {

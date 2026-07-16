@@ -12,7 +12,7 @@
 
 #include "VecGeom/management/VolumeFactory.h"
 #include <array>
-#include <cstddef> // offsetof
+#include <cstddef>
 #include <vector>
 
 #ifndef VECCORE_CUDA
@@ -22,13 +22,13 @@
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
-#include "TGeoXtru.h"
+#include <TGeoXtru.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4ExtrudedSolid.hh"
-#include "G4TessellatedSolid.hh"
-#include "G4TriangularFacet.hh"
+#include <G4ExtrudedSolid.hh>
+#include <G4TessellatedSolid.hh>
+#include <G4TriangularFacet.hh>
 #endif
 #endif
 

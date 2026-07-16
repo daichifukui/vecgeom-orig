@@ -1,4 +1,4 @@
-#include <VecGeom/surfaces/mask/FrameMasks.h>
+#include "VecGeom/surfaces/mask/FrameMasks.h"
 
 using namespace vgbrep;
 using namespace vecgeom;

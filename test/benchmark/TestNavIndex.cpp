@@ -6,11 +6,11 @@
  */
 
 #include <iomanip>
-#include <VecGeom/management/GeoManager.h>
-#include <VecGeom/management/NavIndexTable.h>
-#include <VecGeom/management/TouchablePath.h>
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/base/Stopwatch.h>
+#include "VecGeom/management/GeoManager.h"
+#include "VecGeom/management/NavIndexTable.h"
+#include "VecGeom/management/TouchablePath.h"
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/base/Stopwatch.h"
 #include "ArgParser.h"
 
 #ifdef VECGEOM_GDML

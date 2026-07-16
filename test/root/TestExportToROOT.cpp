@@ -32,8 +32,8 @@
 #include "VecGeomTest/RootGeoManager.h"
 
 #include "VecGeom/management/GeoManager.h"
-#include "TGeoManager.h"
-#include "TGeoBranchArray.h"
+#include <TGeoManager.h>
+#include <TGeoBranchArray.h>
 #include <iostream>
 
 using namespace vecgeom;

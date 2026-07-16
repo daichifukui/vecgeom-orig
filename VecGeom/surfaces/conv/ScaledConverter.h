@@ -1,7 +1,7 @@
 #ifndef VECGEOM_SURFACE_SCALEDCONVERTER_H_
 #define VECGEOM_SURFACE_SCALEDCONVERTER_H_
 
-#include <VecGeom/volumes/ScaledShape.h>
+#include "VecGeom/volumes/ScaledShape.h"
 
 // Contains only forward declarations, the implementation needs to call recursively CreateSolidSurfaces
 // Implementation sits in SolidConverter.h

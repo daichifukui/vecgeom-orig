@@ -4,10 +4,10 @@
 #include "VecGeom/volumes/PlacedBox.h"
 #include "VecGeom/volumes/SpecializedBox.h"
 #ifdef VECGEOM_ROOT
-#include "TGeoBBox.h"
+#include <TGeoBBox.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4Box.hh"
+#include <G4Box.hh>
 #endif
 
 #include <stdio.h>

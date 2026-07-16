@@ -1,8 +1,8 @@
 #ifndef VECGEOM_SURFACE_CPUTYPES_H
 #define VECGEOM_SURFACE_CPUTYPES_H
 
-#include <VecGeom/surfaces/base/CommonTypes.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/base/CommonTypes.h"
+#include "VecGeom/surfaces/Model.h"
 #include <set>
 
 namespace vgbrep {

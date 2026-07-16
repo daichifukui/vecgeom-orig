@@ -1,15 +1,15 @@
 #include "G4GeoManager.h"
 
-#include "G4GDMLParser.hh"
-#include "G4GeometryManager.hh"
-#include "G4VPhysicalVolume.hh"
+#include <G4GDMLParser.hh>
+#include <G4GeometryManager.hh>
+#include <G4VPhysicalVolume.hh>
 
 #ifdef VECGEOM_ROOT
 // from VGM
 #include "Geant4GM/volumes/Factory.h"
 #include "RootGM/volumes/Factory.h"
 // from ROOT
-#include "TGeoManager.h"
+#include <TGeoManager.h>
 #endif
 
 namespace vecgeom {

@@ -5,9 +5,9 @@
 #define VECGEOM_SURFACES_BVHCREATOR_H_
 
 #include <fstream>
-#include <VecGeom/management/ABBoxManager.h>
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/base/BVH.h>
+#include "VecGeom/management/ABBoxManager.h"
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/base/BVH.h"
 
 namespace vgbrep {
 namespace bvh {

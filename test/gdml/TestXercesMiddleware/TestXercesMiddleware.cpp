@@ -8,13 +8,13 @@
 #include "Backend.h"
 #include "Middleware.h"
 #include "MaterialInfo.h"
-#include "xercesc/dom/DOMDocument.hpp"
+#include <xercesc/dom/DOMDocument.hpp>
 #include "VecGeom/management/GeoManager.h"
 
 #ifdef VECGEOM_ROOT
 // if ROOT is available will export the loaded geometry
 #include "VecGeomTest/RootGeoManager.h"
-#include "TGeoManager.h"
+#include <TGeoManager.h>
 #endif
 
 namespace {

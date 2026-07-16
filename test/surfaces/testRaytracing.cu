@@ -1,14 +1,14 @@
 #include "testRaytracing.h"
 
-#include <VecGeom/surfaces/cuda/BrepCudaManager.h>
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/surfaces/Navigator.h>
-#include <VecGeom/surfaces/BVHSurfNavigator.h>
-#include <VecGeom/management/BVHManager.h>
-#include <VecGeom/management/CudaManager.h>
-#include <VecGeom/navigation/BVHNavigator.h>
-#include <VecGeom/navigation/LoopNavigator.h>
-#include <VecGeom/base/Stopwatch.h>
+#include "VecGeom/surfaces/cuda/BrepCudaManager.h"
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/surfaces/Navigator.h"
+#include "VecGeom/surfaces/BVHSurfNavigator.h"
+#include "VecGeom/management/BVHManager.h"
+#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/navigation/BVHNavigator.h"
+#include "VecGeom/navigation/LoopNavigator.h"
+#include "VecGeom/base/Stopwatch.h"
 
 using namespace vecgeom;
 // surface model is based on Real_t precision defined in testRaytracing.h

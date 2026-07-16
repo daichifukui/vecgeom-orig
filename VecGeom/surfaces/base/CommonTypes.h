@@ -2,14 +2,14 @@
 #define VECGEOM_SURFACE_COMMONTYPES_H
 
 #include "VecGeom/base/Assert.h"
-#include <VecGeom/base/Transformation3D.h>
-#include <VecGeom/base/Transformation3DMP.h>
-#include <VecGeom/base/Transformation2DMP.h>
-#include <VecGeom/base/Vector2D.h>
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/volumes/kernel/GenericKernels.h>
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/management/Logger.h>
+#include "VecGeom/base/Transformation3D.h"
+#include "VecGeom/base/Transformation3DMP.h"
+#include "VecGeom/base/Transformation2DMP.h"
+#include "VecGeom/base/Vector2D.h"
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/kernel/GenericKernels.h"
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/management/Logger.h"
 
 namespace vgbrep {
 

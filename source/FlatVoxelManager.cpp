@@ -12,7 +12,7 @@
 #include "VecGeom/management/Logger.h"
 #include <thread>
 #include <future>
-#include <random> // C++11 random numbers
+#include <random>
 #include <sstream>
 #include <set>
 

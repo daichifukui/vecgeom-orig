@@ -7,7 +7,7 @@
 #include "VecGeom/volumes/Polyhedron.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 
-#include "TGeoPgon.h"
+#include <TGeoPgon.h>
 #include <memory>
 
 using namespace vecgeom;

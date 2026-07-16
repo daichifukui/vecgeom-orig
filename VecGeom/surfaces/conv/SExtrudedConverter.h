@@ -2,10 +2,10 @@
 #define VECGEOM_SURFACE_EXTRUDEDCONVERTER_H_
 
 #include <numeric>
-#include <VecGeom/surfaces/conv/ConvHelper.h>
-#include <VecGeom/management/Logger.h>
+#include "VecGeom/surfaces/conv/ConvHelper.h"
+#include "VecGeom/management/Logger.h"
 
-#include <VecGeom/volumes/SExtru.h>
+#include "VecGeom/volumes/SExtru.h"
 
 namespace vgbrep {
 namespace conv {

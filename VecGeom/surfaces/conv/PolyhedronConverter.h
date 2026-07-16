@@ -1,9 +1,9 @@
 #ifndef VECGEOM_SURFACE_POLYHEDRONCONVERTER_H_
 #define VECGEOM_SURFACE_POLYHEDRONCONVERTER_H_
 
-#include <VecGeom/surfaces/conv/ConvHelper.h>
+#include "VecGeom/surfaces/conv/ConvHelper.h"
 
-#include <VecGeom/volumes/Polyhedron.h>
+#include "VecGeom/volumes/Polyhedron.h"
 
 namespace vgbrep {
 namespace conv {
