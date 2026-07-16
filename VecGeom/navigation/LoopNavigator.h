@@ -9,13 +9,13 @@
 #ifndef LOOP_NAVIGATOR_H_
 #define LOOP_NAVIGATOR_H_
 
-#include <VecGeom/base/Global.h>
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/volumes/LogicalVolume.h>
+#include "VecGeom/base/Global.h"
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/volumes/LogicalVolume.h"
 
 #ifdef VECGEOM_ENABLE_CUDA
-#include <VecGeom/backend/cuda/Interface.h>
+#include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 namespace vecgeom {

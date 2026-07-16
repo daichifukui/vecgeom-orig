@@ -16,14 +16,14 @@
 #ifdef VECGEOM_ROOT
 #include "RootGeoManager.h"
 
-#include "TGeoNavigator.h"
-#include "TGeoManager.h"
-#include "TGeoBranchArray.h"
+#include <TGeoNavigator.h>
+#include <TGeoManager.h>
+#include <TGeoBranchArray.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
 #include "G4GeoManager.h"
-#include "G4Navigator.hh"
+#include <G4Navigator.hh>
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE

@@ -9,7 +9,7 @@
 #include "VecGeom/volumes/SpecializedEllipticalCone.h"
 
 #ifdef VECGEOM_GEANT4
-#include "G4EllipticalCone.hh"
+#include <G4EllipticalCone.hh>
 #endif
 
 #include <stdio.h>

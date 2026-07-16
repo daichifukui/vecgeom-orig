@@ -1,7 +1,7 @@
 #ifndef VECGEOM_SURFACE_TRIANGLEMASK_H
 #define VECGEOM_SURFACE_TRIANGLEMASK_H
 
-#include <VecGeom/surfaces/base/CommonTypes.h>
+#include "VecGeom/surfaces/base/CommonTypes.h"
 
 namespace vgbrep {
 

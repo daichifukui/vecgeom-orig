@@ -3,17 +3,17 @@
 #include <string>
 
 #include "test/benchmark/ArgParser.h"
-#include <VecGeom/volumes/LogicalVolume.h>
-#include <VecGeom/management/GeoManager.h>
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/management/GeoManager.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include <VecGeom/management/CudaManager.h>
+#include "VecGeom/management/CudaManager.h"
 #endif
-#include <VecGeom/management/BVHManager.h>
-#include <VecGeom/base/RNG.h>
-#include <VecGeom/navigation/BVHNavigator.h>
-#include <VecGeom/navigation/LoopNavigator.h>
-#include <VecGeom/volumes/utilities/VolumeUtilities.h>
-#include <VecGeom/base/Stopwatch.h>
+#include "VecGeom/management/BVHManager.h"
+#include "VecGeom/base/RNG.h"
+#include "VecGeom/navigation/BVHNavigator.h"
+#include "VecGeom/navigation/LoopNavigator.h"
+#include "VecGeom/volumes/utilities/VolumeUtilities.h"
+#include "VecGeom/base/Stopwatch.h"
 
 #ifdef VECGEOM_GDML
 #include <Frontend.h>
@@ -21,10 +21,10 @@
 
 #define SURF_NAV_DEBUG 0
 
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/surfaces/BrepHelper.h>
-#include <VecGeom/surfaces/Navigator.h>
-#include <VecGeom/surfaces/BVHSurfNavigator.h>
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/surfaces/BrepHelper.h"
+#include "VecGeom/surfaces/Navigator.h"
+#include "VecGeom/surfaces/BVHSurfNavigator.h"
 
 using namespace vecgeom;
 // surface model is based on Real_t precision defined in testRaytracing.h

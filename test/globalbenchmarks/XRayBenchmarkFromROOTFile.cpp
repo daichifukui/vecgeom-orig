@@ -38,19 +38,19 @@
 #include <valgrind/callgrind.h>
 #endif
 
-#include "TGeoManager.h"
-#include "TGeoBBox.h"
-#include "TGeoNavigator.h"
-#include "TGeoManager.h"
-#include "TGeoVolume.h"
-#include "TGeoVoxelFinder.h"
-#include "TGeoMaterial.h"
-#include "TList.h"
-#include "TROOT.h"
+#include <TGeoManager.h>
+#include <TGeoBBox.h>
+#include <TGeoNavigator.h>
+#include <TGeoManager.h>
+#include <TGeoVolume.h>
+#include <TGeoVoxelFinder.h>
+#include <TGeoMaterial.h>
+#include <TList.h>
+#include <TROOT.h>
 
 #ifdef VECGEOM_GEANT4
-#include "G4Navigator.hh"
-#include "G4VPhysicalVolume.hh"
+#include <G4Navigator.hh>
+#include <G4VPhysicalVolume.hh>
 #include "VecGeomTest/G4GeoManager.h"
 #endif
 

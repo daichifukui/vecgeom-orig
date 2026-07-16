@@ -12,9 +12,9 @@
 #include <string>
 #include <map>
 
-#include "xercesc/util/XercesDefs.hpp"
-#include "xercesc/util/XMLChar.hpp"
-#include "xercesc/util/XMLString.hpp"
+#include <xercesc/util/XercesDefs.hpp>
+#include <xercesc/util/XMLChar.hpp>
+#include <xercesc/util/XMLString.hpp>
 
 XERCES_CPP_NAMESPACE_BEGIN
 class DOMNamedNodeMap;

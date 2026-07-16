@@ -10,7 +10,7 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "UnplacedRootVolume.h"
 
-#include "TGeoShape.h"
+#include <TGeoShape.h>
 
 namespace vecgeom {
 

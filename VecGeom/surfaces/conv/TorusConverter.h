@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_TORUSCONVERTER_H_
 #define VECGEOM_SURFACE_TORUSCONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/Torus2.h>
+#include "VecGeom/volumes/Torus2.h"
 
 namespace vgbrep {
 namespace conv {

@@ -6,7 +6,7 @@
 
 #include <iostream>
 #include "Backend.h"
-#include "xercesc/dom/DOMDocument.hpp"
+#include <xercesc/dom/DOMDocument.hpp>
 #include "test/benchmark/ArgParser.h"
 
 namespace {

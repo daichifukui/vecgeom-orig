@@ -18,11 +18,11 @@
 #include "VecGeom/management/VolumeFactory.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoSphere.h"
+#include <TGeoSphere.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Sphere.hh"
+#include <G4Sphere.hh>
 #endif
 
 namespace vecgeom {

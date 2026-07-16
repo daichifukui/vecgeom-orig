@@ -5,8 +5,8 @@
 
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoManager.h"
-#include "TGeoManager.h"
-#include "TGeoVolume.h"
+#include <TGeoManager.h>
+#include <TGeoVolume.h>
 
 using namespace vecgeom;
 

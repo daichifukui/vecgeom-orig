@@ -13,7 +13,7 @@
 #include "VolumePointers.h"
 
 #ifdef VECGEOM_GEANT4
-#include "G4VSolid.hh"
+#include <G4VSolid.hh>
 #endif
 
 #ifdef VECGEOM_ENABLE_CUDA
@@ -22,13 +22,10 @@
 
 #include <list>
 #include <vector>
-#include <utility> // for std::pair
+#include <utility>
 
 #if defined(VECGEOM_TEST_VTUNE)
-#include "ittnotify.h"
-#else
-#define __itt_resumme()
-#define __itt_start()
+#include <ittnotify.h>
 #endif
 
 namespace vecgeom {

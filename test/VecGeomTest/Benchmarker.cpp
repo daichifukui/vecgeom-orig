@@ -11,7 +11,7 @@
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoShape.h"
+#include <TGeoShape.h>
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE

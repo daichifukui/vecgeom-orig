@@ -2,7 +2,7 @@
 #include <fstream>
 #include <string>
 
-#include <VecGeom/volumes/Trd.h>
+#include "VecGeom/volumes/Trd.h"
 #include "BenchmarkSurfaceModel.h"
 
 using BrepHelper = vgbrep::BrepHelper<vecgeom::Precision>;

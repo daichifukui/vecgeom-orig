@@ -13,7 +13,7 @@
 #include <vector>
 #include <map>
 
-#include "xercesc/util/XercesDefs.hpp"
+#include <xercesc/util/XercesDefs.hpp>
 
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/BooleanStruct.h"

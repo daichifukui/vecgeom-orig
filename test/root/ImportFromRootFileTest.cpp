@@ -13,7 +13,7 @@
 #ifdef VECGEOM_CUDA_INTERFACE
 #include "VecGeom/management/CudaManager.h"
 #endif
-#include "TGeoManager.h"
+#include <TGeoManager.h>
 #include <cstdio>
 #include <iostream>
 

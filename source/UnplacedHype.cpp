@@ -8,11 +8,11 @@
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoHype.h"
+#include <TGeoHype.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Hype.hh"
+#include <G4Hype.hh>
 #endif
 
 #ifndef VECCORE_CUDA

@@ -8,7 +8,7 @@
 #define VECGEOM_VOLUMES_TRAPEZOIDSTRUCT_H_
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/PlaneShell.h"
-#include "VecCore/VecMath.h"
+#include <VecCore/VecMath.h>
 
 namespace vecgeom {
 

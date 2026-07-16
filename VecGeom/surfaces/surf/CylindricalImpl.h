@@ -1,8 +1,8 @@
 #ifndef VECGEOM_CYLINDRICAL_IMPL_H
 #define VECGEOM_CYLINDRICAL_IMPL_H
 
-#include <VecGeom/surfaces/surf/SurfaceHelper.h>
-#include <VecGeom/surfaces/base/Equations.h>
+#include "VecGeom/surfaces/surf/SurfaceHelper.h"
+#include "VecGeom/surfaces/base/Equations.h"
 
 namespace vgbrep {
 

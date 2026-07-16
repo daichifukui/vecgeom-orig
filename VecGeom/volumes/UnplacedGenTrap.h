@@ -12,7 +12,7 @@
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/GenTrapImplementation.h"
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
-#include <VecGeom/management/Logger.h>
+#include "VecGeom/management/Logger.h"
 
 namespace vecgeom {
 

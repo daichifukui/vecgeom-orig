@@ -4,11 +4,11 @@
 #include "VecGeom/volumes/SpecializedTorus2.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoTorus.h"
+#include <TGeoTorus.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Torus.hh"
+#include <G4Torus.hh>
 #endif
 
 namespace vecgeom {

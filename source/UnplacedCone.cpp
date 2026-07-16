@@ -17,11 +17,11 @@
 #include "VecGeom/volumes/utilities/BoundingEnvelope.h"
 #endif
 #ifdef VECGEOM_ROOT
-#include "TGeoCone.h"
+#include <TGeoCone.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Cons.hh"
+#include <G4Cons.hh>
 #endif
 
 #include "VecGeom/management/VolumeFactory.h"

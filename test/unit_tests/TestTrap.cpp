@@ -8,7 +8,7 @@
 #include "VecGeom/base/FpeEnable.h"
 
 #include "VecGeom/base/Vector3D.h"
-#include "VecCore/VecMath.h"
+#include <VecCore/VecMath.h>
 #include "VecGeom/volumes/Box.h"
 #include "ApproxEqual.h"
 #include "VecGeom/volumes/Trapezoid.h"

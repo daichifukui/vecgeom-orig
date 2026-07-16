@@ -1,9 +1,9 @@
 #ifndef VECGEOM_SURFACE_LOGICHELPER_H_
 #define VECGEOM_SURFACE_LOGICHELPER_H_
 
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/volumes/BooleanVolume.h>
-#include <VecGeom/management/Logger.h>
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/volumes/BooleanVolume.h"
+#include "VecGeom/management/Logger.h"
 
 namespace vgbrep {
 

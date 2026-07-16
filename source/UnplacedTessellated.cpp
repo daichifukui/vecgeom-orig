@@ -7,7 +7,7 @@
 #include "VecGeom/base/RNG.h"
 
 #include "VecGeom/management/VolumeFactory.h"
-#include <cstddef> // offsetof
+#include <cstddef>
 
 namespace vecgeom {
 

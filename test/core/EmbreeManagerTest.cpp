@@ -9,7 +9,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/EmbreeManager.h"
-#include "memory.h" // for unique ptr
+#include <memory>
 #include <iostream>
 #include <embree3/rtcore_ray.h>
 

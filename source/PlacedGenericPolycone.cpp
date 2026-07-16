@@ -4,7 +4,7 @@
 #include "VecGeom/volumes/PlacedGenericPolycone.h"
 #include "VecGeom/volumes/SpecializedGenericPolycone.h"
 #ifdef VECGEOM_GEANT4
-#include "G4GenericPolycone.hh"
+#include <G4GenericPolycone.hh>
 #endif
 
 #include <stdio.h>

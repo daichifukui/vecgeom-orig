@@ -1,7 +1,7 @@
 #ifndef VECGEOM_SURFACE_BUILDER_H
 #define VECGEOM_SURFACE_BUILDER_H
 
-#include <VecGeom/surfaces/base/CpuTypes.h>
+#include "VecGeom/surfaces/base/CpuTypes.h"
 
 #include <initializer_list>
 

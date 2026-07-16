@@ -7,7 +7,7 @@
 #undef NDEBUG
 
 #include <iostream>
-#include "VecCore/VecCore"
+#include <VecCore/VecCore>
 #include "VecGeom/base/Assert.h"
 
 using namespace vecCore;

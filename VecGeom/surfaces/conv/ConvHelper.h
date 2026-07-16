@@ -1,8 +1,8 @@
 #ifndef VECGEOM_SURFACE_CONVHELPER_H_
 #define VECGEOM_SURFACE_CONVHELPER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
 namespace vgbrep {
 namespace conv {

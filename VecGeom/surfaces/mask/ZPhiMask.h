@@ -1,8 +1,8 @@
 #ifndef VECGEOM_SURFACE_ZPHIMASK_H
 #define VECGEOM_SURFACE_ZPHIMASK_H
 
-#include <VecGeom/management/Logger.h>
-#include <VecGeom/surfaces/base/CommonTypes.h>
+#include "VecGeom/management/Logger.h"
+#include "VecGeom/surfaces/base/CommonTypes.h"
 
 namespace vgbrep {
 

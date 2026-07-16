@@ -6,12 +6,12 @@
 #include "VecGeom/volumes/GenTrap.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoArb8.h"
+#include <TGeoArb8.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4GenericTrap.hh"
-#include "G4TwoVector.hh"
+#include <G4GenericTrap.hh>
+#include <G4TwoVector.hh>
 #endif
 
 namespace vecgeom {

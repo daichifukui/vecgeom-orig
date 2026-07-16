@@ -1,7 +1,7 @@
 #ifndef VECGEOM_SURFACE_BREPCUDAMANAGER_H_
 #define VECGEOM_SURFACE_BREPCUDAMANAGER_H_
 
-#include <VecGeom/surfaces/SurfData.h>
+#include "VecGeom/surfaces/SurfData.h"
 #include "VecGeom/base/AABB.h"
 #include "VecGeom/base/BVH.h"
 #include "VecGeom/volumes/VolumeTree.h"

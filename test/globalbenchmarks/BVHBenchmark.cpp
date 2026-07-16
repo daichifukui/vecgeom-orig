@@ -1,6 +1,6 @@
 //===-- test/globalbenchmarks/BVHBenchmark.cpp ---------------------*- C++ -*-===//
 //
-// BVHBenchmark — compare ray/daughter intersection strategies inside one volume
+// BVHBenchmark -- compare ray/daughter intersection strategies inside one volume
 // ============================================================================
 //
 // What it measures
@@ -25,7 +25,7 @@
 //               reference; a smaller subdivided checksum means slab boxes are
 //               under-covering the solid and the BVH wrongly culls real hits.
 //               Mismatches are flagged FAIL and the program exits non-zero.
-//   intersect : number of leaf-box intersection tests — the efficiency metric
+//   intersect : number of leaf-box intersection tests -- the efficiency metric
 //               (lower is better). Subdivision trades more/tighter boxes for
 //               fewer of these tests.
 //
@@ -39,7 +39,7 @@
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 #include "../benchmark/ArgParser.h"
 
-#include "TGeoManager.h"
+#include <TGeoManager.h>
 #include "VecGeomTest/RootGeoManager.h"
 #include <cmath>
 #include <cstdio>

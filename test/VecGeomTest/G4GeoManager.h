@@ -5,7 +5,7 @@
  *      Author: swenzel
  *
  *  Note: This class introduces incompatibilities between Geant4 and USolids, through
- *    the #include "G4GDMLParser.hh".  Here's the error message:
+ *    the #include <G4GDMLParser.hh>.  Here's the error message:
  *
 
 ${Geant4_DIR}/include/Geant4/G4UMultiUnion.hh:119:52:

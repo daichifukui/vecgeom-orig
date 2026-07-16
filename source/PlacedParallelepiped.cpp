@@ -10,10 +10,10 @@
 #include "VecGeom/volumes/Parallelepiped.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoPara.h"
+#include <TGeoPara.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4Para.hh"
+#include <G4Para.hh>
 #endif
 
 namespace vecgeom {

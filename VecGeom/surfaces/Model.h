@@ -1,12 +1,12 @@
 #ifndef VECGEOM_SURFACE_MODEL_H_
 #define VECGEOM_SURFACE_MODEL_H_
 
-#include <VecGeom/navigation/NavigationState.h>
-#include <VecGeom/surfaces/base/CommonTypes.h>
-#include <VecGeom/surfaces/base/Equations.h>
-#include <VecGeom/surfaces/surf/SurfaceImpl.h>
-#include <VecGeom/surfaces/mask/FrameMasks.h>
-#include <VecGeom/surfaces/cuda/DeviceStorage.h>
+#include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/surfaces/base/CommonTypes.h"
+#include "VecGeom/surfaces/base/Equations.h"
+#include "VecGeom/surfaces/surf/SurfaceImpl.h"
+#include "VecGeom/surfaces/mask/FrameMasks.h"
+#include "VecGeom/surfaces/cuda/DeviceStorage.h"
 
 namespace vgbrep {
 

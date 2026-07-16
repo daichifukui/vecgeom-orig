@@ -4,21 +4,21 @@
 #include "VecGeom/base/Assert.h"
 #include <functional>
 #include <map>
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/surfaces/SurfData.h>
-#include <VecGeom/surfaces/conv/SolidConverter.h>
-#include <VecGeom/surfaces/bvh/BVHsurfCreator.h>
-#include <VecGeom/management/Logger.h>
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/surfaces/SurfData.h"
+#include "VecGeom/surfaces/conv/SolidConverter.h"
+#include "VecGeom/surfaces/bvh/BVHsurfCreator.h"
+#include "VecGeom/management/Logger.h"
 
 // Check if math necessary
-#include <VecGeom/base/Math.h>
-#include <VecGeom/volumes/LogicalVolume.h>
-#include <VecGeom/volumes/Box.h>
-#include <VecGeom/volumes/Trd.h>
-#include <VecGeom/volumes/Tube.h>
-#include <VecGeom/volumes/BooleanVolume.h>
-#include <VecGeom/management/GeoManager.h>
-// #include <VecGeom/management/BVHManager.h>
+#include "VecGeom/base/Math.h"
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/volumes/Box.h"
+#include "VecGeom/volumes/Trd.h"
+#include "VecGeom/volumes/Tube.h"
+#include "VecGeom/volumes/BooleanVolume.h"
+#include "VecGeom/management/GeoManager.h"
+// #include "VecGeom/management/BVHManager.h"
 
 namespace vgbrep {
 

@@ -7,11 +7,11 @@
 #include "VecGeom/base/Vector3D.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoTube.h"
+#include <TGeoTube.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4Tubs.hh"
+#include <G4Tubs.hh>
 #endif
 
 namespace vecgeom {

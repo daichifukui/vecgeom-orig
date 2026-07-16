@@ -4,9 +4,9 @@
 
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeomTest/RootGeoManager.h"
-#include "TGeoBranchArray.h"
-#include "TGeoNode.h"
-#include "TGeoManager.h"
+#include <TGeoBranchArray.h>
+#include <TGeoNode.h>
+#include <TGeoManager.h>
 
 namespace NavStateConverter {
 /**

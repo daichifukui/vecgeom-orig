@@ -1,9 +1,9 @@
 #ifndef VECGEOM_SURFDATA_H_
 #define VECGEOM_SURFDATA_H_
 
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/base/BVH.h>
-#include <VecGeom/base/BVH.h>
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/base/BVH.h"
+#include "VecGeom/base/BVH.h"
 
 namespace vgbrep {
 

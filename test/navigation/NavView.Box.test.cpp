@@ -9,7 +9,6 @@
 #include "VecGeom/base/Math.h"
 #include "VecGeom/navigation/BVHNavigator.h"
 
-#include "gtest/gtest.h"
 #include <gtest/gtest.h>
 #include <stdexcept>
 #include <string>

@@ -16,7 +16,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoVisitor.h"
 #include "VecGeom/management/Logger.h"
-#include <VecGeom/volumes/VolumeTree.h>
+#include "VecGeom/volumes/VolumeTree.h"
 
 #include <dlfcn.h>
 #include <stdio.h>

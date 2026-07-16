@@ -8,10 +8,10 @@
 #include "VecGeom/volumes/PlacedEllipticalTube.h"
 #include "VecGeom/volumes/SpecializedEllipticalTube.h"
 #ifdef VECGEOM_ROOT
-#include "TGeoEltu.h"
+#include <TGeoEltu.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4EllipticalTube.hh"
+#include <G4EllipticalTube.hh>
 #endif
 
 #include <stdio.h>

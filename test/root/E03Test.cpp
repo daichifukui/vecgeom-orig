@@ -17,9 +17,9 @@
 #include "VecGeom/volumes/UnplacedBox.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoManager.h"
-#include "TGeoNode.h"
-#include "TGeoVolume.h"
+#include <TGeoManager.h>
+#include <TGeoNode.h>
+#include <TGeoVolume.h>
 #endif
 
 typedef vecgeom::NavigationState VolumePath_t;

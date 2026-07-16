@@ -20,10 +20,10 @@
 #ifndef VECGEOM_VOLUMES_GENTRAPSTRUCT_H_
 #define VECGEOM_VOLUMES_GENTRAPSTRUCT_H_
 
-#include <VecGeom/base/Global.h>
-#include <VecGeom/base/Vector3D.h>
-#include <VecGeom/base/Vector2D.h>
-#include <VecGeom/volumes/TessellatedSection.h>
+#include "VecGeom/base/Global.h"
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/base/Vector2D.h"
+#include "VecGeom/volumes/TessellatedSection.h"
 
 // ------------------------------------------------------------------
 // Hybrid precompute switch:

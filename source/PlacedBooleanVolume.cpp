@@ -15,20 +15,20 @@
 #include <map>
 
 #ifdef VECGEOM_ROOT
-#include "TGeoShape.h"
-#include "TGeoVolume.h"
-#include "TGeoCompositeShape.h"
-#include "TGeoBoolNode.h"
-#include "TGeoMatrix.h"
-#include "TGeoManager.h"
+#include <TGeoShape.h>
+#include <TGeoVolume.h>
+#include <TGeoCompositeShape.h>
+#include <TGeoBoolNode.h>
+#include <TGeoMatrix.h>
+#include <TGeoManager.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4SubtractionSolid.hh"
-#include "G4UnionSolid.hh"
-#include "G4IntersectionSolid.hh"
-#include "G4ThreeVector.hh"
-#include "G4RotationMatrix.hh"
+#include <G4SubtractionSolid.hh>
+#include <G4UnionSolid.hh>
+#include <G4IntersectionSolid.hh>
+#include <G4ThreeVector.hh>
+#include <G4RotationMatrix.hh>
 #endif
 
 #include <iostream>

@@ -3,7 +3,7 @@
 
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/backend/cuda/Interface.h"
-#include <VecGeom/navigation/BVHSafetyEstimator.h>
+#include "VecGeom/navigation/BVHSafetyEstimator.h"
 
 #include "VecGeom/base/Assert.h"
 

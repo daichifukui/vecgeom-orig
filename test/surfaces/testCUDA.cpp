@@ -1,18 +1,18 @@
 
 #include "VecGeom/base/Assert.h"
-#include <VecGeom/management/GeoManager.h>
-#include <VecGeom/management/BVHManager.h>
-#include <VecGeom/management/CudaManager.h>
-#include <VecGeom/navigation/NewSimpleNavigator.h>
-#include <VecGeom/navigation/LoopNavigator.h>
-#include <VecGeom/navigation/SimpleSafetyEstimator.h>
-#include <VecGeom/surfaces/BrepHelper.h>
-#include <VecGeom/surfaces/Model.h>
-#include <VecGeom/surfaces/Navigator.h>
-#include <VecGeom/volumes/Box.h>
-#include <VecGeom/volumes/LogicalVolume.h>
-#include <VecGeom/volumes/Tube.h>
-#include <VecGeom/volumes/Trd.h>
+#include "VecGeom/management/GeoManager.h"
+#include "VecGeom/management/BVHManager.h"
+#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/navigation/NewSimpleNavigator.h"
+#include "VecGeom/navigation/LoopNavigator.h"
+#include "VecGeom/navigation/SimpleSafetyEstimator.h"
+#include "VecGeom/surfaces/BrepHelper.h"
+#include "VecGeom/surfaces/Model.h"
+#include "VecGeom/surfaces/Navigator.h"
+#include "VecGeom/volumes/Box.h"
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/volumes/Tube.h"
+#include "VecGeom/volumes/Trd.h"
 
 #include "test/benchmark/ArgParser.h"
 #ifdef VECGEOM_GDML

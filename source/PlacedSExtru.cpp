@@ -3,12 +3,12 @@
 #include "VecGeom/volumes/SpecializedSExtru.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoXtru.h"
+#include <TGeoXtru.h>
 #endif
 
 #ifdef VECGEOM_GEANT4
-#include "G4ExtrudedSolid.hh"
-#include "G4TwoVector.hh"
+#include <G4ExtrudedSolid.hh>
+#include <G4TwoVector.hh>
 #include <vector>
 #endif
 

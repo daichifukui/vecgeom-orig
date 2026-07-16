@@ -1,10 +1,10 @@
 #ifndef VECGEOM_SURFACE_TETCONVERTER_H_
 #define VECGEOM_SURFACE_TETCONVERTER_H_
 
-#include <VecGeom/surfaces/conv/Builder.h>
-#include <VecGeom/surfaces/Model.h>
+#include "VecGeom/surfaces/conv/Builder.h"
+#include "VecGeom/surfaces/Model.h"
 
-#include <VecGeom/volumes/Tet.h>
+#include "VecGeom/volumes/Tet.h"
 
 namespace vgbrep {
 namespace conv {

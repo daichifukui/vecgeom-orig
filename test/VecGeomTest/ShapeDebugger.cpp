@@ -5,11 +5,11 @@
 
 #ifdef VECGEOM_ROOT
 #include "Visualizer.h"
-#include "TGeoManager.h"
-#include "TGeoShape.h"
-#include "TGeoSphere.h"
-#include "TPolyLine3D.h"
-#include "TPolyMarker3D.h"
+#include <TGeoManager.h>
+#include <TGeoShape.h>
+#include <TGeoSphere.h>
+#include <TPolyLine3D.h>
+#include <TPolyMarker3D.h>
 #endif
 
 #include <iostream>

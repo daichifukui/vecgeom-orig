@@ -19,10 +19,10 @@
 #include <iostream>
 
 #ifdef VECGEOM_ROOT
-#include "TGeoArb8.h"
+#include <TGeoArb8.h>
 #endif
 #ifdef VECGEOM_GEANT4
-#include "G4Trap.hh"
+#include <G4Trap.hh>
 #endif
 
 #ifndef VECCORE_CUDA

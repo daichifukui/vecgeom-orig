@@ -2,9 +2,9 @@
 #include <string>
 
 #include "test/benchmark/ArgParser.h"
-#include <VecGeom/base/RNG.h>
-#include <VecGeom/surfaces/conv/LogicHelper.h>
-#include <VecGeom/surfaces/conv/shunt.h>
+#include "VecGeom/base/RNG.h"
+#include "VecGeom/surfaces/conv/LogicHelper.h"
+#include "VecGeom/surfaces/conv/shunt.h"
 
 int test_logic(vgbrep::LogicExpressionCPU &logic_expr, const char *swhat, int nsamples)
 {

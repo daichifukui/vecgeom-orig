@@ -6,9 +6,9 @@
 #include "VecGeom/volumes/UnplacedSExtruVolume.h"
 
 #ifdef VECGEOM_ROOT
-#include "TGeoPolygon.h"
-#include "TGeoXtru.h"
-#include "TGeoBBox.h"
+#include <TGeoPolygon.h>
+#include <TGeoXtru.h>
+#include <TGeoBBox.h>
 #endif
 
 #include <iostream>

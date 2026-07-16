@@ -15,18 +15,18 @@
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/volumes/UnplacedBox.h"
-#include "TGeoManager.h"
-#include "TGeoVolume.h"
-#include "TGeoBBox.h"
-#include "TGeoTube.h"
+#include <TGeoManager.h>
+#include <TGeoVolume.h>
+#include <TGeoBBox.h>
+#include <TGeoTube.h>
 #include "VecGeomTest/Visualizer.h"
 #include <string>
 #include <cmath>
 #include <iostream>
 
 #ifdef VECGEOM_GEANT4
-#include "G4ThreeVector.hh"
-#include "G4VSolid.hh"
+#include <G4ThreeVector.hh>
+#include <G4VSolid.hh>
 #endif
 
 using namespace vecgeom;
