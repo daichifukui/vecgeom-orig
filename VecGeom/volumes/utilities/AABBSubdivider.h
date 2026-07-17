@@ -41,9 +41,9 @@
 namespace vecgeom {
 inline namespace cxx {
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 //  Result type
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /// One tight axis-aligned bounding box in the MOTHER frame.
 struct SlabBox {
@@ -62,25 +62,25 @@ struct SlabBox {
   Vector3D<Precision> Center() const { return (max + min) * Precision(0.5); }
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 //  Configuration
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 struct AABBSubdividerConfig {
-  // ── Grid / sampling ───────────────────────────────────────────────────────
+  // -- Grid / sampling -------------------------------------------------------
 
   /// Number of surface points sampled per unplaced volume (cached).
   /// Used for axis-variance ranking and axis selection.
   int nSurfaceSamples = 4000;
 
   /// Resolution of the 3-D Inside() probe grid along each axis.
-  /// Total Inside() calls per slab ≈ gridRes³ / M (slab rejection is cheap).
+  /// Total Inside() calls per slab ~= gridRes^3 / M (slab rejection is cheap).
   int gridRes = 48;
 
   /// Absolute safety margin added to every face of each tight box [length units].
   Precision safetyMargin = Precision(1e-4);
 
-  // ── Auto-M convergence (used only when M = 0 is passed to Subdivide) ─────
+  // -- Auto-M convergence (used only when M = 0 is passed to Subdivide) -----
 
   /// Hard upper limit on M in auto mode.
   int autoMaxM = 20;
@@ -98,9 +98,9 @@ struct AABBSubdividerConfig {
   Precision saAbsThreshold = Precision(1e-6);
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 //  Diagnostic result (returned by SubdivideAuto for inspection / logging)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 struct AABBSubdivisionResult {
   std::vector<SlabBox> slabs; ///< final tight boxes in mother frame
@@ -113,37 +113,37 @@ struct AABBSubdivisionResult {
   std::vector<Precision> saHistory;
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 //  AABBSubdivider
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 class AABBSubdivider {
 public:
-  // ── Singleton (callers may also construct their own instance) ─────────────
+  // -- Singleton (callers may also construct their own instance) -------------
   static AABBSubdivider &Instance()
   {
     static AABBSubdivider inst;
     return inst;
   }
 
-  // ── Fixed-M entry point ───────────────────────────────────────────────────
+  // -- Fixed-M entry point ---------------------------------------------------
 
   /// Subdivide @p placed into exactly @p M tight AABBs.
   ///
   /// @param placed  The placed volume.
   /// @param M       Number of slabs, must be >= 1.
-  ///                M = 1  →  returns the plain transformed-Extent() AABB
+  ///                M = 1  ->  returns the plain transformed-Extent() AABB
   ///                          (no grid probe, exact match with BVH baseline).
   /// @param cfg     Tuning knobs.
   /// @returns       Vector of SlabBox in the mother frame; size in [1, M].
   std::vector<SlabBox> Subdivide(VPlacedVolume const *placed, int M, AABBSubdividerConfig const &cfg = {}) const;
 
-  // ── Auto-M entry point ────────────────────────────────────────────────────
+  // -- Auto-M entry point ----------------------------------------------------
 
   /// Automatically determine M using the SAH convergence criterion and return
   /// full diagnostics.
   ///
-  /// Iterates M = 1, 2, … until improvement per step falls below threshold
+  /// Iterates M = 1, 2, ... until improvement per step falls below threshold
   /// or autoMaxM is reached.  Returns slabs for the winning M together with
   /// convergence history for logging / visualisation.
   ///
@@ -151,7 +151,7 @@ public:
   /// @param cfg     Tuning knobs (saRelThreshold, saAbsThreshold, autoMaxM).
   AABBSubdivisionResult SubdivideAuto(VPlacedVolume const *placed, AABBSubdividerConfig const &cfg = {}) const;
 
-  // ── Surface-point cache ───────────────────────────────────────────────────
+  // -- Surface-point cache ---------------------------------------------------
 
   void WarmCache(VUnplacedVolume const *unplaced, int nSamples = 4000);
   void ClearCache();
@@ -161,7 +161,7 @@ private:
   mutable std::mutex fMutex;
   mutable std::unordered_map<VUnplacedVolume const *, std::vector<Vector3D<Precision>>> fSurfaceCache;
 
-  // ── Internal helpers ──────────────────────────────────────────────────────
+  // -- Internal helpers ------------------------------------------------------
 
   std::vector<Vector3D<Precision>> const &GetSurfacePoints(VUnplacedVolume const *unplaced, int nSamples) const;
 
@@ -191,11 +191,11 @@ private:
                                             AABBSubdividerConfig const &cfg, int &outBestAxis);
 };
 
-// ══════════════════════════════════════════════════════════════════════════════
+// ==============================================================================
 //  Inline implementation
-// ══════════════════════════════════════════════════════════════════════════════
+// ==============================================================================
 
-// ── Cache ─────────────────────────────────────────────────────────────────────
+// -- Cache ---------------------------------------------------------------------
 
 inline void AABBSubdivider::ClearCache()
 {
@@ -223,19 +223,19 @@ inline std::vector<Vector3D<Precision>> const &AABBSubdivider::GetSurfacePoints(
     if (it != fSurfaceCache.end()) return it->second;
   }
 
-  // Sample outside the lock – SamplePointOnSurface is const / re-entrant.
+  // Sample outside the lock - SamplePointOnSurface is const / re-entrant.
   std::vector<Vector3D<Precision>> pts;
   pts.reserve(nSamples);
   for (int i = 0; i < nSamples; ++i)
     pts.push_back(unplaced->SamplePointOnSurface());
 
   std::lock_guard<std::mutex> lk(fMutex);
-  // Another thread may have beaten us – keep whichever got there first.
+  // Another thread may have beaten us - keep whichever got there first.
   auto [it, inserted] = fSurfaceCache.emplace(unplaced, std::move(pts));
   return it->second;
 }
 
-// ── M=1: exact transformed-Extent() AABB (BVH baseline) ──────────────────────
+// -- M=1: exact transformed-Extent() AABB (BVH baseline) ----------------------
 
 inline SlabBox AABBSubdivider::ComputeGlobalAABB(VUnplacedVolume const *unplaced, Transformation3D const *tr)
 {
@@ -253,7 +253,7 @@ inline SlabBox AABBSubdivider::ComputeGlobalAABB(VUnplacedVolume const *unplaced
       for (int iz = 0; iz < 2; ++iz) {
         Vector3D<Precision> local(ix ? eMax[0] : eMin[0], iy ? eMax[1] : eMin[1], iz ? eMax[2] : eMin[2]);
         Vector3D<Precision> mother;
-        tr->InverseTransform(local, mother); // local → mother
+        tr->InverseTransform(local, mother); // local -> mother
         for (int i = 0; i < 3; ++i) {
           box.min[i] = std::min(box.min[i], mother[i]);
           box.max[i] = std::max(box.max[i], mother[i]);
@@ -262,10 +262,10 @@ inline SlabBox AABBSubdivider::ComputeGlobalAABB(VUnplacedVolume const *unplaced
   return box;
 }
 
-// ── Tight AABB for one slab via 3-D Inside() grid + surface-point expansion ───
+// -- Tight AABB for one slab via 3-D Inside() grid + surface-point expansion ---
 //
 // Correctness guarantee
-// ─────────────────────
+// ---------------------
 // The grid probe alone can miss the solid surface near a slab boundary when
 // the slab is thin relative to the grid step (gridStep ~ globalExtent/gridRes,
 // slabWidth = globalExtent/M, so only gridRes/M planes fall inside each slab).
@@ -282,7 +282,7 @@ inline SlabBox AABBSubdivider::ComputeGlobalAABB(VUnplacedVolume const *unplaced
 //      closed body; if it has material in the slab interior it also has surface
 //      at (or arbitrarily close to) the slab boundary planes.  Expanding to
 //      [lo, hi] is therefore conservative by a solid geometric argument and
-//      directly prevents the "box too small at boundary → ray misses → wrong
+//      directly prevents the "box too small at boundary -> ray misses -> wrong
 //      distance checksum" failure that appears when M is increased.
 
 inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplaced, Transformation3D const *tr,
@@ -296,7 +296,7 @@ inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplace
   result.max       = {-kBig, -kBig, -kBig};
   result.slabIndex = slabIndex;
 
-  // ── Phase 1: uniform 3-D grid probe ──────────────────────────────────────
+  // -- Phase 1: uniform 3-D grid probe --------------------------------------
   //
   // Grid is sized to the full global AABB so transverse resolution is the
   // same for all slabs regardless of M.  The slab-axis rejection is hoisted
@@ -322,7 +322,7 @@ inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplace
         if (axisIdx == 2 && (pz < lo - eps || pz > hi + eps)) continue;
 
         Vector3D<Precision> local;
-        tr->Transform(Vector3D<Precision>(px, py, pz), local); // mother→local
+        tr->Transform(Vector3D<Precision>(px, py, pz), local); // mother->local
 
         if (unplaced->Inside(local) == vecgeom::kOutside) continue;
 
@@ -336,11 +336,11 @@ inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplace
     }
   }
 
-  // ── Phase 2: surface-point expansion ─────────────────────────────────────
+  // -- Phase 2: surface-point expansion -------------------------------------
   //
   // Expand using every cached surface point that falls inside this slab.
   // These points lie on the actual solid boundary, so they catch regions
-  // the grid misses — especially near slab boundary planes where grid
+  // the grid misses -- especially near slab boundary planes where grid
   // planes are spaced by gridStep >> slabWidth/M.
 
   for (auto const &mp : motherSurfPts) {
@@ -355,7 +355,7 @@ inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplace
     result.max[2] = std::max(result.max[2], mp[2]);
   }
 
-  // ── Phase 3: slab-boundary floor/ceiling ─────────────────────────────────
+  // -- Phase 3: slab-boundary floor/ceiling ---------------------------------
   //
   // If the solid is present anywhere in this slab, the box must span the
   // full [lo, hi] interval along the slab axis.  A connected solid with
@@ -371,7 +371,7 @@ inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplace
     result.min[axisIdx] = std::min(result.min[axisIdx], lo);
     result.max[axisIdx] = std::max(result.max[axisIdx], hi);
 
-    // ── Transverse conservativeness padding ──────────────────────────────
+    // -- Transverse conservativeness padding ------------------------------
     //
     // The transverse extent of the box comes purely from discrete sampling
     // (the Inside() grid and the random surface points).  Between two grid
@@ -393,7 +393,7 @@ inline SlabBox AABBSubdivider::ComputeOneSlabAABB(VUnplacedVolume const *unplace
   return result;
 }
 
-// ── All slabs for one axis ────────────────────────────────────────────────────
+// -- All slabs for one axis ----------------------------------------------------
 
 inline std::vector<SlabBox> AABBSubdivider::ComputeSlabs(VUnplacedVolume const *unplaced, Transformation3D const *tr,
                                                          int axisIdx, int M, SlabBox const &globalBox,
@@ -415,7 +415,7 @@ inline std::vector<SlabBox> AABBSubdivider::ComputeSlabs(VUnplacedVolume const *
   return slabs;
 }
 
-// ── Axis ranking by surface-point variance ────────────────────────────────────
+// -- Axis ranking by surface-point variance ------------------------------------
 
 inline void AABBSubdivider::RankAxes(std::vector<Vector3D<Precision>> const &motherPts, int outOrder[3])
 {
@@ -435,12 +435,12 @@ inline void AABBSubdivider::RankAxes(std::vector<Vector3D<Precision>> const &mot
   std::sort(outOrder, outOrder + 3, [&](int a, int b) { return var[a] > var[b]; });
 
   // Expose variances through the same array trick: store in a local copy
-  // captured by value below – caller only needs the order, not the values,
+  // captured by value below - caller only needs the order, not the values,
   // but BestAxisSlabs needs the values for early-exit logic, so we compute
   // them there independently (cheap, O(N) over cached points).
 }
 
-// ── Best axis for a given M ───────────────────────────────────────────────────
+// -- Best axis for a given M ---------------------------------------------------
 
 inline std::vector<SlabBox> AABBSubdivider::BestAxisSlabs(VUnplacedVolume const *unplaced, Transformation3D const *tr,
                                                           int const axisOrder[3], Precision const variance[3], int M,
@@ -479,7 +479,7 @@ inline std::vector<SlabBox> AABBSubdivider::BestAxisSlabs(VUnplacedVolume const 
   return bestSlabs;
 }
 
-// ── Fixed-M Subdivide ─────────────────────────────────────────────────────────
+// -- Fixed-M Subdivide ---------------------------------------------------------
 
 inline std::vector<SlabBox> AABBSubdivider::Subdivide(VPlacedVolume const *placed, int M,
                                                       AABBSubdividerConfig const &cfg) const
@@ -522,7 +522,7 @@ inline std::vector<SlabBox> AABBSubdivider::Subdivide(VPlacedVolume const *place
   return BestAxisSlabs(unplaced, tr, axisOrder, variance, M, globalBox, motherPts, cfg, dummy);
 }
 
-// ── Auto-M SubdivideAuto ──────────────────────────────────────────────────────
+// -- Auto-M SubdivideAuto ------------------------------------------------------
 
 inline AABBSubdivisionResult AABBSubdivider::SubdivideAuto(VPlacedVolume const *placed,
                                                            AABBSubdividerConfig const &cfg) const
@@ -534,7 +534,7 @@ inline AABBSubdivisionResult AABBSubdivider::SubdivideAuto(VPlacedVolume const *
 
   AABBSubdivisionResult res;
 
-  // ── M=1 baseline ─────────────────────────────────────────────────────────
+  // -- M=1 baseline ---------------------------------------------------------
   SlabBox globalBox = ComputeGlobalAABB(unplaced, tr);
   res.globalSA      = globalBox.SurfaceArea();
   res.saHistory.push_back(res.globalSA); // index 0 = M=1
@@ -548,7 +548,7 @@ inline AABBSubdivisionResult AABBSubdivider::SubdivideAuto(VPlacedVolume const *
     return res;
   }
 
-  // ── Prepare surface points and axis ranking (done once) ───────────────────
+  // -- Prepare surface points and axis ranking (done once) -------------------
   auto const &localPts = GetSurfacePoints(unplaced, cfg.nSurfaceSamples);
   std::vector<Vector3D<Precision>> motherPts;
   motherPts.reserve(localPts.size());
@@ -570,7 +570,7 @@ inline AABBSubdivisionResult AABBSubdivider::SubdivideAuto(VPlacedVolume const *
   int axisOrder[3] = {0, 1, 2};
   std::sort(axisOrder, axisOrder + 3, [&](int a, int b) { return variance[a] > variance[b]; });
 
-  // ── Iterative M search ────────────────────────────────────────────────────
+  // -- Iterative M search ----------------------------------------------------
   //
   // We keep the last accepted result so we can return it when the current M
   // fails the threshold.
@@ -596,11 +596,11 @@ inline AABBSubdivisionResult AABBSubdivider::SubdivideAuto(VPlacedVolume const *
     const Precision absImprovement = prevSA - candidateSA;
     const Precision relImprovement = absImprovement / res.globalSA;
 
-    // ── Stopping criteria ────────────────────────────────────────────────
+    // -- Stopping criteria ------------------------------------------------
     //
     // (a) Relative improvement per step fell below threshold:
     //     each additional slab must reduce total SA by at least
-    //     saRelThreshold × SA(M=1).
+    //     saRelThreshold x SA(M=1).
     //
     // (b) Absolute improvement fell below threshold:
     //     catches axis-aligned volumes where the global box is already

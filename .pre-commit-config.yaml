@@ -17,7 +17,7 @@ repos:
 
   # Type-specific character fixes and formatting
   - repo: https://github.com/sethrj/fix-non-ascii
-    rev: v1.0.0 # 18 May 2026 (immutable)
+    rev: v1.0.2 # 17 Jul 2026 (immutable)
     hooks:
     - id: fix-non-ascii
       files: '\.(cpp|h|cu|cmake)$|CMakeLists\.txt$'
