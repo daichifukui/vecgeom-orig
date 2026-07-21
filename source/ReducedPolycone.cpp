@@ -197,36 +197,18 @@ bool ReducedPolycone::Contour(Vector<Precision> const &z)
 VECCORE_ATT_HOST_DEVICE
 bool ReducedPolycone::ContourCheck(Vector<Precision> const &z)
 {
-
-  // Getting vector of all the line
-  Vector<Line2D> lineVect(fRZVect.size());
-  GetLineVector(lineVect);
-
-  // Creating vector of checkerLines
-  Vector<Line2D> checkerLineVect;
+  // A reducible contour has exactly two edges spanning every open Z interval.
   for (unsigned int i = 0; (i + 1) < z.size(); i++) {
-    Precision zval = (z[i] + z[i + 1]) / 2.;
-    checkerLineVect.push_back(Line2D(Vector2D<Precision>(0., zval), Vector2D<Precision>(fRMax, zval)));
-  }
-
-  /* Now iterating over above two line vectors to find whether the contour is
-   * suitable to get converted to a polycone or not. */
-  Vector<Vector2D<Precision>> poiVect;
-  bool check = true;
-  for (unsigned int i = 0; i < checkerLineVect.size(); i++) {
-    poiVect.clear();
-    for (unsigned int j = 0; j < lineVect.size(); j++) {
-      Vector2D<Precision> poi;
-      bool valid = false;
-      valid      = GetLineIntersection(checkerLineVect[i], lineVect[j], poi);
-      if (valid) {
-        poiVect.push_back(poi);
-      }
+    const Precision zmid   = (z[i] + z[i + 1]) / 2.;
+    unsigned int crossings = 0;
+    for (unsigned int j = 0; j < fRZVect.size(); j++) {
+      const Precision z1 = fRZVect[j].y();
+      const Precision z2 = fRZVect[(j + 1) % fRZVect.size()].y();
+      crossings += (z1 < zmid && zmid < z2) || (z2 < zmid && zmid < z1);
     }
-    check &= (poiVect.size() == 2);
-    if (!check) break;
+    if (crossings != 2) return false;
   }
-  return check;
+  return true;
 }
 
 VECCORE_ATT_HOST_DEVICE

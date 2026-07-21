@@ -172,6 +172,21 @@ bool TestReducedPolycone()
   contour = p.Check();
   VECGEOM_VALIDATE(contour, << "X symbol (X) Fails ....");
 
+  std::cout << "============================== VECGEOM-655 ======================================" << std::endl;
+  rzVect.clear();
+  rzVect.push_back(Vector2D<Precision>(0., 5.));
+  rzVect.push_back(Vector2D<Precision>(10., 7.));
+  rzVect.push_back(Vector2D<Precision>(10., 9.));
+  rzVect.push_back(Vector2D<Precision>(5., 11.));
+  rzVect.push_back(Vector2D<Precision>(5., 25.));
+  rzVect.push_back(Vector2D<Precision>(10., 27.));
+  rzVect.push_back(Vector2D<Precision>(10., 29.));
+  rzVect.push_back(Vector2D<Precision>(2., 31.));
+  rzVect.push_back(Vector2D<Precision>(2., 35.));
+  p.SetRZ(rzVect);
+  contour = p.Check();
+  VECGEOM_VALIDATE(contour, << "VECGEOM-655 contour fails");
+
   std::cout << "================================= X symbol ======================================" << std::endl;
   rzVect.clear();
   rzVect.push_back(Vector2D<Precision>(1., 3.));
