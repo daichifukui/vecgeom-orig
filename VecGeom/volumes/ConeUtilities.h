@@ -139,8 +139,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ClassifyPointInCyclical
 /// @param cone Cone data with cached slopes and offsets.
 /// @param pointZ Local z coordinate.
 /// @return Interpolated radius for the requested cone side.
-template <typename Real_v, bool ForInnerRadius>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v GetRadiusOfConeAtPoint(UnplacedStruct_t const &cone,
+template <typename Real_v, bool ForInnerRadius, typename ConeStructT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v GetRadiusOfConeAtPoint(ConeStructT const &cone,
                                                                                   Real_v const pointZ)
 {
 
@@ -172,6 +172,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v GetRadiusOfConeAtPoin
 /// when true.
 /// @tparam insectorCheck True for DistanceToIn-style entering checks; false for
 /// DistanceToOut-style exiting checks.
+/// @tparam ConeStructT Cone data representation.
 /// @param alongX Phi boundary ray x component.
 /// @param alongY Phi boundary ray y component.
 /// @param normal_x Inward phi-plane normal x component.
@@ -182,9 +183,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v GetRadiusOfConeAtPoin
 /// @param[out] dist Distance to the phi-plane hit or `kInfLength`.
 /// @param[out] ok True only when the hit satisfies side, z, radial, and ray
 /// acceptance checks.
-template <typename Real_v, typename ConeType, bool PositiveDirectionOfPhiVector, bool insectorCheck>
+template <typename Real_v, typename ConeType, bool PositiveDirectionOfPhiVector, bool insectorCheck,
+          typename ConeStructT>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryIntersection(
-    Precision alongX, Precision alongY, Precision normal_x, Precision normal_y, UnplacedStruct_t const &cone,
+    Precision alongX, Precision alongY, Precision normal_x, Precision normal_y, ConeStructT const &cone,
     Vector3D<Real_v> const &pos, Vector3D<Real_v> const &dir, Real_v &dist, bool &ok)
 {
   const Real_v zero(0.0);
@@ -240,8 +242,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryInter
 /// @param cone Cone data with cached normal factors.
 /// @param point Local point on the requested conical surface.
 /// @return Non-normalized outward normal for the requested solid side.
-template <typename Real_v, bool ForInnerSurface>
-VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> GetNormal(UnplacedStruct_t const &cone, Vector3D<Real_v> const &point)
+template <typename Real_v, bool ForInnerSurface, typename ConeStructT>
+VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> GetNormal(ConeStructT const &cone, Vector3D<Real_v> const &point)
 {
   Real_v rho = point.Perp();
   Vector3D<Real_v> norm(0., 0., 0.);
@@ -278,8 +280,8 @@ VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> GetNormal(UnplacedStruct_t const
 /// @param point Local point to test.
 /// @return True when the point is within the selected radial tolerance band and
 /// inside the z extent.
-template <typename Real_v, bool ForInnerSurface>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnConicalSurface(UnplacedStruct_t const &cone,
+template <typename Real_v, bool ForInnerSurface, typename ConeStructT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnConicalSurface(ConeStructT const &cone,
                                                                             Vector3D<Real_v> const &point)
 {
   const Real_v rho           = point.Perp2();
@@ -301,9 +303,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnConicalSurface(Unpl
 /// @param direction Local direction.
 /// @return True when the direction has a non-negative dot product with the
 /// selected surface normal.
-template <typename Real_v, bool ForInnerSurface>
+template <typename Real_v, bool ForInnerSurface, typename ConeStructT>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsMovingOutsideConicalSurface(
-    UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction)
+    ConeStructT const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction)
 {
   return direction.Dot(GetNormal<Real_v, ForInnerSurface>(cone, point)) >= Real_v(0.);
 }
@@ -318,8 +320,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsMovingOutsideConicalS
 /// @param direction Local direction.
 /// @return True when the direction has a non-positive dot product with the
 /// selected surface normal.
-template <typename Real_v, bool ForInnerSurface>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsMovingInsideConicalSurface(UnplacedStruct_t const &cone,
+template <typename Real_v, bool ForInnerSurface, typename ConeStructT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsMovingInsideConicalSurface(ConeStructT const &cone,
                                                                                       Vector3D<Real_v> const &point,
                                                                                       Vector3D<Real_v> const &direction)
 {
@@ -366,7 +368,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnEndPhi(UnplacedStru
 /// shortcuts that are cheaper than the vector mask machinery.
 /// @tparam Real_v Scalar or vector arithmetic type.
 /// @tparam coneTypeT Cone shape tag.
-template <class Real_v, class coneTypeT>
+template <class Real_v, class coneTypeT, class ConeStructT = ConeStruct<Precision>>
 class ConeHelpers {
 
 public:
@@ -387,7 +389,8 @@ public:
   /// @return True only when a valid conical-surface candidate is found.
   template <bool ForDistToIn, bool ForInnerSurface>
   VECCORE_ATT_HOST_DEVICE static bool DetectIntersectionAndCalculateDistanceToConicalSurface(
-      UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction, Real_v &distance)
+      ConeStructT const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction, Real_v &distance,
+      evolution::Wedge const *externalWedge = nullptr)
   {
 
     using namespace ConeUtilities;
@@ -406,17 +409,27 @@ public:
       bool movingAcrossSurface = ForDistToIn ? normalDot <= zero : normalDot >= zero;
 
       if (movingAcrossSurface) {
-        if (!checkPhiTreatment<coneTypeT>(cone)) {
+        if (externalWedge) {
+          if (externalWedge->ContainsWithBoundary(point)) {
+            distance = zero;
+            return true;
+          }
+          if constexpr (!(ForDistToIn && ForInnerSurface)) return false;
+        } else if constexpr (NeedsPhiTreatment<coneTypeT>::value == kNo) {
           distance = zero;
           return true;
-        }
-
-        bool insector(false);
-        ConeUtilities::PointInCyclicalSector<Real_v, coneTypeT, false, true>(cone, point.x(), point.y(), insector,
-                                                                             kTolerance);
-        if (insector) {
-          distance = zero;
-          return true;
+        } else {
+          if (!checkPhiTreatment<coneTypeT>(cone)) {
+            distance = zero;
+            return true;
+          }
+          bool insector(false);
+          ConeUtilities::PointInCyclicalSector<Real_v, coneTypeT, false, true>(cone, point.x(), point.y(), insector,
+                                                                               kTolerance);
+          if (insector) {
+            distance = zero;
+            return true;
+          }
         }
       }
     }
@@ -520,13 +533,16 @@ public:
       }
     }
 
-    if (checkPhiTreatment<coneTypeT>(cone)) {
-      Real_v hitx = point.x() + distance * direction.x();
-      Real_v hity = point.y() + distance * direction.y();
-      bool insector(false);
-      ConeUtilities::PointInCyclicalSector<Real_v, coneTypeT, false, true>(cone, hitx, hity, insector, kTolerance);
-      if (!insector) return false;
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) {
+        Real_v hitx = point.x() + distance * direction.x();
+        Real_v hity = point.y() + distance * direction.y();
+        bool insector(false);
+        ConeUtilities::PointInCyclicalSector<Real_v, coneTypeT, false, true>(cone, hitx, hity, insector, kTolerance);
+        if (!insector) return false;
+      }
     }
+    if (externalWedge && !externalWedge->ContainsWithBoundary(point + distance * direction)) return false;
     return true;
   }
 
@@ -541,7 +557,7 @@ public:
   /// @param[out] completelyoutside Strict outside flag.
   template <bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside)
+      ConeStructT const &cone, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside)
   {
     // very fast check on z-height
     constexpr Precision zTolerance = kTolerance;
@@ -578,12 +594,15 @@ public:
       if (completelyoutside) return;
     }
 
-    if (ConeTypes::checkPhiTreatment<coneTypeT>(cone)) {
-      bool completelyoutsidephi = false;
-      bool completelyinsidephi  = false;
-      cone.fPhiWedge.GenericKernelForContainsAndInside<Real_v, true>(point, completelyinsidephi, completelyoutsidephi);
-      completelyoutside |= completelyoutsidephi;
-      if (ForInside) completelyinside &= completelyinsidephi;
+    if constexpr (ConeTypes::NeedsPhiTreatment<coneTypeT>::value != ConeTypes::kNo) {
+      if (ConeTypes::checkPhiTreatment<coneTypeT>(cone)) {
+        bool completelyoutsidephi = false;
+        bool completelyinsidephi  = false;
+        cone.fPhiWedge.template GenericKernelForContainsAndInside<Real_v, true>(point, completelyinsidephi,
+                                                                                completelyoutsidephi);
+        completelyoutside |= completelyoutsidephi;
+        if (ForInside) completelyinside &= completelyinsidephi;
+      }
     }
   }
 
@@ -594,7 +613,7 @@ public:
   /// @param cone Cone data with cached radial and phi state.
   /// @param point Local point to classify.
   /// @param[out] inside Classification result.
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &cone,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(ConeStructT const &cone,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
 
@@ -610,8 +629,8 @@ public:
 /// @details Keeps scalar-only branch structure and direct booleans while
 /// preserving the same classification contracts as the generic path.
 /// @tparam coneTypeT Cone shape tag.
-template <class coneTypeT>
-class ConeHelpers<Precision, coneTypeT> {
+template <class coneTypeT, class ConeStructT>
+class ConeHelpers<Precision, coneTypeT, ConeStructT> {
 
 public:
   ConeHelpers() {}
@@ -631,8 +650,8 @@ public:
   /// @return True only when a valid conical-surface candidate is found.
   template <bool ForDistToIn, bool ForInnerSurface>
   VECCORE_ATT_HOST_DEVICE static bool DetectIntersectionAndCalculateDistanceToConicalSurface(
-      UnplacedStruct_t const &cone, Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
-      Precision &distance)
+      ConeStructT const &cone, Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
+      Precision &distance, evolution::Wedge const *externalWedge = nullptr)
   {
 
     using namespace ConeUtilities;
@@ -652,7 +671,13 @@ public:
         // fixed positive dot-product tolerances would be scale-dependent.
         bool isMovingInside = normalDot <= 0.;
 
-        if (!checkPhiTreatment<coneTypeT>(cone)) {
+        if (externalWedge) {
+          if (isMovingInside && externalWedge->ContainsWithBoundary(point)) {
+            distance = 0.;
+            return true;
+          }
+          if constexpr (!ForInnerSurface) return false;
+        } else if constexpr (NeedsPhiTreatment<coneTypeT>::value == kNo) {
           if (isMovingInside) {
             distance = 0.;
             return true;
@@ -671,7 +696,13 @@ public:
       else { // !ForDistToIn
         bool isMovingOutside = normalDot >= 0.;
 
-        if (!checkPhiTreatment<coneTypeT>(cone)) {
+        if (externalWedge) {
+          if (isMovingOutside && externalWedge->ContainsWithBoundary(point)) {
+            distance = 0.;
+            return true;
+          }
+          return false;
+        } else if constexpr (NeedsPhiTreatment<coneTypeT>::value == kNo) {
           if (isMovingOutside) {
             distance = 0.;
             return true;
@@ -787,17 +818,20 @@ public:
 
       if (distance < 0.) return false;
     }
-    if (checkPhiTreatment<coneTypeT>(cone)) {
-      Precision hitx(0), hity(0);
-      bool insector(false);
-      if (distance < kInfLength) {
-        hitx = point.x() + distance * direction.x();
-        hity = point.y() + distance * direction.y();
-      }
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) {
+        Precision hitx(0), hity(0);
+        bool insector(false);
+        if (distance < kInfLength) {
+          hitx = point.x() + distance * direction.x();
+          hity = point.y() + distance * direction.y();
+        }
 
-      ConeUtilities::PointInCyclicalSector<Precision, coneTypeT, false, true>(cone, hitx, hity, insector, kTolerance);
-      ok &= ((insector) && (distance < kInfLength));
+        ConeUtilities::PointInCyclicalSector<Precision, coneTypeT, false, true>(cone, hitx, hity, insector, kTolerance);
+        ok &= ((insector) && (distance < kInfLength));
+      }
     }
+    if (externalWedge && ok && !externalWedge->ContainsWithBoundary(point + distance * direction)) return false;
     return ok;
   }
 
@@ -812,7 +846,7 @@ public:
   /// @param[out] completelyoutside Strict outside flag.
   template <bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
-      UnplacedStruct_t const &cone, Vector3D<Precision> const &point, bool &completelyinside, bool &completelyoutside)
+      ConeStructT const &cone, Vector3D<Precision> const &point, bool &completelyinside, bool &completelyoutside)
   {
 
     // very fast check on z-height
@@ -850,12 +884,15 @@ public:
       if (completelyoutside) return;
     }
 
-    if (ConeTypes::checkPhiTreatment<coneTypeT>(cone)) {
-      bool completelyoutsidephi(false);
-      bool completelyinsidephi(false);
-      cone.fPhiWedge.GenericKernelForContainsAndInside<ForInside>(point, completelyinsidephi, completelyoutsidephi);
-      completelyoutside |= completelyoutsidephi;
-      if (ForInside) completelyinside &= completelyinsidephi;
+    if constexpr (ConeTypes::NeedsPhiTreatment<coneTypeT>::value != ConeTypes::kNo) {
+      if (ConeTypes::checkPhiTreatment<coneTypeT>(cone)) {
+        bool completelyoutsidephi(false);
+        bool completelyinsidephi(false);
+        cone.fPhiWedge.template GenericKernelForContainsAndInside<ForInside>(point, completelyinsidephi,
+                                                                             completelyoutsidephi);
+        completelyoutside |= completelyoutsidephi;
+        if (ForInside) completelyinside &= completelyinsidephi;
+      }
     }
   }
 
@@ -866,7 +903,7 @@ public:
   /// @param cone Cone data with cached radial and phi state.
   /// @param point Local point to classify.
   /// @param[out] inside Classification result.
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &cone,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(ConeStructT const &cone,
                                                                   Vector3D<Precision> const &point, Inside_t &inside)
   {
     bool completelyinside(false), completelyoutside(false);

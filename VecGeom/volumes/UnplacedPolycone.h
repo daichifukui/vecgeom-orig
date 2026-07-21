@@ -237,7 +237,7 @@ public:
     Precision cubicVolume = 0.;
     for (int i = 0; i < GetNSections(); i++) {
       PolyconeSection const &section = fPolycone->fSections[i];
-      cubicVolume += section.fSolid.Capacity();
+      cubicVolume += section.fSolid.Capacity(fPolycone->fDeltaPhi);
     }
     return cubicVolume;
   }

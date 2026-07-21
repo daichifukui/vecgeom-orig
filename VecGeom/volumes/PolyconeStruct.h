@@ -84,7 +84,7 @@ struct PolyconeStruct {
 
           PolyconeSection &section = fSections[isection];
           section.fShift           = shift;
-          section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz, fStartPhi, fDeltaPhi);
+          section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
 
           section.fConvex = !((rMax < prevRmax) || (rMax < RMaxextent) || (prevRmax < RMaxextent));
 
@@ -393,7 +393,7 @@ struct PolyconeStruct {
 
           PolyconeSection section;
           section.fShift = shift;
-          section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz, fStartPhi, fDeltaPhi);
+          section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
 
           section.fConvex = !((rMax < prevRmax) || (rMax < RMaxextent) || (prevRmax < RMaxextent));
 

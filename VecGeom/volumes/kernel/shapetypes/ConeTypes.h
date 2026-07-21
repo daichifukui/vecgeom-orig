@@ -17,6 +17,7 @@
 namespace vecgeom {
 
 VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, UniversalCone, UniversalCone);
+VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, UniversalConeWithoutPhi, UniversalConeWithoutPhi);
 
 #ifndef VECGEOM_NO_SPECIALIZATION
 
@@ -43,6 +44,8 @@ namespace ConeTypes {
 
 // A cone that encompasses all cases - not specialized and will do extra checks at runtime
 DEFINE_CONE_TYPE(UniversalCone);
+// A cone with runtime rmin treatment and no phi-sector data.
+DEFINE_CONE_TYPE(UniversalConeWithoutPhi);
 
 // #ifndef VECGEOM_NO_SPECIALIZATION
 
@@ -94,11 +97,15 @@ template <>
 struct NeedsPhiTreatment<UniversalCone> {
   static const ETreatmentType value = kUnknown;
 };
+template <>
+struct NeedsPhiTreatment<UniversalConeWithoutPhi> {
+  static const ETreatmentType value = kNo;
+};
 
 template <typename T, typename UnplacedCone>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkPhiTreatment(const UnplacedCone &cone)
 {
-  if (NeedsPhiTreatment<T>::value != kUnknown)
+  if constexpr (NeedsPhiTreatment<T>::value != kUnknown)
     return NeedsPhiTreatment<T>::value == kYes;
   else
     return cone.fDPhi < vecgeom::kTwoPi;
@@ -133,6 +140,10 @@ struct NeedsRminTreatment<NonHollowConeWithPiSector> {
 
 template <>
 struct NeedsRminTreatment<UniversalCone> {
+  static const ETreatmentType value = kUnknown;
+};
+template <>
+struct NeedsRminTreatment<UniversalConeWithoutPhi> {
   static const ETreatmentType value = kUnknown;
 };
 

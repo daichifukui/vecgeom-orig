@@ -56,6 +56,15 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeManySectionAlternatin
       new vecgeom::SimplePolycone("test-polycone-many-section-alternating", 0., vecgeom::kTwoPi, 10, z, rmin, rmax));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeManySectionSectorTestSolid()
+{
+  const vecgeom::Precision z[10]    = {-150., -90., -90., -30., -30., 30., 30., 90., 90., 150.};
+  const vecgeom::Precision rmin[10] = {4., 6., 6., 2., 2., 8., 8., 3., 3., 5.};
+  const vecgeom::Precision rmax[10] = {20., 20., 65., 65., 18., 18., 72., 72., 25., 25.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimplePolycone("test-polycone-many-section-sector", 0.2, 3.5, 10, z, rmin, rmax));
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeNearlyRepeatedZTestSolid()
 {
   const vecgeom::Precision z[6]    = {-100., -5., -4.999, 40., 40.001, 100.};

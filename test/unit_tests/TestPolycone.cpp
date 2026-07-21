@@ -149,6 +149,36 @@ bool TestPolycone()
   grazingUpEntry.Normalize();
   VECGEOM_ASSERT(std::fabs(sharpJump.DistanceToIn(Vec_t(80., 0., -20.), grazingUpEntry) - 10.) < 1000. * kTolerance);
 
+  Precision zSector[3]    = {-1., 0., 1.};
+  Precision rminSector[3] = {1., 1., 1.};
+  Precision rmaxSector[3] = {2., 2., 2.};
+  Polycone_t hollowHalfSector("HollowHalfSector", 0., kPi, 3, zSector, rminSector, rmaxSector);
+  Vec_t leaveInnerEnterPhi(-1., 1., 0.);
+  leaveInnerEnterPhi.Normalize();
+  const Precision hollowSectorEntry = hollowHalfSector.DistanceToIn(Vec_t(1., 0., -0.5), leaveInnerEnterPhi);
+  VECGEOM_ASSERT(std::fabs(hollowSectorEntry - std::sqrt(2.)) < 1000. * kTolerance);
+
+  Polycone_t hollowQuarterSector("HollowQuarterSector", 0., kPi / 2., 3, zSector, rminSector, rmaxSector);
+  Vec_t sectorNormal;
+  VECGEOM_ASSERT(!hollowQuarterSector.Normal(Vec_t(-2., 0., -0.5), sectorNormal));
+
+  Precision rminSectorSeam[3] = {0., 0., 0.};
+  Polycone_t continuousSectorSeam("ContinuousSectorSeam", 0., kPi / 2., 3, zSector, rminSectorSeam, rmaxSector);
+  VECGEOM_ASSERT(continuousSectorSeam.Normal(Vec_t(1., 0., 0.), sectorNormal));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sectorNormal, Vec_t(0., -1., 0.)));
+  VECGEOM_ASSERT(!continuousSectorSeam.Normal(Vec_t(2., 0., 1.), sectorNormal));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sectorNormal, Vec_t(1., -1., 1.).Unit()));
+  VECGEOM_ASSERT(continuousSectorSeam.Normal(Vec_t(0., 0., -0.5), sectorNormal));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sectorNormal, Vec_t(-1., -1., 0.).Unit()));
+
+  Precision zSteppedSector[4]    = {-1., 0., 0., 1.};
+  Precision rminSteppedSector[4] = {0., 0., 0., 0.};
+  Precision rmaxSteppedSector[4] = {0.5, 0.5, 2., 2.};
+  Polycone_t steppedSectorSeam("SteppedSectorSeam", 0., kPi / 2., 4, zSteppedSector, rminSteppedSector,
+                               rmaxSteppedSector);
+  VECGEOM_ASSERT(steppedSectorSeam.Normal(Vec_t(1., 0., 0.), sectorNormal));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(sectorNormal, Vec_t(0., -1., -1.).Unit()));
+
   // test SafetyToIn
   VECGEOM_ASSERT(placedpoly1->SafetyToIn(Vec_t(0., 0., -3.)) == 2.);
   VECGEOM_ASSERT(placedpoly1->SafetyToIn(Vec_t(0.5, 0., -1.)) == 0.);
