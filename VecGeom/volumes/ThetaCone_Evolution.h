@@ -605,7 +605,7 @@ public:
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(Vector3D<Real_v> const &localPoint) const
   {
-    Real_v rho          = Sqrt(localPoint.Mag2() - (localPoint.z() * localPoint.z()));
+    Real_v rho          = Sqrt(localPoint.x() * localPoint.x() + localPoint.y() * localPoint.y());
     Real_v cone1Radius  = Abs(localPoint.z() * tanSTheta);
     Real_v cone2Radius  = Abs(localPoint.z() * tanETheta);
     bool isPointOnZAxis = localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
