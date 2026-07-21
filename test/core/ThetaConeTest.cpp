@@ -4,6 +4,7 @@
 //             Ensure asserts are compiled in
 
 #undef NDEBUG
+#include "VecGeom/base/FpeEnable.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/Box.h"
@@ -12,6 +13,7 @@
 // #include "ApproxEqual.h"
 
 #include <cmath>
+#include <limits>
 
 #define PI 3.14159265358979323846
 using namespace vecgeom;
@@ -49,6 +51,7 @@ bool TestThetaCone()
   };
 
   ThetaCone tc(0, PI / 3);
+  VECGEOM_ASSERT(tc.IsCompletelyInside<Precision>(Vec_t(0., 0., std::numeric_limits<Precision>::max())));
   // Need a check only when fStheta=0 otherwise
   // should be OK
   VECGEOM_ASSERT(inside(tc, vz) ==

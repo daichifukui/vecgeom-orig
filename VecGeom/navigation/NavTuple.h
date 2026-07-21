@@ -29,25 +29,21 @@ struct NavTuple {
   NavTuple() = default;
 
   /// @brief Copy a tuple.
-  /// @details Only entries up to the active tuple level are copied.
+  /// @details The complete fixed-size value representation is copied.
   VECCORE_ATT_HOST_DEVICE
-  NavTuple(NavTuple<MAX_DEPTH> const &other) : fLevel{other.fLevel}
-  {
-    for (uint i = 0; i <= fLevel; ++i)
-      fNavInd[i] = other.fNavInd[i];
-  }
+  NavTuple(NavTuple<MAX_DEPTH> const &other) = default;
 
   /// @brief Construct a single-component tuple.
   /// @details The tuple level is zero and the first component is initialized to
   /// the provided scene-local navigation-table index.
   VECCORE_ATT_HOST_DEVICE
-  NavTuple(NavIndex_t ind) { fNavInd[0] = ind; }
+  NavTuple(NavIndex_t ind) : fNavInd{ind}, fLevel{0} {}
 
   /// @brief Construct a tuple from a container of table indices.
   /// @details Container entries are copied in order and must fit the fixed
   /// tuple depth.
   template <typename Container>
-  VECCORE_ATT_HOST_DEVICE NavTuple(Container const *cont)
+  VECCORE_ATT_HOST_DEVICE NavTuple(Container const *cont) : fNavInd{0}, fLevel{0}
   {
     VECGEOM_ASSERT(cont->size() <= MAX_DEPTH);
     for (NavIndex_t navind : *cont)
@@ -63,16 +59,10 @@ struct NavTuple {
   static constexpr uint GetMaxDepth() { return MAX_DEPTH; }
 
   /// @brief Assign another tuple.
-  /// @details Only entries up to the active tuple level are copied.
+  /// @details The complete fixed-size value representation is copied.
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
-  NavTuple<MAX_DEPTH> &operator=(NavTuple<MAX_DEPTH> const &other)
-  {
-    fLevel = other.fLevel;
-    for (uint i = 0; i <= fLevel; ++i)
-      fNavInd[i] = other.fNavInd[i];
-    return *this;
-  }
+  NavTuple<MAX_DEPTH> &operator=(NavTuple<MAX_DEPTH> const &other) = default;
 
   /// @brief Assign a single-level navigation index.
   /// @details The tuple level is reset to zero and the first component is set
@@ -132,7 +122,7 @@ struct NavTuple {
   bool operator<(NavTuple<MAX_DEPTH> const &other) const
   {
     if (fLevel == other.fLevel) {
-      for (unsigned i = 0; i <= fLevel; ++i) {
+      for (unsigned i = 0; i < MAX_DEPTH && i <= fLevel; ++i) {
         if (fNavInd[i] < other.fNavInd[i]) return true;
         if (fNavInd[i] > other.fNavInd[i]) return false;
       }
