@@ -22,7 +22,7 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, ConeImplementation, typename);
+VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2t(struct, ConeImplementation, typename, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -31,10 +31,10 @@ class SPlacedCone;
 template <typename T>
 class SUnplacedCone;
 
-template <typename coneTypeT>
+template <typename coneTypeT, typename ConeStructT = ConeStruct<Precision>>
 struct ConeImplementation {
 
-  using UnplacedStruct_t = ConeStruct<Precision>;
+  using UnplacedStruct_t = ConeStructT;
   using UnplacedVolume_t = SUnplacedCone<coneTypeT>;
   using PlacedShape_t    = SPlacedCone<UnplacedVolume_t>;
 
@@ -124,7 +124,8 @@ struct ConeImplementation {
       AddSurfaceHit(hit_info, hitPoint.z() >= Real_v(0.) ? ConeSurfaceCode::kZMax : ConeSurfaceCode::kZMin);
     }
 
-    const bool hasPhi = checkPhiTreatment<coneTypeT>(cone);
+    constexpr bool canHavePhi = NeedsPhiTreatment<coneTypeT>::value != kNo;
+    const bool hasPhi         = canHavePhi && checkPhiTreatment<coneTypeT>(cone);
     if (!onZ && !hasPhi) return;
 
     if (!ConeSurfaceCode::IsConicalHit(primary)) {
@@ -137,17 +138,19 @@ struct ConeImplementation {
       }
     }
 
-    if (hasPhi && !ConeSurfaceCode::IsPhiHit(primary)) {
-      const Real_v startCheck = (-hitPoint.x() * cone.fAlongPhi1y) + (hitPoint.y() * cone.fAlongPhi1x);
-      const bool onStartPhi   = ((hitPoint.x() * cone.fAlongPhi1x) + (hitPoint.y() * cone.fAlongPhi1y) >= Real_v(0.)) &&
+    if constexpr (canHavePhi) {
+      if (hasPhi && !ConeSurfaceCode::IsPhiHit(primary)) {
+        const Real_v startCheck = (-hitPoint.x() * cone.fAlongPhi1y) + (hitPoint.y() * cone.fAlongPhi1x);
+        const bool onStartPhi = ((hitPoint.x() * cone.fAlongPhi1x) + (hitPoint.y() * cone.fAlongPhi1y) >= Real_v(0.)) &&
                                 (Abs(startCheck) < Real_v(kConeTolerance));
-      if (onStartPhi) AddSurfaceHit(hit_info, ConeSurfaceCode::kPhiStart);
+        if (onStartPhi) AddSurfaceHit(hit_info, ConeSurfaceCode::kPhiStart);
 
-      if (SectorType<coneTypeT>::value != kOnePi) {
-        const Real_v endCheck = (-cone.fAlongPhi2x * hitPoint.y()) + (cone.fAlongPhi2y * hitPoint.x());
-        const bool onEndPhi   = ((hitPoint.x() * cone.fAlongPhi2x) + (hitPoint.y() * cone.fAlongPhi2y) >= Real_v(0.)) &&
+        if (SectorType<coneTypeT>::value != kOnePi) {
+          const Real_v endCheck = (-cone.fAlongPhi2x * hitPoint.y()) + (cone.fAlongPhi2y * hitPoint.x());
+          const bool onEndPhi = ((hitPoint.x() * cone.fAlongPhi2x) + (hitPoint.y() * cone.fAlongPhi2y) >= Real_v(0.)) &&
                                 (Abs(endCheck) < Real_v(kConeTolerance));
-        if (onEndPhi) AddSurfaceHit(hit_info, ConeSurfaceCode::kPhiEnd);
+          if (onEndPhi) AddSurfaceHit(hit_info, ConeSurfaceCode::kPhiEnd);
+        }
       }
     }
   }
@@ -176,6 +179,15 @@ struct ConeImplementation {
                (rad2 >= MakeMinusTolerantSquare<true>(cone.fRmax2));
       }
     }
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnPhiBoundaryRay(Vector3D<Real_v> const &point,
+                                                                              Precision alongX, Precision alongY)
+  {
+    const Real_v planeDistance = (-point.x() * alongY) + (point.y() * alongX);
+    return ((point.x() * alongX) + (point.y() * alongY) >= Real_v(0.)) &&
+           (Abs(planeDistance) <= Real_v(kConeTolerance));
   }
 
   template <typename Real_v>
@@ -244,7 +256,8 @@ struct ConeImplementation {
   {
     bool unused  = false;
     bool outside = false;
-    ConeHelpers<Real_v, coneTypeT>::template GenericKernelForContainsAndInside<false>(cone, point, unused, outside);
+    ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::template GenericKernelForContainsAndInside<false>(
+        cone, point, unused, outside);
     inside = !outside;
   }
 
@@ -252,13 +265,14 @@ struct ConeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &cone,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
-    ConeHelpers<Real_v, coneTypeT>::Inside(cone, point, inside);
+    ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::Inside(cone, point, inside);
   }
 
   template <typename Real_v, bool RecordHitInfo>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInImpl(
       UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-      Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hit_info)
+      Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hit_info,
+      evolution::Wedge const *externalWedge)
   {
     using namespace ConeUtilities;
     using namespace ConeTypes;
@@ -294,13 +308,16 @@ struct ConeImplementation {
       Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       inside &= rsq > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
     }
-    if (checkPhiTreatment<coneTypeT>(cone) && inside) {
-      bool completelyinsidephi(false);
-      bool completelyoutsidephi(false);
-      ClassifyPointInCyclicalSector<Real_v, coneTypeT>(cone, point.x(), point.y(), completelyinsidephi,
-                                                       completelyoutsidephi);
-      inside &= completelyinsidephi;
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone) && inside) {
+        bool completelyinsidephi(false);
+        bool completelyoutsidephi(false);
+        ClassifyPointInCyclicalSector<Real_v, coneTypeT>(cone, point.x(), point.y(), completelyinsidephi,
+                                                         completelyoutsidephi);
+        inside &= completelyinsidephi;
+      }
     }
+    if (externalWedge && inside) inside &= externalWedge->Inside(point) == EInside::kInside;
     if (inside) return;
 
     // Check the z-plane candidate before the more expensive conical and phi
@@ -336,11 +353,14 @@ struct ConeImplementation {
         okz &= (isHittingTopPlane || isHittingBottomPlane);
       }
 
-      if (checkPhiTreatment<coneTypeT>(cone) && okz) {
-        bool insector(false);
-        PointInCyclicalSector<Real_v, coneTypeT, false, true>(cone, hitx, hity, insector, kTolerance);
-        okz = insector;
+      if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+        if (checkPhiTreatment<coneTypeT>(cone) && okz) {
+          bool insector(false);
+          PointInCyclicalSector<Real_v, coneTypeT, false, true>(cone, hitx, hity, insector, kTolerance);
+          okz = insector;
+        }
       }
+      if (externalWedge && okz) okz = externalWedge->ContainsWithBoundary(Vector3D<Real_v>(hitx, hity, zero));
       if (okz && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, distToZ)) okz = false;
       if (okz) {
         distance = distToZ;
@@ -353,9 +373,9 @@ struct ConeImplementation {
     }
 
     Real_v dist_rOuter(kInfLength);
-    bool ok_outerCone =
-        ConeHelpers<Real_v, coneTypeT>::template DetectIntersectionAndCalculateDistanceToConicalSurface<true, false>(
-            cone, point, dir, dist_rOuter);
+    bool ok_outerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
+        template DetectIntersectionAndCalculateDistanceToConicalSurface<true, false>(cone, point, dir, dist_rOuter,
+                                                                                     externalWedge);
     if (ok_outerCone && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, dist_rOuter)) {
       ok_outerCone = false;
     }
@@ -370,9 +390,9 @@ struct ConeImplementation {
 
     Real_v dist_rInner(kInfLength);
     if (checkRminTreatment<coneTypeT>(cone)) {
-      bool ok_innerCone =
-          ConeHelpers<Real_v, coneTypeT>::template DetectIntersectionAndCalculateDistanceToConicalSurface<true, true>(
-              cone, point, dir, dist_rInner);
+      bool ok_innerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
+          template DetectIntersectionAndCalculateDistanceToConicalSurface<true, true>(cone, point, dir, dist_rInner,
+                                                                                      externalWedge);
       if (ok_innerCone && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, dist_rInner)) {
         ok_innerCone = false;
       }
@@ -382,55 +402,71 @@ struct ConeImplementation {
       }
     }
 
-    if (checkPhiTreatment<coneTypeT>(cone)) {
-      evolution::Wedge const &w = cone.fPhiWedge;
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) {
+        evolution::Wedge const &w = cone.fPhiWedge;
 
-      Real_v dist_phi(kInfLength);
-      bool ok_phi(false);
-      PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, SectorType<coneTypeT>::value != kOnePi, true>(
-          cone.fAlongPhi1x, cone.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), cone, point, dir, dist_phi,
-          ok_phi);
-      if (ok_phi && dist_phi < distance) {
-        bool ignoreStartPhiRoot = false;
-        if (dist_phi <= Real_v(kConeTolerance)) {
-          // The same-boundary rejection is only relevant for near-zero phi
-          // roots, so keep the extra boundary test out of the common path.
-          const Real_v startCheck         = (-point.x() * cone.fAlongPhi1y) + (point.y() * cone.fAlongPhi1x);
-          const bool nearStartPhiBoundary = ((point.x() * cone.fAlongPhi1x) + (point.y() * cone.fAlongPhi1y) >= zero) &&
-                                            (Abs(startCheck) <= Real_v(kConeTolerance));
-          if (nearStartPhiBoundary)
-            ignoreStartPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
-        }
-        if (!ignoreStartPhiRoot) {
-          distance = dist_phi;
-          if constexpr (RecordHitInfo) {
-            SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiStart, hit_info);
-            AddCoincidentEdgeSurfaceHits(cone, point + distance * dir, hit_info);
+        Real_v dist_phi(kInfLength);
+        bool ok_phi(false);
+        PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, SectorType<coneTypeT>::value != kOnePi, true>(
+            cone.fAlongPhi1x, cone.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), cone, point, dir, dist_phi,
+            ok_phi);
+        if (ok_phi && dist_phi < distance) {
+          bool ignoreStartPhiRoot = false;
+          if (dist_phi <= Real_v(kConeTolerance)) {
+            if (IsOnPhiBoundaryRay(point, cone.fAlongPhi1x, cone.fAlongPhi1y))
+              ignoreStartPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
           }
-          return;
+          if (!ignoreStartPhiRoot) {
+            distance = dist_phi;
+            if constexpr (RecordHitInfo) {
+              SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiStart, hit_info);
+              AddCoincidentEdgeSurfaceHits(cone, point + distance * dir, hit_info);
+            }
+            return;
+          }
+        }
+
+        if (SectorType<coneTypeT>::value != kOnePi) {
+          PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, true, true>(cone.fAlongPhi2x, cone.fAlongPhi2y,
+                                                                        w.GetNormal2().x(), w.GetNormal2().y(), cone,
+                                                                        point, dir, dist_phi, ok_phi);
+          if (ok_phi && dist_phi < distance) {
+            bool ignoreEndPhiRoot = false;
+            if (dist_phi <= Real_v(kConeTolerance)) {
+              if (IsOnPhiBoundaryRay(point, cone.fAlongPhi2x, cone.fAlongPhi2y))
+                ignoreEndPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
+            }
+            if (!ignoreEndPhiRoot) {
+              distance = dist_phi;
+              if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiEnd, hit_info);
+            }
+          }
         }
       }
+    }
+    if (externalWedge) {
+      const Vector3D<Precision> along1 = externalWedge->GetAlong1();
+      const Vector3D<Precision> along2 = externalWedge->GetAlong2();
+      Real_v dist_phi1(kInfLength), dist_phi2(kInfLength);
+      bool ok_phi1 = false, ok_phi2 = false;
+      PhiPlaneTrajectoryIntersection<Real_v, UniversalCone, true, true>(
+          along1.x(), along1.y(), externalWedge->GetNormal1().x(), externalWedge->GetNormal1().y(), cone, point, dir,
+          dist_phi1, ok_phi1);
+      PhiPlaneTrajectoryIntersection<Real_v, UniversalCone, true, true>(
+          along2.x(), along2.y(), externalWedge->GetNormal2().x(), externalWedge->GetNormal2().y(), cone, point, dir,
+          dist_phi2, ok_phi2);
 
-      if (SectorType<coneTypeT>::value != kOnePi) {
-        PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, true, true>(cone.fAlongPhi2x, cone.fAlongPhi2y,
-                                                                      w.GetNormal2().x(), w.GetNormal2().y(), cone,
-                                                                      point, dir, dist_phi, ok_phi);
-        if (ok_phi && dist_phi < distance) {
-          bool ignoreEndPhiRoot = false;
-          if (dist_phi <= Real_v(kConeTolerance)) {
-            // Same-boundary rejection is rare; compute the end-plane band only
-            // for near-zero candidates that may actually need it.
-            const Real_v endCheck         = (-cone.fAlongPhi2x * point.y()) + (cone.fAlongPhi2y * point.x());
-            const bool nearEndPhiBoundary = ((point.x() * cone.fAlongPhi2x) + (point.y() * cone.fAlongPhi2y) >= zero) &&
-                                            (Abs(endCheck) <= Real_v(kConeTolerance));
-            if (nearEndPhiBoundary)
-              ignoreEndPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
-          }
-          if (!ignoreEndPhiRoot) {
-            distance = dist_phi;
-            if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiEnd, hit_info);
-          }
+      const bool usePhi1    = ok_phi1 && (!ok_phi2 || dist_phi1 <= dist_phi2);
+      const Real_v dist_phi = usePhi1 ? dist_phi1 : dist_phi2;
+      if ((ok_phi1 || ok_phi2) && dist_phi < distance) {
+        bool rejectZeroPhiRoot = false;
+        if (dist_phi <= Real_v(kConeTolerance)) {
+          const bool onPhiBoundary = usePhi1 ? IsOnPhiBoundaryRay(point, along1.x(), along1.y())
+                                             : IsOnPhiBoundaryRay(point, along2.x(), along2.y());
+          if (onPhiBoundary) rejectZeroPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
         }
+        if (!rejectZeroPhiRoot) distance = dist_phi;
       }
     }
     if constexpr (RecordHitInfo) {
@@ -444,7 +480,17 @@ struct ConeImplementation {
                                                                         Vector3D<Real_v> const &dir,
                                                                         Real_v const &stepMax, Real_v &distance)
   {
-    DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr);
+    DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr, nullptr);
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &cone,
+                                                                        Vector3D<Real_v> const &point,
+                                                                        Vector3D<Real_v> const &dir,
+                                                                        Real_v const &stepMax, Real_v &distance,
+                                                                        evolution::Wedge const *externalWedge)
+  {
+    DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr, externalWedge);
   }
 
   template <typename Real_v>
@@ -455,9 +501,9 @@ struct ConeImplementation {
                                                                         SurfaceHitView<Real_v> *hit_info)
   {
     if (hit_info)
-      DistanceToInImpl<Real_v, true>(cone, point, dir, stepMax, distance, hit_info);
+      DistanceToInImpl<Real_v, true>(cone, point, dir, stepMax, distance, hit_info, nullptr);
     else
-      DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr);
+      DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr, nullptr);
   }
 
   template <typename Real_v, bool RecordHitInfo>
@@ -528,12 +574,14 @@ struct ConeImplementation {
       skipRmin = onInnerSurface;
     }
 
-    if (checkPhiTreatment<coneTypeT>(cone)) {
-      bool completelyInsidePhi(false);
-      bool completelyOutsidePhi(false);
-      ClassifyPointInCyclicalSector<Real_v, coneTypeT>(cone, point.x(), point.y(), completelyInsidePhi,
-                                                       completelyOutsidePhi);
-      if (completelyOutsidePhi) return;
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) {
+        bool completelyInsidePhi(false);
+        bool completelyOutsidePhi(false);
+        ClassifyPointInCyclicalSector<Real_v, coneTypeT>(cone, point.x(), point.y(), completelyInsidePhi,
+                                                         completelyOutsidePhi);
+        if (completelyOutsidePhi) return;
+      }
     }
 
     bool isGoingUp       = direction.z() > zero;
@@ -591,9 +639,9 @@ struct ConeImplementation {
     }
 
     Real_v dist_rOuter(kInfLength);
-    bool ok_outerCone =
-        ConeHelpers<Real_v, coneTypeT>::template DetectIntersectionAndCalculateDistanceToConicalSurface<false, false>(
-            cone, point, direction, dist_rOuter);
+    bool ok_outerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
+        template DetectIntersectionAndCalculateDistanceToConicalSurface<false, false>(cone, point, direction,
+                                                                                      dist_rOuter);
     if (ok_outerCone && dist_rOuter < distance) {
       distance = dist_rOuter;
       if constexpr (RecordHitInfo) SetConicalSurfaceHit<Real_v, false>(cone, point, direction, distance, hit_info);
@@ -601,50 +649,52 @@ struct ConeImplementation {
 
     Real_v dist_rInner(kInfLength);
     if (checkRminTreatment<coneTypeT>(cone) && !skipRmin) {
-      bool ok_innerCone =
-          ConeHelpers<Real_v, coneTypeT>::template DetectIntersectionAndCalculateDistanceToConicalSurface<false, true>(
-              cone, point, direction, dist_rInner);
+      bool ok_innerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
+          template DetectIntersectionAndCalculateDistanceToConicalSurface<false, true>(cone, point, direction,
+                                                                                       dist_rInner);
       if (ok_innerCone && dist_rInner < distance) {
         distance = dist_rInner;
         if constexpr (RecordHitInfo) SetConicalSurfaceHit<Real_v, true>(cone, point, direction, distance, hit_info);
       }
     }
 
-    if (checkPhiTreatment<coneTypeT>(cone)) {
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) {
 
-      bool isOnStartPhi        = ConeUtilities::IsOnStartPhi<Real_v>(cone, point);
-      bool isOnEndPhi          = ConeUtilities::IsOnEndPhi<Real_v>(cone, point);
-      Vector3D<Real_v> normal1 = cone.fPhiWedge.GetNormal1();
-      Vector3D<Real_v> normal2 = cone.fPhiWedge.GetNormal2();
-      bool leavingPhiSurface =
-          (isOnStartPhi && direction.Dot(-normal1) > zero) || (isOnEndPhi && direction.Dot(-normal2) > zero);
-      if (leavingPhiSurface) {
-        distance = zero;
-        if constexpr (RecordHitInfo) {
-          SetPhiSurfaceHit(cone, isOnStartPhi ? ConeSurfaceCode::kPhiStart : ConeSurfaceCode::kPhiEnd, hit_info);
-          AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
+        bool isOnStartPhi        = ConeUtilities::IsOnStartPhi<Real_v>(cone, point);
+        bool isOnEndPhi          = ConeUtilities::IsOnEndPhi<Real_v>(cone, point);
+        Vector3D<Real_v> normal1 = cone.fPhiWedge.GetNormal1();
+        Vector3D<Real_v> normal2 = cone.fPhiWedge.GetNormal2();
+        bool leavingPhiSurface =
+            (isOnStartPhi && direction.Dot(-normal1) > zero) || (isOnEndPhi && direction.Dot(-normal2) > zero);
+        if (leavingPhiSurface) {
+          distance = zero;
+          if constexpr (RecordHitInfo) {
+            SetPhiSurfaceHit(cone, isOnStartPhi ? ConeSurfaceCode::kPhiStart : ConeSurfaceCode::kPhiEnd, hit_info);
+            AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
+          }
+          return;
         }
-        return;
-      }
 
-      Real_v dist_phi(kInfLength);
-      bool ok_phi               = false;
-      evolution::Wedge const &w = cone.fPhiWedge;
-      PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, SectorType<coneTypeT>::value != kOnePi, false>(
-          cone.fAlongPhi1x, cone.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), cone, point, direction, dist_phi,
-          ok_phi);
-      if (ok_phi && dist_phi < distance) {
-        distance = dist_phi;
-        if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiStart, hit_info);
-      }
-
-      if (SectorType<coneTypeT>::value != kOnePi) {
-        ConeUtilities::PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, true, false>(
-            cone.fAlongPhi2x, cone.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), cone, point, direction,
+        Real_v dist_phi(kInfLength);
+        bool ok_phi               = false;
+        evolution::Wedge const &w = cone.fPhiWedge;
+        PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, SectorType<coneTypeT>::value != kOnePi, false>(
+            cone.fAlongPhi1x, cone.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), cone, point, direction,
             dist_phi, ok_phi);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
-          if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiEnd, hit_info);
+          if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiStart, hit_info);
+        }
+
+        if (SectorType<coneTypeT>::value != kOnePi) {
+          ConeUtilities::PhiPlaneTrajectoryIntersection<Real_v, coneTypeT, true, false>(
+              cone.fAlongPhi2x, cone.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), cone, point, direction,
+              dist_phi, ok_phi);
+          if (ok_phi && dist_phi < distance) {
+            distance = dist_phi;
+            if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiEnd, hit_info);
+          }
         }
       }
     }
@@ -701,9 +751,11 @@ struct ConeImplementation {
       inside &= rsq > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
     }
     Real_v safetyPhi(-kInfLength);
-    if (checkPhiTreatment<coneTypeT>(cone) && inside) {
-      safetyPhi = cone.fPhiWedge.SafetyToIn(point);
-      inside    = safetyPhi < Real_v(0.);
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone) && inside) {
+        safetyPhi = cone.fPhiWedge.SafetyToIn(point);
+        inside    = safetyPhi < Real_v(0.);
+      }
     }
     if (inside) return;
 
@@ -726,8 +778,8 @@ struct ConeImplementation {
     }
 
     safety = Max(safeZ, Max(safeDistOuterSurface, safeDistInnerSurface));
-    if (checkPhiTreatment<coneTypeT>(cone)) {
-      safety = Max(safetyPhi, safety);
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) safety = Max(safetyPhi, safety);
     }
 
     if (Abs(safety) < kTolerance) safety = Real_v(0.);
@@ -759,9 +811,11 @@ struct ConeImplementation {
     }
 
     Real_v safetyPhi(kInfLength);
-    if (checkPhiTreatment<coneTypeT>(cone) && !outside) {
-      safetyPhi = cone.fPhiWedge.SafetyToOut(point);
-      outside |= safetyPhi < Real_v(0.);
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone) && !outside) {
+        safetyPhi = cone.fPhiWedge.SafetyToOut(point);
+        outside |= safetyPhi < Real_v(0.);
+      }
     }
     if (outside) return;
 
@@ -783,8 +837,8 @@ struct ConeImplementation {
     }
 
     safety = Min(safeZ, Min(safeDistOuterSurface, safeDistInnerSurface));
-    if (checkPhiTreatment<coneTypeT>(cone)) {
-      safety = Min(safetyPhi, safety);
+    if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+      if (checkPhiTreatment<coneTypeT>(cone)) safety = Min(safetyPhi, safety);
     }
     if (Abs(safety) < kTolerance) safety = Real_v(0.);
   }

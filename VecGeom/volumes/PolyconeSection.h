@@ -7,7 +7,7 @@
 #ifndef VECGEOM_POLYCONESECTION_H_
 #define VECGEOM_POLYCONESECTION_H_
 
-#include "VecGeom/volumes/ConeStruct.h"
+#include "VecGeom/volumes/RadialConeStruct.h"
 
 namespace vecgeom {
 
@@ -24,7 +24,7 @@ struct PolyconeSection {
   VECCORE_ATT_HOST_DEVICE
   ~PolyconeSection() {}
 
-  ConeStruct<Precision> fSolid;
+  RadialConeStruct<Precision> fSolid;
   Precision fShift;
   bool fTubular;
   bool fConvex; // TRUE if all points in section are concave in regards to whole polycone, will be determined

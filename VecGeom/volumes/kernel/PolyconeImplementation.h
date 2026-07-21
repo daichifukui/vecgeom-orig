@@ -49,6 +49,97 @@ struct PolyconeImplementation {
   using UnplacedStruct_t = PolyconeStruct<Precision>;
   using UnplacedVolume_t = SUnplacedPolycone<polyconeTypeT>;
   using PlacedShape_t    = SPlacedPolycone<UnplacedVolume_t>;
+  using SectionStruct_t  = RadialConeStruct<Precision>;
+  using SectionCone_t    = ConeTypes::UniversalConeWithoutPhi;
+  using SectionImpl_t    = ConeImplementation<SectionCone_t, SectionStruct_t>;
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void AddPhiNormal(
+      UnplacedStruct_t const &polycone, PolyconeSection const &section, Vector3D<Real_v> const &point,
+      bool const onStart, bool const onEnd, Vector3D<Real_v> &normal, int &surfaceCount, bool &valid)
+  {
+    if (!(onStart || onEnd)) return;
+
+    bool radialContains = false;
+    SectionImpl_t::Contains(section.fSolid, point - Vector3D<Real_v>(Real_v(0.), Real_v(0.), Real_v(section.fShift)),
+                            radialContains);
+    if (!radialContains) return;
+
+    if (surfaceCount == 0) normal.Set(Real_v(0.), Real_v(0.), Real_v(0.));
+    if (onStart) {
+      normal -= Vector3D<Real_v>(polycone.fPhiWedge.GetNormal1());
+      ++surfaceCount;
+    }
+    if (onEnd) {
+      normal -= Vector3D<Real_v>(polycone.fPhiWedge.GetNormal2());
+      ++surfaceCount;
+    }
+    valid = surfaceCount <= 2;
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool SurfaceNormal(UnplacedStruct_t const &polycone,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> &normal)
+  {
+    if (polycone.fDeltaPhi < kTwoPi && !polycone.fPhiWedge.ContainsWithBoundary(point)) return false;
+
+    int index = polycone.GetSectionIndex(point.z() - Real_v(kTolerance));
+    if (index < 0) {
+      if (index == -1) normal.Set(Real_v(0.), Real_v(0.), Real_v(-1.));
+      if (index == -2) normal.Set(Real_v(0.), Real_v(0.), Real_v(1.));
+      return true;
+    }
+
+    const PolyconeSection &section = polycone.GetSection(index);
+    Vector3D<Precision> radialNormal;
+    int surfaceCount = 0;
+    bool valid       = section.fSolid.NormalWithCount(
+        Vector3D<Precision>(point) - Vector3D<Precision>(0., 0., section.fShift), radialNormal, surfaceCount);
+    normal = Vector3D<Real_v>(radialNormal);
+    const bool onStart =
+        polycone.fDeltaPhi < kTwoPi && polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, true>(point);
+    const bool onEnd =
+        polycone.fDeltaPhi < kTwoPi && polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, false>(point);
+    AddPhiNormal(polycone, section, point, onStart, onEnd, normal, surfaceCount, valid);
+    if (surfaceCount > 1) normal = normal.Unit();
+
+    if (index + 1 < polycone.GetNSections() &&
+        Abs(point.z() - Real_v(polycone.GetZAtPlane(index + 1))) < Real_v(kTolerance)) {
+      const PolyconeSection &nextSection = polycone.GetSection(index + 1);
+      Vector3D<Precision> nextNormal;
+      int nextSurfaceCount = 0;
+      const bool nextValid = nextSection.fSolid.NormalWithCount(
+          Vector3D<Precision>(point) - Vector3D<Precision>(0., 0., nextSection.fShift), nextNormal, nextSurfaceCount);
+      Vector3D<Real_v> nextSectionNormal(nextNormal);
+      bool nextSectionValid = nextValid;
+      AddPhiNormal(polycone, nextSection, point, onStart, onEnd, nextSectionNormal, nextSurfaceCount, nextSectionValid);
+      if (nextSurfaceCount > 1) nextSectionNormal = nextSectionNormal.Unit();
+      const bool hasNormal     = surfaceCount > 0;
+      const bool nextHasNormal = nextSurfaceCount > 0;
+      if (!hasNormal && nextHasNormal) {
+        normal = nextSectionNormal;
+        valid  = nextSectionValid;
+      } else if (hasNormal && nextHasNormal) {
+        bool nextContains = false;
+        SectionImpl_t::Contains(nextSection.fSolid,
+                                point + Real_v(10. * kTolerance) * Vector3D<Real_v>(nextNormal) -
+                                    Vector3D<Real_v>(0., 0., Real_v(nextSection.fShift)),
+                                nextContains);
+        if (nextContains) {
+          normal = nextSectionNormal;
+          valid  = nextSectionValid;
+        } else {
+          normal += nextSectionNormal;
+          valid = valid && nextSectionValid;
+          if (normal.Mag2() < Real_v(kTolerance)) normal.Set(point.x(), point.y(), Real_v(0.));
+        }
+      }
+    }
+
+    if (normal.Mag2() > Real_v(0.)) normal = normal.Unit();
+    return valid;
+  }
 
   /**
    * @brief Return the squared minimum `z` separation between a query `z` and an
@@ -136,8 +227,22 @@ struct PolyconeImplementation {
     PolyconeSection const &sec    = unplaced.GetSection(isect);
     Vector3D<Precision> secLocalp = polyconePoint - Vector3D<Precision>(0, 0, sec.fShift);
 
-    ConeHelpers<Real_v, polyconeTypeT>::template GenericKernelForContainsAndInside<ForInside>(
+    ConeHelpers<Real_v, SectionCone_t, SectionStruct_t>::template GenericKernelForContainsAndInside<ForInside>(
         sec.fSolid, secLocalp, secFullyInside, secFullyOutside);
+  }
+
+  template <typename Real_v, bool ForInside>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool ClassifyOrdinarySection(UnplacedStruct_t const &polycone,
+                                                                                   Vector3D<Real_v> const &point,
+                                                                                   bool &completelyInside,
+                                                                                   bool &completelyOutside)
+  {
+    const int section = polycone.GetSectionIndex(point.z());
+    if (section < 0 || Abs(point.z() - Real_v(polycone.GetZAtPlane(section))) <= Real_v(kTolerance) ||
+        Abs(point.z() - Real_v(polycone.GetZAtPlane(section + 1))) <= Real_v(kTolerance))
+      return false;
+    GenericKernelForASection<Real_v, ForInside>(polycone, section, point, completelyInside, completelyOutside);
+    return true;
   }
 
   /**
@@ -149,9 +254,35 @@ struct PolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &polycone,
                                                                     Vector3D<Real_v> const &point, bool &inside)
   {
+    const int sectionCount = polycone.GetNSections();
+    if (sectionCount == 1) {
+      bool unused = false, outside = false;
+      GenericKernelForASection<Real_v, false>(polycone, 0, point, unused, outside);
+      if (!outside && polycone.fDeltaPhi < kTwoPi) {
+        bool wedgeInside = false, wedgeOutside = false;
+        polycone.fPhiWedge.template GenericKernelForContainsAndInside<false>(point, wedgeInside, wedgeOutside);
+        outside |= wedgeOutside;
+      }
+      inside = !outside;
+      return;
+    }
     bool unused  = false;
     bool outside = false;
+    if (ClassifyOrdinarySection<Real_v, false>(polycone, point, unused, outside)) {
+      if (!outside && polycone.fDeltaPhi < kTwoPi) {
+        bool wedgeInside = false, wedgeOutside = false;
+        polycone.fPhiWedge.template GenericKernelForContainsAndInside<false>(point, wedgeInside, wedgeOutside);
+        outside |= wedgeOutside;
+      }
+      inside = !outside;
+      return;
+    }
     GenericKernelForContainsAndInside<Real_v, false>(polycone, point, unused, outside);
+    if (!outside && polycone.fDeltaPhi < kTwoPi) {
+      bool wedgeInside = false, wedgeOutside = false;
+      polycone.fPhiWedge.template GenericKernelForContainsAndInside<false>(point, wedgeInside, wedgeOutside);
+      outside |= wedgeOutside;
+    }
     inside = !outside;
   }
 
@@ -165,9 +296,53 @@ struct PolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &polycone,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
+    // A very narrow wedge rejects enough points to offset its more expensive
+    // surface classification. Wider sectors keep the cheaper radial rejection
+    // first; the shape-level branch is uniform for every query.
+    constexpr Precision kPhiFirstThreshold = 0.4;
+    bool wedgeInside = true, wedgeOutside = false;
+    const bool phiFirst = polycone.fDeltaPhi < kPhiFirstThreshold;
+    if (phiFirst) {
+      polycone.fPhiWedge.template GenericKernelForContainsAndInside<true>(point, wedgeInside, wedgeOutside);
+      if (wedgeOutside) {
+        inside = EInside::kOutside;
+        return;
+      }
+    }
+
+    const int sectionCount = polycone.GetNSections();
+    if (sectionCount == 1) {
+      bool completelyinside = false, completelyoutside = false;
+      GenericKernelForASection<Real_v, true>(polycone, 0, point, completelyinside, completelyoutside);
+      if (!completelyoutside && polycone.fDeltaPhi < kTwoPi) {
+        if (!phiFirst)
+          polycone.fPhiWedge.template GenericKernelForContainsAndInside<true>(point, wedgeInside, wedgeOutside);
+        completelyoutside |= wedgeOutside;
+        completelyinside &= wedgeInside;
+      }
+      inside = completelyoutside ? EInside::kOutside : (completelyinside ? EInside::kInside : EInside::kSurface);
+      return;
+    }
+
     bool completelyinside  = false;
     bool completelyoutside = false;
+    if (ClassifyOrdinarySection<Real_v, true>(polycone, point, completelyinside, completelyoutside)) {
+      if (!completelyoutside && polycone.fDeltaPhi < kTwoPi) {
+        if (!phiFirst)
+          polycone.fPhiWedge.template GenericKernelForContainsAndInside<true>(point, wedgeInside, wedgeOutside);
+        completelyoutside |= wedgeOutside;
+        completelyinside &= wedgeInside;
+      }
+      inside = completelyoutside ? EInside::kOutside : (completelyinside ? EInside::kInside : EInside::kSurface);
+      return;
+    }
     GenericKernelForContainsAndInside<Real_v, true>(polycone, point, completelyinside, completelyoutside);
+    if (!completelyoutside && polycone.fDeltaPhi < kTwoPi) {
+      if (!phiFirst)
+        polycone.fPhiWedge.template GenericKernelForContainsAndInside<true>(point, wedgeInside, wedgeOutside);
+      completelyoutside |= wedgeOutside;
+      completelyinside &= wedgeInside;
+    }
     inside = EInside::kSurface;
     if (completelyoutside) inside = EInside::kOutside;
     if (completelyinside) inside = EInside::kInside;
@@ -263,31 +438,50 @@ struct PolyconeImplementation {
                                                                                         Vector3D<Real_v> const &point)
   {
     const Vector3D<Real_v> localPoint = point - Vector3D<Precision>(0, 0, section.fShift);
-    if (Abs(ConeImplementation<polyconeTypeT>::template SafeDistanceToConicalSurface<Real_v, false>(
-            section.fSolid, localPoint)) < Real_v(section.fSolid.fOuterTolerance)) {
+    if (Abs(SectionImpl_t::template SafeDistanceToConicalSurface<Real_v, false>(section.fSolid, localPoint)) <
+        Real_v(section.fSolid.fOuterTolerance)) {
       return true;
     }
     if (ConeTypes::checkRminTreatment<polyconeTypeT>(section.fSolid)) {
-      return Abs(ConeImplementation<polyconeTypeT>::template SafeDistanceToConicalSurface<Real_v, true>(
-                 section.fSolid, localPoint)) < Real_v(section.fSolid.fInnerTolerance);
+      return Abs(SectionImpl_t::template SafeDistanceToConicalSurface<Real_v, true>(section.fSolid, localPoint)) <
+             Real_v(section.fSolid.fInnerTolerance);
     }
     return false;
   }
 
-  /**
-   * @brief Compute the distance from an outside point to the next polycone
-   * entry.
-   *
-   * The ray walks section-by-section in the `z` direction. Finite section hits
-   * landing on a section end plane are reclassified at the polycone level so
-   * shared internal annuli can be rejected while exposed boundary hits are
-   * preserved.
-   */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SectionDistanceToIn(PolyconeSection const &section,
+                                                                               evolution::Wedge const *wedge,
+                                                                               Vector3D<Real_v> const &point,
+                                                                               Vector3D<Real_v> const &direction,
+                                                                               Real_v const &stepMax, Real_v &distance)
+  {
+    SectionImpl_t::template DistanceToIn<Real_v>(section.fSolid, point, direction, stepMax, distance, wedge);
+  }
+
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &polycone,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const &stepMax, Real_v &distance)
+  {
+    if (polycone.fDeltaPhi >= kTwoPi) {
+      RadialDistanceToIn(polycone, point, direction, stepMax, distance);
+      return;
+    }
+    RadialDistanceToIn(polycone, point, direction, stepMax, distance, &polycone.fPhiWedge);
+  }
+
+  template <typename Real_v>
+#ifdef VECCORE_CUDA_DEVICE_COMPILATION
+  VECCORE_FORCE_NOINLINE
+#else
+  VECGEOM_FORCE_INLINE
+#endif
+      VECCORE_ATT_HOST_DEVICE static void RadialDistanceToIn(UnplacedStruct_t const &polycone,
+                                                             Vector3D<Real_v> const &point,
+                                                             Vector3D<Real_v> const &direction, Real_v const &stepMax,
+                                                             Real_v &distance, evolution::Wedge const *wedge = nullptr)
   {
     // using namespace PolyconeTypes;
     Vector3D<Real_v> p = point;
@@ -312,8 +506,7 @@ struct PolyconeImplementation {
         // now we have to find a section
         PolyconeSection const &sec = polycone.GetSection(index);
 
-        ConeImplementation<polyconeTypeT>::template DistanceToIn<Real_v>(
-            sec.fSolid, p - Vector3D<Precision>(0, 0, sec.fShift), v, stepMax, distance);
+        SectionDistanceToIn(sec, wedge, p - Vector3D<Precision>(0, 0, sec.fShift), v, stepMax, distance);
 
         if (distance < kInfLength) {
           const int nextIndex     = index + increment;
@@ -384,8 +577,7 @@ struct PolyconeImplementation {
     }
 
     PolyconeSection const &sec = polycone.GetSection(index);
-    ConeImplementation<polyconeTypeT>::template DistanceToIn<Real_v>(
-        sec.fSolid, p - Vector3D<Precision>(0, 0, sec.fShift), v, stepMax, distance);
+    SectionDistanceToIn(sec, wedge, p - Vector3D<Precision>(0, 0, sec.fShift), v, stepMax, distance);
 
     const bool zPositive = v.z() > Real_v(0.);
     const bool zNegative = v.z() < Real_v(0.);
@@ -398,8 +590,7 @@ struct PolyconeImplementation {
       // section; exactly horizontal rays use the farther finite circle
       // because the nearer one can be only a grazing boundary of the
       // exposed transition annulus.
-      ConeImplementation<polyconeTypeT>::template DistanceToIn<Real_v>(
-          nextSec.fSolid, p - Vector3D<Precision>(0, 0, nextSec.fShift), v, stepMax, nextDistance);
+      SectionDistanceToIn(nextSec, wedge, p - Vector3D<Precision>(0, 0, nextSec.fShift), v, stepMax, nextDistance);
       if (zPositive) {
         distance = nextDistance;
       } else if (!zNegative && nextDistance < kInfLength) {
@@ -412,8 +603,8 @@ struct PolyconeImplementation {
       // Symmetric fallback for a point selected on the high-z side of a
       // shared plane: negative-z rays use the low-z section, while exactly
       // horizontal rays keep the material-after, farther finite entry.
-      ConeImplementation<polyconeTypeT>::template DistanceToIn<Real_v>(
-          previousSec.fSolid, p - Vector3D<Precision>(0, 0, previousSec.fShift), v, stepMax, previousDistance);
+      SectionDistanceToIn(previousSec, wedge, p - Vector3D<Precision>(0, 0, previousSec.fShift), v, stepMax,
+                          previousDistance);
       if (zNegative) {
         distance = previousDistance;
       } else if (!zPositive && previousDistance < kInfLength) {
@@ -445,7 +636,7 @@ struct PolyconeImplementation {
     const bool insideOuter = rho2 < maxRadius * maxRadius;
     if (!(insideInner && insideOuter)) return false;
 
-    return section.fSolid.IsFullPhi() || section.fSolid.fPhiWedge.ContainsWithBoundary(point);
+    return true;
   }
 
   /**
@@ -585,16 +776,6 @@ struct PolyconeImplementation {
     distance            = kInfLength;
     Vector3D<Real_v> pn = point;
 
-    // specialization for N==1??? It should be a cone in the first place
-    if (polycone.GetNSections() == 1) {
-      const PolyconeSection &section = polycone.GetSection(0);
-
-      ConeImplementation<polyconeTypeT>::template DistanceToOut<Real_v>(
-          section.fSolid, point - Vector3D<Precision>(0, 0, section.fShift), dir, stepMax, distance);
-
-      return;
-    }
-
     const Real_v rho2 = point.Perp2();
     int index         = polycone.GetSectionIndex(point.z());
     if (index == -1) {
@@ -629,6 +810,35 @@ struct PolyconeImplementation {
       }
     }
 
+    const bool phiLimited = polycone.fDeltaPhi < kTwoPi;
+    Real_v phiDistance(kInfLength);
+    if (phiLimited) {
+      bool unused = false, outsidePhi = false;
+      polycone.fPhiWedge.template GenericKernelForContainsAndInside<Real_v, true>(point, unused, outsidePhi);
+      if (outsidePhi) {
+        distance = -1;
+        return;
+      }
+      bool leavingPhi = false;
+      if (Abs(polycone.fPhiWedge.SafetyToOut(point)) < Real_v(kTolerance)) {
+        leavingPhi = polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
+                     polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
+      }
+      if (leavingPhi) {
+        phiDistance = Real_v(0.);
+      } else {
+        Real_v phiDistance1(kInfLength), phiDistance2(kInfLength);
+        polycone.fPhiWedge.DistanceToOut(point, dir, phiDistance1, phiDistance2);
+        if (phiDistance1 < kInfLength &&
+            !polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, true>(point + phiDistance1 * dir))
+          phiDistance1 = kInfLength;
+        if (phiDistance2 < kInfLength &&
+            !polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, false>(point + phiDistance2 * dir))
+          phiDistance2 = kInfLength;
+        phiDistance = Min(phiDistance1, phiDistance2);
+      }
+    }
+
     Precision totalDistance = 0.;
     Precision dist;
     int increment = (dir.z() > 0) ? 1 : -1;
@@ -647,10 +857,15 @@ struct PolyconeImplementation {
       // Surface tags let non-z section exits terminate immediately instead of
       // advancing to a neighboring section just to discover the point is
       // outside. For z-parallel rays there is no section hand-off to optimize.
-      ConeImplementation<polyconeTypeT>::template DistanceToOut<Real_v>(section.fSolid, pn, dir, stepMax, dist,
-                                                                        increment != 0 ? &hit_info : nullptr);
+      SectionImpl_t::template DistanceToOut<Real_v>(section.fSolid, pn, dir, stepMax, dist,
+                                                    increment != 0 ? &hit_info : nullptr);
       if (dist == -1) {
         wrongSideStart = (istep == 1);
+        break;
+      }
+
+      if (phiDistance <= Real_v(totalDistance) + dist + Real_v(kTolerance)) {
+        totalDistance = phiDistance;
         break;
       }
 
@@ -707,7 +922,13 @@ struct PolyconeImplementation {
 
     PolyconeSection const &sec = polycone.GetSection(index);
     Vector3D<Real_v> localp    = p - Vector3D<Precision>(0, 0, sec.fShift);
-    ConeImplementation<polyconeTypeT>::template SafetyToIn<Real_v>(sec.fSolid, localp, safety);
+    SectionImpl_t::template SafetyToIn<Real_v>(sec.fSolid, localp, safety);
+
+    // Match the conservative cone-safety ordering: phi is needed to classify
+    // a point that is radially inside but outside the wedge. When the radial
+    // union already supplies a non-negative lower bound, evaluating the wedge
+    // cannot make that bound safer and was redundant in the legacy kernel too.
+    if (polycone.fDeltaPhi < kTwoPi && safety < Real_v(0.)) safety = Max(safety, polycone.fPhiWedge.SafetyToIn(point));
 
     if (safety < kTolerance) return;
 

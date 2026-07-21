@@ -234,12 +234,12 @@ public:
   // use completelyinside + completelyoutside
 
   template <typename Real_v, bool ForInside>
-  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Real_v> const &localPoint,
-                                                                 bool &completelyinside, bool &completelyoutside) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(
+      Vector3D<Real_v> const &localPoint, bool &completelyinside, bool &completelyoutside) const;
 
   template <bool ForInside>
-  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Precision> const &localPoint,
-                                                                 bool &completelyinside, bool &completelyoutside) const;
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(
+      Vector3D<Precision> const &localPoint, bool &completelyinside, bool &completelyoutside) const;
 
 }; // end of class Wedge
 
@@ -350,9 +350,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::Contains(Vector3D<Preci
 
 // Implementation follows
 template <typename Real_v, bool ForInside>
-VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(Vector3D<Real_v> const &localPoint,
-                                                                      bool &completelyinside,
-                                                                      bool &completelyoutside) const
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(
+    Vector3D<Real_v> const &localPoint, bool &completelyinside, bool &completelyoutside) const
 {
 
   // this part of the code assumes some symmetry knowledge and is currently only
@@ -383,9 +382,8 @@ VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(Vector3D<R
 }
 
 template <bool ForInside>
-VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(Vector3D<Precision> const &localPoint,
-                                                                      bool &completelyinside,
-                                                                      bool &completelyoutside) const
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Wedge::GenericKernelForContainsAndInside(
+    Vector3D<Precision> const &localPoint, bool &completelyinside, bool &completelyoutside) const
 {
   Precision x(localPoint.x());
   Precision y(localPoint.y());
