@@ -60,8 +60,13 @@ public:
   {
     Precision safety = pvol->SafetyToOut(localpoint);
 
-    if (safety > 0.0 && pvol->GetDaughters().size() > 0)
-      safety = BVHManager::GetBVH(pvol->GetLogicalVolume())->ComputeSafety<BVHSafetyEstimator>(localpoint, safety);
+    if (safety > 0.0 && pvol->GetDaughters().size() > 0) {
+      auto const *bvh = BVHManager::GetBVH(pvol->GetLogicalVolume());
+      if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
+        return bvh->ComputeSplitSafety<BVHSafetyEstimator>(localpoint, safety);
+      }
+      safety = bvh->ComputeSafety<BVHSafetyEstimator>(localpoint, safety);
+    }
     return safety;
   }
 
@@ -76,7 +81,11 @@ public:
   Precision ComputeSafetyToDaughtersForLocalPoint(Vector3D<Precision> const &localpoint,
                                                   LogicalVolume const *lvol) const final
   {
-    return BVHManager::GetBVH(lvol)->ComputeSafety<BVHSafetyEstimator>(localpoint, kInfLength);
+    auto const *bvh = BVHManager::GetBVH(lvol);
+    if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
+      return bvh->ComputeSplitSafety<BVHSafetyEstimator>(localpoint, kInfLength);
+    }
+    return bvh->ComputeSafety<BVHSafetyEstimator>(localpoint, kInfLength);
   }
 };
 

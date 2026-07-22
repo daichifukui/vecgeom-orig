@@ -96,6 +96,7 @@ use of VecGeom by their consumers.
 
 ## Documentation
 - [Doxygen reference guide](https://lcgapp-services.cern.ch/spi-jenkins/job/VecGeom-Doxygen/doxygen/)
+- [BVH daughter AABB subdivision](docs/aabb_subdivision.md)
 
 ### Note on using VecGeom CUDA Support
 If VecGeom is built with `VECGEOM_ENABLE_CUDA`, then it is still usable by CPU-only code but

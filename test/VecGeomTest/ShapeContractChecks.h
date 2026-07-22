@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "VecGeom/volumes/utilities/AABBSubdivider.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeomTest/ApproxEqual.h"
 #include "VecGeomTest/ShapeCheckResult.h"
@@ -3468,6 +3469,36 @@ ShapeClippedExtentCheckSummary RunShapeClippedExtentChecks(ImplT const *volume, 
     }
 
     if (summary.oracle_points_checked == oracle_before && !has_extent) ++summary.sampled_empty_limits;
+  }
+
+  constexpr int partition_count = 20;
+  for (int axis = 0; axis < 3; ++axis) {
+    const auto slabs = AABBSubdivider::Instance().SubdivideAlongAxis(volume, axis, partition_count);
+    summary.limits_checked += static_cast<int>(slabs.size());
+
+    auto check_partition_point = [&](Vec_t const &point, ShapeCheckContext const &context) {
+      ++summary.oracle_points_checked;
+      for (auto const &slab : slabs) {
+        if (ClippedBox(slab.min, slab.max).Contains(point, kAABBPadding)) return;
+      }
+      std::ostringstream message;
+      message << "uniform clipped-extent partition under-covered an oracle point point=" << FormatVec(point)
+              << " axis=" << AxisName(AxisFromIndex(axis)) << " M=" << partition_count;
+      RecordShapeClippedExtentFailure(sink, summary, &ShapeClippedExtentCheckSummary::coverage_passed, context, point,
+                                      message.str());
+    };
+
+    // AABBSubdivider handles inconsistent per-axis existence conservatively.
+    // Validate the resulting complete slab set, which is the representation
+    // consumed by split-BVH Safety traversal.
+    for (int i = 0; i < samples.max_points_inside; ++i) {
+      const int sample_index = samples.offset_inside + i;
+      check_partition_point(samples.Point(sample_index), MakeShapeCheckContext(samples, sample_index));
+    }
+    for (int i = 0; i < samples.max_points_surface + samples.max_points_edge; ++i) {
+      const int sample_index = samples.offset_surface + i;
+      check_partition_point(samples.Point(sample_index), MakeShapeCheckContext(samples, sample_index));
+    }
   }
 
   return summary;

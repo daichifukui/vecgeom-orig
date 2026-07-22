@@ -55,6 +55,29 @@ Vector3D<Precision> Direction(GpuStepData const &step)
 }
 
 VECCORE_ATT_DEVICE
+Vector3D<Precision> ScatteredDirection(GpuStepData const &step)
+{
+  return {step.scatteredDirection[0], step.scatteredDirection[1], step.scatteredDirection[2]};
+}
+
+VECCORE_ATT_DEVICE
+void AdvanceSelectedTransportStep(GpuStepData const &stepData, TransportMode transportMode,
+                                  NavigationState const &state, bool checkNormal, NavigationStepResult &result,
+                                  NavigationState &relocatedState, NavigationState *boundaryState = nullptr)
+{
+  auto const point = Point(stepData);
+  auto const dir   = Direction(stepData);
+  if (transportMode == TransportMode::Physics) {
+    Vector3D<Precision> nextDirection;
+    AdvanceBVHPhysicsTransportStep(point, dir, ScatteredDirection(stepData), stepData.limit,
+                                   stepData.refForcedBoundary != 0, state, checkNormal, result, relocatedState,
+                                   nextDirection, boundaryState);
+    return;
+  }
+  AdvanceBVHTransportStep(point, dir, stepData.limit, state, checkNormal, result, relocatedState, boundaryState);
+}
+
+VECCORE_ATT_DEVICE
 bool SafetyMatches(GpuStepData const &expected, Precision actual, double absTol, double relTol, bool strictSafety)
 {
   if (strictSafety) return CloseValue(actual, expected.refSafety, absTol, relTol);
@@ -68,11 +91,48 @@ bool SafetyMatches(GpuStepData const &expected, Precision actual, double absTol,
 }
 
 VECCORE_ATT_DEVICE
+bool LimitedSafetyMatches(GpuStepData const &expected, Precision actual, double absTol, double relTol,
+                          bool strictSafety)
+{
+  double const limit             = expected.safetyLimit;
+  double const actualEffective   = vecgeom::Min(EffectiveSafety(actual), limit);
+  double const expectedEffective = vecgeom::Min(EffectiveSafety(expected.refLimitedSafety), limit);
+  if (strictSafety) return CloseValue(actualEffective, expectedEffective, absTol, relTol);
+
+  double scale = 1.;
+  if (AbsValue(actualEffective) > scale) scale = AbsValue(actualEffective);
+  if (AbsValue(expectedEffective) > scale) scale = AbsValue(expectedEffective);
+  return actualEffective <= expectedEffective + absTol + relTol * scale;
+}
+
+VECCORE_ATT_DEVICE
+int LimitedSafetyChange(GpuStepData const &expected, Precision actual, double absTol, double relTol)
+{
+  double const limit             = expected.safetyLimit;
+  double const actualEffective   = vecgeom::Min(EffectiveSafety(actual), limit);
+  double const expectedEffective = vecgeom::Min(EffectiveSafety(expected.refLimitedSafety), limit);
+  if (CloseValue(actualEffective, expectedEffective, absTol, relTol)) return 0;
+  return actualEffective < expectedEffective ? -1 : 1;
+}
+
+VECCORE_ATT_DEVICE
+bool TransportSafetyMatches(GpuStepData const &expected, NavigationStepResult const &actual, double absTol,
+                            double relTol, bool strictSafety, TransportMode transportMode)
+{
+  if (transportMode == TransportMode::Physics) {
+    if (!strictSafety) return true;
+    return LimitedSafetyMatches(expected, actual.safety, absTol, relTol, strictSafety);
+  }
+  return SafetyMatches(expected, actual.safety, absTol, relTol, strictSafety);
+}
+
+VECCORE_ATT_DEVICE
 int CompareStepResult(GpuStepData const &expected, NavigationStepResult const &actual, double absTol, double relTol,
-                      double normalTol, bool strictSafety, bool checkNormal, int &normalMismatch)
+                      double normalTol, bool strictSafety, bool checkNormal, TransportMode transportMode,
+                      int &normalMismatch)
 {
   int mismatch = 0;
-  if (!SafetyMatches(expected, actual.safety, absTol, relTol, strictSafety)) mismatch = 1;
+  if (!TransportSafetyMatches(expected, actual, absTol, relTol, strictSafety, transportMode)) mismatch = 1;
   if (!CloseValue(actual.step, expected.refStep, absTol, relTol)) mismatch = 1;
   if (actual.boundary != expected.refBoundary) mismatch = 1;
   if (actual.outside != expected.refOutside) mismatch = 1;
@@ -100,9 +160,9 @@ int CompareStepResult(GpuStepData const &expected, NavigationStepResult const &a
 
 VECCORE_ATT_DEVICE
 bool StepScalarsMatch(GpuStepData const &expected, NavigationStepResult const &actual, double absTol, double relTol,
-                      bool strictSafety)
+                      bool strictSafety, TransportMode transportMode)
 {
-  return SafetyMatches(expected, actual.safety, absTol, relTol, strictSafety) &&
+  return TransportSafetyMatches(expected, actual, absTol, relTol, strictSafety, transportMode) &&
          CloseValue(actual.step, expected.refStep, absTol, relTol) && actual.boundary == expected.refBoundary &&
          actual.outside == expected.refOutside;
 }
@@ -111,32 +171,37 @@ __global__ void TransportReplayKernel(GpuStepData const *steps, NavigationState 
                                       NavigationState const *inputStates, NavigationState const *nextStates,
                                       NavigationState const *outStates, GpuTrackRange const *trackRanges, int nTracks,
                                       int repeat, double absTol, double relTol, double normalTol, bool strictSafety,
-                                      bool checkNormal, bool validate, int *mismatches, int *normalMismatches,
-                                      int *firstMismatchSteps, int *firstNormalMismatchSteps, double *checksums)
+                                      bool checkNormal, TransportMode transportMode, bool validate, int *mismatches,
+                                      int *normalMismatches, int *firstMismatchSteps, int *firstNormalMismatchSteps,
+                                      int *workflowCounters, double *checksums)
 {
   for (int track = blockIdx.x * blockDim.x + threadIdx.x; track < nTracks; track += blockDim.x * gridDim.x) {
-    double checksum             = 0.;
-    int mismatch                = 0;
-    int normalMismatch          = 0;
-    int firstMismatchStep       = -1;
-    int firstNormalMismatchStep = -1;
-    auto const range            = trackRanges[track];
-    auto const firstStep        = range.firstStep;
+    double checksum                = 0.;
+    int mismatch                   = 0;
+    int normalMismatch             = 0;
+    int firstMismatchStep          = -1;
+    int firstNormalMismatchStep    = -1;
+    int safetyPrunedSteps          = 0;
+    int distanceCalls              = 0;
+    int safetyDistanceCalls        = 0;
+    int boundaryInputDistanceCalls = 0;
+    int scatters                   = 0;
+    int boundarySteps              = 0;
+    int forcedBoundarySteps        = 0;
+    auto const range               = trackRanges[track];
+    auto const firstStep           = range.firstStep;
 
     for (int r = 0; r < repeat; ++r) {
       NavigationState state = initialStates[track];
       for (int localStep = 0; localStep < range.stepCount; ++localStep) {
         int const stepIndex = firstStep + localStep;
         auto const stepData = steps[stepIndex];
-        auto const point    = Point(stepData);
-        auto const dir      = Direction(stepData);
-
         if (!SameInputState(state, inputStates[stepIndex])) {
           NavigationState alignBoundaryState;
           NavigationState alignRelocatedState;
           NavigationStepResult alignResult;
-          AdvanceBVHTransportStep(point, dir, stepData.limit, state, checkNormal, alignResult, alignRelocatedState,
-                                  &alignBoundaryState);
+          AdvanceSelectedTransportStep(stepData, transportMode, state, checkNormal, alignResult, alignRelocatedState,
+                                       &alignBoundaryState);
           if (IsZeroStep(alignResult.step) && SameInputState(alignRelocatedState, inputStates[stepIndex])) {
             state = alignRelocatedState;
           }
@@ -145,11 +210,12 @@ __global__ void TransportReplayKernel(GpuStepData const *steps, NavigationState 
         NavigationState boundaryState;
         NavigationState relocatedState;
         NavigationStepResult result;
-        AdvanceBVHTransportStep(point, dir, stepData.limit, state, checkNormal, result, relocatedState, &boundaryState);
+        AdvanceSelectedTransportStep(stepData, transportMode, state, checkNormal, result, relocatedState,
+                                     &boundaryState);
 
         checksum += result.step + result.safety + (relocatedState.IsOutside() ? 0 : relocatedState.GetCurrentLevel());
 
-        bool const scalarMatch = StepScalarsMatch(stepData, result, absTol, relTol, strictSafety);
+        bool const scalarMatch = StepScalarsMatch(stepData, result, absTol, relTol, strictSafety, transportMode);
         bool const currentPathsMatch =
             SamePath(boundaryState, nextStates[stepIndex]) && SamePath(relocatedState, outStates[stepIndex]);
 
@@ -167,6 +233,22 @@ __global__ void TransportReplayKernel(GpuStepData const *steps, NavigationState 
         }
 
         if (validate && r == 0) {
+          if (result.distanceCalled) {
+            ++distanceCalls;
+            if (transportMode == TransportMode::Physics) {
+              if (result.forcedBoundary)
+                ++forcedBoundarySteps;
+              else if (inputStates[stepIndex].IsOnBoundary())
+                ++boundaryInputDistanceCalls;
+              else
+                ++safetyDistanceCalls;
+            }
+          } else {
+            ++safetyPrunedSteps;
+          }
+          if (result.directionChanged) ++scatters;
+          if (result.boundary) ++boundarySteps;
+
           int stepMismatch       = 0;
           int stepNormalMismatch = 0;
           if (!SameInputState(state, inputStates[stepIndex])) stepMismatch = 1;
@@ -174,7 +256,7 @@ __global__ void TransportReplayKernel(GpuStepData const *steps, NavigationState 
             if (!scalarMatch) stepMismatch = 1;
           } else {
             if (!currentPathsMatch) stepMismatch = 1;
-            if (CompareStepResult(stepData, result, absTol, relTol, normalTol, strictSafety, checkNormal,
+            if (CompareStepResult(stepData, result, absTol, relTol, normalTol, strictSafety, checkNormal, transportMode,
                                   stepNormalMismatch)) {
               stepMismatch = 1;
             }
@@ -200,22 +282,34 @@ __global__ void TransportReplayKernel(GpuStepData const *steps, NavigationState 
       normalMismatches[track]         = normalMismatch;
       firstMismatchSteps[track]       = firstMismatchStep;
       firstNormalMismatchSteps[track] = firstNormalMismatchStep;
+      atomicAdd(&workflowCounters[0], safetyPrunedSteps);
+      atomicAdd(&workflowCounters[1], distanceCalls);
+      atomicAdd(&workflowCounters[2], scatters);
+      atomicAdd(&workflowCounters[3], boundarySteps);
+      atomicAdd(&workflowCounters[4], forcedBoundarySteps);
+      atomicAdd(&workflowCounters[5], safetyDistanceCalls);
+      atomicAdd(&workflowCounters[6], boundaryInputDistanceCalls);
     }
   }
 }
 
 __global__ void SafetyCallKernel(GpuStepData const *steps, NavigationState const *inputStates, int nSteps, int repeat,
-                                 double absTol, double relTol, bool strictSafety, bool validate, int *mismatches,
-                                 double *checksums)
+                                 double absTol, double relTol, bool strictSafety, bool compareSafety, bool validate,
+                                 int *mismatches, int *safetyChanges, int *limitSatisfied, double *checksums)
 {
   for (int stepIndex = blockIdx.x * blockDim.x + threadIdx.x; stepIndex < nSteps; stepIndex += blockDim.x * gridDim.x) {
     auto const stepData = steps[stepIndex];
     double checksum     = 0.;
     int mismatch        = 0;
     for (int r = 0; r < repeat; ++r) {
-      auto const safety = BenchmarkSafety(Point(stepData), inputStates[stepIndex], stepData.limit);
+      auto const safety = BenchmarkSafety(Point(stepData), inputStates[stepIndex], stepData.safetyLimit);
       checksum += safety;
-      if (validate && r == 0 && !SafetyMatches(stepData, safety, absTol, relTol, strictSafety)) mismatch = 1;
+      if (validate && r == 0 && compareSafety && !LimitedSafetyMatches(stepData, safety, absTol, relTol, strictSafety))
+        mismatch = 1;
+      if (validate && r == 0) {
+        safetyChanges[stepIndex]  = LimitedSafetyChange(stepData, safety, absTol, relTol);
+        limitSatisfied[stepIndex] = EffectiveSafety(safety) >= stepData.safetyLimit ? 1 : 0;
+      }
     }
     checksums[stepIndex] = checksum;
     if (validate) mismatches[stepIndex] = mismatch;
@@ -233,8 +327,9 @@ __global__ void DistanceCallKernel(GpuStepData const *steps, NavigationState con
     int mismatch        = 0;
     for (int r = 0; r < repeat; ++r) {
       NavigationState nextState;
-      auto const step = vecgeom::BVHNavigator::ComputeStepAndNextVolume(
-          Point(stepData), Direction(stepData), stepData.limit, inputStates[stepIndex], nextState);
+      auto const navigationLimit = stepData.refForcedBoundary ? vecgeom::kInfLength : stepData.limit;
+      auto const step            = vecgeom::BVHNavigator::ComputeStepAndNextVolume(
+          Point(stepData), Direction(stepData), navigationLimit, inputStates[stepIndex], nextState);
       checksum += step + (nextState.IsOutside() ? 0 : nextState.GetCurrentLevel());
       if (validate && r == 0) {
         if (!CloseValue(step, stepData.refStep, absTol, relTol)) mismatch = 1;
@@ -262,6 +357,11 @@ __global__ void SingleStepStageKernel(GpuStepData const *step, NavigationState c
 
   if (stage == 0) {
     checksum[0] = BenchmarkSafety(point, inputState[0], stepData.limit);
+    return;
+  }
+
+  if (stage == 5) {
+    checksum[0] = stepData.safetyLimit >= 0. ? BenchmarkSafety(point, inputState[0], stepData.safetyLimit) : 0.;
     return;
   }
 
@@ -316,12 +416,12 @@ __global__ void SingleStepStageKernel(GpuStepData const *step, NavigationState c
 }
 
 __global__ void SingleStepDebugKernel(GpuStepData const *step, NavigationState const *inputState, bool checkNormal,
-                                      NavigationStepResult *result, NavigationState *boundaryState,
-                                      NavigationState *relocatedState)
+                                      TransportMode transportMode, NavigationStepResult *result,
+                                      NavigationState *boundaryState, NavigationState *relocatedState)
 {
   auto const stepData = step[0];
-  AdvanceBVHTransportStep(Point(stepData), Direction(stepData), stepData.limit, inputState[0], checkNormal, result[0],
-                          relocatedState[0], &boundaryState[0]);
+  AdvanceSelectedTransportStep(stepData, transportMode, inputState[0], checkNormal, result[0], relocatedState[0],
+                               &boundaryState[0]);
 }
 
 template <typename T>
@@ -386,7 +486,8 @@ double SumDoubleDevice(double const *deviceData, int count)
 int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initialStates, void const *inputStates,
                                    void const *nextStates, void const *outStates, GpuTrackRange const *trackRanges,
                                    int nTracks, int nSteps, int repeat, double absTol, double relTol, double normalTol,
-                                   bool strictSafety, bool checkNormal, GpuBenchmarkResult &result)
+                                   bool strictSafety, bool checkNormal, TransportMode transportMode,
+                                   GpuBenchmarkResult &result)
 {
   result         = GpuBenchmarkResult{};
   result.tracks  = nTracks;
@@ -394,15 +495,73 @@ int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initial
   result.repeats = repeat;
   if (nTracks <= 0 || nSteps <= 0) return 0;
 
+  auto const *inputStatesHost = reinterpret_cast<NavigationState const *>(inputStates);
+  std::vector<GpuStepData> safetySteps;
+  std::vector<NavigationState> safetyStates;
+  std::vector<int> safetySourceIndices;
+  std::vector<GpuStepData> distanceSteps;
+  std::vector<NavigationState> distanceStates;
+  std::vector<NavigationState> distanceNextStates;
+  std::vector<NavigationState> distanceOutStates;
+  std::vector<int> distanceSourceIndices;
+  safetySteps.reserve(nSteps);
+  safetyStates.reserve(nSteps);
+  safetySourceIndices.reserve(nSteps);
+  distanceSteps.reserve(nSteps);
+  distanceStates.reserve(nSteps);
+  distanceNextStates.reserve(nSteps);
+  distanceOutStates.reserve(nSteps);
+  distanceSourceIndices.reserve(nSteps);
+  auto const *nextStatesHost = reinterpret_cast<NavigationState const *>(nextStates);
+  auto const *outStatesHost  = reinterpret_cast<NavigationState const *>(outStates);
+  for (int stepIndex = 0; stepIndex < nSteps; ++stepIndex) {
+    if (steps[stepIndex].refDistanceCalled) {
+      distanceSteps.push_back(steps[stepIndex]);
+      distanceStates.push_back(inputStatesHost[stepIndex]);
+      distanceNextStates.push_back(nextStatesHost[stepIndex]);
+      distanceOutStates.push_back(outStatesHost[stepIndex]);
+      distanceSourceIndices.push_back(stepIndex);
+    }
+    if (inputStatesHost[stepIndex].IsOnBoundary() || steps[stepIndex].safetyLimit < 0.) continue;
+    safetySteps.push_back(steps[stepIndex]);
+    safetyStates.push_back(inputStatesHost[stepIndex]);
+    safetySourceIndices.push_back(stepIndex);
+    result.safetyMeanLimit += steps[stepIndex].safetyLimit;
+    result.safetyMaxLimit = std::max(result.safetyMaxLimit, static_cast<double>(steps[stepIndex].safetyLimit));
+  }
+  result.safetyCalls            = static_cast<int>(safetySteps.size());
+  result.distanceBenchmarkCalls = static_cast<int>(distanceSteps.size());
+  if (result.safetyCalls > 0) result.safetyMeanLimit /= result.safetyCalls;
+
   vecgeom::Stopwatch totalTimer;
   vecgeom::Stopwatch timer;
   totalTimer.Start();
 
   timer.Start();
-  auto *stepsD                = AllocateAndCopy(steps, nSteps);
-  auto *rangesD               = AllocateAndCopy(trackRanges, nTracks);
-  auto *initialD              = AllocateAndCopy(reinterpret_cast<NavigationState const *>(initialStates), nTracks);
-  auto *inputD                = AllocateAndCopy(reinterpret_cast<NavigationState const *>(inputStates), nSteps);
+  auto *stepsD                   = AllocateAndCopy(steps, nSteps);
+  auto *rangesD                  = AllocateAndCopy(trackRanges, nTracks);
+  auto *initialD                 = AllocateAndCopy(reinterpret_cast<NavigationState const *>(initialStates), nTracks);
+  auto *inputD                   = AllocateAndCopy(reinterpret_cast<NavigationState const *>(inputStates), nSteps);
+  GpuStepData *safetyStepsD      = nullptr;
+  NavigationState *safetyStatesD = nullptr;
+  int *safetyChangesD            = nullptr;
+  int *safetyLimitSatisfiedD     = nullptr;
+  if (result.safetyCalls > 0) {
+    safetyStepsD          = AllocateAndCopy(safetySteps.data(), result.safetyCalls);
+    safetyStatesD         = AllocateAndCopy(safetyStates.data(), result.safetyCalls);
+    safetyChangesD        = AllocateDevice<int>(result.safetyCalls);
+    safetyLimitSatisfiedD = AllocateDevice<int>(result.safetyCalls);
+  }
+  GpuStepData *distanceStepsD          = nullptr;
+  NavigationState *distanceStatesD     = nullptr;
+  NavigationState *distanceNextStatesD = nullptr;
+  NavigationState *distanceOutStatesD  = nullptr;
+  if (result.distanceBenchmarkCalls > 0) {
+    distanceStepsD      = AllocateAndCopy(distanceSteps.data(), result.distanceBenchmarkCalls);
+    distanceStatesD     = AllocateAndCopy(distanceStates.data(), result.distanceBenchmarkCalls);
+    distanceNextStatesD = AllocateAndCopy(distanceNextStates.data(), result.distanceBenchmarkCalls);
+    distanceOutStatesD  = AllocateAndCopy(distanceOutStates.data(), result.distanceBenchmarkCalls);
+  }
   auto *nextD                 = AllocateAndCopy(reinterpret_cast<NavigationState const *>(nextStates), nSteps);
   auto *outD                  = AllocateAndCopy(reinterpret_cast<NavigationState const *>(outStates), nSteps);
   auto *trackErrD             = AllocateDevice<int>(nTracks);
@@ -412,20 +571,31 @@ int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initial
   auto *stepErrD              = AllocateDevice<int>(nSteps);
   auto *trackChecksD          = AllocateDevice<double>(nTracks);
   auto *stepChecksD           = AllocateDevice<double>(nSteps);
+  int workflowCounters[7]     = {};
+  auto *workflowCountersD     = AllocateAndCopy(workflowCounters, 7);
   result.inputTransferElapsed = timer.Stop();
 
   vecgeom::cuda::LaunchParameters trackLaunch(nTracks);
-  vecgeom::cuda::LaunchParameters stepLaunch(nSteps);
+  vecgeom::cuda::LaunchParameters safetyLaunch(std::max(1, result.safetyCalls));
+  vecgeom::cuda::LaunchParameters distanceLaunch(std::max(1, result.distanceBenchmarkCalls));
 
   timer.Start();
   TransportReplayKernel<<<trackLaunch.grid_size, trackLaunch.block_size>>>(
       stepsD, initialD, inputD, nextD, outD, rangesD, nTracks, 1, absTol, relTol, normalTol, strictSafety, checkNormal,
-      true, trackErrD, normalErrD, trackFirstD, normalFirstD, trackChecksD);
+      transportMode, true, trackErrD, normalErrD, trackFirstD, normalFirstD, workflowCountersD, trackChecksD);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
-  result.transportMismatches = SumIntDevice(trackErrD, nTracks);
-  result.normalMismatches    = SumIntDevice(normalErrD, nTracks);
-  auto const trackErrors     = CopyIntDevice(trackErrD, nTracks);
-  auto const trackFirstSteps = CopyIntDevice(trackFirstD, nTracks);
+  result.transportMismatches        = SumIntDevice(trackErrD, nTracks);
+  result.normalMismatches           = SumIntDevice(normalErrD, nTracks);
+  auto const measuredWorkflow       = CopyIntDevice(workflowCountersD, 7);
+  result.physicsSafetyPruned        = measuredWorkflow[0];
+  result.physicsDistanceCalls       = measuredWorkflow[1];
+  result.physicsScatters            = measuredWorkflow[2];
+  result.boundarySteps              = measuredWorkflow[3];
+  result.forcedBoundarySteps        = measuredWorkflow[4];
+  result.physicsSafetyDistanceCalls = measuredWorkflow[5];
+  result.boundaryInputDistanceCalls = measuredWorkflow[6];
+  auto const trackErrors            = CopyIntDevice(trackErrD, nTracks);
+  auto const trackFirstSteps        = CopyIntDevice(trackFirstD, nTracks);
   for (int track = 0; track < nTracks; ++track) {
     if (trackErrors[track] == 0) continue;
     result.firstTransportMismatchTrack = track;
@@ -447,49 +617,80 @@ int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initial
   timer.Start();
   TransportReplayKernel<<<trackLaunch.grid_size, trackLaunch.block_size>>>(
       stepsD, initialD, inputD, nextD, outD, rangesD, nTracks, repeat, absTol, relTol, normalTol, strictSafety,
-      checkNormal, false, trackErrD, normalErrD, trackFirstD, normalFirstD, trackChecksD);
+      checkNormal, transportMode, false, trackErrD, normalErrD, trackFirstD, normalFirstD, workflowCountersD,
+      trackChecksD);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   result.transportElapsed   = timer.Stop();
   result.transportChecksum  = SumDoubleDevice(trackChecksD, nTracks);
   result.transportNsPerStep = 1.e9 * result.transportElapsed / (static_cast<double>(nSteps) * repeat);
 
-  timer.Start();
-  SafetyCallKernel<<<stepLaunch.grid_size, stepLaunch.block_size>>>(stepsD, inputD, nSteps, 1, absTol, relTol,
-                                                                    strictSafety, true, stepErrD, stepChecksD);
-  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
-  result.safetyMismatches         = SumIntDevice(stepErrD, nSteps);
-  result.firstSafetyMismatchIndex = FirstMismatchDevice(stepErrD, nSteps);
-  result.validationElapsed += timer.Stop();
+  if (result.safetyCalls > 0) {
+    bool const compareSafety = transportMode != TransportMode::Physics || strictSafety;
+    timer.Start();
+    SafetyCallKernel<<<safetyLaunch.grid_size, safetyLaunch.block_size>>>(
+        safetyStepsD, safetyStatesD, result.safetyCalls, 1, absTol, relTol, strictSafety, compareSafety, true, stepErrD,
+        safetyChangesD, safetyLimitSatisfiedD, stepChecksD);
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+    result.safetyMismatches        = SumIntDevice(stepErrD, result.safetyCalls);
+    auto const firstSafetyMismatch = FirstMismatchDevice(stepErrD, result.safetyCalls);
+    if (firstSafetyMismatch >= 0) result.firstSafetyMismatchIndex = safetySourceIndices[firstSafetyMismatch];
+    result.safetyLimitSatisfied = SumIntDevice(safetyLimitSatisfiedD, result.safetyCalls);
+    result.safetyWithinLimit    = result.safetyCalls - result.safetyLimitSatisfied;
+    auto const safetyChanges    = CopyIntDevice(safetyChangesD, result.safetyCalls);
+    for (auto change : safetyChanges) {
+      if (change == 0) continue;
+      ++result.safetyChanges;
+      if (change < 0)
+        ++result.lowerSafety;
+      else
+        ++result.higherSafety;
+    }
+    result.validationElapsed += timer.Stop();
 
-  timer.Start();
-  SafetyCallKernel<<<stepLaunch.grid_size, stepLaunch.block_size>>>(stepsD, inputD, nSteps, repeat, absTol, relTol,
-                                                                    strictSafety, false, stepErrD, stepChecksD);
-  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
-  result.safetyElapsed   = timer.Stop();
-  result.safetyChecksum  = SumDoubleDevice(stepChecksD, nSteps);
-  result.safetyNsPerCall = 1.e9 * result.safetyElapsed / (static_cast<double>(nSteps) * repeat);
+    timer.Start();
+    SafetyCallKernel<<<safetyLaunch.grid_size, safetyLaunch.block_size>>>(
+        safetyStepsD, safetyStatesD, result.safetyCalls, repeat, absTol, relTol, strictSafety, compareSafety, false,
+        stepErrD, safetyChangesD, safetyLimitSatisfiedD, stepChecksD);
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+    result.safetyElapsed   = timer.Stop();
+    result.safetyChecksum  = SumDoubleDevice(stepChecksD, result.safetyCalls);
+    result.safetyNsPerCall = 1.e9 * result.safetyElapsed / (static_cast<double>(result.safetyCalls) * repeat);
+  }
 
-  timer.Start();
-  DistanceCallKernel<<<stepLaunch.grid_size, stepLaunch.block_size>>>(stepsD, inputD, nextD, outD, nSteps, 1, absTol,
-                                                                      relTol, true, stepErrD, stepChecksD);
-  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
-  result.distanceMismatches         = SumIntDevice(stepErrD, nSteps);
-  result.firstDistanceMismatchIndex = FirstMismatchDevice(stepErrD, nSteps);
-  result.validationElapsed += timer.Stop();
+  if (result.distanceBenchmarkCalls > 0) {
+    timer.Start();
+    DistanceCallKernel<<<distanceLaunch.grid_size, distanceLaunch.block_size>>>(
+        distanceStepsD, distanceStatesD, distanceNextStatesD, distanceOutStatesD, result.distanceBenchmarkCalls, 1,
+        absTol, relTol, true, stepErrD, stepChecksD);
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+    result.distanceMismatches        = SumIntDevice(stepErrD, result.distanceBenchmarkCalls);
+    auto const firstDistanceMismatch = FirstMismatchDevice(stepErrD, result.distanceBenchmarkCalls);
+    if (firstDistanceMismatch >= 0) result.firstDistanceMismatchIndex = distanceSourceIndices[firstDistanceMismatch];
+    result.validationElapsed += timer.Stop();
 
-  timer.Start();
-  DistanceCallKernel<<<stepLaunch.grid_size, stepLaunch.block_size>>>(stepsD, inputD, nextD, outD, nSteps, repeat,
-                                                                      absTol, relTol, false, stepErrD, stepChecksD);
-  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
-  result.distanceElapsed   = timer.Stop();
-  result.distanceChecksum  = SumDoubleDevice(stepChecksD, nSteps);
-  result.distanceNsPerCall = 1.e9 * result.distanceElapsed / (static_cast<double>(nSteps) * repeat);
+    timer.Start();
+    DistanceCallKernel<<<distanceLaunch.grid_size, distanceLaunch.block_size>>>(
+        distanceStepsD, distanceStatesD, distanceNextStatesD, distanceOutStatesD, result.distanceBenchmarkCalls, repeat,
+        absTol, relTol, false, stepErrD, stepChecksD);
+    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+    result.distanceElapsed  = timer.Stop();
+    result.distanceChecksum = SumDoubleDevice(stepChecksD, result.distanceBenchmarkCalls);
+    result.distanceNsPerCall =
+        1.e9 * result.distanceElapsed / (static_cast<double>(result.distanceBenchmarkCalls) * repeat);
+  }
 
   timer.Start();
   VECGEOM_DEVICE_API_CALL(Free(stepsD));
   VECGEOM_DEVICE_API_CALL(Free(rangesD));
   VECGEOM_DEVICE_API_CALL(Free(initialD));
   VECGEOM_DEVICE_API_CALL(Free(inputD));
+  if (safetyStepsD) VECGEOM_DEVICE_API_CALL(Free(safetyStepsD));
+  if (safetyStatesD) VECGEOM_DEVICE_API_CALL(Free(safetyStatesD));
+  if (safetyChangesD) VECGEOM_DEVICE_API_CALL(Free(safetyChangesD));
+  if (distanceStepsD) VECGEOM_DEVICE_API_CALL(Free(distanceStepsD));
+  if (distanceStatesD) VECGEOM_DEVICE_API_CALL(Free(distanceStatesD));
+  if (distanceNextStatesD) VECGEOM_DEVICE_API_CALL(Free(distanceNextStatesD));
+  if (distanceOutStatesD) VECGEOM_DEVICE_API_CALL(Free(distanceOutStatesD));
   VECGEOM_DEVICE_API_CALL(Free(nextD));
   VECGEOM_DEVICE_API_CALL(Free(outD));
   VECGEOM_DEVICE_API_CALL(Free(trackErrD));
@@ -497,8 +698,10 @@ int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initial
   VECGEOM_DEVICE_API_CALL(Free(trackFirstD));
   VECGEOM_DEVICE_API_CALL(Free(normalFirstD));
   VECGEOM_DEVICE_API_CALL(Free(stepErrD));
+  if (safetyLimitSatisfiedD) VECGEOM_DEVICE_API_CALL(Free(safetyLimitSatisfiedD));
   VECGEOM_DEVICE_API_CALL(Free(trackChecksD));
   VECGEOM_DEVICE_API_CALL(Free(stepChecksD));
+  VECGEOM_DEVICE_API_CALL(Free(workflowCountersD));
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   result.cleanupElapsed = timer.Stop();
   result.totalElapsed   = totalTimer.Stop();
@@ -524,7 +727,8 @@ int RunBVHNavigationSingleStepStageOnGpu(GpuStepData const *step, void const *in
 }
 
 int RunBVHNavigationSingleStepDebugOnGpu(GpuStepData const *step, void const *inputState, bool checkNormal,
-                                         NavigationStepResult &result, void *boundaryState, void *relocatedState)
+                                         TransportMode transportMode, NavigationStepResult &result, void *boundaryState,
+                                         void *relocatedState)
 {
   auto *stepD      = AllocateAndCopy(step, 1);
   auto *inputD     = AllocateAndCopy(reinterpret_cast<NavigationState const *>(inputState), 1);
@@ -532,7 +736,7 @@ int RunBVHNavigationSingleStepDebugOnGpu(GpuStepData const *step, void const *in
   auto *boundaryD  = AllocateDevice<NavigationState>(1);
   auto *relocatedD = AllocateDevice<NavigationState>(1);
 
-  SingleStepDebugKernel<<<1, 1>>>(stepD, inputD, checkNormal, resultD, boundaryD, relocatedD);
+  SingleStepDebugKernel<<<1, 1>>>(stepD, inputD, checkNormal, transportMode, resultD, boundaryD, relocatedD);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   VECGEOM_DEVICE_API_CALL(
       Memcpy(&result, resultD, sizeof(NavigationStepResult), VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost)));

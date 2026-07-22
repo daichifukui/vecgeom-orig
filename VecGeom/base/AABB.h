@@ -86,8 +86,7 @@ public:
    * @param[in] point Input point.
    * @remark Returns a negative value if point is inside AABB.
    */
-  VECCORE_ATT_HOST_DEVICE
-  Real_t Safety(Vector3D<Real_t> point) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_t Safety(Vector3D<Real_t> point) const
   {
     return ((point - Center()).Abs() - static_cast<Real_t>(0.5) * Size()).Max();
   }
@@ -252,11 +251,13 @@ public:
   }
 
   /**
-   * Check whether the ray intersects AABB within given step length. Gives also the approach distance with epsilon
-   * before the box hit
+   * Check whether the ray intersects this AABB within the given step length.
+   * Reports an approach distance with a conservative offset before the box hit.
    * @param[in] point Starting point for input ray.
    * @param[in] invdir Inverse of direction vector of the input ray.
    * @param[in] step Maximum distance for which an intersection should be reported.
+   * @param[out] approach Conservative distance to a point before the box entry, or zero when the entry is near.
+   * @return True when the forward box interval starts within @p step, allowing for the rounding margin.
    * @remark Does not report an intersection if the AABB lies fully behind the ray.
    */
   VECCORE_ATT_HOST_DEVICE
@@ -268,9 +269,13 @@ public:
     if (tmax < Real_t(0.0) || tmin > tmax) return false;
 
     Real_t ulp = ULP<Real_t>(vecgeom::Max(point.Abs().Max(), tmin));
+    // Callers use the returned approach to query a primitive with the remaining
+    // step. A box beyond that step must not be reported with a zero approach.
+    if (tmin >= step + (Real_t(10.) * ulp)) return false;
+
     // Do not approach if distance less than unit
     // Overestimate error to 10 ULP (corresponding to 20 roundings in the bad direction)
-    if (tmin < (step + (Real_t(10.) * ulp)) && tmin > Real_t(1.)) {
+    if (tmin > Real_t(1.)) {
       // For use with the surface model, it was found that a larger error overestimation is needed in order to avoid
       // approaches that overshoot the surface
       approach = vecgeom::Max(tmin - (Real_t(500.) * ulp), Real_t(0.));

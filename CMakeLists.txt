@@ -727,6 +727,7 @@ set(VECGEOM_CPPONLY_SRCS
   source/GeoManager.cpp
   source/CppExporter.cpp
   source/ReflFactory.cpp
+  source/BVHSubdivisionRecipe.cpp
 
   source/Assert.cpp
   source/ColorUtils.cpp

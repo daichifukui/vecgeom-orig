@@ -68,12 +68,30 @@ foreach(GDML trackML cms2018)
   COMMAND TestBVHNavigator -i 1000 ${GDML_FILE})
 endforeach()
 
+add_test(NAME TestBVHNavigator-cms2018-fixed-seed
+  COMMAND TestBVHNavigator -i 1000 -s 409752566
+          ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/cms2018.gdml)
+
 add_test(NAME BVHNavigationBenchmark-trackML
   COMMAND BVHNavigationBenchmark
           -ntracks 32
           -maxSteps 8
           -seed 12345
+          -stepModel exponential
           -repeat 1
           -ongpu 0
           -refout ${CMAKE_CURRENT_BINARY_DIR}/BVHNavigationBenchmark-trackML.ref
+          ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/trackML.gdml)
+
+add_test(NAME BVHNavigationBenchmark-trackML-physics
+  COMMAND BVHNavigationBenchmark
+          -ntracks 32
+          -maxSteps 16
+          -seed 12345
+          -transportMode physics
+          -physicsBoundaryInterval 4
+          -refFormat full
+          -repeat 1
+          -ongpu 0
+          -refout ${CMAKE_CURRENT_BINARY_DIR}/BVHNavigationBenchmark-trackML-physics.ref
           ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/trackML.gdml)
