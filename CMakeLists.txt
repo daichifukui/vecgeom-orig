@@ -17,7 +17,7 @@ include(ExternalProject)
 
 # Fallback version in case of shallow clone: update when tagging "-dev"
 if(NOT DEFINED VecGeom_VERSION)
-  set(VecGeom_VERSION 2.1.0)
+  set(VecGeom_VERSION 2.1.1)
 endif()
 # Load VecGeom_VERSION from git tags or release metadata if possible
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/CgvFindVersion.cmake")
