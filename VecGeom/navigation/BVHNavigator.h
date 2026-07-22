@@ -489,7 +489,10 @@ public:
 
     if (safety > 0 && pvol->GetDaughters().size() > 0) {
       auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
-      safety   = bvh->ComputeSafety<BVHNavigator>(localpoint, safety, limit);
+      if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
+        return bvh->ComputeSplitSafety<BVHNavigator>(localpoint, safety, limit);
+      }
+      safety = bvh->ComputeSafety<BVHNavigator>(localpoint, safety, limit);
     }
 
     return safety;

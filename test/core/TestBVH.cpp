@@ -189,6 +189,20 @@ void TestSafetyContracts()
   delete structure;
 }
 
+void TestApproachStepLimit()
+{
+  // A forward box outside the current best step must not reach a primitive
+  // query with a zero approach.
+  AABB<float> box({10.f, -1.f, -1.f}, {20.f, 1.f, 1.f});
+  Vector3D<float> point(0.f, 0.f, 0.f);
+  Vector3D<float> invDirection(1.f, 1.f / vecgeom::NonZero(0.f), 1.f / vecgeom::NonZero(0.f));
+  float approach = 0.f;
+
+  VECGEOM_ASSERT(!box.IntersectInvDirApproach(point, invDirection, 5.f, approach));
+  VECGEOM_ASSERT(box.IntersectInvDirApproach(point, invDirection, 11.f, approach));
+  VECGEOM_ASSERT(approach > 9.f && approach < 10.f);
+}
+
 void TestPriorityQueue()
 {
   vecgeom::PriorityQueue<int, float> pq;
@@ -224,6 +238,7 @@ int main()
 
   TestPriorityQueue();
   TestSafetyContracts();
+  TestApproachStepLimit();
 
   std::cout << "test passed\n";
   return 0;

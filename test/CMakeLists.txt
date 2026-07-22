@@ -207,6 +207,8 @@ set(TEST_EXECUTABLES_CORE
   core/RNGTest.cpp
   core/SafetyEstimatorTest.cpp
   core/ShapeCheckResultTest.cpp
+  core/BVHBuildExecutorTest.cpp
+  core/BVHSubdivisionRecipeTest.cpp
   core/ClippedExtentTest.cpp
   core/ShapeContractDeterministicTest.cpp
   core/ShapeSampleSetTest.cpp
@@ -276,6 +278,10 @@ endif()
 
 build_executables("${TEST_EXECUTABLES_CORE}")
 add_to_ctest("${TEST_EXECUTABLES_CORE}")
+
+add_executable(BVHSubdivisionNavigationReproducer core/BVHSubdivisionNavigationReproducer.cpp)
+cuda_rdc_target_link_libraries(BVHSubdivisionNavigationReproducer PUBLIC VecGeomTest)
+add_test(NAME BVHSubdivisionNavigationReproducer COMMAND BVHSubdivisionNavigationReproducer)
 
 add_executable(ShapeContractTest core/ShapeContractTest.cpp)
 cuda_rdc_target_link_libraries(ShapeContractTest PUBLIC VecGeomTest)
@@ -619,14 +625,22 @@ add_test(NAME TestTessellated COMMAND TestTessellated)
 ################################################################################
 # - CUDA tests
 if(VECGEOM_ENABLE_CUDA)
+  add_executable(BVHSplitDeviceInitProbe cuda/BVHSplitDeviceInitProbe.cu cuda/BVHSplitDeviceInitProbe.cpp)
+  cuda_rdc_target_link_libraries(BVHSplitDeviceInitProbe PUBLIC vecgeom)
+  add_test(NAME BVHSplitDeviceInitProbe COMMAND BVHSplitDeviceInitProbe)
+
   if(VECGEOM_GDML)
     add_executable(BVHTest cuda/BVHTest.cu cuda/BVHTest.cpp )
+    add_executable(BVHDeviceInitProbe cuda/BVHDeviceInitProbe.cu cuda/BVHDeviceInitProbe.cpp)
     add_executable(GeometryTest cuda/GeometryTest.cpp cuda/GeometryTest.cu)
 
     cuda_rdc_target_link_libraries(BVHTest      PUBLIC vecgeom vgdml)
+    cuda_rdc_target_link_libraries(BVHDeviceInitProbe PUBLIC vecgeom vgdml)
     cuda_rdc_target_link_libraries(GeometryTest PUBLIC vecgeom vgdml)
 
     add_test(NAME BVHTest      COMMAND BVHTest ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
+    add_test(NAME BVHDeviceInitProbe
+      COMMAND BVHDeviceInitProbe ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
     add_test(NAME GeometryTest-Device-trackML
       COMMAND GeometryTest ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml -validate false)
     add_test(NAME GeometryTest-Device-cms2018

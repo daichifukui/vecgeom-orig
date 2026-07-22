@@ -36,11 +36,31 @@
 #include "VecGeomTest/ApproxEqual.h"
 #include "VecGeomTest/ShapeContractChecks.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
 
 using vecgeom::Axis;
 using vecgeom::Precision;
 using Vec_t = vecgeom::Vector3D<Precision>;
+
+struct ClippedExtentQuery {
+  Axis axis;
+  vecgeom::VoxelLimits limits;
+  vecgeom::Transformation3D transform;
+};
+
+struct ClippedExtentResult {
+  bool exists   = false;
+  Precision min = 0.;
+  Precision max = 0.;
+};
 
 template <typename SolidT>
 class FallbackSolid : public SolidT {
@@ -89,6 +109,123 @@ public:
 bool NearlyEqual(Precision lhs, Precision rhs, Precision tolerance = static_cast<Precision>(1.e-12))
 {
   return vecgeom::Abs(lhs - rhs) <= tolerance;
+}
+
+ClippedExtentResult QueryClippedExtent(vecgeom::VUnplacedVolume const &unplaced, ClippedExtentQuery const &query)
+{
+  ClippedExtentResult result;
+  result.exists = unplaced.CalculateClippedExtent(query.axis, query.limits, query.transform, result.min, result.max);
+  return result;
+}
+
+bool MatchesReference(ClippedExtentResult const &reference, ClippedExtentResult const &actual)
+{
+  if (reference.exists != actual.exists) return false;
+  if (!reference.exists) return true;
+  return NearlyEqual(reference.min, actual.min) && NearlyEqual(reference.max, actual.max);
+}
+
+std::vector<ClippedExtentQuery> MakeConcurrentExtentQueries()
+{
+  std::vector<vecgeom::VoxelLimits> limits;
+  limits.emplace_back();
+
+  vecgeom::VoxelLimits centered;
+  centered.AddLimit(Axis::kX, -2., 2.);
+  centered.AddLimit(Axis::kY, -2.5, 2.5);
+  limits.push_back(centered);
+
+  vecgeom::VoxelLimits x_slab;
+  x_slab.AddLimit(Axis::kX, 0.2, 1.8);
+  limits.push_back(x_slab);
+
+  vecgeom::VoxelLimits corner;
+  corner.AddLimit(Axis::kX, 3.5, 4.5);
+  corner.AddLimit(Axis::kY, 3.5, 4.5);
+  corner.AddLimit(Axis::kZ, -0.25, 0.25);
+  limits.push_back(corner);
+
+  vecgeom::VoxelLimits far_voxel;
+  far_voxel.AddLimit(Axis::kX, 18., 19.);
+  far_voxel.AddLimit(Axis::kY, -19., -18.);
+  far_voxel.AddLimit(Axis::kZ, 4., 5.);
+  limits.push_back(far_voxel);
+
+  std::vector<vecgeom::Transformation3D> transforms;
+  transforms.push_back(vecgeom::Transformation3D::kIdentity);
+  transforms.emplace_back(0.3, -0.4, 0.7);
+  transforms.emplace_back(0.5, -0.25, 1., 15., 20., 35.);
+
+  std::vector<ClippedExtentQuery> queries;
+  queries.reserve(limits.size() * transforms.size() * 3);
+  for (auto const &limits_entry : limits) {
+    for (auto const &transform : transforms) {
+      for (int axis = 0; axis < 3; ++axis) {
+        queries.push_back({vecgeom::AxisFromIndex(axis), limits_entry, transform});
+      }
+    }
+  }
+  return queries;
+}
+
+void CheckConcurrentClippedExtent(char const *name, vecgeom::VUnplacedVolume const &reference,
+                                  vecgeom::VUnplacedVolume const &parallel)
+{
+  auto queries = MakeConcurrentExtentQueries();
+  std::vector<ClippedExtentResult> references;
+  references.reserve(queries.size());
+  for (auto const &query : queries) {
+    references.push_back(QueryClippedExtent(reference, query));
+  }
+
+  constexpr size_t repetitions    = 128;
+  const unsigned hardware_threads = std::thread::hardware_concurrency();
+  const size_t worker_threads     = hardware_threads == 0 ? 2 : hardware_threads;
+  const size_t thread_count       = std::min<size_t>(8, std::max<size_t>(2, worker_threads));
+  const size_t total_jobs         = queries.size() * repetitions;
+
+  // The parallel BVH builder calls CalculateClippedExtent concurrently on
+  // shared solid instances. This check compares against a serial reference on
+  // an equivalent instance so any lazy mutable state or data race becomes a
+  // deterministic result mismatch in this test.
+  std::atomic<size_t> next_job{0};
+  std::atomic<bool> failed{false};
+  std::mutex failure_mutex;
+  std::string failure;
+
+  auto worker = [&]() {
+    while (!failed.load(std::memory_order_relaxed)) {
+      const size_t job = next_job.fetch_add(1, std::memory_order_relaxed);
+      if (job >= total_jobs) break;
+
+      const size_t query_index = job % queries.size();
+      const auto actual        = QueryClippedExtent(parallel, queries[query_index]);
+      if (!MatchesReference(references[query_index], actual)) {
+        if (!failed.exchange(true, std::memory_order_relaxed)) {
+          std::lock_guard<std::mutex> lock(failure_mutex);
+          std::ostringstream os;
+          os << "Concurrent CalculateClippedExtent mismatch for " << name << ", query " << query_index << ", axis "
+             << vecgeom::AxisIndex(queries[query_index].axis) << ": expected exists=" << references[query_index].exists
+             << " min=" << references[query_index].min << " max=" << references[query_index].max
+             << ", got exists=" << actual.exists << " min=" << actual.min << " max=" << actual.max;
+          failure = os.str();
+        }
+        break;
+      }
+    }
+  };
+
+  std::vector<std::thread> threads;
+  threads.reserve(thread_count);
+  for (size_t i = 0; i < thread_count; ++i) {
+    threads.emplace_back(worker);
+  }
+  for (auto &thread : threads) {
+    thread.join();
+  }
+
+  if (!failure.empty()) std::cerr << failure << '\n';
+  VECGEOM_ASSERT(failure.empty());
 }
 
 vecgeom::ClippedBox QueryClippedBox(vecgeom::VUnplacedVolume const &unplaced, vecgeom::VoxelLimits const &limits,
@@ -896,6 +1033,294 @@ bool RunClippedExtentValidator(BoxT &unplaced)
   return summary.Passed() && result.CountErrors() == 0;
 }
 
+void FillThreadSafetyTessellated(vecgeom::UnplacedTessellated &tessellated)
+{
+  constexpr Precision radius = 5.;
+  const Vec_t px(radius, 0., 0.);
+  const Vec_t nx(-radius, 0., 0.);
+  const Vec_t py(0., radius, 0.);
+  const Vec_t ny(0., -radius, 0.);
+  const Vec_t pz(0., 0., radius);
+  const Vec_t nz(0., 0., -radius);
+
+  tessellated.AddTriangularFacet(px, py, pz);
+  tessellated.AddTriangularFacet(py, nx, pz);
+  tessellated.AddTriangularFacet(nx, ny, pz);
+  tessellated.AddTriangularFacet(ny, px, pz);
+  tessellated.AddTriangularFacet(py, px, nz);
+  tessellated.AddTriangularFacet(nx, py, nz);
+  tessellated.AddTriangularFacet(ny, nx, nz);
+  tessellated.AddTriangularFacet(px, ny, nz);
+  tessellated.Close();
+}
+
+void CheckConcurrentClippedExtentThreadSafety()
+{
+  // Keep this list aligned with the current CalculateClippedExtent overrides in
+  // Unplaced*.h. Boolean operations are covered separately because their
+  // implementation composes operand placements.
+  {
+    vecgeom::UnplacedBox reference(1., 2., 3.);
+    vecgeom::UnplacedBox parallel(1., 2., 3.);
+    CheckConcurrentClippedExtent("box", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedOrb reference(5.);
+    vecgeom::UnplacedOrb parallel(5.);
+    CheckConcurrentClippedExtent("orb", reference, parallel);
+  }
+
+  {
+    FallbackBox reference(1., 2., 3.);
+    FallbackBox parallel(1., 2., 3.);
+    CheckConcurrentClippedExtent("fallback-box", reference, parallel);
+  }
+
+  {
+    using Tube = vecgeom::SUnplacedTube<vecgeom::TubeTypes::UniversalTube>;
+    Tube reference(0., 5., 2., 0., vecgeom::kTwoPi);
+    Tube parallel(0., 5., 2., 0., vecgeom::kTwoPi);
+    CheckConcurrentClippedExtent("tube", reference, parallel);
+  }
+
+  {
+    using Cone = vecgeom::SUnplacedCone<vecgeom::ConeTypes::UniversalCone>;
+    Cone reference(0., 5., 0., 3., 2., 0., vecgeom::kTwoPi);
+    Cone parallel(0., 5., 0., 3., 2., 0., vecgeom::kTwoPi);
+    CheckConcurrentClippedExtent("cone", reference, parallel);
+  }
+
+  {
+    vecgeom::GenericUnplacedTrd reference(2., 1., 1.5, 2.5, 3.);
+    vecgeom::GenericUnplacedTrd parallel(2., 1., 1.5, 2.5, 3.);
+    CheckConcurrentClippedExtent("trd", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedTrapezoid reference(3., 0.15, 0.4, 1.5, 1., 1.4, 0.1, 2., 1.2, 1.8, 0.2);
+    vecgeom::UnplacedTrapezoid parallel(3., 0.15, 0.4, 1.5, 1., 1.4, 0.1, 2., 1.2, 1.8, 0.2);
+    CheckConcurrentClippedExtent("trapezoid", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedParallelepiped reference(1.5, 2., 3., 0.3, 0.2, 0.4);
+    vecgeom::UnplacedParallelepiped parallel(1.5, 2., 3., 0.3, 0.2, 0.4);
+    CheckConcurrentClippedExtent("parallelepiped", reference, parallel);
+  }
+
+  {
+    const Vec_t p0(-1.5, -1., -2.);
+    const Vec_t p1(2., -0.5, -1.);
+    const Vec_t p2(-0.5, 2., 0.5);
+    const Vec_t p3(0.25, -0.25, 3.);
+    vecgeom::UnplacedTet reference(p0, p1, p2, p3);
+    vecgeom::UnplacedTet parallel(p0, p1, p2, p3);
+    CheckConcurrentClippedExtent("tet", reference, parallel);
+  }
+
+  {
+    constexpr int nvertices = 6;
+    Precision x[nvertices]  = {-4., 4., 4., 1., 1., -4.};
+    Precision y[nvertices]  = {-4., -4., -1., -1., 4., 4.};
+    vecgeom::UnplacedSExtruVolume reference(nvertices, x, y, -5., 10.);
+    vecgeom::UnplacedSExtruVolume parallel(nvertices, x, y, -5., 10.);
+    CheckConcurrentClippedExtent("sextru", reference, parallel);
+  }
+
+  {
+    constexpr int nvertices                  = 6;
+    constexpr int nsections                  = 3;
+    vecgeom::XtruVertex2 vertices[nvertices] = {{-4., -4.}, {4., -4.}, {4., -1.}, {1., -1.}, {1., 4.}, {-4., 4.}};
+    vecgeom::XtruSection sections[nsections];
+    sections[0].fOrigin.Set(0., 0., -5.);
+    sections[0].fScale = 1.;
+    sections[1].fOrigin.Set(0., 0., 0.);
+    sections[1].fScale = 0.8;
+    sections[2].fOrigin.Set(0., 0., 5.);
+    sections[2].fScale = 1.5;
+
+    vecgeom::UnplacedExtruded reference(nvertices, vertices, nsections, sections);
+    vecgeom::UnplacedExtruded parallel(nvertices, vertices, nsections, sections);
+    CheckConcurrentClippedExtent("extruded", reference, parallel);
+  }
+
+  {
+    Precision vx[8] = {-3., -2.5, 3., 2.5, -2., -2., 2., 2.};
+    Precision vy[8] = {-2.5, 3., 2.5, -3., -2., 2., 2., -2.};
+    vecgeom::UnplacedGenTrap reference(vx, vy, 5.);
+    vecgeom::UnplacedGenTrap parallel(vx, vy, 5.);
+    CheckConcurrentClippedExtent("gen-trap", reference, parallel);
+  }
+
+  {
+    constexpr int nplanes        = 5;
+    Precision zplanes[nplanes]   = {-4., -1., 0., 1., 4.};
+    Precision rinner[nplanes]    = {1., 0.75, 0.5, 0.75, 1.};
+    Precision router[nplanes]    = {1.5, 1.5, 1.5, 1.5, 1.5};
+    constexpr Precision phistart = 15. * vecgeom::kDegToRad;
+    constexpr Precision phidelta = 340. * vecgeom::kDegToRad;
+    vecgeom::UnplacedPolyhedron reference(phistart, phidelta, 5, nplanes, zplanes, rinner, router);
+    vecgeom::UnplacedPolyhedron parallel(phistart, phidelta, 5, nplanes, zplanes, rinner, router);
+    CheckConcurrentClippedExtent("polyhedron", reference, parallel);
+  }
+
+  {
+    constexpr int nplanes   = 3;
+    Precision z[nplanes]    = {-2., 0., 2.};
+    Precision rmin[nplanes] = {0., 0., 0.};
+    Precision rmax[nplanes] = {5., 5., 5.};
+    using Polycone          = vecgeom::SUnplacedPolycone<vecgeom::ConeTypes::UniversalCone>;
+    Polycone reference(0., vecgeom::kTwoPi, nplanes, z, rmin, rmax);
+    Polycone parallel(0., vecgeom::kTwoPi, nplanes, z, rmin, rmax);
+    CheckConcurrentClippedExtent("polycone", reference, parallel);
+  }
+
+  {
+    constexpr int num_rz = 10;
+    Precision r[num_rz]  = {1., 5., 3., 4., 9., 9., 3., 3., 2., 1.};
+    Precision z[num_rz]  = {0., 1., 2., 3., 0., 5., 4., 3., 2., 1.};
+    vecgeom::UnplacedGenericPolycone reference(0., vecgeom::kTwoPi, num_rz, r, z);
+    vecgeom::UnplacedGenericPolycone parallel(0., vecgeom::kTwoPi, num_rz, r, z);
+    CheckConcurrentClippedExtent("generic-polycone", reference, parallel);
+  }
+
+  {
+    const Vec_t bottom_normal(0.2, 0., -1.);
+    const Vec_t top_normal(-0.2, 0., 1.);
+    vecgeom::UnplacedCutTube reference(0., 5., 2., 0., vecgeom::kTwoPi, bottom_normal, top_normal);
+    vecgeom::UnplacedCutTube parallel(0., 5., 2., 0., vecgeom::kTwoPi, bottom_normal, top_normal);
+    CheckConcurrentClippedExtent("cut-tube", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedSphere reference(1., 5., 0., vecgeom::kTwoPi, 0., vecgeom::kPi);
+    vecgeom::UnplacedSphere parallel(1., 5., 0., vecgeom::kTwoPi, 0., vecgeom::kPi);
+    CheckConcurrentClippedExtent("sphere", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedEllipsoid reference(3., 4., 5., -4.5, 3.5);
+    vecgeom::UnplacedEllipsoid parallel(3., 4., 5., -4.5, 3.5);
+    CheckConcurrentClippedExtent("ellipsoid", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedEllipticalTube reference(5., 4., 1.);
+    vecgeom::UnplacedEllipticalTube parallel(5., 4., 1.);
+    CheckConcurrentClippedExtent("elliptical-tube", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedEllipticalCone reference(0.5, 0.4, 10., 5.);
+    vecgeom::UnplacedEllipticalCone parallel(0.5, 0.4, 10., 5.);
+    CheckConcurrentClippedExtent("elliptical-cone", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedParaboloid reference(6., 10., 10.);
+    vecgeom::UnplacedParaboloid parallel(6., 10., 10.);
+    CheckConcurrentClippedExtent("paraboloid", reference, parallel);
+  }
+
+  {
+    vecgeom::GenericUnplacedHype reference(5., 20., vecgeom::kPi / 6., vecgeom::kPi / 3., 50.);
+    vecgeom::GenericUnplacedHype parallel(5., 20., vecgeom::kPi / 6., vecgeom::kPi / 3., 50.);
+    CheckConcurrentClippedExtent("hype", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedTorus2 reference(0., 10., 30., 0., vecgeom::kTwoPi);
+    vecgeom::UnplacedTorus2 parallel(0., 10., 30., 0., vecgeom::kTwoPi);
+    CheckConcurrentClippedExtent("torus", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedTessellated reference;
+    vecgeom::UnplacedTessellated parallel;
+    FillThreadSafetyTessellated(reference);
+    FillThreadSafetyTessellated(parallel);
+    CheckConcurrentClippedExtent("tessellated", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedHalfSpace reference(Vec_t(0., 0., 0.), Vec_t(0., 0., 1.));
+    vecgeom::UnplacedHalfSpace parallel(Vec_t(0., 0., 0.), Vec_t(0., 0., 1.));
+    CheckConcurrentClippedExtent("half-space", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedOrb reference_left(5.);
+    vecgeom::UnplacedOrb reference_right(5.);
+    vecgeom::LogicalVolume reference_left_logical("concurrent_boolean_left_ref", &reference_left);
+    vecgeom::LogicalVolume reference_right_logical("concurrent_boolean_right_ref", &reference_right);
+    vecgeom::Transformation3D reference_left_transform(-2., 0., 0.);
+    vecgeom::Transformation3D reference_right_transform(2., 0., 0.);
+    auto *reference_left_placed  = reference_left_logical.Place(&reference_left_transform);
+    auto *reference_right_placed = reference_right_logical.Place(&reference_right_transform);
+
+    vecgeom::UnplacedOrb parallel_left(5.);
+    vecgeom::UnplacedOrb parallel_right(5.);
+    vecgeom::LogicalVolume parallel_left_logical("concurrent_boolean_left_parallel", &parallel_left);
+    vecgeom::LogicalVolume parallel_right_logical("concurrent_boolean_right_parallel", &parallel_right);
+    vecgeom::Transformation3D parallel_left_transform(-2., 0., 0.);
+    vecgeom::Transformation3D parallel_right_transform(2., 0., 0.);
+    auto *parallel_left_placed  = parallel_left_logical.Place(&parallel_left_transform);
+    auto *parallel_right_placed = parallel_right_logical.Place(&parallel_right_transform);
+
+    using BooleanIntersection = vecgeom::UnplacedBooleanVolume<vecgeom::kIntersection>;
+    BooleanIntersection reference(vecgeom::kIntersection, reference_left_placed, reference_right_placed);
+    BooleanIntersection parallel(vecgeom::kIntersection, parallel_left_placed, parallel_right_placed);
+    CheckConcurrentClippedExtent("boolean-intersection", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedOrb reference_left(5.);
+    vecgeom::UnplacedOrb reference_right(5.);
+    vecgeom::LogicalVolume reference_left_logical("concurrent_boolean_union_left_ref", &reference_left);
+    vecgeom::LogicalVolume reference_right_logical("concurrent_boolean_union_right_ref", &reference_right);
+    vecgeom::Transformation3D reference_left_transform(-8., 0., 0.);
+    vecgeom::Transformation3D reference_right_transform(8., 0., 0.);
+    auto *reference_left_placed  = reference_left_logical.Place(&reference_left_transform);
+    auto *reference_right_placed = reference_right_logical.Place(&reference_right_transform);
+
+    vecgeom::UnplacedOrb parallel_left(5.);
+    vecgeom::UnplacedOrb parallel_right(5.);
+    vecgeom::LogicalVolume parallel_left_logical("concurrent_boolean_union_left_parallel", &parallel_left);
+    vecgeom::LogicalVolume parallel_right_logical("concurrent_boolean_union_right_parallel", &parallel_right);
+    vecgeom::Transformation3D parallel_left_transform(-8., 0., 0.);
+    vecgeom::Transformation3D parallel_right_transform(8., 0., 0.);
+    auto *parallel_left_placed  = parallel_left_logical.Place(&parallel_left_transform);
+    auto *parallel_right_placed = parallel_right_logical.Place(&parallel_right_transform);
+
+    using BooleanUnion = vecgeom::UnplacedBooleanVolume<vecgeom::kUnion>;
+    BooleanUnion reference(vecgeom::kUnion, reference_left_placed, reference_right_placed);
+    BooleanUnion parallel(vecgeom::kUnion, parallel_left_placed, parallel_right_placed);
+    CheckConcurrentClippedExtent("boolean-union", reference, parallel);
+  }
+
+  {
+    vecgeom::UnplacedOrb reference_left(5.);
+    vecgeom::UnplacedBox reference_right(1., 1., 1.);
+    vecgeom::LogicalVolume reference_left_logical("concurrent_boolean_subtraction_left_ref", &reference_left);
+    vecgeom::LogicalVolume reference_right_logical("concurrent_boolean_subtraction_right_ref", &reference_right);
+    auto *reference_left_placed  = reference_left_logical.Place();
+    auto *reference_right_placed = reference_right_logical.Place();
+
+    vecgeom::UnplacedOrb parallel_left(5.);
+    vecgeom::UnplacedBox parallel_right(1., 1., 1.);
+    vecgeom::LogicalVolume parallel_left_logical("concurrent_boolean_subtraction_left_parallel", &parallel_left);
+    vecgeom::LogicalVolume parallel_right_logical("concurrent_boolean_subtraction_right_parallel", &parallel_right);
+    auto *parallel_left_placed  = parallel_left_logical.Place();
+    auto *parallel_right_placed = parallel_right_logical.Place();
+
+    using BooleanSubtraction = vecgeom::UnplacedBooleanVolume<vecgeom::kSubtraction>;
+    BooleanSubtraction reference(vecgeom::kSubtraction, reference_left_placed, reference_right_placed);
+    BooleanSubtraction parallel(vecgeom::kSubtraction, parallel_left_placed, parallel_right_placed);
+    CheckConcurrentClippedExtent("boolean-subtraction", reference, parallel);
+  }
+}
+
 void CheckValidatorMocks()
 {
   vecgeom::UnplacedBox valid(1., 1., 1.);
@@ -948,6 +1373,7 @@ int main()
   CheckBooleanUnionCombinesOperandExtents();
   CheckBooleanIntersectionIntersectsOperandExtents();
   CheckBooleanIntersectionDegeneratePlaneExtent();
+  CheckConcurrentClippedExtentThreadSafety();
   CheckValidatorMocks();
   return 0;
 }

@@ -58,31 +58,64 @@ struct BVHPointQueryContext {
 template <typename Real_t>
 class BVH {
 private:
-  uint fRootId    = 0;           ///< Id of the root element this BVH was constructed for
-  int fRootNChild = 0;           ///< Number of children of the root element
-  int fDepth      = 0;           ///< Depth of the BVH
-  int *fPrimId{nullptr};         ///< Child volume ids for each BVH node
+  uint fRootId = 0; ///< Id of the root element this BVH was constructed for
+  /// Number of BVH primitive boxes. This equals the daughter count for the
+  /// unsplit case, and exceeds it when one daughter is represented by several
+  /// conservative split boxes.
+  int fRootNChild = 0;
+  /// Number of original daughters when split boxes carry a box-to-daughter map.
+  int fRootNDaughter = 0;
+  int fDepth         = 0;        ///< Depth of the BVH
+  int *fPrimId{nullptr};         ///< Primitive-box ids for each BVH node
+  int *fBoxToDaughter{nullptr};  ///< Optional map from primitive-box id to daughter id
   int *fOffset{nullptr};         ///< Offset in @c fPrimId for first child of each BVH node
   int *fNChild{nullptr};         ///< Number of children for each BVH node
   AABB<Real_t> *fNodes{nullptr}; ///< AABBs of BVH nodes
-  AABB<Real_t> *fAABBs{nullptr}; ///< AABBs of children of the BVH root element
+  AABB<Real_t> *fAABBs{nullptr}; ///< AABBs of BVH primitive boxes
+  /// Full daughter AABBs owned only by the optional original-daughter Safety hierarchy.
+  AABB<Real_t> *fDaughterAABBs{nullptr};
+  int fDaughterDepth{0};                 ///< Depth of the optional original-daughter Safety hierarchy
+  int *fDaughterPrimId{nullptr};         ///< Primitive ids in the original-daughter Safety hierarchy
+  int *fDaughterOffset{nullptr};         ///< Leaf offsets in the original-daughter Safety hierarchy
+  int *fDaughterNChild{nullptr};         ///< Leaf child counts in the original-daughter Safety hierarchy
+  AABB<Real_t> *fDaughterNodes{nullptr}; ///< Nodes of the original-daughter Safety hierarchy
+
+  /// Construct a mapped BVH with an explicit original-daughter count.
+  BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter, int depth);
 
 public:
   // Default constructor
   BVH()
-      : fRootId(0), fRootNChild(0), fDepth(0), fPrimId(nullptr), fOffset(nullptr), fNChild(nullptr), fNodes(nullptr),
-        fAABBs(nullptr)
+      : fRootId(0), fRootNChild(0), fRootNDaughter(0), fDepth(0), fPrimId(nullptr), fBoxToDaughter(nullptr),
+        fOffset(nullptr), fNChild(nullptr), fNodes(nullptr), fAABBs(nullptr), fDaughterAABBs(nullptr),
+        fDaughterDepth(0), fDaughterPrimId(nullptr), fDaughterOffset(nullptr), fDaughterNChild(nullptr),
+        fDaughterNodes(nullptr)
   {
   }
 
   uint GetRootId() const { return fRootId; }
   int GetRootNChild() const { return fRootNChild; };
+  VECCORE_ATT_HOST_DEVICE int GetRootNDaughter() const { return fRootNDaughter; };
+  /// Translate a primitive-box id to the original daughter id.
+  VECCORE_ATT_HOST_DEVICE int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
+  /**
+   * Return the AABB array owned by the optional original-daughter Safety hierarchy.
+   * @return Full daughter AABBs, or null when Safety uses the primary hierarchy.
+   */
+  VECCORE_ATT_HOST_DEVICE
+  const AABB<Real_t> *GetDaughterAABBs() const { return fDaughterAABBs; };
   int GetDepth() const { return fDepth; };
   const int *GetPrimId() const { return fPrimId; };
+  const int *GetBoxToDaughter() const { return fBoxToDaughter; };
   const int *GetOffset() const { return fOffset; };
   const int *GetNChild() const { return fNChild; };
   const AABB<Real_t> *GetAABBs() const { return fAABBs; };
   const AABB<Real_t> *GetNodes() const { return fNodes; };
+  /**
+   * Report whether Safety traverses the optional original-daughter hierarchy.
+   * @return True when Safety uses original daughter AABBs instead of the primary hierarchy.
+   */
+  VECCORE_ATT_HOST_DEVICE bool UsesOriginalSafetyHierarchy() const { return fDaughterNodes != nullptr; }
 
   /** Maximum depth. */
   static constexpr int BVH_MAX_DEPTH = 32;
@@ -97,6 +130,18 @@ public:
    */
   BVH(LogicalVolume const &volume, Vector3D<Precision> *ptrAABB, int nChild, int depth = 0);
 
+  /// Construct a mapped BVH without retaining original daughter AABBs.
+  ///
+  /// @param volume Logical volume owning the daughters.
+  /// @param ptrAABB Primitive-box AABBs, stored as min/max pairs. The boxes
+  ///                mapped to each daughter must conservatively cover it.
+  /// @param nChild Number of primitive boxes.
+  /// @param boxToDaughter Non-negative map from primitive-box id to original
+  ///                      daughter id. Daughter ids must form a dense range
+  ///                      starting at zero, with every daughter represented.
+  /// @param depth Optional requested tree depth, or 0 for automatic depth.
+  BVH(LogicalVolume const &volume, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int depth = 0);
+
   /**
    * Constructor.
    * @param ptrAABB Container of AABBs for this volume
@@ -107,80 +152,186 @@ public:
    */
   BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth = 0);
 
+  /// Construct a mapped BVH without retaining original daughter AABBs.
+  ///
+  /// @param rootID Logical-volume id of the BVH root.
+  /// @param ptrAABB Primitive-box AABBs, stored as min/max pairs. The boxes
+  ///                mapped to each daughter must conservatively cover it.
+  /// @param nChild Number of primitive boxes.
+  /// @param boxToDaughter Non-negative map from primitive-box id to original
+  ///                      daughter id. Daughter ids must form a dense range
+  ///                      starting at zero, with every daughter represented.
+  /// @param depth Optional requested tree depth, or 0 for automatic depth.
+  BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int depth = 0);
+
   /** Destructor. */
   ~BVH() { Clear(); }
   void Clear();
 
   /**
+   * Transfer an identity-mapped BVH into this split BVH for Safety queries.
+   *
+   * The source must describe exactly this BVH's original daughters. Its AABB
+   * and node arrays are transferred into this BVH; the source is left empty
+   * and remains safe to destroy.
+   *
+   * @param source Original-daughter BVH whose arrays are transferred.
+   */
+  void AdoptOriginalSafetyHierarchy(BVH<Real_t> &source);
+
+  /**
    * Initializer used by BVHcreator. Takes as input pre-constructed BVH buffers.
    * @param id  Id of the logical volume
-   * @param nchild Number of children of the volume
+   * @param nchild Number of primitive boxes
+   * @param ndaughter Number of original daughters when split-box data exists
    * @param depth Depth of the BVH binary tree stored in the device buffers.
-   * @param dPrimId Device buffer with child volume ids
-   * @param dAABBs  Device buffer with AABBs of child volumes
+   * @param dPrimId Device buffer with primitive-box ids
+   * @param dBoxToDaughter Optional primitive-box to daughter-id map
+   * @param dAABBs Device buffer with primitive-box AABBs
+   * @param dDaughterAABBs Optional original daughter AABBs
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
+   * @param daughterDepth Depth of the optional original-daughter Safety hierarchy
+   * @param dDaughterPrimId Primitive ids in the original-daughter Safety hierarchy
+   * @param dDaughterOffset Leaf offsets in the original-daughter Safety hierarchy
+   * @param dDaughterNChild Leaf child counts in the original-daughter Safety hierarchy
+   * @param dDaughterNodes Nodes of the original-daughter Safety hierarchy
    */
+  VECCORE_ATT_HOST_DEVICE
+  void Set(int id, int nchild, int ndaughter, int depth, int *dPrimId, int *dBoxToDaughter,
+           vecgeom::AABB<Real_t> *dAABBs, vecgeom::AABB<Real_t> *dDaughterAABBs, int *dOffset, int *dNChild,
+           vecgeom::AABB<Real_t> *dNodes, int daughterDepth = 0, int *dDaughterPrimId = nullptr,
+           int *dDaughterOffset = nullptr, int *dDaughterNChild = nullptr,
+           vecgeom::AABB<Real_t> *dDaughterNodes = nullptr)
+  {
+    fRootId        = id;
+    fRootNChild    = nchild;
+    fRootNDaughter = ndaughter;
+    fDepth         = depth;
+    SetPointers(dPrimId, dBoxToDaughter, dOffset, dNChild, dAABBs, dNodes, dDaughterAABBs);
+    fDaughterDepth  = daughterDepth;
+    fDaughterPrimId = dDaughterPrimId;
+    fDaughterOffset = dDaughterOffset;
+    fDaughterNChild = dDaughterNChild;
+    fDaughterNodes  = dDaughterNodes;
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  void Set(int id, int nchild, int depth, int *dPrimId, int *dBoxToDaughter, vecgeom::AABB<Real_t> *dAABBs,
+           int *dOffset, int *dNChild, vecgeom::AABB<Real_t> *dNodes)
+  {
+    Set(id, nchild, 0, depth, dPrimId, dBoxToDaughter, dAABBs, nullptr, dOffset, dNChild, dNodes);
+  }
+
   VECCORE_ATT_HOST_DEVICE
   void Set(int id, int nchild, int depth, int *dPrimId, vecgeom::AABB<Real_t> *dAABBs, int *dOffset, int *dNChild,
            vecgeom::AABB<Real_t> *dNodes)
   {
-    fRootId     = id;
-    fRootNChild = nchild;
-    fDepth      = depth;
-    SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes);
+    Set(id, nchild, depth, dPrimId, nullptr, dAABBs, dOffset, dNChild, dNodes);
   }
 
   /**
-   * Setter for all member arrays. Used to update the pointers after a copy from host to device
-   * @param dPrimId Device buffer with child volume ids
-   * @param dAABBs  Device buffer with AABBs of child volumes
+   * Setter for all member arrays. Used to update the pointers after a copy from host to device.
+   *
+   * This lower-level setter updates the primary hierarchy and optional original
+   * AABB array, and clears any optional original-daughter Safety hierarchy. Use
+   * Set() when device setup also provides that hierarchy. Unsplit callers may
+   * pass null optional pointers.
+   *
+   * @param dPrimId Device buffer with primitive-box ids
+   * @param dBoxToDaughter Optional primitive-box to daughter-id map
+   * @param dAABBs Device buffer with primitive-box AABBs
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
+   * @param dDaughterAABBs Optional original daughter AABBs
    */
+  VECCORE_ATT_HOST_DEVICE
+  void SetPointers(int *dPrimId, int *dBoxToDaughter, int *dOffset, int *dNChild, AABB<Real_t> *dAABBs,
+                   AABB<Real_t> *dNodes, AABB<Real_t> *dDaughterAABBs = nullptr)
+  {
+    fPrimId         = dPrimId;
+    fBoxToDaughter  = dBoxToDaughter;
+    fOffset         = dOffset;
+    fNChild         = dNChild;
+    fAABBs          = dAABBs;
+    fNodes          = dNodes;
+    fDaughterAABBs  = dDaughterAABBs;
+    fDaughterDepth  = 0;
+    fDaughterPrimId = nullptr;
+    fDaughterOffset = nullptr;
+    fDaughterNChild = nullptr;
+    fDaughterNodes  = nullptr;
+  }
+
   VECCORE_ATT_HOST_DEVICE
   void SetPointers(int *dPrimId, int *dOffset, int *dNChild, AABB<Real_t> *dAABBs, AABB<Real_t> *dNodes)
   {
-    fPrimId = dPrimId;
-    fOffset = dOffset;
-    fNChild = dNChild;
-    fAABBs  = dAABBs;
-    fNodes  = dNodes;
+    SetPointers(dPrimId, nullptr, dOffset, dNChild, dAABBs, dNodes);
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
   /**
    * Constructor for GPU. Takes as input pre-constructed BVH buffers.
-   * @param volume  Reference to logical volume on the device
+   * @param logicalVolume Reference to logical volume on the device
+   * @param nChild Number of primitive boxes
+   * @param nDaughter Number of original daughters when split-box data exists
    * @param depth Depth of the BVH binary tree stored in the device buffers.
-   * @param dPrimId Device buffer with child volume ids
-   * @param dAABBs  Device buffer with AABBs of child volumes
+   * @param dPrimId Device buffer with primitive-box ids
+   * @param dBoxToDaughter Optional primitive-box to daughter-id map
+   * @param dAABBs Device buffer with primitive-box AABBs
+   * @param dDaughterAABBs Optional original daughter AABBs
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
+   * @param daughterDepth Depth of the optional original-daughter Safety hierarchy
+   * @param dDaughterPrimId Primitive ids in the original-daughter Safety hierarchy
+   * @param dDaughterOffset Leaf offsets in the original-daughter Safety hierarchy
+   * @param dDaughterNChild Leaf child counts in the original-daughter Safety hierarchy
+   * @param dDaughterNodes Nodes of the original-daughter Safety hierarchy
    */
   VECCORE_ATT_DEVICE
-  BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB<Real_t> *dAABBs, int *dOffset, int *NChild,
-      AABB<Real_t> *dNodes);
+  BVH(LogicalVolume const *logicalVolume, int nChild, int nDaughter, int depth, int *dPrimId, int *dBoxToDaughter,
+      AABB<Real_t> *dAABBs, AABB<Real_t> *dDaughterAABBs, int *dOffset, int *dNChild, AABB<Real_t> *dNodes,
+      int daughterDepth, int *dDaughterPrimId, int *dDaughterOffset, int *dDaughterNChild,
+      AABB<Real_t> *dDaughterNodes);
 
   /**
    * Constructor for GPU. Takes as input pre-constructed BVH buffers.
    * @param id  Id of the logical volume
-   * @param nchild Number of children of the volume
+   * @param nchild Number of primitive boxes
+   * @param ndaughter Number of original daughters when split-box data exists
    * @param depth Depth of the BVH binary tree stored in the device buffers.
-   * @param dPrimId Device buffer with child volume ids
-   * @param dAABBs  Device buffer with AABBs of child volumes
+   * @param dPrimId Device buffer with primitive-box ids
+   * @param dBoxToDaughter Optional primitive-box to daughter-id map
+   * @param dAABBs Device buffer with primitive-box AABBs
+   * @param dDaughterAABBs Optional original daughter AABBs
    * @param dOffset Device buffer with offsets in @c dPrimId for first child of each BVH node
    * @param dNChild Device buffer with number of children for each BVH node
    * @param dNodes AABBs of BVH nodes
+   * @param daughterDepth Depth of the optional original-daughter Safety hierarchy
+   * @param dDaughterPrimId Primitive ids in the original-daughter Safety hierarchy
+   * @param dDaughterOffset Leaf offsets in the original-daughter Safety hierarchy
+   * @param dDaughterNChild Leaf child counts in the original-daughter Safety hierarchy
+   * @param dDaughterNodes Nodes of the original-daughter Safety hierarchy
    */
   VECCORE_ATT_HOST_DEVICE
-  BVH(int id, int nchild, int depth, int *dPrimId, vecgeom::AABB<Real_t> *dAABBs, int *dOffset, int *dNChild,
-      vecgeom::AABB<Real_t> *dNodes)
-      : fRootId(id), fRootNChild(nchild), fDepth(depth), fPrimId(dPrimId), fOffset(dOffset), fNChild(dNChild),
-        fNodes(dNodes), fAABBs(dAABBs)
+  BVH(int id, int nchild, int ndaughter, int depth, int *dPrimId, int *dBoxToDaughter, vecgeom::AABB<Real_t> *dAABBs,
+      vecgeom::AABB<Real_t> *dDaughterAABBs, int *dOffset, int *dNChild, vecgeom::AABB<Real_t> *dNodes,
+      int daughterDepth = 0, int *dDaughterPrimId = nullptr, int *dDaughterOffset = nullptr,
+      int *dDaughterNChild = nullptr, vecgeom::AABB<Real_t> *dDaughterNodes = nullptr)
+      : fRootId(id), fRootNChild(nchild), fRootNDaughter(ndaughter), fDepth(depth), fPrimId(dPrimId),
+        fBoxToDaughter(dBoxToDaughter), fOffset(dOffset), fNChild(dNChild), fNodes(dNodes), fAABBs(dAABBs),
+        fDaughterAABBs(dDaughterAABBs), fDaughterDepth(daughterDepth), fDaughterPrimId(dDaughterPrimId),
+        fDaughterOffset(dDaughterOffset), fDaughterNChild(dDaughterNChild), fDaughterNodes(dDaughterNodes)
+  {
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  BVH(int id, int nchild, int depth, int *dPrimId, int *dBoxToDaughter, vecgeom::AABB<Real_t> *dAABBs, int *dOffset,
+      int *dNChild, vecgeom::AABB<Real_t> *dNodes)
+      : BVH(id, nchild, 0, depth, dPrimId, dBoxToDaughter, dAABBs, nullptr, dOffset, dNChild, dNodes)
   {
   }
 
@@ -211,6 +362,17 @@ public:
     size += nodes * sizeof(int);
     // fPrimId
     size += fRootNChild * sizeof(int);
+    // fBoxToDaughter
+    if (fBoxToDaughter) size += fRootNChild * sizeof(int);
+    // fDaughterAABBs
+    if (fDaughterAABBs) {
+      size += fRootNDaughter * sizeof(vecgeom::AABB<Real_t>);
+      if (fDaughterNodes) {
+        auto const daughterNodes = (2 << fDaughterDepth) - 1;
+        size += fRootNDaughter * sizeof(int);
+        size += daughterNodes * (sizeof(vecgeom::AABB<Real_t>) + 2 * sizeof(int));
+      }
+    }
     return size;
   }
 
@@ -271,15 +433,29 @@ public:
 
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
           if (last_exited_id >= 0 && Navigator::SkipItem(fRootId, prim, last_exited_id)) continue;
           /* Check AABB first, then the element itself if needed */
-          Real_t approach{Real_t(0.)};
-          if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
-            auto dist = Navigator::CandidateDistanceToIn(
-                fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
-            // Only compensate with the approach distance if the distance is positive (i.e. not a wrong-side error)
-            dist += (dist > 0.) * static_cast<Real_i>(approach);
+          Real_t splitApproach{Real_t(0.)};
+          if (fAABBs[boxId].IntersectInvDirApproach(blocalpoint, binvdir, bstep, splitApproach)) {
+            Real_i dist;
+            if (!fBoxToDaughter) {
+              // Preserve the legacy unsplit and surface-BVH candidate semantics.
+              auto const approach_i = static_cast<Real_i>(splitApproach);
+              dist =
+                  Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach_i * localdir, localdir, step);
+              if (dist > Real_i(0.)) dist += approach_i;
+            } else {
+              // A later slab may approach through an earlier part of the daughter. Clamping a wrong-side residual
+              // keeps that slab entry as an upper bound; the slab covering the first hit remains closer and cannot
+              // be pruned.
+              auto const approach_i = static_cast<Real_i>(splitApproach);
+              dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach_i * localdir, localdir,
+                                                      vecgeom::Max(step - approach_i, Real_i(0.)));
+              if (dist < Real_i(0.)) dist = Real_i(0.);
+              dist += approach_i;
+            }
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step) {
               dist               = Max(dist, Real_i(0.));
@@ -416,19 +592,23 @@ public:
   }
 
   /**
-   * Compute safety against primitive candidates stored in this BVH.
+   * Compute Safety for an identity-mapped BVH.
+   *
+   * This is the original direct traversal used by ordinary daughter and
+   * surface BVHs. Callers handling mapped split BVHs must select
+   * ComputeSplitSafety() instead.
+   *
    * @param[in] localpoint Point in the local coordinates of the root element.
-   * @param[in] safety Maximum safety. Elements further than this are not checked.
-   * @param[in] limit Do not call the primitive safety if farther than this value.
-   * @param[in] min_valid_safety Ignore primitive safeties below this value. The default keeps
-   *   negative SafetyToIn values, as needed by the solid model. The surface model requires this parameter to discard
-   *   wrong-side surface candidates.
-   * @returns Minimum between the accepted primitive safeties and input @p safety.
+   * @param[in] safety Maximum Safety. Elements farther than this are not checked.
+   * @param[in] limit Do not call primitive Safety when its box is farther than this value.
+   * @param[in] min_valid_safety Ignore primitive Safety values at or below this value. The default accepts every
+   *   finite value returned by the primitive.
+   * @return Minimum between accepted primitive Safety values and input @p safety.
    */
   template <typename Navigator>
-  VECCORE_ATT_HOST_DEVICE Precision ComputeSafety(Vector3D<Precision> localpoint, Precision safety,
-                                                  Precision limit            = InfinityLength<Precision>(),
-                                                  Precision min_valid_safety = -InfinityLength<Precision>()) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Precision
+  ComputeSafety(Vector3D<Precision> localpoint, Precision safety, Precision limit = InfinityLength<Precision>(),
+                Precision min_valid_safety = -InfinityLength<Precision>()) const
   {
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
     stack[0] = 0;
@@ -470,6 +650,168 @@ public:
         const bool traverseR = safetyR < safety;
 
         // The stack is LIFO, reducing the number of candidate checks
+        if (safetyR < safetyL) {
+          if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
+        } else {
+          if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
+        }
+      }
+    } while (ptr > stack);
+
+    return safety;
+  }
+
+  /**
+   * Compute Safety against mapped split-box candidates stored in this BVH.
+   *
+   * For split daughters, the minimum over the complete slab-box set is a
+   * conservative bound because those boxes collectively cover the solid. A
+   * split BVH may instead carry an original-daughter hierarchy when its build
+   * cost model predicts that hierarchy to be faster for Safety.
+   *
+   * @param[in] localpoint Point in the local coordinates of the root element.
+   * @param[in] safety Maximum Safety. Elements farther than this are not checked.
+   * @param[in] limit Do not call primitive Safety when its box is farther than this value.
+   * @param[in] min_valid_safety Ignore primitive Safety values at or below this value. The default accepts every
+   *   finite value returned by the primitive.
+   * @return Minimum between accepted primitive Safety values and input @p safety.
+   */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE Precision
+  ComputeSplitSafety(Vector3D<Precision> localpoint, Precision safety, Precision limit = InfinityLength<Precision>(),
+                     Precision min_valid_safety = -InfinityLength<Precision>()) const
+  {
+    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
+    auto const *nodes               = useDaughterHierarchy ? fDaughterNodes : fNodes;
+    auto const *nChild              = useDaughterHierarchy ? fDaughterNChild : fNChild;
+    auto const *offset              = useDaughterHierarchy ? fDaughterOffset : fOffset;
+    auto const *primId              = useDaughterHierarchy ? fDaughterPrimId : fPrimId;
+    auto const *aabbs               = useDaughterHierarchy ? fDaughterAABBs : fAABBs;
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+
+    do {
+      const unsigned int id = *--ptr;
+
+      // We can safely ignore nodes that are farther than the current safety
+      if (nodes[id].SafetySqr(localpoint) > safety * safety) continue;
+
+      if (nChild[id] >= 0) {
+        // Leaf node: nChild stores the number of primitive volumes/surfaces.
+        for (int i = 0; i < nChild[id]; ++i) {
+          const int boxId       = primId[offset[id] + i];
+          const int prim        = useDaughterHierarchy ? boxId : GetDaughterId(boxId);
+          const auto safetyLeaf = aabbs[boxId].Safety(localpoint);
+          if (safetyLeaf >= safety) continue;
+          // Don't check primitives if the safety is larger than the accuracy limit
+          if (safetyLeaf > limit) {
+            safety = safetyLeaf;
+            continue;
+          }
+          const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
+          if (dist > min_valid_safety && dist < safety) safety = dist;
+        }
+      } else {
+        // Inner BVH node. Leaf nodes have fNChild[id] >= 0; inner nodes use heap indexing.
+        const unsigned int childL = 2 * id + 1;
+        const unsigned int childR = 2 * id + 2;
+
+        // Safety to a child AABB is a lower bound for every primitive below that child.
+        // If it is already larger than the best safety, the whole subtree can be skipped.
+        const Real_t safetyL = nodes[childL].Safety(localpoint);
+        const Real_t safetyR = nodes[childR].Safety(localpoint);
+
+        const bool traverseL = safetyL < safety;
+        const bool traverseR = safetyR < safety;
+
+        // The stack is LIFO, reducing the number of candidate checks
+        if (safetyR < safetyL) {
+          if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
+        } else {
+          if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
+        }
+      }
+    } while (ptr > stack);
+
+    return safety;
+  }
+
+  /**
+   * Run the production Safety reduction while collecting traversal work.
+   *
+   * This diagnostic follows the hierarchy selected for production Safety and is not used by navigation. It uses the
+   * optional original-daughter hierarchy when present, otherwise the primary identity or split hierarchy.
+   *
+   * @param[in] localpoint Point in the local coordinates of the root element.
+   * @param[in] safety Initial maximum Safety.
+   * @param[in] limit Primitive accuracy limit.
+   * @param[in] min_valid_safety Lowest accepted primitive Safety.
+   * @param[out] visited_nodes Number of popped BVH nodes.
+   * @param[out] visited_leaves Number of leaf nodes whose contents were tested.
+   * @param[out] primitive_box_tests Number of primitive AABB Safety tests.
+   * @param[out] relevant_boxes Primitive boxes below the current Safety.
+   * @param[out] limit_shortcuts Relevant boxes resolved without a solid call because they exceed @p limit.
+   * @param[out] candidate_calls Daughter solid Safety calls.
+   * @param[out] cut_nodes Nodes pruned by their Safety lower bound.
+   * @return The same Safety reduction as the production Safety traversal.
+   */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyBenchmark(Vector3D<Precision> localpoint, Precision safety,
+                                                           Precision limit, Precision min_valid_safety,
+                                                           long &visited_nodes, long &visited_leaves,
+                                                           long &primitive_box_tests, long &relevant_boxes,
+                                                           long &limit_shortcuts, long &candidate_calls,
+                                                           long &cut_nodes) const
+  {
+    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
+    auto const *nodes               = useDaughterHierarchy ? fDaughterNodes : fNodes;
+    auto const *nChild              = useDaughterHierarchy ? fDaughterNChild : fNChild;
+    auto const *offset              = useDaughterHierarchy ? fDaughterOffset : fOffset;
+    auto const *primId              = useDaughterHierarchy ? fDaughterPrimId : fPrimId;
+    auto const *aabbs               = useDaughterHierarchy ? fDaughterAABBs : fAABBs;
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+
+    do {
+      const unsigned int id = *--ptr;
+      ++visited_nodes;
+      if (nodes[id].SafetySqr(localpoint) > safety * safety) {
+        ++cut_nodes;
+        continue;
+      }
+
+      if (nChild[id] >= 0) {
+        ++visited_leaves;
+        for (int i = 0; i < nChild[id]; ++i) {
+          ++primitive_box_tests;
+          const int boxId       = primId[offset[id] + i];
+          const int prim        = useDaughterHierarchy ? boxId : GetDaughterId(boxId);
+          const auto safetyLeaf = aabbs[boxId].Safety(localpoint);
+          if (safetyLeaf >= safety) continue;
+          ++relevant_boxes;
+          if (safetyLeaf > limit) {
+            safety = safetyLeaf;
+            ++limit_shortcuts;
+            continue;
+          }
+          ++candidate_calls;
+          const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
+          if (dist > min_valid_safety && dist < safety) safety = dist;
+        }
+      } else {
+        const unsigned int childL = 2 * id + 1;
+        const unsigned int childR = 2 * id + 2;
+        const Real_t safetyL      = nodes[childL].Safety(localpoint);
+        const Real_t safetyR      = nodes[childR].Safety(localpoint);
+        const bool traverseL      = safetyL < safety;
+        const bool traverseR      = safetyR < safety;
+
         if (safetyR < safetyL) {
           if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
@@ -653,8 +995,9 @@ public:
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
-          if (fAABBs[prim].Contains(localpoint)) {
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
+          if (fAABBs[boxId].Contains(localpoint)) {
             if (!Navigator::SkipItem(fRootId, prim, exclude_item_id) &&
                 Navigator::CandidateContains(fRootId, prim, localpoint, path)) {
               container_id = Navigator::ItemId(fRootId, prim);
@@ -695,8 +1038,9 @@ public:
 
       if (fNChild[id] >= 0) {
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
-          if (fAABBs[prim].Contains(localpoint)) {
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
+          if (fAABBs[boxId].Contains(localpoint)) {
             if (Navigator::SkipItem(fRootId, prim, exclude_item_id)) continue;
             auto inside = Navigator::CandidateInside(fRootId, prim, localpoint, daughterlocalpoint);
             if (inside != kOutside) {
@@ -749,9 +1093,10 @@ public:
       if (fNChild[id] >= 0) {
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
-          int prim = fPrimId[fOffset[id] + i];
+          int boxId = fPrimId[fOffset[id] + i];
+          int prim  = GetDaughterId(boxId);
           /* Check vecgeom::AABB first, then the element itself if needed */
-          if (fAABBs[prim].IntersectInvDir(localpoint, invlocaldir, step)) {
+          if (fAABBs[boxId].IntersectInvDir(localpoint, invlocaldir, step)) {
             const auto dist = Navigator::CandidateApproachSolid(fRootId, prim, localpoint, localdir);
             /* If distance to current child is smaller than current step, update step and hitcandidate */
             if (dist < step && !(dist <= 0.0 && Navigator::SkipItem(fRootId, prim, last_exited_id))) step = dist;
@@ -796,23 +1141,30 @@ public:
    * @param[in] last_exited_id Last exited element. This element is ignored when reporting intersections.
    * @param[out] hitcandidate_index Index of element for which closest intersection was found. -1 if no intersection
    * is found within the current step distance.
+   * @param[out] total_visited_children Number of primitive AABBs tested.
+   * @param[out] total_visited_leaves Number of leaf nodes visited.
+   * @param[out] total_cut_nodes Number of stacked nodes rejected when popped.
+   * @param[out] total_stacked_nodes Number of child nodes pushed onto the traversal stack.
+   * @param[out] total_intersected_children Optional number of primitive AABBs intersected by the ray.
+   * @param[out] total_candidate_calls Optional number of solid distance calls made after AABB filtering.
    */
   /*
    * This function is meant to be used for benchmarking of the BVH, and not for actual navigation. It gathers stats
    * on the traversal of the BVH tree
    */
   template <typename Navigator, typename Real_i>
-  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsBenchmark(const Vector3D<Real_i> &localpoint,
-                                                                   const Vector3D<Real_i> &localdir, Real_i &step,
-                                                                   long const last_exited_id, long &hitcandidate_index,
-                                                                   long &total_visited_children,
-                                                                   long &total_visited_leaves, long &total_cut_nodes,
-                                                                   long &total_stacked_nodes) const
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsBenchmark(
+      const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir, Real_i &step, long const last_exited_id,
+      long &hitcandidate_index, long &total_visited_children, long &total_visited_leaves, long &total_cut_nodes,
+      long &total_stacked_nodes, long *total_intersected_children = nullptr,
+      long *total_candidate_calls = nullptr) const
   {
     total_visited_children = 0;
     total_visited_leaves   = 0;
     total_cut_nodes        = 0; // Number of nodes put on the stack but skipped when visited due to being too far
     total_stacked_nodes    = 0; // Number of nodes put on the stack to visit
+    if (total_intersected_children) *total_intersected_children = 0;
+    if (total_candidate_calls) *total_candidate_calls = 0;
 
     unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
     stack[0] = 0;
@@ -833,7 +1185,7 @@ public:
       // If the current distance is shorter than the distance to the node we can safely ignore it
       Real_t min{vecgeom::InfinityLength<Real_t>()}, max{-vecgeom::InfinityLength<Real_t>()};
       fNodes[id].ComputeIntersectionInvDir(blocalpoint, binvdir, min, max);
-      if (!(min <= max && max >= 0.0 && min < step)) {
+      if (min > max || max < Real_t{0.} || min >= step) {
         total_cut_nodes++;
         continue;
       }
@@ -842,16 +1194,32 @@ public:
         total_visited_leaves++;
         /* For leaf nodes, loop over children */
         for (int i = 0; i < fNChild[id]; ++i) {
-          const int prim = fPrimId[fOffset[id] + i];
+          const int boxId = fPrimId[fOffset[id] + i];
+          const int prim  = GetDaughterId(boxId);
+          ++total_visited_children;
+          if (last_exited_id >= 0 && Navigator::SkipItem(fRootId, prim, last_exited_id)) continue;
           /* Check AABB first, then the element itself if needed */
-          Real_t approach;
-          if (fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) {
-            auto dist = Navigator::CandidateDistanceToIn(
-                fRootId, prim, localpoint + static_cast<Real_i>(approach) * localdir, localdir, step);
-            dist += static_cast<Real_i>(approach);
+          Real_t splitApproach{Real_t(0.)};
+          if (fAABBs[boxId].IntersectInvDirApproach(blocalpoint, binvdir, bstep, splitApproach)) {
+            if (total_intersected_children) ++*total_intersected_children;
+            Real_i dist;
+            if (!fBoxToDaughter) {
+              if (total_candidate_calls) ++*total_candidate_calls;
+              auto const approach_i = static_cast<Real_i>(splitApproach);
+              dist =
+                  Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach_i * localdir, localdir, step);
+              if (dist > Real_i(0.)) dist += approach_i;
+            } else {
+              if (total_candidate_calls) ++*total_candidate_calls;
+              auto const approach_i = static_cast<Real_i>(splitApproach);
+              dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach_i * localdir, localdir,
+                                                      vecgeom::Max(step - approach_i, Real_i(0.)));
+              if (dist < Real_i(0.)) dist = Real_i(0.);
+              dist += approach_i;
+            }
             /* If distance to current child is smaller than current step, update step and hitcandidate */
-            if (dist < step &&
-                !(dist <= vecgeom::kToleranceDist<Real_i> && Navigator::SkipItem(fRootId, prim, last_exited_id))) {
+            if (dist < step) {
+              dist               = Max(dist, Real_i(0.));
               step               = dist;
               bstep              = static_cast<Real_t>(dist);
               hitcandidate_index = prim;
@@ -877,15 +1245,156 @@ public:
          * This ensures step gets short as fast as possible so we can skip more nodes without checking.
          */
         if (tminR < tminL) {
-          if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
         } else {
-          if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
         }
 
         if (traverseR) total_stacked_nodes++;
         if (traverseL) total_stacked_nodes++;
+      }
+    } while (ptr > stack);
+  }
+
+  /**
+   * Estimate isotropic traversal work from the hierarchy's surface-area ratios.
+   *
+   * This benchmark/build diagnostic follows the active tree topology. Internal
+   * node area estimates node visits, leaf area estimates primitive-box tests,
+   * and primitive area estimates solid candidate calls. The values are
+   * dimensionless expected counts conditional on intersecting the root AABB.
+   *
+   * @param[out] node_visits Estimated visited nodes.
+   * @param[out] primitive_box_tests Estimated primitive AABB tests.
+   * @param[out] candidate_calls Estimated candidate solid calls.
+   */
+  void EstimateTraversalWork(double &node_visits, double &primitive_box_tests, double &candidate_calls) const
+  {
+    node_visits         = 0.;
+    primitive_box_tests = 0.;
+    candidate_calls     = 0.;
+
+    if (!fNodes || !fNChild || !fOffset || !fPrimId || !fAABBs) return;
+
+    const double rootArea = static_cast<double>(fNodes[0].SurfaceArea());
+    if (!(rootArea > 0.)) return;
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+    do {
+      const unsigned int id        = *--ptr;
+      const double nodeProbability = id == 0 ? 1. : static_cast<double>(fNodes[id].SurfaceArea()) / rootArea;
+      node_visits += nodeProbability;
+      if (fNChild[id] >= 0) {
+        primitive_box_tests += nodeProbability * fNChild[id];
+        for (int child = 0; child < fNChild[id]; ++child) {
+          const int boxId = fPrimId[fOffset[id] + child];
+          candidate_calls += static_cast<double>(fAABBs[boxId].SurfaceArea()) / rootArea;
+        }
+      } else {
+        *ptr++ = 2 * id + 1;
+        *ptr++ = 2 * id + 2;
+      }
+    } while (ptr > stack);
+  }
+
+  /**
+   * Estimate point-query work from the hierarchy's occupied-volume ratios.
+   *
+   * Unlike EstimateTraversalWork(), which uses surface area as an isotropic
+   * ray-intersection proxy, this estimate models the probability that a point
+   * lies inside a node or primitive AABB. It is the zero-reach limit of an
+   * AABB Safety query and deliberately avoids geometry or random sampling.
+   *
+   * @param[out] node_visits Estimated visited nodes.
+   * @param[out] primitive_box_tests Estimated primitive AABB tests.
+   * @param[out] candidate_calls Estimated daughter solid Safety calls.
+   */
+  void EstimatePointQueryWork(double &node_visits, double &primitive_box_tests, double &candidate_calls) const
+  {
+    node_visits         = 0.;
+    primitive_box_tests = 0.;
+    candidate_calls     = 0.;
+
+    if (!fNodes || !fNChild || !fOffset || !fPrimId || !fAABBs) return;
+
+    auto const volume = [](AABB<Real_t> const &box) {
+      auto const extent = box.Size();
+      return static_cast<double>(extent[0]) * static_cast<double>(extent[1]) * static_cast<double>(extent[2]);
+    };
+    const double rootVolume = volume(fNodes[0]);
+    if (!(rootVolume > 0.)) return;
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+    do {
+      const unsigned int id        = *--ptr;
+      const double nodeProbability = id == 0 ? 1. : volume(fNodes[id]) / rootVolume;
+      node_visits += nodeProbability;
+      if (fNChild[id] >= 0) {
+        primitive_box_tests += nodeProbability * fNChild[id];
+        for (int child = 0; child < fNChild[id]; ++child) {
+          const int boxId = fPrimId[fOffset[id] + child];
+          candidate_calls += volume(fAABBs[boxId]) / rootVolume;
+        }
+      } else {
+        *ptr++ = 2 * id + 1;
+        *ptr++ = 2 * id + 2;
+      }
+    } while (ptr > stack);
+  }
+
+  /**
+   * Estimate limited-Safety work for the hierarchy selected for production Safety.
+   *
+   * Surface-area ratios model node visits for boundary-biased transport points;
+   * occupied-volume ratios model primitive-box tests and solid calls. If this
+   * BVH carries an original-daughter Safety hierarchy, the estimate follows it
+   * instead of the primary split hierarchy.
+   *
+   * @param[out] node_visits Estimated visited nodes.
+   * @param[out] primitive_box_tests Estimated primitive AABB tests.
+   * @param[out] candidate_calls Estimated daughter solid Safety calls.
+   */
+  void EstimateSafetyWork(double &node_visits, double &primitive_box_tests, double &candidate_calls) const
+  {
+    node_visits         = 0.;
+    primitive_box_tests = 0.;
+    candidate_calls     = 0.;
+
+    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
+    auto const *nodes               = useDaughterHierarchy ? fDaughterNodes : fNodes;
+    auto const *nChild              = useDaughterHierarchy ? fDaughterNChild : fNChild;
+    auto const *offset              = useDaughterHierarchy ? fDaughterOffset : fOffset;
+    auto const *primId              = useDaughterHierarchy ? fDaughterPrimId : fPrimId;
+    auto const *aabbs               = useDaughterHierarchy ? fDaughterAABBs : fAABBs;
+    if (!nodes || !nChild || !offset || !primId || !aabbs) return;
+
+    auto const volume = [](AABB<Real_t> const &box) {
+      auto const extent = box.Size();
+      return static_cast<double>(extent[0]) * static_cast<double>(extent[1]) * static_cast<double>(extent[2]);
+    };
+    const double rootArea   = static_cast<double>(nodes[0].SurfaceArea());
+    const double rootVolume = volume(nodes[0]);
+    if (!(rootArea > 0.) || !(rootVolume > 0.)) return;
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+    do {
+      const unsigned int id = *--ptr;
+      node_visits += id == 0 ? 1. : static_cast<double>(nodes[id].SurfaceArea()) / rootArea;
+      if (nChild[id] >= 0) {
+        const double nodeOccupancy = id == 0 ? 1. : volume(nodes[id]) / rootVolume;
+        primitive_box_tests += nodeOccupancy * nChild[id];
+        for (int child = 0; child < nChild[id]; ++child) {
+          const int boxId = primId[offset[id] + child];
+          candidate_calls += volume(aabbs[boxId]) / rootVolume;
+        }
+      } else {
+        *ptr++ = 2 * id + 1;
+        *ptr++ = 2 * id + 2;
       }
     } while (ptr > stack);
   }

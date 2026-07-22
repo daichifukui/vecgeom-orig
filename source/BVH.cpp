@@ -17,6 +17,7 @@
 #include <numeric>
 #include <ostream>
 #include <stdexcept>
+#include <vector>
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -55,19 +56,74 @@ enum class BVH<Real_t>::ConstructionAlgorithm : unsigned int {
  * the original child number (i.e. the id stored in fPrimId, not by a node id of the tree itself).
  */
 template <typename Real_t>
-BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth) : fRootId(rootID)
+BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth)
+    : BVH(rootID, ptrAABB, nChild, nullptr, depth)
+{
+}
+
+template <typename Real_t>
+BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int depth)
+    : BVH(rootID, ptrAABB, nChild, boxToDaughter, 0, depth)
+{
+}
+
+template <typename Real_t>
+BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter,
+                 int depth)
+    : fRootId(rootID)
 {
   VECGEOM_VALIDATE(nChild > 0, << "Cannot construct BVH for volume with no children!");
 
-  fRootNChild = nChild;
+  if (boxToDaughter) {
+    // Every original daughter needs at least one primitive box. Enforce that
+    // bound before deriving allocation sizes from caller-provided ids.
+    VECGEOM_VALIDATE(nDaughter <= 0 || nDaughter <= nChild,
+                     << "Cannot construct BVH with more original daughters than primitive boxes!");
+
+    int mappedDaughters = 0;
+    for (int boxId = 0; boxId < nChild; ++boxId) {
+      int const daughterId = boxToDaughter[boxId];
+      VECGEOM_VALIDATE(daughterId >= 0, << "Cannot construct BVH with a negative daughter id!");
+      VECGEOM_VALIDATE(daughterId < nChild,
+                       << "Cannot construct BVH with a sparse daughter map: daughter id must be smaller than the "
+                          "primitive-box count!");
+      VECGEOM_VALIDATE(nDaughter <= 0 || daughterId < nDaughter,
+                       << "Cannot construct BVH with a daughter id outside the original daughter range!");
+      mappedDaughters = std::max(mappedDaughters, daughterId + 1);
+    }
+
+    if (nDaughter <= 0) nDaughter = mappedDaughters;
+    VECGEOM_VALIDATE(mappedDaughters <= nDaughter,
+                     << "Cannot construct BVH with a daughter id outside the configured daughter range!");
+
+    std::vector<bool> seen(nDaughter, false);
+    for (int boxId = 0; boxId < nChild; ++boxId) {
+      int const daughterId = boxToDaughter[boxId];
+      seen[daughterId]     = true;
+    }
+    VECGEOM_VALIDATE(std::all_of(seen.begin(), seen.end(), [](bool value) { return value; }),
+                     << "Cannot construct BVH when a daughter has no mapped primitive box!");
+  }
+
+  // `nChild` counts BVH primitive boxes. With split AABBs it can be larger than
+  // the number of original daughters, which is stored separately for lookup
+  // and optional original-daughter Safety traversal.
+  fRootNChild    = nChild;
+  fRootNDaughter = boxToDaughter ? nDaughter : 0;
 
   fAABBs = new AABB<Real_t>[nChild];
   for (int i = 0; i < nChild; ++i)
     fAABBs[i] = AABB<Real_t>(ptrAABB[2 * i], ptrAABB[2 * i + 1]);
 
-  /* Initialize map of primitive ids (i.e. child volume ids) as {0, 1, 2, ...}. */
+  /* Initialize map of primitive ids (i.e. bounding-box ids) as {0, 1, 2, ...}. */
   fPrimId = new int[nChild];
   std::iota(fPrimId, fPrimId + nChild, 0);
+
+  if (boxToDaughter) {
+    // Omit this array for the identity mapping used by unsplit BVHs.
+    fBoxToDaughter = new int[nChild];
+    std::copy(boxToDaughter, boxToDaughter + nChild, fBoxToDaughter);
+  }
 
   /*
    * If depth = 0, choose depth dynamically based on the number of child volumes, up to the fixed
@@ -94,17 +150,54 @@ BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int depth
 }
 
 template <typename Real_t>
+void BVH<Real_t>::AdoptOriginalSafetyHierarchy(BVH<Real_t> &source)
+{
+  VECGEOM_VALIDATE(fBoxToDaughter && !fDaughterAABBs && !fDaughterNodes && fRootNDaughter > 0,
+                   << "Original Safety hierarchy requires a mapped split BVH");
+  VECGEOM_VALIDATE(source.fRootId == fRootId && source.fRootNChild == fRootNDaughter &&
+                       source.fBoxToDaughter == nullptr && source.fDaughterAABBs == nullptr,
+                   << "Original Safety hierarchy does not match the split BVH daughters");
+
+  // Transfer all original-daughter hierarchy arrays as one ownership unit.
+  fDaughterAABBs     = source.fAABBs;
+  fDaughterDepth     = source.fDepth;
+  fDaughterPrimId    = source.fPrimId;
+  fDaughterOffset    = source.fOffset;
+  fDaughterNChild    = source.fNChild;
+  fDaughterNodes     = source.fNodes;
+  source.fAABBs      = nullptr;
+  source.fPrimId     = nullptr;
+  source.fOffset     = nullptr;
+  source.fNChild     = nullptr;
+  source.fNodes      = nullptr;
+  source.fRootNChild = 0;
+  source.fDepth      = 0;
+}
+
+template <typename Real_t>
 BVH<Real_t>::BVH(LogicalVolume const &vol, Vector3D<Precision> *ptrAABB, int nChild, int depth)
-    : BVH(vol.id(), ptrAABB, nChild, depth)
+    : BVH(vol.id(), ptrAABB, nChild, nullptr, depth)
+{
+}
+
+template <typename Real_t>
+BVH<Real_t>::BVH(LogicalVolume const &vol, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter,
+                 int depth)
+    : BVH(vol.id(), ptrAABB, nChild, boxToDaughter, static_cast<int>(vol.GetDaughters().size()), depth)
 {
 }
 
 #ifdef VECGEOM_ENABLE_CUDA
 template <typename Real_t>
-VECCORE_ATT_DEVICE BVH<Real_t>::BVH(LogicalVolume const *volume, int depth, int *dPrimId, AABB<Real_t> *dAABBs,
-                                    int *dOffset, int *dNChild, AABB<Real_t> *dNodes)
-    : fRootId(volume->id()), fRootNChild(volume->GetDaughters().size()), fDepth(depth), fPrimId(dPrimId),
-      fOffset(dOffset), fNChild(dNChild), fNodes(dNodes), fAABBs(dAABBs)
+VECCORE_ATT_DEVICE BVH<Real_t>::BVH(LogicalVolume const *logicalVolume, int nChild, int nDaughter, int depth,
+                                    int *dPrimId, int *dBoxToDaughter, AABB<Real_t> *dAABBs,
+                                    AABB<Real_t> *dDaughterAABBs, int *dOffset, int *dNChild, AABB<Real_t> *dNodes,
+                                    int daughterDepth, int *dDaughterPrimId, int *dDaughterOffset, int *dDaughterNChild,
+                                    AABB<Real_t> *dDaughterNodes)
+    : fRootId((*logicalVolume).id()), fRootNChild(nChild), fRootNDaughter(nDaughter), fDepth(depth), fPrimId(dPrimId),
+      fBoxToDaughter(dBoxToDaughter), fOffset(dOffset), fNChild(dNChild), fNodes(dNodes), fAABBs(dAABBs),
+      fDaughterAABBs(dDaughterAABBs), fDaughterDepth(daughterDepth), fDaughterPrimId(dDaughterPrimId),
+      fDaughterOffset(dDaughterOffset), fDaughterNChild(dDaughterNChild), fDaughterNodes(dDaughterNodes)
 {
 }
 #endif
@@ -136,20 +229,57 @@ template <typename Real_t>
 DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
 {
   int *dPrimId;
+  int *dBoxToDaughter = nullptr;
   int *dOffset;
   int *dNChild;
+  int *dDaughterPrimId = nullptr;
+  int *dDaughterOffset = nullptr;
+  int *dDaughterNChild = nullptr;
   cuda::AABB<Real_t> *dAABBs;
+  cuda::AABB<Real_t> *dDaughterAABBs = nullptr;
+  cuda::AABB<Real_t> *dDaughterNodes = nullptr;
   cuda::AABB<Real_t> *dNodes;
 
   if (!addr) throw std::logic_error("Cannot copy BVH into a null pointer!");
 
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dPrimId, fRootNChild * sizeof(int)));
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dAABBs, fRootNChild * sizeof(AABB<Real_t>)));
+  if (fBoxToDaughter) VECGEOM_DEVICE_API_CALL(Malloc((void **)&dBoxToDaughter, fRootNChild * sizeof(int)));
+  if (fDaughterAABBs) {
+    VECGEOM_DEVICE_API_CALL(Malloc((void **)&dDaughterAABBs, fRootNDaughter * sizeof(AABB<Real_t>)));
+    if (fDaughterNodes) {
+      auto const daughterNodes = (2 << fDaughterDepth) - 1;
+      VECGEOM_DEVICE_API_CALL(Malloc((void **)&dDaughterPrimId, fRootNDaughter * sizeof(int)));
+      VECGEOM_DEVICE_API_CALL(Malloc((void **)&dDaughterOffset, daughterNodes * sizeof(int)));
+      VECGEOM_DEVICE_API_CALL(Malloc((void **)&dDaughterNChild, daughterNodes * sizeof(int)));
+      VECGEOM_DEVICE_API_CALL(Malloc((void **)&dDaughterNodes, daughterNodes * sizeof(AABB<Real_t>)));
+    }
+  }
 
   VECGEOM_DEVICE_API_CALL(Memcpy((void *)dPrimId, (void *)fPrimId, fRootNChild * sizeof(int),
                                  VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+  if (fBoxToDaughter)
+    VECGEOM_DEVICE_API_CALL(Memcpy((void *)dBoxToDaughter, (void *)fBoxToDaughter, fRootNChild * sizeof(int),
+                                   VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
   VECGEOM_DEVICE_API_CALL(Memcpy((void *)dAABBs, (void *)fAABBs, fRootNChild * sizeof(AABB<Real_t>),
                                  VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+  if (fDaughterAABBs) {
+    VECGEOM_DEVICE_API_CALL(Memcpy((void *)dDaughterAABBs, (void *)fDaughterAABBs,
+                                   fRootNDaughter * sizeof(AABB<Real_t>),
+                                   VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+    if (fDaughterNodes) {
+      auto const daughterNodes = (2 << fDaughterDepth) - 1;
+      VECGEOM_DEVICE_API_CALL(Memcpy((void *)dDaughterPrimId, (void *)fDaughterPrimId, fRootNDaughter * sizeof(int),
+                                     VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+      VECGEOM_DEVICE_API_CALL(Memcpy((void *)dDaughterOffset, (void *)fDaughterOffset, daughterNodes * sizeof(int),
+                                     VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+      VECGEOM_DEVICE_API_CALL(Memcpy((void *)dDaughterNChild, (void *)fDaughterNChild, daughterNodes * sizeof(int),
+                                     VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+      VECGEOM_DEVICE_API_CALL(Memcpy((void *)dDaughterNodes, (void *)fDaughterNodes,
+                                     daughterNodes * sizeof(AABB<Real_t>),
+                                     VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
+    }
+  }
 
   int nodes = (2 << fDepth) - 1;
 
@@ -175,7 +305,8 @@ DevicePtr<cuda::BVH<Real_t>> BVH<Real_t>::CopyToGpu(void *addr) const
 
   DevicePtr<cuda::BVH<Real_t>> dBVH(addr);
 
-  dBVH.Construct(dvolume, fDepth, dPrimId, dAABBs, dOffset, dNChild, dNodes);
+  dBVH.Construct(dvolume, fRootNChild, fRootNDaughter, fDepth, dPrimId, dBoxToDaughter, dAABBs, dDaughterAABBs, dOffset,
+                 dNChild, dNodes, fDaughterDepth, dDaughterPrimId, dDaughterOffset, dDaughterNChild, dDaughterNodes);
 
   return dBVH;
 }
@@ -187,6 +318,8 @@ void BVH<Real_t>::Clear()
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
   delete[] fPrimId;
   fPrimId = nullptr;
+  delete[] fBoxToDaughter;
+  fBoxToDaughter = nullptr;
   delete[] fOffset;
   fOffset = nullptr;
   delete[] fNChild;
@@ -195,6 +328,18 @@ void BVH<Real_t>::Clear()
   fNodes = nullptr;
   delete[] fAABBs;
   fAABBs = nullptr;
+  delete[] fDaughterAABBs;
+  fDaughterAABBs = nullptr;
+  delete[] fDaughterPrimId;
+  fDaughterPrimId = nullptr;
+  delete[] fDaughterOffset;
+  fDaughterOffset = nullptr;
+  delete[] fDaughterNChild;
+  fDaughterNChild = nullptr;
+  delete[] fDaughterNodes;
+  fDaughterNodes = nullptr;
+  fDaughterDepth = 0;
+  fRootNDaughter = 0;
 #endif
 }
 
@@ -316,8 +461,9 @@ int *surfaceAreaHeuristic(const AABB<Real_t> *primitiveBoxes, int *begin, int *e
     const auto centroidA   = primitiveBoxes[a].Center();
     const auto centroidB   = primitiveBoxes[b].Center();
     constexpr double shift = 0.01;
-    return less3D(centroidA + shift * (centroidA - primitiveBoxes[a].Min()),
-                  centroidB + shift * (centroidB - primitiveBoxes[b].Min()), currentSortAxis);
+    const auto shiftedA    = centroidA + shift * (centroidA - primitiveBoxes[a].Min());
+    const auto shiftedB    = centroidB + shift * (centroidB - primitiveBoxes[b].Min());
+    return less3D(shiftedA, shiftedB, currentSortAxis);
   };
 
   for (int axis = 0; axis <= 2; ++axis) {
@@ -414,11 +560,15 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
 #ifdef VECCORE_CUDA
 namespace cxx {
 
-template void DevicePtr<cuda::BVH<float>>::Construct(cuda::LogicalVolume const *, int, int *, cuda::AABB<float> *,
-                                                     int *, int *, cuda::AABB<float> *) const;
+template void DevicePtr<cuda::BVH<float>>::Construct(cuda::LogicalVolume const *, int, int, int, int *, int *,
+                                                     cuda::AABB<float> *, cuda::AABB<float> *, int *, int *,
+                                                     cuda::AABB<float> *, int, int *, int *, int *,
+                                                     cuda::AABB<float> *) const;
 
-template void DevicePtr<cuda::BVH<double>>::Construct(cuda::LogicalVolume const *, int, int *, cuda::AABB<double> *,
-                                                      int *, int *, cuda::AABB<double> *) const;
+template void DevicePtr<cuda::BVH<double>>::Construct(cuda::LogicalVolume const *, int, int, int, int *, int *,
+                                                      cuda::AABB<double> *, cuda::AABB<double> *, int *, int *,
+                                                      cuda::AABB<double> *, int, int *, int *, int *,
+                                                      cuda::AABB<double> *) const;
 } // namespace cxx
 #endif
 
