@@ -95,6 +95,7 @@ use of VecGeom by their consumers.
 - [Pre-commit](https://pre-commit.com) is used to format changes while committing. Run `pre-commit install --install-hooks` before beginning development.
 
 ## Documentation
+- [Release notes](docs/Release/ReleaseNotes.v2.1.1.md)
 - [Doxygen reference guide](https://lcgapp-services.cern.ch/spi-jenkins/job/VecGeom-Doxygen/doxygen/)
 - [BVH daughter AABB subdivision](docs/aabb_subdivision.md)
 
