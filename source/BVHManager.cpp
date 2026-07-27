@@ -249,7 +249,7 @@ void LoadSubdivisionEnvironment()
     if (ParseSubdivisionMode(vecgeom::getenv(kSubdivisionModeEnv), mode)) gSubdivisionConfig.mode = mode;
   }
   if (!gSubdivisionMaxMExplicit) {
-    auto const &maxM = vecgeom::getenv(kSubdivisionMaxMEnv);
+    auto const maxM = vecgeom::getenv(kSubdivisionMaxMEnv);
     if (!maxM.empty()) gSubdivisionMaxM = std::atoi(maxM.c_str());
   }
 }
@@ -258,7 +258,7 @@ void LoadSubdivisionRecipeEnvironment()
 {
   if (gSubdivisionRecipeExplicit) return;
 
-  auto const &fileName = vecgeom::getenv(kSubdivisionRecipeEnv);
+  auto const fileName = vecgeom::getenv(kSubdivisionRecipeEnv);
   if (fileName == gSubdivisionRecipeEnvironmentFile) return;
   gSubdivisionRecipeCreateFile.clear();
   gLoadedRecipe.reset();

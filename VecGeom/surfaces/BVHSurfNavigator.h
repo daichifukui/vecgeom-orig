@@ -87,7 +87,7 @@ public:
     // Check if we intersect the unplaced and the distance
     Real_t intersect_distance{0};
     bool surfhit{false};
-    Real_t safety;
+    Real_t safety{vecgeom::InfinityLength<Real_t>()};
     intersect_distance =
         DistanceToLocalFS(localpoint, localdir, lv_index, surfdata, *framed_surface, exiting, surfhit, safety);
     if (surfhit && (intersect_distance > -vecgeom::kToleranceStrict<Real_t> ||
