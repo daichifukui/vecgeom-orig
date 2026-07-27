@@ -107,7 +107,7 @@ def buildAndTest() {
         source /cvmfs/sft.cern.ch/lcg/contrib/cuda/12.4/x86_64-el9/setup.sh
     fi
     source /cvmfs/sft.cern.ch/lcg/views/${EXTERNALS}/${PLATFORM}/setup.sh
-    env | sort | sed 's/:/:?     /g' | tr '?' '\n'
+    env | grep -E '^(BACKEND|BUILDTYPE|EXTERNALS|LABEL|MODE|OPTION|PLATFORM)=' | sort | sed 's/:/:?     /g' | tr '?' '\n'
     ctest -VV -S vecgeom/jenkins/vecgeom-cbuild.cmake,$MODE
     ctest -V --output-on-failure -S vecgeom/jenkins/vecgeom-ctest.cmake,$MODE
   """
