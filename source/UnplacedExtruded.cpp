@@ -534,7 +534,14 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
   VECGEOM_VALIDATE(runtime.fNFacets > 0 && runtime.fFacets != nullptr && runtime.fBVH != nullptr,
                    << "Attempted to copy UnplacedExtruded without initialized tessellated runtime data");
 
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+  // IndexedBVH needs no LogicalVolume lookup and must not borrow the navigation dBVH symbol used by
+  // AllocateDeviceBVHBuffer; give the single facet BVH its own device slot. sizeof the host (cxx)
+  // type: cuda::IndexedBVH is only forward-declared here, but both share layout.
+  auto gpu_bvh_ptr = AllocateOnGpu<cuda::IndexedBVH<float>>(sizeof(IndexedBVH<float>));
+#else
   auto gpu_bvh_ptr = cuda::AllocateDeviceBVHBuffer<float>(1);
+#endif
   runtime.fBVH->CopyToGpu(gpu_bvh_ptr);
 
   size_t nfacets      = runtime.fNFacets;
@@ -630,10 +637,18 @@ namespace cxx {
 
 template size_t DevicePtr<cuda::UnplacedExtruded>::SizeOf();
 template void DevicePtr<cuda::UnplacedExtruded>::Construct() const;
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *,
+                                                           bool) const;
+template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *, bool,
+                                                           Precision *, cuda::XtruSection *, size_t,
+                                                           cuda::TessellatedSection<Precision> **, size_t, bool) const;
+#else
 template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, BVH<float> *, bool) const;
 template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, BVH<float> *, bool,
                                                            Precision *, cuda::XtruSection *, size_t,
                                                            cuda::TessellatedSection<Precision> **, size_t, bool) const;
+#endif
 template void DevicePtr<cuda::UnplacedExtruded>::Construct(int, Precision *, Precision *, Precision, Precision,
                                                            bool) const;
 
