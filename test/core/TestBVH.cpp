@@ -1,6 +1,8 @@
 #include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
 #include "VecGeom/base/PriorityQueue.h"
 #include "VecGeom/management/ABBoxManager.h"
+#include <algorithm>
 #include <memory>
 #undef NDEBUG
 #include "VecGeom/base/Assert.h"
@@ -48,8 +50,8 @@ struct SignedSafetyNavigator {
 // performs that test itself. The result is therefore identical for both modes, and a single set of
 // expectations applies. (Here the "primitive" is the axis-aligned box itself, so its precise
 // intersection is just the AABB distance.)
-template <bool check_leaf_bb = true>
-void QueryStructure(BVH<float> const &bvh)
+template <bool check_leaf_bb = true, typename BVH_t>
+void QueryStructure(BVH_t const &bvh)
 {
   // testing the looper + correct intersection by calculating
   // the sum of all box ids intersected
@@ -87,7 +89,7 @@ void QueryStructure(BVH<float> const &bvh)
 
     checkhitsum = 0;
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
+    bvh.template Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(c == checkhitsum); // checks that all boxes have been hit
   }
 
@@ -99,7 +101,7 @@ void QueryStructure(BVH<float> const &bvh)
     checkhitsum  = 0;
     min_distance = 1.E20;
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
+    bvh.template Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(c == checkhitsum); // checks that all boxes have been hit
   }
 
@@ -113,7 +115,7 @@ void QueryStructure(BVH<float> const &bvh)
     checkhitsum  = 0;
     min_distance = check;
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
+    bvh.template Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(0 == checkhitsum);
     VECGEOM_ASSERT(std::abs(check - min_distance) < 1.E-4);
   }
@@ -128,7 +130,7 @@ void QueryStructure(BVH<float> const &bvh)
     min_distance         = 1.E20;
     float check_distance = 100.f - 4.f; // 4 is the half length of a box
     // intersect ray with the BVH structure and use hook
-    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
+    bvh.template Intersect<check_leaf_bb>(qpos, qdir, 1E20, userhook);
     VECGEOM_ASSERT(1 == checkhitsum); // should hit exactly the first box (index 0 + 1)
     VECGEOM_ASSERT(std::abs(check_distance - min_distance) < 1E-2);
   }
@@ -150,7 +152,7 @@ void QueryStructure(BVH<float> const &bvh)
     };
 
     checkhitsum = 0;
-    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1E20, pruning_userhook);
+    bvh.template Intersect<check_leaf_bb>(qpos, qdir, 1E20, pruning_userhook);
     VECGEOM_ASSERT(checkhitsum <= c); // should hit less leafes
   }
 
@@ -169,8 +171,28 @@ void QueryStructure(BVH<float> const &bvh)
     };
 
     checkhitsum = 0;
-    bvh.Intersect<check_leaf_bb>(qpos, qdir, 1., pruning_userhook);
+    bvh.template Intersect<check_leaf_bb>(qpos, qdir, 1., pruning_userhook);
     VECGEOM_ASSERT(checkhitsum == 0); // should not have hit anything because step_max bound
+  }
+}
+
+// PointQuery is the nearest-primitive query the tessellated solid uses for its safeties. Ground
+// truth from the known layout: box i spans [i*10-4, i*10+4] x [-4,4] x [-4,4].
+void QueryPointSafety(IndexedBVH<float> const &bvh, int N)
+{
+  auto axisGap   = [](double lo, double hi, double v) { return std::max(0., std::max(lo - v, v - hi)); };
+  auto safetySqr = [&](Vector3D<Precision> p) {
+    return bvh.PointQuery<false>(p, [&](BVHPointQueryContext<float> &ctx) {
+      const double dx = axisGap(ctx.primID * 10.0 - 4.0, ctx.primID * 10.0 + 4.0, p.x());
+      const double dy = axisGap(-4.0, 4.0, p.y());
+      const double dz = axisGap(-4.0, 4.0, p.z());
+      ctx.safetySqr   = std::min(ctx.safetySqr, static_cast<float>(dx * dx + dy * dy + dz * dz));
+    });
+  };
+  for (int k = 0; k < N; k += N / 4 + 1) {
+    VECGEOM_ASSERT(safetySqr(Vector3D<Precision>(k * 10.0, 0., 0.)) == Precision(0)); // inside box k
+    // 100 units above the centre of box k in y: gap = 100 - 4 = 96, squared 9216.
+    VECGEOM_ASSERT(std::abs(safetySqr(Vector3D<Precision>(k * 10.0, 100., 0.)) - Precision(9216)) < 1E-2);
   }
 }
 
@@ -230,9 +252,15 @@ int main()
 {
   // test for various numbers of aligned boxes
   for (int i = 4; i < 1000; i += 6) {
-    auto structure = CreateBVHStructure(MakeABBoxes_linear(i), i);
+    auto boxes     = MakeABBoxes_linear(i);
+    auto structure = CreateBVHStructure(boxes, i);
     QueryStructure<true>(*structure);  // BVH checks leaf bounding boxes, fills ctx.tnear
     QueryStructure<false>(*structure); // BVH skips leaf bb test; hook does the precise test itself
+    // The same expectations must hold for IndexedBVH, which only differs in tree layout.
+    IndexedBVH<float> indexed(0, boxes, i);
+    QueryStructure<true>(indexed);
+    QueryStructure<false>(indexed);
+    QueryPointSafety(indexed, i);
     delete structure;
   }
 

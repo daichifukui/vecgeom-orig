@@ -713,6 +713,7 @@ set(VECGEOM_COMMON_SRCS
   source/HybridManager2.cpp
   source/FlatVoxelManager.cpp
   source/BVH.cpp
+  source/IndexedBVH.cpp
   source/BVHManager.cpp
 
   source/NavigationSpecializer.cpp

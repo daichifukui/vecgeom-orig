@@ -1,0 +1,531 @@
+/// \file IndexedBVH.h
+/// \brief BVH over a set of primitive AABBs, using explicit child indices.
+///
+/// Unlike @c BVH (base/BVH.h), which stores a fixed-depth complete binary tree as an implicit heap
+/// (children of node `id` at `2*id+1`/`2*id+2`), nodes here carry an explicit child index. Children
+/// are still allocated as a contiguous pair, so traversal remains `first`/`first+1`, but the tree may
+/// be unbalanced and only grows as deep as the data requires -- the layout needed for high-quality
+/// builders (surface area heuristic (SAH) sweep, reinsertion optimization) that do not produce
+/// complete trees.
+///
+/// Intended to eventually supersede @c BVH; both currently coexist behind build-time switches.
+///
+/// Started June 2026 by Sandro Wenzel (sandro.wenzel@cern.ch) and Tristan Wenzel
+/// (tristan.wenzel@cern.ch).
+
+#ifndef VECGEOM_BASE_INDEXEDBVH_H_
+#define VECGEOM_BASE_INDEXEDBVH_H_
+
+#include "VecGeom/base/AABB.h"
+#include "VecGeom/base/Assert.h"
+#include "VecGeom/base/BVH.h" // reuse BVHIntersectContext<Real_t> / BVHPointQueryContext<Real_t>
+#include "VecGeom/base/Config.h"
+#include "VecGeom/base/Cuda.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+#include <vector>
+
+namespace vecgeom {
+namespace cuda {
+template <typename Real_t>
+class IndexedBVH;
+template <typename Real_t>
+struct IndexedBVHNode;
+} // namespace cuda
+VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, IndexedBVH, typename);
+VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, IndexedBVHNode, typename);
+inline namespace VECGEOM_IMPL_NAMESPACE {
+
+/**
+ * A single IndexedBVH node, exposed as @c IndexedBVH::Node. Kept top-level (like @c cuda::AABB in BVH)
+ * so that @c cuda::IndexedBVHNode<Real_t>* can be named in host code, where @c cuda::IndexedBVH is only
+ * forward-declared and its nested types are therefore unnameable.
+ *
+ * Leaf (@c count > 0): @c first indexes this leaf's first primitive in @c fPrimId. Inner (@c count == 0):
+ * its children are the contiguous node pair @c first, @c first + 1.
+ */
+template <typename Real_t>
+struct IndexedBVHNode {
+  /// Bounds as [min_x, max_x, min_y, max_y, min_z, max_z], so IntersectOctant can pick the near/far
+  /// corner per axis with a plain indexed load instead of a runtime select (madmann91 bvh::v2 layout).
+  Real_t bounds[6];
+  int first{0};
+  int count{0};
+
+  VECCORE_ATT_HOST_DEVICE
+  bool IsLeaf() const { return count > 0; }
+
+  VECCORE_ATT_HOST_DEVICE
+  AABB<Real_t> Bounds() const
+  {
+    return AABB<Real_t>(Vector3D<Real_t>(bounds[0], bounds[2], bounds[4]),
+                        Vector3D<Real_t>(bounds[1], bounds[3], bounds[5]));
+  }
+
+  VECCORE_ATT_HOST
+  void SetBounds(const AABB<Real_t> &b)
+  {
+    const auto lo = b.Min();
+    const auto hi = b.Max();
+    bounds[0]     = lo[0];
+    bounds[1]     = hi[0];
+    bounds[2]     = lo[1];
+    bounds[3]     = hi[1];
+    bounds[4]     = lo[2];
+    bounds[5]     = hi[2];
+  }
+};
+
+/**
+ * @brief BVH over a set of primitive AABBs, built on the host with a cost-based sweep SAH.
+ * @details Per-primitive AABBs are retained (indexed by primitive id), so @c Intersect can prefilter
+ * each primitive by its own box (@c check_leaf_bb, on by default). Callers whose leaf hook already
+ * performs an exact geometric test may pass @c check_leaf_bb=false.
+ */
+template <typename Real_t>
+class IndexedBVH {
+public:
+  /** Maximum depth of the tree. Bounds the fixed traversal stacks. */
+  static constexpr int BVH_MAX_DEPTH = 32;
+
+  using Node = IndexedBVHNode<Real_t>;
+
+  /**
+   * SAH cost model (Wald-style c_trav + c_isect * ...). @c kCostIntersect sits above the textbook 1:1
+   * ratio, and @c kMaxLeafSize is kept small, because the per-primitive leaf test of the main client
+   * (a facet Distance() with epsilon/parity bookkeeping) is far more expensive than an AABB test.
+   * Both bias the builder towards more, smaller leaves. Starting points for tuning, not derived constants.
+   */
+  static constexpr Real_t kCostTraversal = Real_t(1.0);
+  static constexpr Real_t kCostIntersect = Real_t(3.0);
+  static constexpr int kMaxLeafSize      = 4;
+
+  IndexedBVH() = default;
+
+  /**
+   * Constructor.
+   * @param rootId Id of the volume/solid this BVH was built for (opaque to this class).
+   * @param ptrAABB Array of @p nChild (min,max) corner pairs, one per primitive.
+   * @param nChild Number of primitives.
+   */
+  VECCORE_ATT_HOST
+  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild) : fRootId(rootId), fNPrim(nChild)
+  {
+    VECGEOM_VALIDATE(nChild > 0, << "Cannot construct IndexedBVH for a volume with no primitives!");
+
+    fPrimId = new int[nChild];
+    std::iota(fPrimId, fPrimId + nChild, 0);
+
+    // Per-primitive AABBs indexed by primitive id, same role as BVH::fAABBs. Corners are rounded
+    // outward when narrowing Precision -> Real_t, so a float BVH over double geometry stays conservative.
+    fAABBs = new AABB<Real_t>[nChild];
+    for (int i = 0; i < nChild; ++i) {
+      Vector3D<Real_t> lo(RoundOutward<true>(ptrAABB[2 * i].x()), RoundOutward<true>(ptrAABB[2 * i].y()),
+                          RoundOutward<true>(ptrAABB[2 * i].z()));
+      Vector3D<Real_t> hi(RoundOutward<false>(ptrAABB[2 * i + 1].x()), RoundOutward<false>(ptrAABB[2 * i + 1].y()),
+                          RoundOutward<false>(ptrAABB[2 * i + 1].z()));
+      fAABBs[i] = AABB<Real_t>(lo, hi);
+    }
+
+    // A binary tree with at most nChild leaves has at most 2 * nChild - 1 nodes.
+    fNodes  = new Node[std::max(1, 2 * nChild - 1)];
+    fNNodes = 1;
+    BuildNode(0, 0, fAABBs, fPrimId, fPrimId + nChild);
+  }
+
+#ifdef VECGEOM_ENABLE_CUDA
+  /**
+   * Constructor for GPU residency, adopting (without owning) device buffers produced by CopyToGpu();
+   * they belong to the surrounding CUDA allocation. Mirrors the device constructor of @c BVH.
+   */
+  VECCORE_ATT_HOST_DEVICE
+  IndexedBVH(int rootId, int nPrim, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs)
+      : fRootId(rootId), fNPrim(nPrim), fNNodes(nNodes), fNodes(nodes), fPrimId(primId), fAABBs(aabbs)
+  {
+  }
+#endif
+
+#ifdef VECGEOM_CUDA_INTERFACE
+  /** Copy nodes, primitive ids and per-primitive AABBs to the device and construct an instance at
+   * @p addr. Unlike BVH::CopyToGpu, this needs no LogicalVolume lookup. */
+  DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
+#endif
+
+  /// Mirror the two BVH accessors the shared tests use.
+  int GetRootNChild() const { return fNPrim; }
+  const AABB<Real_t> *GetAABBs() const { return fAABBs; }
+
+  ~IndexedBVH() { Clear(); }
+
+  VECCORE_ATT_HOST
+  void Clear()
+  {
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+    delete[] fNodes;
+    fNodes = nullptr;
+    delete[] fPrimId;
+    fPrimId = nullptr;
+    delete[] fAABBs;
+    fAABBs = nullptr;
+#endif
+  }
+
+  /*
+   * Intersect() walks the tree with a ray, calling @p intersect_hook for the primitives of every leaf
+   * crossed within the current step; the hook may shrink ctx.step_max to prune, or return true to stop.
+   * Semantics match BVH::Intersect(), including check_leaf_bb (see the class doc).
+   */
+  template <bool check_leaf_bb = true, typename Real_i, typename leaf_function>
+  VECCORE_ATT_HOST_DEVICE void Intersect(const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir,
+                                         Real_i step, leaf_function &&intersect_hook) const
+  {
+    unsigned int stack[BVH_MAX_DEPTH];
+    int sp = 0;
+
+    Vector3D<Real_t> binvdir(static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[0]),
+                             static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[1]),
+                             static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[2]));
+    Vector3D<Real_t> blocalpoint(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+    Real_t bstep = static_cast<Real_t>(step);
+
+    // 3 direction sign bits, fixed for the whole traversal: lets every node's near/far corner be
+    // picked directly (see IntersectOctant) instead of re-derived per node via min/max.
+    const unsigned int octant =
+        (binvdir[0] < Real_t(0.) ? 1u : 0u) | (binvdir[1] < Real_t(0.) ? 2u : 0u) | (binvdir[2] < Real_t(0.) ? 4u : 0u);
+
+    BVHIntersectContext<Real_t> hitcontext{-1, 0, Real_t(0.), bstep};
+
+    Real_t tmin;
+    if (!IntersectOctant(fNodes[0].bounds, blocalpoint, binvdir, octant, bstep, tmin)) return;
+
+    unsigned int top = 0;
+    for (;;) {
+      while (!fNodes[top].IsLeaf()) {
+        const unsigned int childL = fNodes[top].first;
+        const unsigned int childR = childL + 1;
+
+        Real_t tminL, tminR;
+        const bool hitL = IntersectOctant(fNodes[childL].bounds, blocalpoint, binvdir, octant, bstep, tminL);
+        const bool hitR = IntersectOctant(fNodes[childR].bounds, blocalpoint, binvdir, octant, bstep, tminR);
+
+        if (hitL) {
+          // Descend into the closer child, defer the other: shrinks bstep as fast as possible.
+          unsigned int near = childL;
+          if (hitR) {
+            unsigned int far = childR;
+            if (tminR < tminL) {
+              near = childR;
+              far  = childL;
+            }
+            stack[sp++] = far;
+          }
+          top = near;
+        } else if (hitR) {
+          top = childR;
+        } else {
+          goto pop;
+        }
+      }
+
+      hitcontext.nLeafPrims = fNodes[top].count;
+      for (int i = 0; i < fNodes[top].count; ++i) {
+        const int prim = fPrimId[fNodes[top].first + i];
+        Real_t approach{Real_t(0.)};
+        if ((check_leaf_bb && fAABBs[prim].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) ||
+            !check_leaf_bb) {
+          hitcontext.primID   = prim;
+          hitcontext.step_max = bstep;
+          hitcontext.tnear    = approach;
+          if (intersect_hook(hitcontext)) break;
+          bstep = hitcontext.step_max; // set by the hook for pruning
+        }
+      }
+
+    pop:
+      if (sp == 0) return;
+      top = stack[--sp];
+    }
+  }
+
+  /*
+   * PointQuery() mirrors BVH::PointQuery(): returns a squared safety estimate against the primitives
+   * reachable from the root, calling @p primitive_hook for every primitive of every visited leaf,
+   * which may shrink ctx.safetySqr.
+   */
+  template <bool return_top_estimate, typename leaf_function>
+  VECCORE_ATT_HOST_DEVICE Precision PointQuery(Vector3D<Precision> localpoint, leaf_function &&primitive_hook,
+                                               Precision limit_sq = InfinityLength<Precision>()) const
+  {
+    struct StackItem {
+      unsigned int node;
+      Real_t safetySq;
+    };
+    StackItem stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+
+    Vector3D<Real_t> blocalpoint(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+
+    Real_t safetySqr = static_cast<Real_t>(limit_sq);
+
+    stack[0].node     = 0;
+    stack[0].safetySq = fNodes[0].Bounds().SafetySqr(blocalpoint);
+
+    if (return_top_estimate && stack[0].safetySq > 0.) return stack[0].safetySq;
+
+    do {
+      const auto top        = *--ptr;
+      const unsigned int id = top.node;
+      if (top.safetySq > safetySqr) continue;
+
+      if (fNodes[id].IsLeaf()) {
+        for (int i = 0; i < fNodes[id].count; ++i) {
+          const int prim = fPrimId[fNodes[id].first + i];
+          BVHPointQueryContext<Real_t> ctx{prim, fNodes[id].count, safetySqr};
+          primitive_hook(ctx);
+          safetySqr = vecCore::math::Min(safetySqr, ctx.safetySqr);
+        }
+      } else {
+        const unsigned int childL = fNodes[id].first;
+        const unsigned int childR = childL + 1;
+        const Real_t safetySqrL   = fNodes[childL].Bounds().SafetySqr(blocalpoint);
+        const Real_t safetySqrR   = fNodes[childR].Bounds().SafetySqr(blocalpoint);
+        bool traverseL            = safetySqrL < safetySqr;
+        bool traverseR            = safetySqrR < safetySqr;
+
+        if (return_top_estimate) {
+          constexpr float threshold = 0.1;
+          if (traverseL && safetySqrL > threshold) {
+            traverseL = false;
+            safetySqr = vecCore::math::Min(safetySqr, safetySqrL);
+          }
+          if (traverseR && safetySqrR > threshold) {
+            traverseR = false;
+            safetySqr = vecCore::math::Min(safetySqr, safetySqrR);
+          }
+        }
+        if (safetySqrR < safetySqrL) {
+          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
+          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
+        } else {
+          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
+          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
+        }
+      }
+    } while (ptr > stack);
+
+    return safetySqr;
+  }
+
+private:
+  int fRootId{0};
+  int fNPrim{0};
+  int fNNodes{0};
+  Node *fNodes{nullptr};
+  int *fPrimId{nullptr};
+  AABB<Real_t> *fAABBs{nullptr}; ///< Per-primitive AABBs, indexed by primitive id.
+
+  /**
+   * Ray-box test for a ray whose @p octant (bit i set when the ray travels towards -i) is known.
+   * Unlike AABB::ComputeIntersectionInvDir, the near/far corner per axis is selected directly from
+   * @p octant rather than re-derived from both corners at every node (madmann91 bvh::v2's
+   * Node::get_min_bounds/get_max_bounds). The valid interval [0, step] is folded into the entry/exit
+   * reduction, so the hit test collapses to a single comparison instead of three.
+   * @param[out] tmin Entry distance, clamped to >= 0; used by the caller for near/far child ordering.
+   * @return whether the ray crosses @p bounds within [0, step].
+   */
+  VECCORE_ATT_HOST_DEVICE
+  static bool IntersectOctant(const Real_t (&bounds)[6], const Vector3D<Real_t> &point, const Vector3D<Real_t> &invdir,
+                              unsigned int octant, Real_t step, Real_t &tmin)
+  {
+    // bit_i is 0/1 so 2*axis+bit_i / 2*axis+(1-bit_i) are plain indexed loads, no select per axis.
+    const unsigned int bit0 = octant & 1u;
+    const unsigned int bit1 = (octant >> 1) & 1u;
+    const unsigned int bit2 = (octant >> 2) & 1u;
+
+    const Real_t t0x = (bounds[bit0] - point[0]) * invdir[0];
+    const Real_t t1x = (bounds[1 - bit0] - point[0]) * invdir[0];
+    const Real_t t0y = (bounds[2 + bit1] - point[1]) * invdir[1];
+    const Real_t t1y = (bounds[3 - bit1] - point[1]) * invdir[1];
+    const Real_t t0z = (bounds[4 + bit2] - point[2]) * invdir[2];
+    const Real_t t1z = (bounds[5 - bit2] - point[2]) * invdir[2];
+
+    using vecCore::math::Max;
+    using vecCore::math::Min;
+    tmin = Max(Max(Max(t0x, t0y), t0z), Real_t(0.));
+    // Same outward bias on the exit t as AABB::ComputeIntersectionInvDir, for float-narrowing safety.
+    const Real_t tmax = Min(Min(Min(t1x, t1y), t1z) * (Real_t(1.) + vecgeom::kToleranceDist<Real_t>), step);
+    return tmin <= tmax;
+  }
+
+  /**
+   * Narrow @p v to @c Real_t rounding outward (down if @c isMin, up otherwise), so converting a double
+   * AABB corner to float can only grow the box, never shrink it. A no-op when the narrowing is exact.
+   */
+  template <bool isMin, typename From>
+  VECCORE_ATT_HOST static Real_t RoundOutward(From v)
+  {
+    Real_t r = static_cast<Real_t>(v);
+    if (isMin ? (static_cast<From>(r) > v) : (static_cast<From>(r) < v)) {
+      r = isMin ? std::nextafter(r, -std::numeric_limits<Real_t>::infinity())
+                : std::nextafter(r, std::numeric_limits<Real_t>::infinity());
+    }
+    return r;
+  }
+
+  /**
+   * Strict, stable 3D order along @p sortAxis, breaking ties on the other two axes so STL sorting
+   * algorithms never see "equal" elements.
+   */
+  template <typename T>
+  VECCORE_ATT_HOST static bool less3D(const T &left, const T &right, int sortAxis)
+  {
+    return left[sortAxis] < right[sortAxis] ||
+           (left[sortAxis] == right[sortAxis] && (left[(sortAxis + 1) % 3] < right[(sortAxis + 1) % 3] ||
+                                                  (left[(sortAxis + 1) % 3] == right[(sortAxis + 1) % 3] &&
+                                                   left[(sortAxis + 2) % 3] < right[(sortAxis + 2) % 3])));
+  }
+
+  /**
+   * Surface areas of the boxes enclosing the primitives left and right of each split position:
+   * @c [k].first covers [begin, begin+k), @c [k].second covers [begin+k, end).
+   * Ported from BVH.cpp::sweepSurfaceArea().
+   */
+  VECCORE_ATT_HOST
+  static std::vector<std::pair<double, double>> SweepSurfaceArea(AABB<Real_t> const *boxes, int const *begin,
+                                                                 int const *end)
+  {
+    if (begin >= end) return {};
+
+    std::vector<std::pair<double, double>> areas(std::distance(begin, end), {0., 0.});
+
+    AABB<Real_t> box{boxes[*begin]};
+    for (auto it = begin + 1; it < end; ++it) {
+      areas[it - begin].first = box.SurfaceArea();
+      box                     = AABB<Real_t>::Union(box, boxes[*it]);
+    }
+
+    AABB<Real_t> box2{boxes[*(end - 1)]};
+    for (auto it = end - 1; it >= begin; --it) {
+      box2                     = AABB<Real_t>::Union(box2, boxes[*it]);
+      areas[it - begin].second = box2.SurfaceArea();
+    }
+
+    return areas;
+  }
+
+  /**
+   * Cost-based sweep SAH split over all three axes, minimizing c_trav + c_isect * sum of
+   * child-probability * child-count. The baseline is the cost of not splitting at all, so a split is
+   * only reported if genuinely cheaper.
+   * @param[out] improves Whether a strictly cost-improving split was found.
+   * @return First element of the second group when @p improves, otherwise @p last.
+   */
+  VECCORE_ATT_HOST
+  static int *SweepSAHSplit(AABB<Real_t> const *boxes, int *first, int *last, Real_t nodeArea, bool &improves)
+  {
+    const auto n         = std::distance(first, last);
+    double bestCost      = double(n) * double(kCostIntersect); // baseline: a single leaf
+    int bestSplitAxis    = -1;
+    int bestSplitObject  = -1;
+    const double invArea = 1.0 / double(nodeArea);
+
+    int currentSortAxis = 0;
+    auto sorter         = [boxes, &currentSortAxis](int a, int b) {
+      const auto centroidA   = boxes[a].Center();
+      const auto centroidB   = boxes[b].Center();
+      constexpr double shift = 0.01;
+      return less3D(centroidA + shift * (centroidA - boxes[a].Min()), centroidB + shift * (centroidB - boxes[b].Min()),
+                    currentSortAxis);
+    };
+
+    for (int axis = 0; axis <= 2; ++axis) {
+      currentSortAxis = axis;
+      std::sort(first, last, sorter);
+
+      const std::vector<std::pair<double, double>> sweep = SweepSurfaceArea(boxes, first, last);
+
+      // k = number of elements in the left group; both groups must be non-empty.
+      for (int *splitObject = first + 1; splitObject < last; ++splitObject) {
+        const auto k      = std::distance(first, splitObject);
+        const double cost = double(kCostTraversal) + double(kCostIntersect) * (sweep[k].first * invArea * k +
+                                                                               sweep[k].second * invArea * (n - k));
+
+        if (cost < bestCost) {
+          bestCost        = cost;
+          bestSplitAxis   = axis;
+          bestSplitObject = *splitObject;
+        }
+      }
+    }
+
+    improves = (bestSplitAxis != -1);
+    if (!improves) return last;
+
+    currentSortAxis = bestSplitAxis;
+    return std::partition(first, last, [sorter, bestSplitObject](int i) { return sorter(i, bestSplitObject); });
+  }
+
+  /**
+   * Median-centroid split along the longest axis of @p bounds, used as fallback when the leaf-size cap
+   * forces a split the cost model declines (e.g. coincident boxes). Strictly interior for n >= 2.
+   */
+  VECCORE_ATT_HOST
+  static int *MedianSplitLongestAxis(AABB<Real_t> const *boxes, int *first, int *last, AABB<Real_t> const &bounds)
+  {
+    const auto size = bounds.Size();
+    const int axis  = (size[0] > size[2]) ? (size[0] > size[1] ? 0 : 1) : (size[1] > size[2] ? 1 : 2);
+    int *mid        = first + std::distance(first, last) / 2;
+    std::nth_element(first, mid, last,
+                     [boxes, axis](int a, int b) { return less3D(boxes[a].Center(), boxes[b].Center(), axis); });
+    return mid;
+  }
+
+  /** Recursively initialize node @p id for the primitive range [first,last). */
+  VECCORE_ATT_HOST
+  void BuildNode(int id, int depth, AABB<Real_t> const *boxes, int *first, int *last)
+  {
+    Node &node  = fNodes[id];
+    const int n = static_cast<int>(std::distance(first, last));
+
+    AABB<Real_t> bbox = boxes[*first];
+    for (int *it = first + 1; it != last; ++it)
+      bbox = AABB<Real_t>::Union(bbox, boxes[*it]);
+    node.SetBounds(bbox);
+
+    auto makeLeaf = [&] {
+      node.first = static_cast<int>(first - fPrimId);
+      node.count = n;
+    };
+
+    if (n == 1 || depth >= BVH_MAX_DEPTH) return makeLeaf();
+
+    const Real_t nodeArea = bbox.SurfaceArea();
+    bool improves         = false;
+    int *pivot            = (nodeArea > Real_t(0.)) ? SweepSAHSplit(boxes, first, last, nodeArea, improves) : last;
+
+    if (!improves) {
+      if (n <= kMaxLeafSize) return makeLeaf();
+      // The leaf-size cap still forces a split: fall back to a median split.
+      pivot = MedianSplitLongestAxis(boxes, first, last, bbox);
+      // Truly degenerate (all primitives coincide): accept an oversized leaf rather than loop forever.
+      if (pivot == first || pivot == last) return makeLeaf();
+    }
+
+    const int childL = fNNodes++;
+    const int childR = fNNodes++;
+    node.first       = childL;
+    node.count       = 0;
+
+    BuildNode(childL, depth + 1, boxes, first, pivot);
+    BuildNode(childR, depth + 1, boxes, pivot, last);
+  }
+};
+
+} // namespace VECGEOM_IMPL_NAMESPACE
+} // namespace vecgeom
+
+#endif // VECGEOM_BASE_INDEXEDBVH_H_
