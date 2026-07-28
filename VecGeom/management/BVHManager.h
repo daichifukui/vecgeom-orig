@@ -7,6 +7,9 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/BVH.h"
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+#include "VecGeom/base/IndexedBVH.h"
+#endif
 #include "VecGeom/management/BVHSubdivisionOptions.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 
@@ -24,6 +27,18 @@ inline std::vector<BVH<Real_t> *> hBVH;
 #ifdef VECGEOM_ENABLE_CUDA
 template <typename Real_t>
 inline __device__ BVH<Real_t> *dBVH;
+#endif
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+// One IndexedBVH per logical-volume id, built in BVHManager::Init() from the same boxes as the BVH
+// set above (subdivided ones included, with the matching box -> daughter map). Replaces, rather than
+// complements, hBVH for the navigator.
+template <typename Real_t>
+inline std::vector<IndexedBVH<Real_t> *> hIndexedBVH;
+#ifdef VECGEOM_ENABLE_CUDA
+template <typename Real_t>
+inline __device__ IndexedBVH<Real_t> *dIndexedBVH;
+#endif
 #endif
 
 // Macro allowing downstream codes to use GetDeviceBVH
@@ -290,6 +305,19 @@ public:
     return hBVH<Real_t>[id];
 #endif
   }
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  /** Access the IndexedBVH for a logical-volume id (host or device side, mirrors GetBVH). */
+  VECCORE_ATT_HOST_DEVICE
+  static IndexedBVH<Real_t> const *GetIndexedBVH(int id)
+  {
+#ifdef VECCORE_CUDA_DEVICE_COMPILATION
+    return &cuda::dIndexedBVH<Real_t>[id];
+#else
+    return hIndexedBVH<Real_t>[id];
+#endif
+  }
+#endif
 
   VECCORE_ATT_HOST_DEVICE
   static BVH<Real_t> const *GetBVH(LogicalVolume const *v) { return GetBVH(v->id()); }

@@ -19,6 +19,19 @@ inline BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n)
   return ptr;
 }
 
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+// Mirror of the BVH buffer above, over the dIndexedBVH device symbol.
+template <typename Real_t>
+inline IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n)
+{
+  IndexedBVH<Real_t> *ptr = nullptr;
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&ptr, n * sizeof(IndexedBVH<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(MemcpyToSymbol(dIndexedBVH<Real_t>, &ptr, sizeof(ptr)));
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+  return ptr;
+}
+#endif
+
 template <typename Real_t>
 inline BVH<Real_t> *GetDeviceBVHBuffer()
 {
@@ -52,6 +65,11 @@ template BVH<double> *AllocateDeviceBVHBuffer<double>(size_t);
 
 template BVH<float> *GetDeviceBVHBuffer<float>();
 template BVH<double> *GetDeviceBVHBuffer<double>();
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template IndexedBVH<float> *AllocateDeviceIndexedBVHBuffer<float>(size_t);
+template IndexedBVH<double> *AllocateDeviceIndexedBVHBuffer<double>(size_t);
+#endif
 
 template void FreeDeviceBVHBuffer<float>();
 template void FreeDeviceBVHBuffer<double>();

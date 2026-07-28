@@ -40,6 +40,10 @@ template <typename Real_t>
 BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n);
 template <typename Real_t>
 BVH<Real_t> *GetDeviceBVHBuffer();
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template <typename Real_t>
+IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n);
+#endif
 void FreeDeviceBVHBuffer();
 
 } // namespace cuda
@@ -1194,6 +1198,17 @@ void CollectBVHProduct(BVHBoxProduct &boxProduct, BVHConstructionProduct &constr
   stats.hostAllocatedBytes += constructionProduct.allocatedBytes;
   assert(constructionProduct.bvh);
   nextBVHs[boxProduct.logicalVolume->id()] = std::move(constructionProduct.bvh);
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  // Build from the same boxes, carrying the box -> daughter map when the volume was subdivided.
+  const int id = boxProduct.logicalVolume->id();
+  delete hIndexedBVH<BVHBuildReal_t>[id];
+  hIndexedBVH<BVHBuildReal_t>[id] =
+      boxProduct.hasSubdivision ? new IndexedBVH<BVHBuildReal_t>(id, boxProduct.boxes.data(),
+                                                                 static_cast<int>(boxProduct.boxToDaughter.size()),
+                                                                 boxProduct.boxToDaughter.data())
+                                : new IndexedBVH<BVHBuildReal_t>(id, boxProduct.originalAABBs, boxProduct.nDaughters);
+#endif
 }
 
 void ReplacePublishedBVHs(BVHOwnerTable nextBVHs)
@@ -1462,6 +1477,9 @@ void BVHManager::Init()
   nextBuildStats.bvhConstructionElapsed = ElapsedSeconds(bvhConstructionStart);
   // There may be volumes not used in the hierarchy, so the maximum index may be larger.
   BVHOwnerTable nextBVHs(GeoManager::Instance().GetLogicalVolumesMap().size());
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  hIndexedBVH<BVHBuildReal_t>.resize(GeoManager::Instance().GetLogicalVolumesMap().size(), nullptr);
+#endif
   for (std::size_t index = 0; index < products.size(); ++index) {
     CollectBVHProduct(products[index], constructionProducts[index], nextBVHs, nextBuildStats);
   }
@@ -1491,6 +1509,9 @@ void BVHManager::Init()
 #else
   // There may be volumes not used in the hierarchy, so the maximum index may be larger.
   hBVH<Real_t>.resize(GeoManager::Instance().GetLogicalVolumesMap().size());
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  hIndexedBVH<Real_t>.resize(GeoManager::Instance().GetLogicalVolumesMap().size(), nullptr);
+#endif
   for (auto logical_volume : lvols) {
     int n{0};
     auto ptrAABB = ABBoxManager<Precision>::Instance().GetABBoxes(logical_volume, n);
@@ -1499,6 +1520,9 @@ void BVHManager::Init()
       continue;
     }
     hBVH<Real_t>[logical_volume->id()] = new BVH<Real_t>(*logical_volume, ptrAABB, n);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    hIndexedBVH<Real_t>[logical_volume->id()] = new IndexedBVH<Real_t>(logical_volume->id(), ptrAABB, n);
+#endif
   }
 #endif
 
@@ -1518,6 +1542,15 @@ cuda::BVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
   int n = hBVH<Real_t>.size();
 
   cuda::BVH<Real_t> *ptr = vecgeom::cuda::AllocateDeviceBVHBuffer<Real_t>(n);
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  // IndexedBVH::CopyToGpu allocates its own node/primId/AABB arrays; only the array of IndexedBVH
+  // objects themselves needs a buffer here.
+  cuda::IndexedBVH<Real_t> *ptrIdx = vecgeom::cuda::AllocateDeviceIndexedBVHBuffer<Real_t>(n);
+  for (int id = 0; id < n; ++id)
+    if (hIndexedBVH<Real_t>[id])
+      hIndexedBVH<Real_t>[id]->CopyToGpu(&reinterpret_cast<cxx::IndexedBVH<Real_t> *>(ptrIdx)[id]);
+#endif
 
   for (int id = 0; id < n; ++id) {
     auto *hostBVH = hBVH<Real_t>[id];

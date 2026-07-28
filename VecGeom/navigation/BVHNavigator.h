@@ -249,7 +249,6 @@ public:
     long vol_id     = -1;
 
     for (auto v = vol; v->GetDaughters().size() > 0;) {
-      auto bvh = vecgeom::BVHManager::GetBVH(v->GetLogicalVolume()->id());
 
       exclude_id = -1;
       if (exclude != nullptr) {
@@ -257,7 +256,7 @@ public:
       }
       vol_id = -1;
 
-      auto inside = bvh->LevelInside<BVHNavigator>(exclude_id, currentpoint, vol_id, daughterlocalpoint);
+      auto inside = BVHLevelInside(v->GetLogicalVolume()->id(), exclude_id, currentpoint, vol_id, daughterlocalpoint);
       if (inside == kOutside) break;
       if (inside == kSurface) path.SetBoundaryState(true);
 
@@ -342,9 +341,7 @@ public:
     long pvol_id    = -1;
 
     while (currentLogical->GetDaughters().size() > 0) {
-      auto *bvh = vecgeom::BVHManager::GetBVH(currentLogical->id());
-
-      auto inside = bvh->LevelInside<BVHNavigator>(exclude_id, currentpoint, pvol_id, daughterlocalpoint);
+      auto inside = BVHLevelInside(currentLogical->id(), exclude_id, currentpoint, pvol_id, daughterlocalpoint);
 
       if (inside == kOutside) break; // no containing daughter here
       if (inside == kSurface) path.SetBoundaryState(true);
@@ -366,6 +363,121 @@ public:
   }
 
 private:
+  // BVH access layer: the only places the navigator touches a BVH. Each has the legacy
+  // implementation (BVH<Real_t>'s Navigator-templated traversals) and, under
+  // VECGEOM_NAVIGATION_INDEXED_BVH, an equivalent built from the geometry-agnostic IndexedBVH
+  // primitives plus a closure holding the VecGeom semantics. The closure resolves the primitive-box
+  // id to a daughter id, which differs from the box id only when AABB subdivision is active.
+
+  /// Nearest daughter entered within @p step, ignoring @p last_exited_id. Mirrors
+  /// BVH::CheckDaughterIntersections.
+  VECCORE_ATT_HOST_DEVICE
+  static void BVHCheckDaughterIntersections(int lvid, Vector3D<Precision> const &localpoint,
+                                            Vector3D<Precision> const &localdir, Precision &step,
+                                            long const last_exited_id, long &hitcandidate_index)
+  {
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    auto const *bvh = BVHManager::GetIndexedBVH(lvid);
+    // check_leaf_bb=true: each box is tested and its approach distance handed over as ctx.tnear,
+    // as BVH::CheckDaughterIntersections does before calling DistanceToIn.
+    bvh->Intersect<true>(localpoint, localdir, step, [&](BVHIntersectContext<Real_t> &ctx) {
+      const int prim = bvh->GetDaughterId(ctx.primID);
+      if (last_exited_id >= 0 && SkipItem(lvid, prim, last_exited_id)) return false;
+      const Precision approach = static_cast<Precision>(ctx.tnear);
+      auto dist                = CandidateDistanceToIn(lvid, prim, localpoint + approach * localdir, localdir,
+                                                       static_cast<Precision>(ctx.step_max));
+      // Only compensate with the approach distance if the distance is positive (i.e. not a wrong-side error)
+      dist += (dist > 0.) * approach;
+      if (dist < static_cast<Precision>(ctx.step_max)) {
+        dist               = vecCore::math::Max(dist, Precision(0.));
+        ctx.step_max       = static_cast<Real_t>(dist); // prune the remaining search
+        step               = dist;
+        hitcandidate_index = prim;
+      }
+      return false; // never stop early: we want the global minimum
+    });
+#else
+    BVHManager::GetBVH(lvid)->CheckDaughterIntersections<BVHNavigator, Precision>(localpoint, localdir, step,
+                                                                                  last_exited_id, hitcandidate_index);
+#endif
+  }
+
+  /// Distance to the next daughter bounding box, cheaper than a full DistanceToIn. Mirrors
+  /// BVH::ApproachNextDaughter.
+  VECCORE_ATT_HOST_DEVICE
+  static void BVHApproachNextDaughter(int lvid, Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
+                                      Precision &step, long const last_exited_id)
+  {
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    auto const *bvh = BVHManager::GetIndexedBVH(lvid);
+    bvh->Intersect<true>(localpoint, localdir, step, [&](BVHIntersectContext<Real_t> &ctx) {
+      const int prim  = bvh->GetDaughterId(ctx.primID);
+      const auto dist = CandidateApproachSolid(lvid, prim, localpoint, localdir);
+      if (dist < static_cast<Precision>(ctx.step_max) && !(dist <= 0.0 && SkipItem(lvid, prim, last_exited_id))) {
+        ctx.step_max = static_cast<Real_t>(dist);
+        step         = dist;
+      }
+      return false;
+    });
+#else
+    BVHManager::GetBVH(lvid)->ApproachNextDaughter<BVHNavigator>(localpoint, localdir, step, last_exited_id);
+#endif
+  }
+
+  /// Isotropic safety to the closest daughter, i.e. min(@p safety, ...). Mirrors BVH::ComputeSafety.
+  VECCORE_ATT_HOST_DEVICE
+  static Precision BVHComputeSafety(int lvid, Vector3D<Precision> localpoint, Precision safety, Precision limit)
+  {
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    // @p limit is only an accuracy hint letting BVH::ComputeSafety return a box safety instead of
+    // the exact one; here every visited daughter is always evaluated exactly, so it is unused.
+    (void)limit;
+    auto const *bvh = BVHManager::GetIndexedBVH(lvid);
+    // The result is accumulated in Precision: ctx.safetySqr may be float and only prunes.
+    Precision result = safety;
+    bvh->PointQuery<false>(
+        localpoint,
+        [&](BVHPointQueryContext<Real_t> &ctx) {
+          const Precision d = CandidateSafetyToIn(lvid, bvh->GetDaughterId(ctx.primID), localpoint);
+          if (d < result) result = d;
+          const Real_t d2 = static_cast<Real_t>(d > 0. ? d * d : Precision(0.));
+          if (d2 < ctx.safetySqr) ctx.safetySqr = d2;
+        },
+        safety * safety); // node pruning cap, as in BVH::ComputeSafety
+    return result;
+#else
+    auto const *bvh = BVHManager::GetBVH(lvid);
+    if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
+      return bvh->ComputeSplitSafety<BVHNavigator>(localpoint, safety, limit);
+    }
+    return bvh->ComputeSafety<BVHNavigator>(localpoint, safety, limit);
+#endif
+  }
+
+  /// Daughter containing @p localpoint, excluding @p exclude_id; fills @p container_id (global
+  /// placed volume id) and @p daughterlocalpoint. Mirrors BVH::LevelInside.
+  VECCORE_ATT_HOST_DEVICE
+  static vecgeom::Inside_t BVHLevelInside(int lvid, long const exclude_id, Vector3D<Precision> const &localpoint,
+                                          long &container_id, Vector3D<Precision> &daughterlocalpoint)
+  {
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    auto const *bvh          = BVHManager::GetIndexedBVH(lvid);
+    vecgeom::Inside_t result = kOutside;
+    bvh->LocatePoint(localpoint, [&](int boxId) {
+      const int prim = bvh->GetDaughterId(boxId);
+      if (SkipItem(lvid, prim, exclude_id)) return false;
+      const auto inside = CandidateInside(lvid, prim, localpoint, daughterlocalpoint);
+      if (inside == kOutside) return false;
+      container_id = ItemId(lvid, prim);
+      result       = inside;
+      return true; // found the container: stop the descent
+    });
+    return result;
+#else
+    return BVHManager::GetBVH(lvid)->LevelInside<BVHNavigator>(exclude_id, localpoint, container_id,
+                                                               daughterlocalpoint);
+#endif
+  }
   // Computes a step in the current volume from the localpoint into localdir,
   // taking step_limit into account. If a volume is hit, the function calls
   // out_state.SetBoundaryState(true) and hitcandidate is set to the hit
@@ -401,16 +513,14 @@ private:
 
     // Now distance to children
     if (pvol->GetDaughters().size() > 0) {
-      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
-
       hitcandidate_index = -1;
       // id is an uint, however we use a long in order to be able to fit the full uint range, and -1 in case there is no
       // last exited volume in the navigation state.
       last_exited_id = -1;
       // if (last_exited != nullptr) last_exited_id = last_exited->id();
 
-      bvh->CheckDaughterIntersections<BVHNavigator, Precision>(localpoint, localdir, step, last_exited_id,
-                                                               hitcandidate_index);
+      BVHCheckDaughterIntersections(pvol->GetLogicalVolume()->id(), localpoint, localdir, step, last_exited_id,
+                                    hitcandidate_index);
 
       if (hitcandidate_index >= 0) {
         // A child was hit within the step_limit
@@ -444,14 +554,12 @@ private:
     // Daughter last_exited = in_state.GetLastExited();
 
     if (pvol->GetDaughters().size() > 0) {
-      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
-
       // id is an uint, however we use a long in order to be able to fit the full uint range, and -1 in case there is no
       // last exited volume in the navigation state.
       long last_exited_id = -1;
       // if (last_exited != nullptr) last_exited_id = last_exited->id();
 
-      bvh->ApproachNextDaughter<BVHNavigator>(localpoint, localdir, step, last_exited_id);
+      BVHApproachNextDaughter(pvol->GetLogicalVolume()->id(), localpoint, localdir, step, last_exited_id);
       // Make sure we don't "step" on next boundary
       step -= 10 * vecgeom::kTolerance;
     }
@@ -488,11 +596,7 @@ public:
     limit            = Min(safety, limit);
 
     if (safety > 0 && pvol->GetDaughters().size() > 0) {
-      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
-      if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
-        return bvh->ComputeSplitSafety<BVHNavigator>(localpoint, safety, limit);
-      }
-      safety = bvh->ComputeSafety<BVHNavigator>(localpoint, safety, limit);
+      safety = BVHComputeSafety(pvol->GetLogicalVolume()->id(), localpoint, safety, limit);
     }
 
     return safety;

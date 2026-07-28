@@ -110,9 +110,12 @@ public:
    * @param rootId Id of the volume/solid this BVH was built for (opaque to this class).
    * @param ptrAABB Array of @p nChild (min,max) corner pairs, one per primitive.
    * @param nChild Number of primitives.
+   * @param boxToDaughter Optional map from primitive-box id to the caller's item id, needed when
+   * several boxes describe one item (AABB subdivision). Null means the identity.
    */
   VECCORE_ATT_HOST
-  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild) : fRootId(rootId), fNPrim(nChild)
+  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter = nullptr)
+      : fRootId(rootId), fNPrim(nChild)
   {
     VECGEOM_VALIDATE(nChild > 0, << "Cannot construct IndexedBVH for a volume with no primitives!");
 
@@ -130,6 +133,11 @@ public:
       fAABBs[i] = AABB<Real_t>(lo, hi);
     }
 
+    if (boxToDaughter) {
+      fBoxToDaughter = new int[nChild];
+      std::copy(boxToDaughter, boxToDaughter + nChild, fBoxToDaughter);
+    }
+
     // A binary tree with at most nChild leaves has at most 2 * nChild - 1 nodes.
     fNodes  = new Node[std::max(1, 2 * nChild - 1)];
     fNNodes = 1;
@@ -142,8 +150,9 @@ public:
    * they belong to the surrounding CUDA allocation. Mirrors the device constructor of @c BVH.
    */
   VECCORE_ATT_HOST_DEVICE
-  IndexedBVH(int rootId, int nPrim, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs)
-      : fRootId(rootId), fNPrim(nPrim), fNNodes(nNodes), fNodes(nodes), fPrimId(primId), fAABBs(aabbs)
+  IndexedBVH(int rootId, int nPrim, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs, int *boxToDaughter)
+      : fRootId(rootId), fNPrim(nPrim), fNNodes(nNodes), fNodes(nodes), fPrimId(primId), fAABBs(aabbs),
+        fBoxToDaughter(boxToDaughter)
   {
   }
 #endif
@@ -153,6 +162,10 @@ public:
    * @p addr. Unlike BVH::CopyToGpu, this needs no LogicalVolume lookup. */
   DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
+
+  /// Resolve a primitive-box id to the caller's item id; the identity unless a map was supplied.
+  VECCORE_ATT_HOST_DEVICE
+  int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
 
   /// Mirror the two BVH accessors the shared tests use.
   int GetRootNChild() const { return fNPrim; }
@@ -170,6 +183,8 @@ public:
     fPrimId = nullptr;
     delete[] fAABBs;
     fAABBs = nullptr;
+    delete[] fBoxToDaughter;
+    fBoxToDaughter = nullptr;
 #endif
   }
 
@@ -320,6 +335,57 @@ public:
     return safetySqr;
   }
 
+  /*
+   * LocatePoint() is the generic, leaf-hook form of BVH::LevelInside/LevelLocate: it descends every
+   * node containing @p localpoint and calls @p primitive_hook for each primitive of a visited leaf
+   * whose own AABB contains the point (when check_leaf_bb). The hook returns true for "this is the
+   * container", which stops the descent; LocatePoint then returns true, else false.
+   *
+   * IndexedBVH stays geometry-agnostic: the exact containment test lives in the hook. Since a point
+   * may lie in several overlapping boxes, both children are visited when both contain it.
+   */
+  template <bool check_leaf_bb = true, typename leaf_function>
+  VECCORE_ATT_HOST_DEVICE bool LocatePoint(Vector3D<Precision> localpoint, leaf_function &&primitive_hook) const
+  {
+    unsigned int stack[BVH_MAX_DEPTH];
+    int sp = 0;
+
+    Vector3D<Real_t> blocalpoint(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+
+    if (!fNodes[0].Bounds().Contains(blocalpoint)) return false;
+
+    unsigned int top = 0;
+    for (;;) {
+      while (!fNodes[top].IsLeaf()) {
+        const unsigned int childL = fNodes[top].first;
+        const unsigned int childR = childL + 1;
+        const bool inL            = fNodes[childL].Bounds().Contains(blocalpoint);
+        const bool inR            = fNodes[childR].Bounds().Contains(blocalpoint);
+
+        if (inL) {
+          if (inR) stack[sp++] = childR;
+          top = childL;
+        } else if (inR) {
+          top = childR;
+        } else {
+          goto pop;
+        }
+      }
+
+      for (int i = 0; i < fNodes[top].count; ++i) {
+        const int prim = fPrimId[fNodes[top].first + i];
+        if (!check_leaf_bb || fAABBs[prim].Contains(blocalpoint)) {
+          if (primitive_hook(prim)) return true;
+        }
+      }
+
+    pop:
+      if (sp == 0) return false;
+      top = stack[--sp];
+    }
+  }
+
 private:
   int fRootId{0};
   int fNPrim{0};
@@ -327,6 +393,7 @@ private:
   Node *fNodes{nullptr};
   int *fPrimId{nullptr};
   AABB<Real_t> *fAABBs{nullptr}; ///< Per-primitive AABBs, indexed by primitive id.
+  int *fBoxToDaughter{nullptr};  ///< Optional primitive-box id -> caller item id; null means identity.
 
   /**
    * Ray-box test for a ray whose @p octant (bit i set when the ray travels towards -i) is known.
