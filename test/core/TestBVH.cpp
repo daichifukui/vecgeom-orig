@@ -1,7 +1,10 @@
 #include "VecGeom/base/BVH.h"
 #include "VecGeom/base/PriorityQueue.h"
 #include "VecGeom/management/ABBoxManager.h"
+#include <algorithm>
+#include <array>
 #include <memory>
+#include <vector>
 #undef NDEBUG
 #include "VecGeom/base/Assert.h"
 #include <iostream>
@@ -38,6 +41,126 @@ struct SignedSafetyNavigator {
     return index == 0 ? Precision(-2.) : Precision(3.);
   }
 };
+
+namespace {
+
+std::vector<int> gVisitedPrimitives;
+std::array<bool, 10> gNearPrimitive;
+std::array<Precision, 10> gApproachDistance;
+
+struct TraversalOrderNavigator {
+  static Precision CandidateSafetyToIn(int, int index, Vector3D<Precision>)
+  {
+    gVisitedPrimitives.push_back(index);
+    return gNearPrimitive[index] ? gApproachDistance[index] : Precision(1000.);
+  }
+
+  static Precision CandidateApproachSolid(int, int index, Vector3D<Precision>, Vector3D<Precision>)
+  {
+    gVisitedPrimitives.push_back(index);
+    return gApproachDistance[index];
+  }
+
+  static bool SkipItem(int, int, long) { return false; }
+};
+
+std::unique_ptr<BVH<float>> MakeTraversalOrderBVH()
+{
+  constexpr int kPrimitiveCount = 10;
+  auto *corners                 = new BoxCorner_t[2 * kPrimitiveCount];
+  for (int prim = 0; prim < kPrimitiveCount; ++prim) {
+    const Precision xmin    = prim < 5 ? Precision(10 + 2 * prim) : Precision(100 + 2 * (prim - 5));
+    corners[2 * prim]       = {xmin, -1., -1.};
+    corners[2 * prim + 1]   = {xmin + 1., 1., 1.};
+    gApproachDistance[prim] = xmin;
+    gNearPrimitive[prim]    = false;
+  }
+
+  // Ten primitives force the root to be internal. Depth one makes its two
+  // children leaves, which keeps this ordering test independent of deeper
+  // construction details.
+  auto structure = std::make_unique<BVH<float>>(0, corners, kPrimitiveCount, 1);
+  delete[] corners;
+
+  Vector3D<Precision> point(0., 0., 0.);
+  const auto *nodes  = structure->GetNodes();
+  const auto *counts = structure->GetNChild();
+  const auto *offset = structure->GetOffset();
+  const auto *ids    = structure->GetPrimId();
+  const int nearNode = nodes[1].SafetySqr(point) < nodes[2].SafetySqr(point) ? 1 : 2;
+  VECGEOM_ASSERT(counts[0] < 0);
+  VECGEOM_ASSERT(counts[nearNode] > 0);
+  for (int i = 0; i < counts[nearNode]; ++i)
+    gNearPrimitive[ids[offset[nearNode] + i]] = true;
+
+  return structure;
+}
+
+void AssertOnlyNearPrimitivesVisited()
+{
+  VECGEOM_ASSERT(!gVisitedPrimitives.empty());
+  VECGEOM_ASSERT(gNearPrimitive[gVisitedPrimitives.front()]);
+  VECGEOM_ASSERT(
+      std::all_of(gVisitedPrimitives.begin(), gVisitedPrimitives.end(), [](int prim) { return gNearPrimitive[prim]; }));
+}
+
+void TestSafetyTraversalOrder()
+{
+  auto structure = MakeTraversalOrderBVH();
+  Vector3D<Precision> point(0., 0., 0.);
+
+  gVisitedPrimitives.clear();
+  auto safety = structure->ComputeSafety<TraversalOrderNavigator>(point, Precision(2000.));
+  VECGEOM_ASSERT(std::abs(safety - Precision(10.)) < Precision(1.e-6));
+  AssertOnlyNearPrimitivesVisited();
+
+  gVisitedPrimitives.clear();
+  safety = structure->ComputeSplitSafety<TraversalOrderNavigator>(point, Precision(2000.));
+  VECGEOM_ASSERT(std::abs(safety - Precision(10.)) < Precision(1.e-6));
+  AssertOnlyNearPrimitivesVisited();
+
+  long visitedNodes = 0, visitedLeaves = 0, primitiveBoxTests = 0, relevantBoxes = 0, limitShortcuts = 0,
+       candidateCalls = 0, cutNodes = 0;
+  gVisitedPrimitives.clear();
+  safety = structure->ComputeSafetyBenchmark<TraversalOrderNavigator>(
+      point, Precision(2000.), vecgeom::InfinityLength<Precision>(), -vecgeom::InfinityLength<Precision>(),
+      visitedNodes, visitedLeaves, primitiveBoxTests, relevantBoxes, limitShortcuts, candidateCalls, cutNodes);
+  VECGEOM_ASSERT(std::abs(safety - Precision(10.)) < Precision(1.e-6));
+  VECGEOM_ASSERT(candidateCalls == static_cast<long>(gVisitedPrimitives.size()));
+  VECGEOM_ASSERT(cutNodes > 0);
+  AssertOnlyNearPrimitivesVisited();
+}
+
+void TestPointQueryTraversalOrder()
+{
+  auto structure = MakeTraversalOrderBVH();
+  Vector3D<Precision> point(0., 0., 0.);
+
+  gVisitedPrimitives.clear();
+  auto hook = [](BVHPointQueryContext<float> &ctx) {
+    gVisitedPrimitives.push_back(ctx.primID);
+    const auto distance = static_cast<float>(gApproachDistance[ctx.primID]);
+    if (gNearPrimitive[ctx.primID]) ctx.safetySqr = distance * distance;
+  };
+  const auto safetySqr = structure->PointQuery<false>(point, hook);
+  VECGEOM_ASSERT(std::abs(safetySqr - Precision(100.)) < Precision(1.e-6));
+  AssertOnlyNearPrimitivesVisited();
+}
+
+void TestApproachTraversalOrder()
+{
+  auto structure = MakeTraversalOrderBVH();
+  Vector3D<Precision> point(0., 0., 0.);
+  Vector3D<Precision> direction(1., 0., 0.);
+  Precision step = vecgeom::InfinityLength<Precision>();
+
+  gVisitedPrimitives.clear();
+  structure->ApproachNextDaughter<TraversalOrderNavigator>(point, direction, step, -1);
+  VECGEOM_ASSERT(std::abs(step - Precision(10.)) < Precision(1.e-6));
+  AssertOnlyNearPrimitivesVisited();
+}
+
+} // namespace
 
 // Exercises BVH::Intersect with both code paths, selected by the check_leaf_bb template parameter:
 //  - check_leaf_bb == true  : the BVH rejects leaf primitives whose bounding box is not crossed
@@ -239,6 +362,9 @@ int main()
   TestPriorityQueue();
   TestSafetyContracts();
   TestApproachStepLimit();
+  TestSafetyTraversalOrder();
+  TestPointQueryTraversalOrder();
+  TestApproachTraversalOrder();
 
   std::cout << "test passed\n";
   return 0;
