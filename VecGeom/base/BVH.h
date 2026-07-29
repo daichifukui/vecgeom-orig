@@ -649,13 +649,14 @@ public:
         const bool traverseL = safetyL < safety;
         const bool traverseR = safetyR < safety;
 
-        // The stack is LIFO, reducing the number of candidate checks
+        // The stack is LIFO: push the farther child first so the closer child
+        // is visited next and can tighten safety before the sibling is popped.
         if (safetyR < safetyL) {
-          if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
         } else {
-          if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
         }
       }
     } while (ptr > stack);
@@ -727,13 +728,14 @@ public:
         const bool traverseL = safetyL < safety;
         const bool traverseR = safetyR < safety;
 
-        // The stack is LIFO, reducing the number of candidate checks
+        // The stack is LIFO: push the farther child first so the closer child
+        // is visited next and can tighten safety before the sibling is popped.
         if (safetyR < safetyL) {
-          if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
         } else {
-          if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
         }
       }
     } while (ptr > stack);
@@ -813,11 +815,11 @@ public:
         const bool traverseR      = safetyR < safety;
 
         if (safetyR < safetyL) {
-          if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
         } else {
-          if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
         }
       }
     } while (ptr > stack);
@@ -897,12 +899,14 @@ public:
             safetySqr = Min(safetySqr, safetySqrR);
           }
         }
+
+        // The stack is LIFO, so push the farther child first.
         if (safetySqrR < safetySqrL) {
-          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
           if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
+          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
         } else {
-          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
           if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
+          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
         }
       }
     } while (ptr > stack);
@@ -1121,11 +1125,11 @@ public:
          * This ensures step gets short as fast as possible so we can skip more nodes without checking.
          */
         if (tminR < tminL) {
-          if (traverseR) *ptr++ = childR;
           if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
         } else {
-          if (traverseL) *ptr++ = childL;
           if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
         }
       }
     } while (ptr > stack);
