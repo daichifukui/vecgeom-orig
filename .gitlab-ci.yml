@@ -124,6 +124,27 @@ NOSURF_NAVINDEX_ROOT_GDML:
        # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
      - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
 
+# same as NOSURF_NAVINDEX_ROOT_GDML, but also builds the IndexedBVH tessellated/navigation paths (both
+# off by default, so no other job exercises this code)
+NOSURF_NAVINDEX_ROOT_GDML_INDEXEDBVH:
+   tags:
+     - cvmfs
+   image: cern/alma9-base
+   stage: build
+   before_script:
+     - dnf install -y epel-release
+     - yum install -y environment-modules libX11 cmake
+     - yum install -y unzip autoconf automake make gcc git harfbuzz-icu xerces-c-devel
+     - *fetch_canonical_tags
+     - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
+     - export VC_PATH=/cvmfs/alice.cern.ch/el9-x86_64/Packages/Vc/1.4.1-13
+     - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
+   script:
+     - mkdir build && cd build
+     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVECGEOM_USE_SURF=OFF -DVECGEOM_NAV="index" -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON -DVECGEOM_NAVIGATION_INDEXED_BVH=ON -DVECGEOM_TESSELLATED_INDEXED_BVH=ON
+       # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
+     - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
+
 # build for USING_NAVINDEX=ON and VECGEOM_GDML=ON (using the cvmfs ALICE software stack: TODO: convert to project/sft...)
 SURF_NAVINDEX_ROOT_GDML_BENCH_COVERAGE:
    tags:

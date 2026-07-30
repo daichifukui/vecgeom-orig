@@ -10,6 +10,7 @@
 #define BVH_NAVIGATOR_H
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/base/IndexedBVH.h"
 #include "VecGeom/base/Math.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/navigation/NavigationState.h"
@@ -192,6 +193,52 @@ public:
     return hitcandidate_index;
   }
 
+  /// IndexedBVH counterpart of BVHCheckDaughterIntersections, taking the tree explicitly instead of
+  /// looking it up in BVHManager by @p lvid. BVHCheckDaughterIntersections() is the thin BVHManager-backed
+  /// wrapper used during real navigation; this is the actual check, public so it can also be driven
+  /// directly with a hand-built IndexedBVH (e.g. BVHSubdivisionNavigationReproducer.cpp).
+  // Templated on the tree's own storage precision (BVHReal_t), distinct from BVHNavigator's
+  // configured Real_t: production calls pass the configured navigation IndexedBVH<Real_t>, but the
+  // regression test drives this directly with an IndexedBVH<float> regardless of that configuration.
+  template <typename BVHReal_t>
+  VECCORE_ATT_HOST_DEVICE static void IndexedBVHCheckDaughterIntersections(
+      vecgeom::IndexedBVH<BVHReal_t> const &bvh, int lvid, Vector3D<Precision> const &localpoint,
+      Vector3D<Precision> const &localdir, Precision &step, long const last_exited_id, long &hitcandidate_index)
+  {
+    // check_leaf_bb=true: each box is tested and its approach distance handed over as ctx.tnear,
+    // as BVH::CheckDaughterIntersections does before calling DistanceToIn.
+    const bool mapped = bvh.HasDaughterMap();
+    bvh.template Intersect<true>(localpoint, localdir, step, [&](BVHIntersectContext<BVHReal_t> &ctx) {
+      const int prim = bvh.GetDaughterId(ctx.primID);
+      if (last_exited_id >= 0 && SkipItem(lvid, prim, last_exited_id)) return false;
+      const Precision approach = static_cast<Precision>(ctx.tnear);
+      const Precision step_max = static_cast<Precision>(ctx.step_max);
+      Precision dist;
+      if (!mapped) {
+        // Unsplit box: a negative result means the shifted point missed on the wrong side; leave it
+        // negative so it never wins against a real candidate.
+        dist = CandidateDistanceToIn(lvid, prim, localpoint + approach * localdir, localdir, step_max);
+        if (dist > Precision(0.)) dist += approach;
+      } else {
+        // Split/overlapping box mapping to the same daughter: a later box may approach through an
+        // earlier part of the daughter, so a wrong-side negative here does not mean "no hit" -- it means
+        // the shifted point is already inside. Clamp to zero and restore the approach distance so this
+        // slab still yields a valid upper bound and cannot spuriously prune a farther, correct slab.
+        dist = CandidateDistanceToIn(lvid, prim, localpoint + approach * localdir, localdir,
+                                     vecCore::math::Max(step_max - approach, Precision(0.)));
+        if (dist < Precision(0.)) dist = Precision(0.);
+        dist += approach;
+      }
+      if (dist < step_max) {
+        dist               = vecCore::math::Max(dist, Precision(0.));
+        ctx.step_max       = static_cast<BVHReal_t>(dist); // prune the remaining search
+        step               = dist;
+        hitcandidate_index = prim;
+      }
+      return false; // never stop early: we want the global minimum
+    });
+  }
+
   /*
    * @param[in] aLVIndex Global index of a LogicalVolume
    * @param[in] index Index within the list of daughters of the specified LogicalVolume
@@ -368,6 +415,8 @@ private:
   // VECGEOM_NAVIGATION_INDEXED_BVH, an equivalent built from the geometry-agnostic IndexedBVH
   // primitives plus a closure holding the VecGeom semantics. The closure resolves the primitive-box
   // id to a daughter id, which differs from the box id only when AABB subdivision is active.
+  // IndexedBVHCheckDaughterIntersections() itself is public (see above): it takes the IndexedBVH
+  // explicitly, so this dispatcher is just the BVHManager lookup for the real navigation path.
 
   /// Nearest daughter entered within @p step, ignoring @p last_exited_id. Mirrors
   /// BVH::CheckDaughterIntersections.
@@ -377,25 +426,8 @@ private:
                                             long const last_exited_id, long &hitcandidate_index)
   {
 #ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-    auto const *bvh = BVHManager::GetIndexedBVH(lvid);
-    // check_leaf_bb=true: each box is tested and its approach distance handed over as ctx.tnear,
-    // as BVH::CheckDaughterIntersections does before calling DistanceToIn.
-    bvh->Intersect<true>(localpoint, localdir, step, [&](BVHIntersectContext<Real_t> &ctx) {
-      const int prim = bvh->GetDaughterId(ctx.primID);
-      if (last_exited_id >= 0 && SkipItem(lvid, prim, last_exited_id)) return false;
-      const Precision approach = static_cast<Precision>(ctx.tnear);
-      auto dist                = CandidateDistanceToIn(lvid, prim, localpoint + approach * localdir, localdir,
-                                                       static_cast<Precision>(ctx.step_max));
-      // Only compensate with the approach distance if the distance is positive (i.e. not a wrong-side error)
-      dist += (dist > 0.) * approach;
-      if (dist < static_cast<Precision>(ctx.step_max)) {
-        dist               = vecCore::math::Max(dist, Precision(0.));
-        ctx.step_max       = static_cast<Real_t>(dist); // prune the remaining search
-        step               = dist;
-        hitcandidate_index = prim;
-      }
-      return false; // never stop early: we want the global minimum
-    });
+    IndexedBVHCheckDaughterIntersections(*BVHManager::GetIndexedBVH(lvid), lvid, localpoint, localdir, step,
+                                         last_exited_id, hitcandidate_index);
 #else
     BVHManager::GetBVH(lvid)->CheckDaughterIntersections<BVHNavigator, Precision>(localpoint, localdir, step,
                                                                                   last_exited_id, hitcandidate_index);

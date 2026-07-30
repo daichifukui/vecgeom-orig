@@ -1,6 +1,8 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
+#include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/utilities/AABBSubdivider.h"
@@ -80,6 +82,18 @@ QueryResult Query(BVH<float> const &bvh, VPlacedVolume const *daughter, Vector3D
   return result;
 }
 
+// IndexedBVH counterpart of Query(): same boxes and daughter map, but through
+// BVHNavigator::IndexedBVHCheckDaughterIntersections(), the code path that had the mapped-box
+// zero-step bug (a later slab's wrong-side DistanceToIn pruning away the correct, farther slab).
+QueryResult QueryIndexed(IndexedBVH<float> const &bvh, int lvid, Vector3D<Precision> const &point,
+                         Vector3D<Precision> const &direction)
+{
+  QueryResult result;
+  result.step = kInfLength;
+  BVHNavigator::IndexedBVHCheckDaughterIntersections(bvh, lvid, point, direction, result.step, -1, result.hitCandidate);
+  return result;
+}
+
 std::vector<Vector3D<Precision>> MakeBoxBuffer(std::vector<SlabBox> const &slabs)
 {
   std::vector<Vector3D<Precision>> boxes;
@@ -113,6 +127,18 @@ int main()
 
   Transformation3D rotated(0., 0., 0., 0., 0., 45.);
   auto *skinnyPlaced = world.PlaceDaughter("rotated_skinny", &skinny, &rotated);
+
+  // Second daughter (index 1), used below only for the overlapping-mapped-box case: a plain
+  // axis-aligned box, simple enough that its wrong-side DistanceToIn behavior is easy to reason about.
+  UnplacedBox alignedBox(10., 10., 10.); // spans [-10, 10] in x/y/z
+  LogicalVolume aligned("aligned", &alignedBox);
+  Transformation3D identity(0., 0., 0.);
+  auto *alignedPlaced = world.PlaceDaughter("aligned_box", &aligned, &identity);
+
+  // BVHNavigator::CandidateDistanceToIn (used by QueryIndexed below) resolves daughters through
+  // GeoManager's compacted id -> volume arrays, which only get built by CloseGeometry().
+  GeoManager::Instance().SetWorld(world.Place());
+  GeoManager::Instance().CloseGeometry();
 
   auto &subdivider = AABBSubdivider::Instance();
   auto plainSlabs  = subdivider.Subdivide(skinnyPlaced, 1);
@@ -231,6 +257,42 @@ int main()
   if (!selectiveDistanceWorks) {
     std::cerr << "Safety fallback changed split BVH Distance traversal\n";
     return EXIT_FAILURE;
+  }
+
+  // IndexedBVH mapped-box case: two overlapping boxes both mapping to alignedPlaced (daughter 1).
+  // Unlike the adjacent, non-overlapping slabs above, an overlapping later box's own approach point
+  // can land *inside* the real daughter, so DistanceToIn from there returns a genuine wrong-side
+  // negative rather than "no further hit". BVHCheckDaughterIntersections must treat that as a
+  // conservative upper bound (approach distance), not let it win outright as a spurious zero step.
+  {
+    Vector3D<Precision> box0min{-10., -10., -10.}, box0max{8., 10., 10.};
+    Vector3D<Precision> box1min{-8., -10., -10.}, box1max{10., 10., 10.};
+    const Vector3D<Precision> mappedPoint{20., 0., 0.};
+    const Vector3D<Precision> mappedDirection{-1., 0., 0.};
+    const Precision mappedDirectDistance = alignedPlaced->DistanceToIn(mappedPoint, mappedDirection, kInfLength);
+    for (bool box0First : {true, false}) {
+      Vector3D<Precision> aabbs[4];
+      if (box0First) {
+        aabbs[0] = box0min;
+        aabbs[1] = box0max;
+        aabbs[2] = box1min;
+        aabbs[3] = box1max;
+      } else {
+        aabbs[0] = box1min;
+        aabbs[1] = box1max;
+        aabbs[2] = box0min;
+        aabbs[3] = box0max;
+      }
+      int const boxToDaughter[2] = {1, 1};
+      IndexedBVH<float> mappedIndexedBVH(world.id(), aabbs, 2, boxToDaughter);
+      const auto mapped = QueryIndexed(mappedIndexedBVH, world.id(), mappedPoint, mappedDirection);
+      if (mapped.hitCandidate != 1 || !CloseEnough(mapped.step, mappedDirectDistance)) {
+        std::cerr << "overlapping mapped IndexedBVH did not reproduce the direct DistanceToIn reference"
+                  << " (box0First=" << box0First << "): expected step=" << mappedDirectDistance
+                  << " hit=1, got step=" << mapped.step << " hit=" << mapped.hitCandidate << "\n";
+        return EXIT_FAILURE;
+      }
+    }
   }
 
   const Vector3D<Precision> safetyPoint{0., 2., 0.};

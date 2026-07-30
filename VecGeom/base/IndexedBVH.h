@@ -167,6 +167,11 @@ public:
   VECCORE_ATT_HOST_DEVICE
   int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
 
+  /// Whether a box-to-daughter map is active (AABB subdivision). GetDaughterId() alone cannot tell,
+  /// since a mapped entry may legitimately have box id == daughter id.
+  VECCORE_ATT_HOST_DEVICE
+  bool HasDaughterMap() const { return fBoxToDaughter != nullptr; }
+
   /// Mirror the two BVH accessors the shared tests use.
   int GetRootNChild() const { return fNPrim; }
   const AABB<Real_t> *GetAABBs() const { return fAABBs; }
@@ -322,12 +327,14 @@ public:
             safetySqr = vecCore::math::Min(safetySqr, safetySqrR);
           }
         }
+        // The stack is LIFO: push the farther child first so the closer child is visited next and can
+        // tighten safety before the sibling is popped (mirrors BVH.h's PointQuery fix, 8be9629817).
         if (safetySqrR < safetySqrL) {
-          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
           if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
+          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
         } else {
-          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
           if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
+          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
         }
       }
     } while (ptr > stack);
