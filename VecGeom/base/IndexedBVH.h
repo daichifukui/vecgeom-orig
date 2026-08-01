@@ -430,7 +430,7 @@ private:
     const auto n         = std::distance(first, last);
     double bestCost      = double(n) * double(kCostIntersect); // baseline: a single leaf
     int bestSplitAxis    = -1;
-    int bestSplitObject  = -1;
+    int bestSplitOffset  = -1;
     const double invArea = 1.0 / double(nodeArea);
 
     int currentSortAxis = 0;
@@ -457,7 +457,7 @@ private:
         if (cost < bestCost) {
           bestCost        = cost;
           bestSplitAxis   = axis;
-          bestSplitObject = *splitObject;
+          bestSplitOffset = static_cast<int>(k);
         }
       }
     }
@@ -466,7 +466,8 @@ private:
     if (!improves) return last;
 
     currentSortAxis = bestSplitAxis;
-    return std::partition(first, last, [sorter, bestSplitObject](int i) { return sorter(i, bestSplitObject); });
+    std::sort(first, last, sorter);
+    return first + bestSplitOffset;
   }
 
   /**
