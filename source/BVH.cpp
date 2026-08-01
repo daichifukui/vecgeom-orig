@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <ostream>
 #include <stdexcept>
@@ -21,6 +22,32 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+namespace {
+
+template <bool isMin, typename Real_t, typename From>
+Real_t RoundOutward(From value)
+{
+  Real_t rounded = static_cast<Real_t>(value);
+  if (isMin ? (static_cast<From>(rounded) > value) : (static_cast<From>(rounded) < value)) {
+    const auto inf = std::numeric_limits<Real_t>::infinity();
+    rounded        = std::nextafter(rounded, isMin ? -inf : inf);
+  }
+  return rounded;
+}
+
+template <typename Real_t>
+AABB<Real_t> WidenBounds(const AABB<Real_t> &bounds)
+{
+  const auto lo  = bounds.Min();
+  const auto hi  = bounds.Max();
+  const auto inf = std::numeric_limits<Real_t>::infinity();
+  return AABB<Real_t>(
+      Vector3D<Real_t>(std::nextafter(lo[0], -inf), std::nextafter(lo[1], -inf), std::nextafter(lo[2], -inf)),
+      Vector3D<Real_t>(std::nextafter(hi[0], inf), std::nextafter(hi[1], inf), std::nextafter(hi[2], inf)));
+}
+
+} // namespace
 
 template <typename Real_t>
 constexpr int BVH<Real_t>::BVH_MAX_DEPTH;
@@ -112,8 +139,15 @@ BVH<Real_t>::BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const
   fRootNDaughter = boxToDaughter ? nDaughter : 0;
 
   fAABBs = new AABB<Real_t>[nChild];
-  for (int i = 0; i < nChild; ++i)
-    fAABBs[i] = AABB<Real_t>(ptrAABB[2 * i], ptrAABB[2 * i + 1]);
+  for (int i = 0; i < nChild; ++i) {
+    const auto &lower = ptrAABB[2 * i];
+    const auto &upper = ptrAABB[2 * i + 1];
+    const Vector3D<Real_t> lo(RoundOutward<true, Real_t>(lower.x()), RoundOutward<true, Real_t>(lower.y()),
+                              RoundOutward<true, Real_t>(lower.z()));
+    const Vector3D<Real_t> hi(RoundOutward<false, Real_t>(upper.x()), RoundOutward<false, Real_t>(upper.y()),
+                              RoundOutward<false, Real_t>(upper.z()));
+    fAABBs[i] = AABB<Real_t>(lo, hi);
+  }
 
   /* Initialize map of primitive ids (i.e. bounding-box ids) as {0, 1, 2, ...}. */
   fPrimId = new int[nChild];
@@ -541,6 +575,8 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
   fNodes[id] = fAABBs[*first];
   for (auto it = std::next(first); it != last; ++it)
     fNodes[id] = AABB<Real_t>::Union(fNodes[id], fAABBs[*it]);
+  const auto splitBounds = fNodes[id];
+  fNodes[id]             = WidenBounds(splitBounds);
 
   // Only one child. No need to continue
   if (std::next(first) == last) return;
@@ -548,7 +584,7 @@ void BVH<Real_t>::ComputeNodes(unsigned int id, int *first, int *last, unsigned 
   const auto algo = static_cast<unsigned int>(constructionAlgorithm);
   VECGEOM_ASSERT(algo < std::size(splittingFunction<Real_t>));
 
-  int *pivot = splittingFunction<Real_t>[algo](fAABBs, first, last, fNodes[id]);
+  int *pivot = splittingFunction<Real_t>[algo](fAABBs, first, last, splitBounds);
   VECGEOM_ASSERT(first <= pivot && pivot <= last);
 
   ComputeNodes(2 * id + 1, first, pivot, nodes, constructionAlgorithm);

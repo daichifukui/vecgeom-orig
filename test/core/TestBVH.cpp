@@ -194,18 +194,25 @@ void TestIndexedPointQueryRoundingSafety()
   VECGEOM_ASSERT(std::abs(result - Precision(0.1)) < Precision(1.e-15));
 }
 
-void TestIndexedPointQueryEstimateSafety()
+template <typename BVH_t>
+void CheckPointQueryEstimateSafety()
 {
   for (const Precision offset : {Precision(0.), Precision(1.e6)}) {
     BoxCorner_t corners[2] = {{offset + 1., -1., -1.}, {offset + 2., 1., 1.}};
-    IndexedBVH<float> structure(0, corners, 1);
+    BVH_t structure(0, corners, 1);
     const Vector3D<Precision> point(offset + Precision(0.9), 0., 0.);
     const Precision exactSafetySqr = (corners[0].x() - point.x()) * (corners[0].x() - point.x());
     const Precision estimate =
-        structure.PointQuery<true>(point, [](BVHPointQueryContext<float> &ctx) { ctx.safetySqr = 0.; });
+        structure.template PointQuery<true>(point, [](BVHPointQueryContext<float> &ctx) { ctx.safetySqr = 0.; });
     VECGEOM_ASSERT(estimate > Precision(0.));
     VECGEOM_ASSERT(estimate <= exactSafetySqr);
   }
+}
+
+void TestPointQueryEstimateSafety()
+{
+  CheckPointQueryEstimateSafety<BVH<float>>();
+  CheckPointQueryEstimateSafety<IndexedBVH<float>>();
 }
 
 void TestIndexedEqualSAHKeys()
@@ -469,7 +476,7 @@ int main()
   TestSafetyTraversalOrder();
   TestPointQueryTraversalOrder();
   TestIndexedPointQueryRoundingSafety();
-  TestIndexedPointQueryEstimateSafety();
+  TestPointQueryEstimateSafety();
   TestIndexedEqualSAHKeys();
   TestApproachTraversalOrder();
 
