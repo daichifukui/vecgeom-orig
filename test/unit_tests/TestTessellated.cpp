@@ -147,24 +147,33 @@ bool TestTessellated()
   double cosa = 4 / std::sqrt(17.), sina = 1 / std::sqrt(17.);
 
   // SafetyToOut(P)
+  //
+  // The tessellated safety is an under-estimate, not the exact distance: SafetySq asks the BVH for
+  // an approximate answer (PointQuery<return_top_estimate=true>), which stops descending at any node
+  // box farther than an internal threshold and reports that box's distance instead of the enclosed
+  // facet distances. How tight the result is therefore depends on the shape of the BVH tree, so only
+  // the bound can be asserted -- as the SafetyToIn checks further down already do.
+  auto UnderEstimates = [](Precision safety, Precision exact) {
+    return safety > 0. && (safety < exact || ApproxEqual<Precision>(safety, exact));
+  };
 
   Dist = tsl1.SafetyToOut(pzero);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 20));
   Dist = tsl1.SafetyToOut(vx);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 19));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 19));
   Dist = tsl1.SafetyToOut(vy);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 20));
   Dist = tsl1.SafetyToOut(vz);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 20));
 
   Dist = tsl2.SafetyToOut(pzero);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20 * cosa));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 20 * cosa));
   Dist = tsl2.SafetyToOut(vx);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 19 * cosa));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 19 * cosa));
   Dist = tsl2.SafetyToOut(vy);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20 * cosa));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 20 * cosa));
   Dist = tsl2.SafetyToOut(vz);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20 * cosa + sina));
+  VECGEOM_ASSERT(UnderEstimates(Dist, 20 * cosa + sina));
 
   // DistanceToOut(P,V)
 

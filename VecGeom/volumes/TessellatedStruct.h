@@ -16,7 +16,14 @@
 
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/management/ABBoxManager.h"
+// Both BVH types expose the subset used here -- ctor(rootId, AABB*, n), Intersect<bool>(),
+// PointQuery<bool>() -- so the switch is a pure type alias. Keep in sync with the matching
+// kCheckFacetBB switch in kernel/TessellatedImplementation.h.
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+#include "VecGeom/base/IndexedBVH.h"
+#else
 #include "VecGeom/base/BVH.h"
+#endif
 
 namespace vecgeom {
 
@@ -24,6 +31,13 @@ namespace vecgeom {
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v_1t(class, TessellatedStruct, size_t, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+/// Facet bounding-volume hierarchy type used by the tessellated solid; selected at build time.
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+using FacetBVH_t = IndexedBVH<float>;
+#else
+using FacetBVH_t = BVH<float>;
+#endif
 
 /** Templated class holding the data structures for the tessellated solid.
 
@@ -135,7 +149,7 @@ public:
   Vector3D<T> fInvExtSize;       ///< Inverse extent size
   Vector3D<T> fTestDir;          ///< Test direction for Inside function
 
-  BVH<float> *fBVH = nullptr; ///< The BVH structure
+  FacetBVH_t *fBVH = nullptr; ///< The BVH structure
 
   vector_t<Vector3D<T>> fVertices; ///< Vector of unique vertices
   vector_t<Facet_t *> fFacets;     ///< Vector of triangular facets
@@ -159,7 +173,7 @@ private:
       boxcorners[2 * i]     = minExtent;
       boxcorners[2 * i + 1] = maxExtent;
     }
-    fBVH = new BVH<float>(0, boxcorners, nfacets);
+    fBVH = new FacetBVH_t(0, boxcorners, nfacets);
 
     // delete boxcorners;
   }
@@ -407,7 +421,7 @@ struct TessellatedRuntimeStruct {
   // pointers are used here for easier copy to GPU and allocation from existing buffers
   // TODO: treat compact memory layout
   VECCORE_ATT_HOST_DEVICE
-  TessellatedRuntimeStruct(size_t ntriangles, TriangularTile<double> *t, BVH<float> *b)
+  TessellatedRuntimeStruct(size_t ntriangles, TriangularTile<double> *t, FacetBVH_t *b)
       : fTestDir(1., 1., 1.), fNFacets(ntriangles), fFacets(t), fBVH(b)
   {
   }
@@ -429,7 +443,7 @@ struct TessellatedRuntimeStruct {
 
   // pointer data follows
   TriangularTile<T> *fFacets; //
-  BVH<float> *fBVH;           // the BVH acceleration structure
+  FacetBVH_t *fBVH;           // the BVH acceleration structure
 
   // fill from a TessellatedStruct
   void InitFrom(TessellatedStruct<3, T> const &tsl)

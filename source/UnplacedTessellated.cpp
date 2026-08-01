@@ -227,7 +227,14 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::
   // tessellatedruntimestruct
 
   // (a) copy the bvh
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+  // IndexedBVH needs no LogicalVolume lookup and must not borrow the navigation dBVH symbol used by
+  // AllocateDeviceBVHBuffer; give the single facet BVH its own device slot. sizeof the host (cxx)
+  // type: cuda::IndexedBVH is only forward-declared here, but both share layout.
+  auto gpu_bvh_ptr = AllocateOnGpu<cuda::IndexedBVH<float>>(sizeof(IndexedBVH<float>));
+#else
   auto gpu_bvh_ptr = cuda::AllocateDeviceBVHBuffer<float>(1);
+#endif
   this->GetStruct().fBVH->CopyToGpu(gpu_bvh_ptr);
 
   // (b) copy the triangles
@@ -264,7 +271,12 @@ namespace cxx {
 
 template size_t DevicePtr<cuda::UnplacedTessellated>::SizeOf();
 template void DevicePtr<cuda::UnplacedTessellated>::Construct() const;
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<double> *,
+                                                              IndexedBVH<float> *) const;
+#else
 template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<double> *, BVH<float> *) const;
+#endif
 
 template void ConstructManyOnGpu<vecgeom::cuda::SpecializedVolImplHelper<vecgeom::cuda::TessellatedImplementation>>(
     unsigned long, vecgeom::cxx::DevicePtr<vecgeom::cuda::VPlacedVolume> const *,
