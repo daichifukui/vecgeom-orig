@@ -28,6 +28,16 @@ template <size_t NVERT, typename T>
 class TessellatedStruct;
 class UnplacedTessellated;
 
+/// The check_leaf_bb template argument of Intersect(): test each facet's own (conservatively
+/// rounded-outward) AABB before the expensive facet.Distance() call. A pure performance
+/// optimization, never a false negative. Tied to the BVH type switch in TessellatedStruct.h so
+/// both configurations reproduce their historical setup.
+#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+static constexpr bool kCheckFacetBB = true;
+#else
+static constexpr bool kCheckFacetBB = false;
+#endif
+
 /// @brief Implements tessellated-solid navigation using BVH facet queries.
 /// @details Point classification uses a fixed test ray and parity counting.
 /// Distance and safety helpers query the runtime facet BVH and leave public
@@ -67,7 +77,7 @@ struct TessellatedImplementation {
       }
       return false; // do not stop here because we might see another triangle at
     };
-    tessellated.fBVH->Intersect<false>(point, tessellated.fTestDir, InfinityLength<Real_v>(), userhook_bvh);
+    tessellated.fBVH->Intersect<kCheckFacetBB>(point, tessellated.fTestDir, InfinityLength<Real_v>(), userhook_bvh);
     contains = (parity_counter % 2 == 1);
   }
 
@@ -111,7 +121,7 @@ struct TessellatedImplementation {
       }
       return false; // do not stop here because we might see another triangle at
     };
-    tessellated.fBVH->Intersect<false>(point, tessellated.fTestDir, InfinityLength<Real_v>(), userhook_bvh);
+    tessellated.fBVH->Intersect<kCheckFacetBB>(point, tessellated.fTestDir, InfinityLength<Real_v>(), userhook_bvh);
     if (onSurface) {
       inside = kSurface;
       return;
@@ -172,7 +182,7 @@ struct TessellatedImplementation {
       }
       return false; // do not stop here
     };
-    tessellated.fBVH->Intersect<false>(point, direction, stepMax, userhook_bvh);
+    tessellated.fBVH->Intersect<kCheckFacetBB>(point, direction, stepMax, userhook_bvh);
     if (found_surface_entry &&
         (distance == InfinityLength<Real_v>() || distance * surface_entry_projection > kToleranceDist<Real_v>)) {
       distance = Real_v(0.);
@@ -255,7 +265,7 @@ struct TessellatedImplementation {
       }
       return false; // do not stop here because we might see triangles
     };
-    tessellated.fBVH->Intersect<false>(point, direction, stepMax, userhook_bvh);
+    tessellated.fBVH->Intersect<kCheckFacetBB>(point, direction, stepMax, userhook_bvh);
     if (distance == InfinityLength<Real_v>() && stepMax < InfinityLength<Real_v>()) {
       distance = stepMax;
     }

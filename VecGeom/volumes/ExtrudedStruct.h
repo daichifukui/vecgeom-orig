@@ -137,7 +137,7 @@ public:
 
   /** @brief Constructor wrapping pre-copied runtime data without allocation */
   VECCORE_ATT_HOST_DEVICE
-  ExtrudedStruct(size_t ntriangles, TriangularTile<double> *triangles, BVH<float> *bvh, Precision *zplanes,
+  ExtrudedStruct(size_t ntriangles, TriangularTile<double> *triangles, FacetBVH_t *bvh, Precision *zplanes,
                  XtruSection *sections, size_t nsections, TessellatedSection<Precision> **tslSections,
                  size_t ntslSections, bool useTslSections)
       : fIsSxtru(false), fInitialized(true), fZPlanes(zplanes), fTslRuntimeHelper(ntriangles, triangles, bvh),
