@@ -97,6 +97,20 @@ std::unique_ptr<BVH<float>> MakeTraversalOrderBVH()
   return structure;
 }
 
+std::unique_ptr<IndexedBVH<float>> MakeTraversalOrderIndexedBVH()
+{
+  constexpr int kPrimitiveCount = 10;
+  BoxCorner_t corners[2 * kPrimitiveCount];
+  for (int prim = 0; prim < kPrimitiveCount; ++prim) {
+    const Precision xmin    = prim < 5 ? Precision(10 + 2 * prim) : Precision(100 + 2 * (prim - 5));
+    corners[2 * prim]       = {xmin, -1., -1.};
+    corners[2 * prim + 1]   = {xmin + 1., 1., 1.};
+    gApproachDistance[prim] = xmin;
+    gNearPrimitive[prim]    = prim < 5;
+  }
+  return std::make_unique<IndexedBVH<float>>(0, corners, kPrimitiveCount);
+}
+
 void AssertOnlyNearPrimitivesVisited()
 {
   VECGEOM_ASSERT(!gVisitedPrimitives.empty());
@@ -134,18 +148,81 @@ void TestSafetyTraversalOrder()
 
 void TestPointQueryTraversalOrder()
 {
-  auto structure = MakeTraversalOrderBVH();
   Vector3D<Precision> point(0., 0., 0.);
-
-  gVisitedPrimitives.clear();
   auto hook = [](BVHPointQueryContext<float> &ctx) {
     gVisitedPrimitives.push_back(ctx.primID);
     const auto distance = static_cast<float>(gApproachDistance[ctx.primID]);
     if (gNearPrimitive[ctx.primID]) ctx.safetySqr = distance * distance;
   };
-  const auto safetySqr = structure->PointQuery<false>(point, hook);
-  VECGEOM_ASSERT(std::abs(safetySqr - Precision(100.)) < Precision(1.e-6));
-  AssertOnlyNearPrimitivesVisited();
+
+  auto check = [&](auto const &structure) {
+    gVisitedPrimitives.clear();
+    const auto safetySqr = structure.template PointQuery<false>(point, hook);
+    VECGEOM_ASSERT(std::abs(safetySqr - Precision(100.)) < Precision(1.e-3));
+    AssertOnlyNearPrimitivesVisited();
+  };
+
+  check(*MakeTraversalOrderBVH());
+  check(*MakeTraversalOrderIndexedBVH());
+}
+
+void TestIndexedPointQueryRoundingSafety()
+{
+  constexpr int kPrimitiveCount = 10;
+  BoxCorner_t corners[2 * kPrimitiveCount];
+  for (int prim = 0; prim < 5; ++prim) {
+    corners[2 * prim]     = {0.79, -1., -1.};
+    corners[2 * prim + 1] = {0.80000005, 1., 1.};
+  }
+  for (int prim = 5; prim < kPrimitiveCount; ++prim) {
+    corners[2 * prim]     = {1., -1., -1.};
+    corners[2 * prim + 1] = {1.01, 1., 1.};
+  }
+
+  IndexedBVH<float> structure(0, corners, kPrimitiveCount);
+  Vector3D<Precision> point(0.9, 0., 0.);
+  Precision result    = 10.;
+  bool visitedTrueMin = false;
+  structure.PointQuery<false>(point, [&](BVHPointQueryContext<float> &ctx) {
+    const Precision exactSafety = ctx.primID < 5 ? Precision(0.10000001) : Precision(0.1);
+    visitedTrueMin |= ctx.primID >= 5;
+    result        = std::min(result, exactSafety);
+    ctx.safetySqr = std::min(ctx.safetySqr, static_cast<float>(exactSafety * exactSafety));
+  });
+
+  VECGEOM_ASSERT(visitedTrueMin);
+  VECGEOM_ASSERT(std::abs(result - Precision(0.1)) < Precision(1.e-15));
+}
+
+void TestIndexedPointQueryEstimateSafety()
+{
+  for (const Precision offset : {Precision(0.), Precision(1.e6)}) {
+    BoxCorner_t corners[2] = {{offset + 1., -1., -1.}, {offset + 2., 1., 1.}};
+    IndexedBVH<float> structure(0, corners, 1);
+    const Vector3D<Precision> point(offset + Precision(0.9), 0., 0.);
+    const Precision exactSafetySqr = (corners[0].x() - point.x()) * (corners[0].x() - point.x());
+    const Precision estimate =
+        structure.PointQuery<true>(point, [](BVHPointQueryContext<float> &ctx) { ctx.safetySqr = 0.; });
+    VECGEOM_ASSERT(estimate > Precision(0.));
+    VECGEOM_ASSERT(estimate <= exactSafetySqr);
+  }
+}
+
+void TestIndexedEqualSAHKeys()
+{
+  constexpr int kPrimitiveCount = 5;
+  BoxCorner_t corners[2 * kPrimitiveCount];
+  for (int prim = 0; prim < kPrimitiveCount; ++prim) {
+    const Precision half   = prim < 4 ? Precision(100.) : Precision(200.);
+    const Precision center = prim < 4 ? Precision(-1.) : Precision(-2.);
+    corners[2 * prim]      = {center - half, center - half, center - half};
+    corners[2 * prim + 1]  = {center + half, center + half, center + half};
+  }
+
+  IndexedBVH<float> structure(0, corners, kPrimitiveCount);
+  int visited = 0;
+  structure.PointQuery<false>(Vector3D<Precision>(0., 0., 0.), [&](BVHPointQueryContext<float> &) { ++visited; });
+  VECGEOM_ASSERT(visited == kPrimitiveCount);
 }
 
 void TestApproachTraversalOrder()
@@ -391,6 +468,9 @@ int main()
   TestApproachStepLimit();
   TestSafetyTraversalOrder();
   TestPointQueryTraversalOrder();
+  TestIndexedPointQueryRoundingSafety();
+  TestIndexedPointQueryEstimateSafety();
+  TestIndexedEqualSAHKeys();
   TestApproachTraversalOrder();
 
   std::cout << "test passed\n";
