@@ -307,12 +307,13 @@ public:
             safetySqr = vecCore::math::Min(safetySqr, safetySqrR);
           }
         }
+        // The stack is LIFO, so push the farther child first.
         if (safetySqrR < safetySqrL) {
-          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
           if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
+          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
         } else {
-          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
           if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
+          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
         }
       }
     } while (ptr > stack);
