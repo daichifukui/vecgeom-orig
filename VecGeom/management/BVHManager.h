@@ -154,8 +154,8 @@ public:
   ///
   /// @param mode Build/navigation trade-off to use for future BVH construction.
   ///
-  /// The setting must be applied before the geometry is closed or before Init()
-  /// is called manually. Existing BVHs are not rebuilt by changing this setting.
+  /// The setting is consumed by the next Init() and may be applied before or
+  /// after GeoManager::CloseGeometry(). Existing BVHs are not rebuilt.
   static void SetAABBSubdivisionMode(AABBSubdivisionMode mode);
 
   /// Return the currently configured global daughter-AABB subdivision mode.
@@ -169,8 +169,8 @@ public:
   /// @param maxM Positive maximum M to use for every mode, capped at
   ///             `kMaximumAABBSubdivisionM`, or <=0 to restore each mode's default.
   ///
-  /// The setting must be applied before the geometry is closed or before Init()
-  /// is called manually. Existing BVHs are not rebuilt by changing this setting.
+  /// The setting is consumed by the next Init() and may be applied before or
+  /// after GeoManager::CloseGeometry(). Existing BVHs are not rebuilt.
   static void SetAABBSubdivisionMaxM(int maxM);
 
   /// Return the configured maximum M override, or 0 when mode defaults are used.

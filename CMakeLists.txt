@@ -732,6 +732,7 @@ set(VECGEOM_CPPONLY_SRCS
   source/GeoManager.cpp
   source/CppExporter.cpp
   source/ReflFactory.cpp
+  source/BVHManagerBuild.cpp
   source/BVHSubdivisionRecipe.cpp
 
   source/Assert.cpp
