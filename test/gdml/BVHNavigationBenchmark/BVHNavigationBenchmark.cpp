@@ -281,6 +281,23 @@ struct CallBenchStats {
   double maxLimit          = 0.;
 };
 
+struct BVHVolumeWorkStats {
+  int logicalVolumeId = -1;
+  std::string name;
+  long daughters         = 0;
+  long primitiveBoxes    = 0;
+  long traversals        = 0;
+  long visitedNodes      = 0;
+  long visitedLeaves     = 0;
+  long primitiveBoxTests = 0;
+  long filteredBoxes     = 0;
+  long solidCalls        = 0;
+  long duplicateCalls    = 0;
+  long deferredNodes     = 0;
+  long prunableDeferred  = 0;
+  long maximumStackDepth = 0;
+};
+
 struct BVHTraversalStats {
   bool indexed                           = false;
   long distanceCalls                     = 0;
@@ -310,6 +327,7 @@ struct BVHTraversalStats {
   double originalEstimatedNodeVisits     = 0.;
   double originalEstimatedPrimitiveTests = 0.;
   double originalEstimatedSolidCalls     = 0.;
+  std::vector<BVHVolumeWorkStats> volumes;
 };
 
 struct BVHSafetyTraversalStats {
@@ -340,6 +358,7 @@ struct BVHSafetyTraversalStats {
   double originalEstimatedNodeVisits = 0.;
   double originalEstimatedBoxTests   = 0.;
   double originalEstimatedSolidCalls = 0.;
+  std::vector<BVHVolumeWorkStats> volumes;
 };
 
 struct PreparedCall {
@@ -2946,6 +2965,7 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
   std::vector<int> candidateIds;
   std::unordered_map<int, WorkEstimate> workEstimates;
   std::unordered_map<int, std::unique_ptr<BVH_t>> originalBVHs;
+  std::unordered_map<int, std::size_t> volumeIndices;
 
   for (auto const &call : calls) {
     ++stats.distanceCalls;
@@ -2973,12 +2993,31 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     if (!bvh) continue;
     ++stats.daughterTraversals;
 
+    auto [volumeIt, volumeInserted] = volumeIndices.emplace(logicalVolumeId, stats.volumes.size());
+    if (volumeInserted) {
+      auto const *logical = placed->GetLogicalVolume();
+      stats.volumes.push_back(BVHVolumeWorkStats{logicalVolumeId, logical->GetName(),
+                                                 static_cast<long>(logical->GetDaughters().size()),
+                                                 bvh->GetRootNChild()});
+    }
+    auto &volume = stats.volumes[volumeIt->second];
+    ++volume.traversals;
+
     auto [estimateIt, inserted] = workEstimates.emplace(logicalVolumeId, WorkEstimate{});
     if (inserted) {
       int nOriginalDaughters = 0;
       auto *originalDaughterAABBs =
           vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(placed->GetLogicalVolume(), nOriginalDaughters);
-      auto originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
+      std::unique_ptr<BVH_t> originalBVH;
+      if constexpr (std::is_same_v<BVH_t, BenchmarkBVH>) {
+        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
+      }
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+      else {
+        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters,
+                                              BVH_t::VolumeNavigationBuildConfig(nOriginalDaughters));
+      }
+#endif
       bvh->EstimateTraversalWork(estimateIt->second.nodes, estimateIt->second.boxes, estimateIt->second.candidates);
       originalBVH->EstimateTraversalWork(estimateIt->second.originalNodes, estimateIt->second.originalBoxes,
                                          estimateIt->second.originalCandidates);
@@ -3039,6 +3078,15 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     stats.prunableDeferredNodes += prunableDeferred;
     stats.maximumStackDepth = std::max(stats.maximumStackDepth, maximumStackDepth);
 
+    volume.visitedNodes += 1 + stackedNodes;
+    volume.visitedLeaves += visitedLeaves;
+    volume.primitiveBoxTests += primitiveBoxTests;
+    volume.filteredBoxes += intersectedBoxes;
+    volume.solidCalls += solidCalls;
+    volume.deferredNodes += deferredNodes;
+    volume.prunableDeferred += prunableDeferred;
+    volume.maximumStackDepth = std::max(volume.maximumStackDepth, maximumStackDepth);
+
     std::sort(candidateIds.begin(), candidateIds.end());
     auto const uniqueEnd      = std::unique(candidateIds.begin(), candidateIds.end());
     auto const uniqueCalls    = long(std::distance(candidateIds.begin(), uniqueEnd));
@@ -3046,6 +3094,7 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     stats.uniqueSolidCalls += uniqueCalls;
     stats.duplicateSolidCalls += duplicateCalls;
     if (duplicateCalls > 0) ++stats.callsWithDuplicates;
+    volume.duplicateCalls += duplicateCalls;
 
     Precision originalStep  = initialStep;
     long originalCandidate  = -1;
@@ -3071,6 +3120,12 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     }
   }
 
+  std::sort(stats.volumes.begin(), stats.volumes.end(), [](auto const &left, auto const &right) {
+    if (left.visitedNodes != right.visitedNodes) return left.visitedNodes > right.visitedNodes;
+    if (left.solidCalls != right.solidCalls) return left.solidCalls > right.solidCalls;
+    return left.logicalVolumeId < right.logicalVolumeId;
+  });
+
   return stats;
 }
 
@@ -3084,6 +3139,42 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
 #endif
   return CollectBVHTraversalStatsImpl<BenchmarkBVH, BVHNavigator>(
       opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, false);
+}
+
+void PrintBVHVolumeHotspots(std::vector<BVHVolumeWorkStats> const &volumes, bool indexed, char const *query)
+{
+  constexpr std::size_t maxHotspots = 10;
+  long totalNodes                   = 0;
+  for (auto const &volume : volumes) {
+    if (volume.daughters > 1) totalNodes += volume.visitedNodes;
+  }
+
+  std::size_t rank = 0;
+  for (auto const &volume : volumes) {
+    if (volume.daughters <= 1) continue;
+    auto const perTraversal = [&](long value) {
+      return volume.traversals > 0 ? double(value) / double(volume.traversals) : 0.;
+    };
+    auto const leafOccupancy =
+        volume.visitedLeaves > 0 ? double(volume.primitiveBoxTests) / double(volume.visitedLeaves) : 0.;
+    auto const nodeShare = totalNodes > 0 ? double(volume.visitedNodes) / double(totalNodes) : 0.;
+
+    std::cout << "bvh_volume_hotspot"
+              << " query=" << query << " backend=" << (indexed ? "indexed_bvh" : "legacy_bvh") << " rank=" << ++rank
+              << " logical_volume_id=" << volume.logicalVolumeId << " name=" << std::quoted(volume.name)
+              << " daughters=" << volume.daughters << " primitive_boxes=" << volume.primitiveBoxes
+              << " traversals=" << volume.traversals << " visited_nodes=" << volume.visitedNodes
+              << " nontrivial_node_share=" << nodeShare << " visited_leaves=" << volume.visitedLeaves
+              << " primitive_box_tests=" << volume.primitiveBoxTests << " qualified_boxes=" << volume.filteredBoxes
+              << " solid_calls=" << volume.solidCalls << " duplicate_calls=" << volume.duplicateCalls
+              << " deferred_nodes=" << volume.deferredNodes << " prunable_deferred_nodes=" << volume.prunableDeferred
+              << " maximum_stack_depth=" << volume.maximumStackDepth
+              << " nodes_per_traversal=" << perTraversal(volume.visitedNodes)
+              << " boxes_per_traversal=" << perTraversal(volume.primitiveBoxTests)
+              << " solid_calls_per_traversal=" << perTraversal(volume.solidCalls)
+              << " observed_leaf_occupancy=" << leafOccupancy << "\n";
+    if (rank == maxHotspots) break;
+  }
 }
 
 void PrintBVHTraversalStats(BVHTraversalStats const &stats)
@@ -3136,6 +3227,7 @@ void PrintBVHTraversalStats(BVHTraversalStats const &stats)
             << " solid_calls_per_daughter_traversal=" << perTraversal(stats.solidCalls)
             << " duplicate_calls_per_daughter_traversal=" << perTraversal(stats.duplicateSolidCalls)
             << " duplicate_calls_per_track=" << perTrack(stats.duplicateSolidCalls) << "\n";
+  PrintBVHVolumeHotspots(stats.volumes, stats.indexed, "distance");
 }
 
 template <typename BVH_t, typename Navigator, typename BVHGetter>
@@ -3157,6 +3249,7 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
   std::vector<int> candidateIds;
   std::unordered_map<int, WorkEstimate> workEstimates;
   std::unordered_map<int, std::unique_ptr<BVH_t>> originalBVHs;
+  std::unordered_map<int, std::size_t> volumeIndices;
 
   for (auto const &call : calls) {
     ++stats.safetyCalls;
@@ -3181,12 +3274,31 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
     if (!bvh) continue;
     ++stats.daughterTraversals;
 
+    auto [volumeIt, volumeInserted] = volumeIndices.emplace(logicalVolumeId, stats.volumes.size());
+    if (volumeInserted) {
+      auto const *logical = placed->GetLogicalVolume();
+      stats.volumes.push_back(BVHVolumeWorkStats{logicalVolumeId, logical->GetName(),
+                                                 static_cast<long>(logical->GetDaughters().size()),
+                                                 bvh->GetRootNChild()});
+    }
+    auto &volume = stats.volumes[volumeIt->second];
+    ++volume.traversals;
+
     auto [estimateIt, inserted] = workEstimates.emplace(logicalVolumeId, WorkEstimate{});
     if (inserted) {
       int nOriginalDaughters = 0;
       auto *originalDaughterAABBs =
           vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(placed->GetLogicalVolume(), nOriginalDaughters);
-      auto originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
+      std::unique_ptr<BVH_t> originalBVH;
+      if constexpr (std::is_same_v<BVH_t, BenchmarkBVH>) {
+        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
+      }
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+      else {
+        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters,
+                                              BVH_t::VolumeNavigationBuildConfig(nOriginalDaughters));
+      }
+#endif
       bvh->EstimateSafetyWork(estimateIt->second.nodes, estimateIt->second.boxes, estimateIt->second.candidates);
       originalBVH->EstimateSafetyWork(estimateIt->second.originalNodes, estimateIt->second.originalBoxes,
                                       estimateIt->second.originalCandidates);
@@ -3223,6 +3335,12 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
     stats.solidCalls += solidCalls;
     stats.cutNodes += cutNodes;
 
+    volume.visitedNodes += visitedNodes;
+    volume.visitedLeaves += visitedLeaves;
+    volume.primitiveBoxTests += primitiveBoxTests;
+    volume.filteredBoxes += relevantBoxes;
+    volume.solidCalls += solidCalls;
+
     std::sort(candidateIds.begin(), candidateIds.end());
     auto const uniqueEnd      = std::unique(candidateIds.begin(), candidateIds.end());
     auto const uniqueCalls    = long(std::distance(candidateIds.begin(), uniqueEnd));
@@ -3230,6 +3348,7 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
     stats.uniqueSolidCalls += uniqueCalls;
     stats.duplicateSolidCalls += duplicateCalls;
     if (duplicateCalls > 0) ++stats.callsWithDuplicates;
+    volume.duplicateCalls += duplicateCalls;
 
     long originalVisitedNodes = 0, originalVisitedLeaves = 0, originalBoxTests = 0, originalRelevantBoxes = 0;
     long originalLimitShortcuts = 0, originalSolidCalls = 0, originalCutNodes = 0;
@@ -3251,6 +3370,12 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
         !Close(originalSafety, benchmarkSafety, opt.absTol, opt.relTol))
       ++stats.originalResultDifferences;
   }
+
+  std::sort(stats.volumes.begin(), stats.volumes.end(), [](auto const &left, auto const &right) {
+    if (left.visitedNodes != right.visitedNodes) return left.visitedNodes > right.visitedNodes;
+    if (left.solidCalls != right.solidCalls) return left.solidCalls > right.solidCalls;
+    return left.logicalVolumeId < right.logicalVolumeId;
+  });
 
   return stats;
 }
@@ -3309,6 +3434,7 @@ void PrintBVHSafetyTraversalStats(BVHSafetyTraversalStats const &stats)
             << " boxes_per_safety_call=" << perCall(stats.primitiveBoxTests)
             << " solid_calls_per_safety_call=" << perCall(stats.solidCalls)
             << " duplicate_calls_per_safety_call=" << perCall(stats.duplicateSolidCalls) << "\n";
+  PrintBVHVolumeHotspots(stats.volumes, stats.indexed, "safety");
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
