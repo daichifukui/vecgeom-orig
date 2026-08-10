@@ -23,9 +23,11 @@
 #include "VecGeom/base/Cuda.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 namespace vecgeom {
@@ -114,9 +116,46 @@ public:
    * @param nChild Number of primitives.
    */
   VECCORE_ATT_HOST
-  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild) : fRootId(rootId), fNPrim(nChild)
+  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild) : IndexedBVH(rootId, ptrAABB, nChild, nullptr, 0) {}
+
+  /**
+   * Construct a BVH whose primitive boxes optionally map to a smaller set of items.
+   * @param rootId Id of the volume/solid this BVH was built for.
+   * @param ptrAABB Array of @p nChild (min,max) corner pairs.
+   * @param nChild Number of primitive boxes.
+   * @param boxToDaughter Optional primitive-box to item map. Null means identity.
+   * @param nDaughter Number of mapped items, or zero to derive it from the map.
+   */
+  VECCORE_ATT_HOST
+  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter = 0)
+      : fRootId(rootId), fNPrim(nChild)
   {
     VECGEOM_VALIDATE(nChild > 0, << "Cannot construct IndexedBVH for a volume with no primitives!");
+
+    if (boxToDaughter) {
+      VECGEOM_VALIDATE(nDaughter <= 0 || nDaughter <= nChild,
+                       << "Cannot construct IndexedBVH with more mapped items than primitive boxes!");
+      int mappedDaughters = 0;
+      for (int boxId = 0; boxId < nChild; ++boxId) {
+        int const daughterId = boxToDaughter[boxId];
+        VECGEOM_VALIDATE(daughterId >= 0, << "Cannot construct IndexedBVH with a negative mapped item id!");
+        VECGEOM_VALIDATE(daughterId < nChild, << "Cannot construct IndexedBVH with a sparse mapped-item id!");
+        VECGEOM_VALIDATE(nDaughter <= 0 || daughterId < nDaughter,
+                         << "Cannot construct IndexedBVH with an item id outside the configured range!");
+        mappedDaughters = std::max(mappedDaughters, daughterId + 1);
+      }
+      if (nDaughter <= 0) nDaughter = mappedDaughters;
+
+      std::vector<bool> seen(nDaughter, false);
+      for (int boxId = 0; boxId < nChild; ++boxId)
+        seen[boxToDaughter[boxId]] = true;
+      VECGEOM_VALIDATE(std::all_of(seen.begin(), seen.end(), [](bool value) { return value; }),
+                       << "Cannot construct IndexedBVH when a mapped item has no primitive box!");
+
+      fNDaughter     = nDaughter;
+      fBoxToDaughter = new int[nChild];
+      std::copy(boxToDaughter, boxToDaughter + nChild, fBoxToDaughter);
+    }
 
     fPrimId = new int[nChild];
     std::iota(fPrimId, fPrimId + nChild, 0);
@@ -133,19 +172,31 @@ public:
     }
 
     // A binary tree with at most nChild leaves has at most 2 * nChild - 1 nodes.
-    fNodes  = new Node[std::max(1, 2 * nChild - 1)];
-    fNNodes = 1;
+    fNodeCapacity = std::max(1, 2 * nChild - 1);
+    fNodes        = new Node[fNodeCapacity];
+    fNNodes       = 1;
     BuildNode(0, 0, fAABBs, fPrimId, fPrimId + nChild);
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
+  VECCORE_ATT_HOST_DEVICE
+  IndexedBVH(int rootId, int nPrim, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs)
+      : IndexedBVH(rootId, nPrim, 0, nNodes, nodes, primId, aabbs, nullptr)
+  {
+  }
+
   /**
    * Constructor for GPU residency, adopting (without owning) device buffers produced by CopyToGpu();
    * they belong to the surrounding CUDA allocation. Mirrors the device constructor of @c BVH.
    */
   VECCORE_ATT_HOST_DEVICE
-  IndexedBVH(int rootId, int nPrim, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs)
-      : fRootId(rootId), fNPrim(nPrim), fNNodes(nNodes), fNodes(nodes), fPrimId(primId), fAABBs(aabbs)
+  IndexedBVH(int rootId, int nPrim, int nDaughter, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs,
+             int *boxToDaughter, int daughterNNodes = 0, Node *daughterNodes = nullptr, int *daughterPrimId = nullptr,
+             AABB<Real_t> *daughterAABBs = nullptr)
+      : fRootId(rootId), fNPrim(nPrim), fNDaughter(nDaughter), fNNodes(nNodes), fNodeCapacity(nNodes), fNodes(nodes),
+        fPrimId(primId), fAABBs(aabbs), fBoxToDaughter(boxToDaughter), fDaughterNNodes(daughterNNodes),
+        fDaughterNodeCapacity(daughterNNodes), fDaughterNodes(daughterNodes), fDaughterPrimId(daughterPrimId),
+        fDaughterAABBs(daughterAABBs)
   {
   }
 #endif
@@ -156,9 +207,62 @@ public:
   DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
 
-  /// Mirror the two BVH accessors the shared tests use.
-  int GetRootNChild() const { return fNPrim; }
-  const AABB<Real_t> *GetAABBs() const { return fAABBs; }
+  /// Accessors shared by primitive and volume-navigation clients.
+  VECCORE_ATT_HOST_DEVICE int GetRootId() const { return fRootId; }
+  VECCORE_ATT_HOST_DEVICE int GetRootNChild() const { return fNPrim; }
+  VECCORE_ATT_HOST_DEVICE int GetRootNDaughter() const { return fNDaughter; }
+  VECCORE_ATT_HOST_DEVICE int GetNNodes() const { return fNNodes; }
+  VECCORE_ATT_HOST_DEVICE const Node *GetNodes() const { return fNodes; }
+  VECCORE_ATT_HOST_DEVICE const int *GetPrimId() const { return fPrimId; }
+  VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetAABBs() const { return fAABBs; }
+  VECCORE_ATT_HOST_DEVICE const int *GetBoxToDaughter() const { return fBoxToDaughter; }
+  VECCORE_ATT_HOST_DEVICE bool HasDaughterMap() const { return fBoxToDaughter != nullptr; }
+  VECCORE_ATT_HOST_DEVICE int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
+  VECCORE_ATT_HOST_DEVICE bool UsesOriginalSafetyHierarchy() const { return fDaughterNodes != nullptr; }
+  VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetDaughterAABBs() const { return fDaughterAABBs; }
+  VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetSafetyAABBs() const
+  {
+    return fDaughterAABBs ? fDaughterAABBs : fAABBs;
+  }
+  VECCORE_ATT_HOST_DEVICE int GetSafetyDaughterId(int boxId) const
+  {
+    return fDaughterNodes ? boxId : GetDaughterId(boxId);
+  }
+
+  std::size_t GetAllocatedSize() const
+  {
+    std::size_t size = static_cast<std::size_t>(fNodeCapacity) * sizeof(Node) +
+                       static_cast<std::size_t>(fNPrim) * (sizeof(int) + sizeof(AABB<Real_t>));
+    if (fBoxToDaughter) size += static_cast<std::size_t>(fNPrim) * sizeof(int);
+    if (fDaughterNodes) {
+      size += static_cast<std::size_t>(fDaughterNodeCapacity) * sizeof(Node) +
+              static_cast<std::size_t>(fNDaughter) * (sizeof(int) + sizeof(AABB<Real_t>));
+    }
+    return size;
+  }
+
+  /** Transfer an identity-mapped BVH into this mapped BVH for Safety queries. */
+  VECCORE_ATT_HOST
+  void AdoptOriginalSafetyHierarchy(IndexedBVH<Real_t> &source)
+  {
+    VECGEOM_VALIDATE(fBoxToDaughter && !fDaughterNodes && fNDaughter > 0,
+                     << "Original Safety hierarchy requires a mapped IndexedBVH!");
+    VECGEOM_VALIDATE(
+        source.fRootId == fRootId && source.fNPrim == fNDaughter && !source.fBoxToDaughter && !source.fDaughterNodes,
+        << "Original Safety hierarchy does not match the mapped IndexedBVH items!");
+
+    fDaughterNNodes       = source.fNNodes;
+    fDaughterNodeCapacity = source.fNodeCapacity;
+    fDaughterNodes        = source.fNodes;
+    fDaughterPrimId       = source.fPrimId;
+    fDaughterAABBs        = source.fAABBs;
+    source.fNPrim         = 0;
+    source.fNNodes        = 0;
+    source.fNodeCapacity  = 0;
+    source.fNodes         = nullptr;
+    source.fPrimId        = nullptr;
+    source.fAABBs         = nullptr;
+  }
 
   ~IndexedBVH() { Clear(); }
 
@@ -172,6 +276,14 @@ public:
     fPrimId = nullptr;
     delete[] fAABBs;
     fAABBs = nullptr;
+    delete[] fBoxToDaughter;
+    fBoxToDaughter = nullptr;
+    delete[] fDaughterNodes;
+    fDaughterNodes = nullptr;
+    delete[] fDaughterPrimId;
+    fDaughterPrimId = nullptr;
+    delete[] fDaughterAABBs;
+    fDaughterAABBs = nullptr;
 #endif
   }
 
@@ -253,6 +365,51 @@ public:
     }
   }
 
+  /**
+   * Descend nodes and primitive boxes containing @p localpoint.
+   *
+   * The hook receives a primitive-box id and returns true to stop traversal.
+   * Mapped clients resolve that id with GetDaughterId().
+   */
+  template <bool check_leaf_bb = true, typename leaf_function>
+  VECCORE_ATT_HOST_DEVICE bool LocatePoint(Vector3D<Precision> localpoint, leaf_function &&primitive_hook) const
+  {
+    unsigned int stack[BVH_MAX_DEPTH];
+    int sp = 0;
+
+    const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+    if (!fNodes[0].Bounds().Contains(point)) return false;
+
+    unsigned int top = 0;
+    for (;;) {
+      while (!fNodes[top].IsLeaf()) {
+        const unsigned int childL = fNodes[top].first;
+        const unsigned int childR = childL + 1;
+        const bool inL            = fNodes[childL].Bounds().Contains(point);
+        const bool inR            = fNodes[childR].Bounds().Contains(point);
+
+        if (inL) {
+          if (inR) stack[sp++] = childR;
+          top = childL;
+        } else if (inR) {
+          top = childR;
+        } else {
+          goto pop;
+        }
+      }
+
+      for (int i = 0; i < fNodes[top].count; ++i) {
+        const int prim = fPrimId[fNodes[top].first + i];
+        if ((!check_leaf_bb || fAABBs[prim].Contains(point)) && primitive_hook(prim)) return true;
+      }
+
+    pop:
+      if (sp == 0) return false;
+      top = stack[--sp];
+    }
+  }
+
   /*
    * PointQuery() mirrors BVH::PointQuery(): returns a squared safety estimate against the primitives
    * reachable from the root, calling @p primitive_hook for every primitive of every visited leaf,
@@ -262,20 +419,132 @@ public:
   VECCORE_ATT_HOST_DEVICE Precision PointQuery(Vector3D<Precision> localpoint, leaf_function &&primitive_hook,
                                                Precision limit_sq = InfinityLength<Precision>()) const
   {
+    return PointQueryImpl<return_top_estimate>(fNodes, fPrimId, localpoint, std::forward<leaf_function>(primitive_hook),
+                                               limit_sq);
+  }
+
+  /** Point query over the hierarchy selected for mapped-item Safety. */
+  template <bool return_top_estimate, typename leaf_function>
+  VECCORE_ATT_HOST_DEVICE Precision SafetyPointQuery(Vector3D<Precision> localpoint, leaf_function &&primitive_hook,
+                                                     Precision limit_sq = InfinityLength<Precision>()) const
+  {
+    const Node *nodes = fDaughterNodes ? fDaughterNodes : fNodes;
+    const int *primId = fDaughterPrimId ? fDaughterPrimId : fPrimId;
+    return PointQueryImpl<return_top_estimate>(nodes, primId, localpoint, std::forward<leaf_function>(primitive_hook),
+                                               limit_sq);
+  }
+
+  /** Estimate isotropic ray traversal work from surface-area ratios. */
+  VECCORE_ATT_HOST void EstimateTraversalWork(double &nodeVisits, double &primitiveBoxTests,
+                                              double &candidateCalls) const
+  {
+    nodeVisits = primitiveBoxTests = candidateCalls = 0.;
+    if (!fNodes || !fPrimId || !fAABBs) return;
+
+    const double rootArea = static_cast<double>(fNodes[0].Bounds().SurfaceArea());
+    if (!(rootArea > 0.)) return;
+
+    unsigned int stack[BVH_MAX_DEPTH];
+    int sp   = 1;
+    stack[0] = 0;
+    while (sp > 0) {
+      const unsigned int id    = stack[--sp];
+      const double probability = id == 0 ? 1. : static_cast<double>(fNodes[id].Bounds().SurfaceArea()) / rootArea;
+      nodeVisits += probability;
+      if (fNodes[id].IsLeaf()) {
+        primitiveBoxTests += probability * fNodes[id].count;
+        for (int child = 0; child < fNodes[id].count; ++child) {
+          const int boxId = fPrimId[fNodes[id].first + child];
+          candidateCalls += static_cast<double>(fAABBs[boxId].SurfaceArea()) / rootArea;
+        }
+      } else {
+        stack[sp++] = fNodes[id].first;
+        stack[sp++] = fNodes[id].first + 1;
+      }
+    }
+  }
+
+  /** Estimate point-Safety traversal work for the hierarchy selected by SafetyPointQuery(). */
+  VECCORE_ATT_HOST void EstimateSafetyWork(double &nodeVisits, double &primitiveBoxTests, double &candidateCalls) const
+  {
+    nodeVisits = primitiveBoxTests = candidateCalls = 0.;
+    const Node *nodes                               = fDaughterNodes ? fDaughterNodes : fNodes;
+    const int *primId                               = fDaughterPrimId ? fDaughterPrimId : fPrimId;
+    const AABB<Real_t> *aabbs                       = fDaughterAABBs ? fDaughterAABBs : fAABBs;
+    if (!nodes || !primId || !aabbs) return;
+
+    const auto volume = [](AABB<Real_t> const &box) {
+      const auto extent = box.Size();
+      return static_cast<double>(extent[0]) * static_cast<double>(extent[1]) * static_cast<double>(extent[2]);
+    };
+    const double rootArea   = static_cast<double>(nodes[0].Bounds().SurfaceArea());
+    const double rootVolume = volume(nodes[0].Bounds());
+    if (!(rootArea > 0.) || !(rootVolume > 0.)) return;
+
+    unsigned int stack[BVH_MAX_DEPTH];
+    int sp   = 1;
+    stack[0] = 0;
+    while (sp > 0) {
+      const unsigned int id = stack[--sp];
+      nodeVisits += id == 0 ? 1. : static_cast<double>(nodes[id].Bounds().SurfaceArea()) / rootArea;
+      if (nodes[id].IsLeaf()) {
+        const double occupancy = id == 0 ? 1. : volume(nodes[id].Bounds()) / rootVolume;
+        primitiveBoxTests += occupancy * nodes[id].count;
+        for (int child = 0; child < nodes[id].count; ++child) {
+          const int boxId = primId[nodes[id].first + child];
+          candidateCalls += volume(aabbs[boxId]) / rootVolume;
+        }
+      } else {
+        stack[sp++] = nodes[id].first;
+        stack[sp++] = nodes[id].first + 1;
+      }
+    }
+  }
+
+private:
+  int fRootId{0};
+  int fNPrim{0};
+  int fNDaughter{0};
+  int fNNodes{0};
+  int fNodeCapacity{0};
+  Node *fNodes{nullptr};
+  int *fPrimId{nullptr};
+  AABB<Real_t> *fAABBs{nullptr}; ///< Per-primitive AABBs, indexed by primitive id.
+  int *fBoxToDaughter{nullptr};  ///< Optional primitive-box id to mapped-item id.
+  int fDaughterNNodes{0};
+  int fDaughterNodeCapacity{0};
+  Node *fDaughterNodes{nullptr};
+  int *fDaughterPrimId{nullptr};
+  AABB<Real_t> *fDaughterAABBs{nullptr};
+
+  static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
+
+  /** Squared node distance with a cheap downward bias for Real_t arithmetic. */
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_t ConservativeSafetySqr(const Node &node,
+                                                                                   const Vector3D<Real_t> &point)
+  {
+    const Real_t dx = vecgeom::Max(vecgeom::Max(node.bounds[0] - point[0], Real_t(0.)), point[0] - node.bounds[1]);
+    const Real_t dy = vecgeom::Max(vecgeom::Max(node.bounds[2] - point[1], Real_t(0.)), point[1] - node.bounds[3]);
+    const Real_t dz = vecgeom::Max(vecgeom::Max(node.bounds[4] - point[2], Real_t(0.)), point[2] - node.bounds[5]);
+    return kSafetyShrink * (dx * dx + dy * dy + dz * dz);
+  }
+
+  template <bool return_top_estimate, typename leaf_function>
+  VECCORE_ATT_HOST_DEVICE Precision PointQueryImpl(const Node *nodes, const int *primId, Vector3D<Precision> localpoint,
+                                                   leaf_function &&primitiveHook, Precision limitSq) const
+  {
     struct StackItem {
       unsigned int node;
       Real_t safetySq;
     };
     StackItem stack[BVH_MAX_DEPTH], *ptr = &stack[1];
 
-    Vector3D<Real_t> blocalpoint(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+    const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
                                  static_cast<Real_t>(localpoint[2]));
-
-    Real_t safetySqr = static_cast<Real_t>(limit_sq);
+    Real_t safetySqr = static_cast<Real_t>(limitSq);
 
     stack[0].node     = 0;
-    stack[0].safetySq = ConservativeSafetySqr(fNodes[0], blocalpoint);
-
+    stack[0].safetySq = ConservativeSafetySqr(nodes[0], point);
     if (return_top_estimate && stack[0].safetySq > 0.) return stack[0].safetySq;
 
     do {
@@ -283,18 +552,18 @@ public:
       const unsigned int id = top.node;
       if (top.safetySq > safetySqr) continue;
 
-      if (fNodes[id].IsLeaf()) {
-        for (int i = 0; i < fNodes[id].count; ++i) {
-          const int prim = fPrimId[fNodes[id].first + i];
-          BVHPointQueryContext<Real_t> ctx{prim, fNodes[id].count, safetySqr};
-          primitive_hook(ctx);
+      if (nodes[id].IsLeaf()) {
+        for (int i = 0; i < nodes[id].count; ++i) {
+          const int prim = primId[nodes[id].first + i];
+          BVHPointQueryContext<Real_t> ctx{prim, nodes[id].count, safetySqr};
+          primitiveHook(ctx);
           safetySqr = vecCore::math::Min(safetySqr, ctx.safetySqr);
         }
       } else {
-        const unsigned int childL = fNodes[id].first;
+        const unsigned int childL = nodes[id].first;
         const unsigned int childR = childL + 1;
-        const Real_t safetySqrL   = ConservativeSafetySqr(fNodes[childL], blocalpoint);
-        const Real_t safetySqrR   = ConservativeSafetySqr(fNodes[childR], blocalpoint);
+        const Real_t safetySqrL   = ConservativeSafetySqr(nodes[childL], point);
+        const Real_t safetySqrR   = ConservativeSafetySqr(nodes[childR], point);
         bool traverseL            = safetySqrL < safetySqr;
         bool traverseR            = safetySqrR < safetySqr;
 
@@ -320,28 +589,7 @@ public:
       }
     } while (ptr > stack);
 
-    // Hooks store their pruning cap in Real_t; bias that final conversion down as well.
     return kSafetyShrink * safetySqr;
-  }
-
-private:
-  int fRootId{0};
-  int fNPrim{0};
-  int fNNodes{0};
-  Node *fNodes{nullptr};
-  int *fPrimId{nullptr};
-  AABB<Real_t> *fAABBs{nullptr}; ///< Per-primitive AABBs, indexed by primitive id.
-
-  static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
-
-  /** Squared node distance with a cheap downward bias for Real_t arithmetic. */
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_t ConservativeSafetySqr(const Node &node,
-                                                                                   const Vector3D<Real_t> &point)
-  {
-    const Real_t dx = vecgeom::Max(vecgeom::Max(node.bounds[0] - point[0], Real_t(0.)), point[0] - node.bounds[1]);
-    const Real_t dy = vecgeom::Max(vecgeom::Max(node.bounds[2] - point[1], Real_t(0.)), point[1] - node.bounds[3]);
-    const Real_t dz = vecgeom::Max(vecgeom::Max(node.bounds[4] - point[2], Real_t(0.)), point[2] - node.bounds[5]);
-    return kSafetyShrink * (dx * dx + dy * dy + dz * dz);
   }
 
   /**
