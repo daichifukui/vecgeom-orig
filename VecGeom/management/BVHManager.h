@@ -7,6 +7,9 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/BVH.h"
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+#include "VecGeom/base/IndexedBVH.h"
+#endif
 #include "VecGeom/management/BVHSubdivisionOptions.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 
@@ -21,9 +24,17 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 template <typename Real_t>
 inline std::vector<BVH<Real_t> *> hBVH;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template <typename Real_t>
+inline std::vector<IndexedBVH<Real_t> *> hIndexedBVH;
+#endif
 #ifdef VECGEOM_ENABLE_CUDA
 template <typename Real_t>
 inline __device__ BVH<Real_t> *dBVH;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template <typename Real_t>
+inline __device__ IndexedBVH<Real_t> *dIndexedBVH;
+#endif
 #endif
 
 // Macro allowing downstream codes to use GetDeviceBVH
@@ -47,6 +58,9 @@ struct BVHBuildStatistics {
   double bvhConstructionElapsed       = 0.; ///< Wall time spent constructing BVH objects.
   double bvhConstructionWorkerElapsed = 0.; ///< Accumulated worker time spent constructing BVH objects.
   double deviceInitElapsed            = 0.; ///< Time spent copying host BVHs to device BVH storage.
+  double indexedBVHConstructionElapsed       = 0.; ///< Wall time spent constructing optional IndexedBVHs.
+  double indexedBVHConstructionWorkerElapsed = 0.; ///< Accumulated worker time constructing IndexedBVHs.
+  double indexedDeviceInitElapsed            = 0.; ///< Time spent copying optional IndexedBVHs to device storage.
   double recipeValidationElapsed      = 0.; ///< Wall time spent validating and matching persisted split decisions.
   double recipeRebuildWallElapsed     = 0.; ///< Wall time spent rebuilding the selected persisted slabs.
   double recipeRebuildElapsed         = 0.; ///< Accumulated worker time spent rebuilding persisted slabs.
@@ -89,6 +103,8 @@ struct BVHBuildStatistics {
   std::size_t recipeAutoWriteFailed        = 0;  ///< Missing environment recipe files that could not be published.
   std::size_t hostAllocatedBytes           = 0;  ///< Approximate host BVH array bytes.
   std::size_t deviceAllocatedBytes         = 0;  ///< Approximate device BVH array bytes copied.
+  std::size_t indexedHostAllocatedBytes    = 0;  ///< Host arrays owned by optional IndexedBVHs.
+  std::size_t indexedDeviceAllocatedBytes  = 0;  ///< Device arrays copied for optional IndexedBVHs.
 
   std::size_t distanceCostRejectedLogicalVolumes = 0; ///< Split mothers reverted by the ray/Distance cost gate.
   std::size_t originalSafetyBVHLogicalVolumes    = 0; ///< Split mothers using original daughter AABBs for Safety.
@@ -281,6 +297,16 @@ public:
   /** Access the device BVH pointer if CUDA is enabled. **/
   static cuda::BVH<Real_t> const *GetDeviceBVH();
 
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  /**
+   * Return the device array of dormant volume-navigation IndexedBVHs.
+   *
+   * @return Device array initialized alongside the production BVHs, or nullptr
+   *         when CUDA support is unavailable.
+   */
+  static cuda::IndexedBVH<Real_t> const *GetDeviceIndexedBVH();
+#endif
+
   VECCORE_ATT_HOST_DEVICE
   static BVH<Real_t> const *GetBVH(int id)
   {
@@ -293,6 +319,28 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   static BVH<Real_t> const *GetBVH(LogicalVolume const *v) { return GetBVH(v->id()); }
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  /**
+   * Return the dormant IndexedBVH built for a logical-volume id.
+   *
+   * @param id Logical-volume id used to index the manager table.
+   * @return IndexedBVH matching the production BVH's accepted boxes and Safety
+   *         hierarchy. Volumes without daughters have no constructed entry.
+   */
+  VECCORE_ATT_HOST_DEVICE
+  static IndexedBVH<Real_t> const *GetIndexedBVH(int id)
+  {
+#ifdef VECCORE_CUDA_DEVICE_COMPILATION
+    return &cuda::dIndexedBVH<Real_t>[id];
+#else
+    return hIndexedBVH<Real_t>[id];
+#endif
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  static IndexedBVH<Real_t> const *GetIndexedBVH(LogicalVolume const *v) { return GetIndexedBVH(v->id()); }
+#endif
 };
 
 } // namespace VECGEOM_IMPL_NAMESPACE

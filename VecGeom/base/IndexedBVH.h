@@ -116,7 +116,10 @@ public:
    * @param nChild Number of primitives.
    */
   VECCORE_ATT_HOST
-  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild) : IndexedBVH(rootId, ptrAABB, nChild, nullptr, 0) {}
+  IndexedBVH(int rootId, Vector3D<Precision> const *ptrAABB, int nChild)
+      : IndexedBVH(rootId, ptrAABB, nChild, nullptr, 0)
+  {
+  }
 
   /**
    * Construct a BVH whose primitive boxes optionally map to a smaller set of items.
@@ -127,7 +130,7 @@ public:
    * @param nDaughter Number of mapped items, or zero to derive it from the map.
    */
   VECCORE_ATT_HOST
-  IndexedBVH(int rootId, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter = 0)
+  IndexedBVH(int rootId, Vector3D<Precision> const *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter = 0)
       : fRootId(rootId), fNPrim(nChild)
   {
     VECGEOM_VALIDATE(nChild > 0, << "Cannot construct IndexedBVH for a volume with no primitives!");
@@ -236,6 +239,19 @@ public:
     if (fBoxToDaughter) size += static_cast<std::size_t>(fNPrim) * sizeof(int);
     if (fDaughterNodes) {
       size += static_cast<std::size_t>(fDaughterNodeCapacity) * sizeof(Node) +
+              static_cast<std::size_t>(fNDaughter) * (sizeof(int) + sizeof(AABB<Real_t>));
+    }
+    return size;
+  }
+
+  /** Return the compact array bytes allocated by CopyToGpu(), excluding the object itself. */
+  std::size_t GetDeviceAllocatedSize() const
+  {
+    std::size_t size = static_cast<std::size_t>(fNNodes) * sizeof(Node) +
+                       static_cast<std::size_t>(fNPrim) * (sizeof(int) + sizeof(AABB<Real_t>));
+    if (fBoxToDaughter) size += static_cast<std::size_t>(fNPrim) * sizeof(int);
+    if (fDaughterNodes) {
+      size += static_cast<std::size_t>(fDaughterNNodes) * sizeof(Node) +
               static_cast<std::size_t>(fNDaughter) * (sizeof(int) + sizeof(AABB<Real_t>));
     }
     return size;

@@ -34,6 +34,26 @@ inline void FreeDeviceBVHBuffer()
   VECGEOM_DEVICE_API_CALL(Free(GetDeviceBVHBuffer<Real_t>()));
 }
 
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template <typename Real_t>
+inline IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n)
+{
+  IndexedBVH<Real_t> *ptr = nullptr;
+  VECGEOM_DEVICE_API_CALL(Malloc((void **)&ptr, n * sizeof(IndexedBVH<Real_t>)));
+  VECGEOM_DEVICE_API_CALL(MemcpyToSymbol(dIndexedBVH<Real_t>, &ptr, sizeof(ptr)));
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+  return ptr;
+}
+
+template <typename Real_t>
+inline IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer()
+{
+  IndexedBVH<Real_t> *ptr = nullptr;
+  VECGEOM_DEVICE_API_CALL(MemcpyFromSymbol(&ptr, dIndexedBVH<Real_t>, sizeof(ptr)));
+  return ptr;
+}
+#endif
+
 // Temporary hack (used already in LogicalVolume.cpp) implementing the Instance functionality
 // on device for BVHSafetyEstimator and BVHNavigatorV in the absence of the corresponding
 // implementation files
@@ -55,6 +75,14 @@ template BVH<double> *GetDeviceBVHBuffer<double>();
 
 template void FreeDeviceBVHBuffer<float>();
 template void FreeDeviceBVHBuffer<double>();
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template IndexedBVH<float> *AllocateDeviceIndexedBVHBuffer<float>(size_t);
+template IndexedBVH<double> *AllocateDeviceIndexedBVHBuffer<double>(size_t);
+
+template IndexedBVH<float> *GetDeviceIndexedBVHBuffer<float>();
+template IndexedBVH<double> *GetDeviceIndexedBVHBuffer<double>();
+#endif
 
 } // namespace cuda
 } // namespace vecgeom
