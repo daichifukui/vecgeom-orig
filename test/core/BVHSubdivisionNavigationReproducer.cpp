@@ -1,6 +1,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/utilities/AABBSubdivider.h"
@@ -60,7 +61,8 @@ struct QueryResult {
   Precision maxQueryDisplacement{0.};
 };
 
-QueryResult Query(BVH<float> const &bvh, VPlacedVolume const *daughter, Vector3D<Precision> const &point,
+template <typename BVH_t>
+QueryResult Query(BVH_t const &bvh, VPlacedVolume const *daughter, Vector3D<Precision> const &point,
                   Vector3D<Precision> const &direction)
 {
   gDaughter             = daughter;
@@ -71,8 +73,8 @@ QueryResult Query(BVH<float> const &bvh, VPlacedVolume const *daughter, Vector3D
   gMaxQueryDisplacement = 0.;
 
   QueryResult result;
-  bvh.CheckDaughterIntersections<SingleDaughterNavigator, Precision>(point, direction, result.step, -1,
-                                                                     result.hitCandidate);
+  bvh.template CheckDaughterIntersections<SingleDaughterNavigator, Precision>(point, direction, result.step, -1,
+                                                                              result.hitCandidate);
   result.distanceQueries      = gDistanceQueries;
   result.negativeDistances    = gNegativeDistances;
   result.mostNegativeDistance = gMostNegativeDistance;
@@ -174,6 +176,14 @@ int main()
   BVH<float> selectiveBVH(world.id(), splitBoxes.data(), static_cast<int>(splitMap.size()), splitMap.data());
   BVH<float> originalSafetyBVH(world.id(), plainBoxes.data(), static_cast<int>(plainSlabs.size()));
   selectiveBVH.AdoptOriginalSafetyHierarchy(originalSafetyBVH);
+  IndexedBVH<float> indexedPlainBVH(world.id(), plainBoxes.data(), static_cast<int>(plainSlabs.size()));
+  IndexedBVH<float> indexedSplitBVH(world.id(), splitBoxes.data(), static_cast<int>(splitMap.size()), splitMap.data());
+  IndexedBVH<float> indexedOrderedBVH(world.id(), orderedBoxes.data(), static_cast<int>(orderedMap.size()),
+                                      orderedMap.data());
+  IndexedBVH<float> indexedSelectiveBVH(world.id(), splitBoxes.data(), static_cast<int>(splitMap.size()),
+                                        splitMap.data());
+  IndexedBVH<float> indexedOriginalSafetyBVH(world.id(), plainBoxes.data(), static_cast<int>(plainSlabs.size()));
+  indexedSelectiveBVH.AdoptOriginalSafetyHierarchy(indexedOriginalSafetyBVH);
   VECGEOM_ASSERT(selectiveBVH.UsesOriginalSafetyHierarchy());
   VECGEOM_ASSERT(selectiveBVH.GetRootNChild() == splitBVH.GetRootNChild());
   VECGEOM_ASSERT(splitBVH.GetRootNDaughter() == static_cast<int>(plainSlabs.size()));
@@ -192,6 +202,10 @@ int main()
   const auto split               = Query(splitBVH, skinnyPlaced, point, direction);
   const auto ordered             = Query(orderedBVH, skinnyPlaced, point, direction);
   const auto selective           = Query(selectiveBVH, skinnyPlaced, point, direction);
+  const auto indexedPlain        = Query(indexedPlainBVH, skinnyPlaced, point, direction);
+  const auto indexedSplit        = Query(indexedSplitBVH, skinnyPlaced, point, direction);
+  const auto indexedOrdered      = Query(indexedOrderedBVH, skinnyPlaced, point, direction);
+  const auto indexedSelective    = Query(indexedSelectiveBVH, skinnyPlaced, point, direction);
 
   std::cout << "direct_distance " << directDistance << "\n";
   std::cout << "plain_boxes " << plainSlabs.size() << " plain_step " << plain.step << " plain_hit "
@@ -215,6 +229,11 @@ int main()
   const bool selectiveDistanceWorks = selective.hitCandidate == split.hitCandidate &&
                                       CloseEnough(selective.step, split.step) &&
                                       selective.distanceQueries == split.distanceQueries;
+  const bool indexedDistanceWorks =
+      indexedPlain.hitCandidate == plain.hitCandidate && indexedSplit.hitCandidate == split.hitCandidate &&
+      indexedOrdered.hitCandidate == ordered.hitCandidate && indexedSelective.hitCandidate == selective.hitCandidate &&
+      CloseEnough(indexedPlain.step, plain.step) && CloseEnough(indexedSplit.step, split.step) &&
+      CloseEnough(indexedOrdered.step, ordered.step) && CloseEnough(indexedSelective.step, selective.step);
 
   if (!plainWorks) {
     std::cerr << "plain BVH did not reproduce the direct DistanceToIn reference\n";
@@ -230,6 +249,10 @@ int main()
   }
   if (!selectiveDistanceWorks) {
     std::cerr << "Safety fallback changed split BVH Distance traversal\n";
+    return EXIT_FAILURE;
+  }
+  if (!indexedDistanceWorks) {
+    std::cerr << "IndexedBVH distance traversal differs from the legacy BVH\n";
     return EXIT_FAILURE;
   }
 
@@ -248,10 +271,25 @@ int main()
       selectiveBVH.ComputeSplitSafety<SingleDaughterNavigator>(safetyPoint, motherSafety, safetyLimit);
   const int selectiveSafetyQueries = gSafetyQueries;
   const Precision directSafety     = skinnyPlaced->SafetyToIn(safetyPoint);
+  gSafetyQueries                   = 0;
+  const Precision indexedPlainSafety =
+      indexedPlainBVH.ComputeSafety<SingleDaughterNavigator>(safetyPoint, motherSafety, safetyLimit);
+  const int indexedPlainSafetyQueries = gSafetyQueries;
+  gSafetyQueries                      = 0;
+  const Precision indexedSplitSafety =
+      indexedSplitBVH.ComputeSplitSafety<SingleDaughterNavigator>(safetyPoint, motherSafety, safetyLimit);
+  const int indexedSplitSafetyQueries = gSafetyQueries;
+  gSafetyQueries                      = 0;
+  const Precision indexedSelectiveSafety =
+      indexedSelectiveBVH.ComputeSplitSafety<SingleDaughterNavigator>(safetyPoint, motherSafety, safetyLimit);
+  const int indexedSelectiveSafetyQueries = gSafetyQueries;
 
   if (!CloseEnough(plainSafety, directSafety) || !CloseEnough(splitSafety, directSafety) || plainSafetyQueries != 1 ||
       splitSafetyQueries < 1 || !CloseEnough(selectiveSafety, plainSafety) ||
-      selectiveSafetyQueries != plainSafetyQueries) {
+      selectiveSafetyQueries != plainSafetyQueries || !CloseEnough(indexedPlainSafety, plainSafety) ||
+      !CloseEnough(indexedSplitSafety, splitSafety) || !CloseEnough(indexedSelectiveSafety, selectiveSafety) ||
+      indexedPlainSafetyQueries != plainSafetyQueries || indexedSplitSafetyQueries < 1 ||
+      indexedSelectiveSafetyQueries != selectiveSafetyQueries) {
     std::cerr << "split BVH safety differs from the original-daughter BVH: direct=" << directSafety
               << " plain=" << plainSafety << " split=" << splitSafety << " plain_queries=" << plainSafetyQueries
               << " split_queries=" << splitSafetyQueries << " selective=" << selectiveSafety
@@ -272,17 +310,23 @@ int main()
   gSafetyQueries               = 0;
   const Precision splitCornerSafety =
       splitBVH.ComputeSplitSafety<SingleDaughterNavigator>(emptyCorner, cornerMotherSafety, cornerLimit);
-  const int splitCornerQueries         = gSafetyQueries;
-  const Precision directCornerSafety   = skinnyPlaced->SafetyToIn(emptyCorner);
+  const int splitCornerQueries       = gSafetyQueries;
+  const Precision directCornerSafety = skinnyPlaced->SafetyToIn(emptyCorner);
+  gSafetyQueries                     = 0;
+  const Precision indexedSplitCornerSafety =
+      indexedSplitBVH.ComputeSplitSafety<SingleDaughterNavigator>(emptyCorner, cornerMotherSafety, cornerLimit);
+  const int indexedSplitCornerQueries  = gSafetyQueries;
   const bool splitCornerIsConservative = splitCornerSafety >= cornerLimit && directCornerSafety >= cornerLimit;
-  if (plainCornerQueries != 1 || splitCornerQueries != 0 || !splitCornerIsConservative) {
+  if (plainCornerQueries != 1 || splitCornerQueries != 0 || !splitCornerIsConservative ||
+      indexedSplitCornerQueries != 0 || indexedSplitCornerSafety < cornerLimit) {
     std::cerr << "split BVH did not prune the empty original-AABB corner: direct=" << directCornerSafety
               << " plain=" << plainCornerSafety << " split=" << splitCornerSafety
               << " plain_queries=" << plainCornerQueries << " split_queries=" << splitCornerQueries << "\n";
     return EXIT_FAILURE;
   }
 
-  std::cout << "validated_split_bvh_distance 1 validated_split_bvh_safety 1 validated_selective_safety_bvh 1"
+  std::cout << "validated_split_bvh_distance 1 validated_indexed_bvh_navigation 1 validated_split_bvh_safety 1"
+            << " validated_selective_safety_bvh 1"
             << " split_safety_queries " << splitSafetyQueries << " selective_safety_queries " << selectiveSafetyQueries
             << " pruned_split_safety_queries " << splitCornerQueries << "\n";
   return EXIT_SUCCESS;
