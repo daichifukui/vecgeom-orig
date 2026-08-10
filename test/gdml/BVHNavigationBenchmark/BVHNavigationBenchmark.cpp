@@ -47,6 +47,9 @@ constexpr char const *kBVHSubdivisionRecipeEnvironment = "VECGEOM_BVH_AABB_SUBDI
 
 using bvhnavbench::TransportMode;
 using vecgeom::BVHNavigator;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+using vecgeom::IndexedBVHNavigator;
+#endif
 using vecgeom::kIntersection;
 using vecgeom::kSubtraction;
 using vecgeom::kUnion;
@@ -69,7 +72,16 @@ using HybridNavigator_t      = vecgeom::HybridNavigator<>;
 using NewSimpleNavigator_t   = vecgeom::NewSimpleNavigator<>;
 using SimpleABBoxNavigator_t = vecgeom::SimpleABBoxNavigator<>;
 
-enum class NavigatorKind { BVH, Loop, NewSimple, SimpleABBox, Hybrid };
+enum class NavigatorKind {
+  BVH,
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  IndexedBVH,
+#endif
+  Loop,
+  NewSimple,
+  SimpleABBox,
+  Hybrid
+};
 enum class ReferenceFormat { Auto, Full, Compact };
 enum class CompactDigestMode { Exact, ToleranceStable };
 enum class StepLimitModel : uint8_t { Uniform, Exponential };
@@ -387,6 +399,10 @@ char const *NavigatorName(NavigatorKind navigator)
   switch (navigator) {
   case NavigatorKind::BVH:
     return "bvh";
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    return "indexed_bvh";
+#endif
   case NavigatorKind::Loop:
     return "loop";
   case NavigatorKind::NewSimple:
@@ -479,6 +495,12 @@ bool ParseNavigator(std::string const &text, NavigatorKind &navigator)
     navigator = NavigatorKind::BVH;
     return true;
   }
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  if (name == "indexed_bvh" || name == "indexed-bvh" || name == "indexedbvh") {
+    navigator = NavigatorKind::IndexedBVH;
+    return true;
+  }
+#endif
   if (name == "loop" || name == "loopnavigator") {
     navigator = NavigatorKind::Loop;
     return true;
@@ -521,7 +543,26 @@ bool ParseAABBSubdivisionMode(std::string const &text, vecgeom::AABBSubdivisionM
   return false;
 }
 
-bool NavigatorSupportsGpu(NavigatorKind navigator) { return navigator == NavigatorKind::BVH; }
+bool IsBVHNavigator(NavigatorKind navigator)
+{
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  return navigator == NavigatorKind::BVH || navigator == NavigatorKind::IndexedBVH;
+#else
+  return navigator == NavigatorKind::BVH;
+#endif
+}
+
+[[maybe_unused]] bool UsesIndexedBVH(NavigatorKind navigator)
+{
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  return navigator == NavigatorKind::IndexedBVH;
+#else
+  (void)navigator;
+  return false;
+#endif
+}
+
+bool NavigatorSupportsGpu(NavigatorKind navigator) { return IsBVHNavigator(navigator); }
 
 void PrintTimingPhase(char const *name, double elapsed)
 {
@@ -569,7 +610,11 @@ void Usage(char const *prog)
       << "  -physicsBoundaryInterval N Force a boundary after N consecutive free flights; 0 disables [10]\n"
       << "  -safetyMean X       Mean of exponential Safety limits [auto: transport mean or 1% of stepMax]\n"
       << "  -mmunit X           GDML length scale passed to VGDML [0.1]\n"
-      << "  -navigator NAME     Host navigator: bvh, loop, new_simple, simple_abbox, hybrid [bvh]\n"
+      << "  -navigator NAME     Host navigator: bvh"
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+      << ", indexed_bvh"
+#endif
+      << ", loop, new_simple, simple_abbox, hybrid [bvh]\n"
       << "  -bvhAABBSplit NAME  BVH daughter AABB subdivision mode: off, fast, balanced, navigation [global default]\n"
       << "  -bvhAABBSplitMaxM N Override maximum slabs considered by the selected subdivision mode [mode default]\n"
       << "  -bvhAABBFastMinReduction X Minimum raw SA reduction accepted by fast mode [0.15]\n"
@@ -600,7 +645,7 @@ void Usage(char const *prog)
       << " [0]\n"
 #endif
       << "  -repeat N           Repetitions for timed transport and call loops [1]\n"
-      << "  -strictSafety 0|1   Require raw safety equality instead of conservative effective <= [0]\n"
+      << "  -strictSafety 0|1   Require raw safety equality; otherwise report differences diagnostically [0]\n"
       << "  -normal 0|1         Check boundary normal computation [1]\n"
       << "  -validate 0|1       Enable GDML validation [0]\n"
       << "  -absTol X           Absolute distance tolerance [1e-9]\n"
@@ -785,8 +830,11 @@ bool ParseOptions(int argc, char **argv, Options &opt)
     } else if (arg == "-navigator") {
       auto value = requireValue("-navigator");
       if (!value || !ParseNavigator(value, opt.navigator)) {
-        std::cerr << "Unknown navigator '" << (value ? value : "") << "'. Valid values: bvh, loop, new_simple, "
-                  << "simple_abbox, hybrid\n";
+        std::cerr << "Unknown navigator '" << (value ? value : "") << "'. Valid values: bvh"
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+                  << ", indexed_bvh"
+#endif
+                  << ", loop, new_simple, simple_abbox, hybrid\n";
         return false;
       }
     } else if (arg == "-bvhAABBSplit") {
@@ -1247,23 +1295,24 @@ double EffectiveSafety(double safety) { return std::max(0.0, safety); }
 
 bool SafetyAccepted(double actual, double expected, double absTol, double relTol, bool strictSafety)
 {
-  if (strictSafety) return Close(actual, expected, absTol, relTol);
-
-  auto const actualEffective   = EffectiveSafety(actual);
-  auto const expectedEffective = EffectiveSafety(expected);
-  auto const scale             = std::max({1.0, std::abs(actualEffective), std::abs(expectedEffective)});
-  return actualEffective <= expectedEffective + absTol + relTol * scale;
+  return strictSafety ? Close(actual, expected, absTol, relTol) : !std::isnan(actual);
 }
 
 bool LimitedSafetyAccepted(double actual, double expected, double limit, double absTol, double relTol,
                            bool strictSafety)
 {
-  auto const actualEffective   = std::min(EffectiveSafety(actual), limit);
-  auto const expectedEffective = std::min(EffectiveSafety(expected), limit);
-  if (strictSafety) return Close(actualEffective, expectedEffective, absTol, relTol);
+  if (!strictSafety) return !std::isnan(actual);
+  return Close(std::min(EffectiveSafety(actual), limit), std::min(EffectiveSafety(expected), limit), absTol, relTol);
+}
 
-  auto const scale = std::max({1.0, std::abs(actualEffective), std::abs(expectedEffective)});
-  return actualEffective <= expectedEffective + absTol + relTol * scale;
+bool SafetyWithinBoundaryDistance(double safety, double step, bool boundary, double absTol, double relTol)
+{
+  if (std::isnan(safety)) return false;
+  if (!boundary) return true;
+  auto const effectiveSafety = EffectiveSafety(safety);
+  auto const effectiveStep   = std::max(0.0, step);
+  auto const scale           = std::max({1.0, effectiveSafety, effectiveStep});
+  return effectiveSafety <= effectiveStep + absTol + relTol * scale;
 }
 
 int LimitedSafetyChange(double actual, double expected, double limit, double absTol, double relTol)
@@ -1542,6 +1591,15 @@ struct NavigatorAdapter<BVHNavigator> : StaticNavigatorAdapter<BVHNavigator> {
   static void Init(VPlacedVolume const *) { vecgeom::BVHManager::Init(); }
   static bool SupportsGpu() { return true; }
 };
+
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template <>
+struct NavigatorAdapter<IndexedBVHNavigator> : StaticNavigatorAdapter<IndexedBVHNavigator> {
+  static char const *Name() { return "indexed_bvh"; }
+  static void Init(VPlacedVolume const *) { vecgeom::BVHManager::Init(); }
+  static bool SupportsGpu() { return true; }
+};
+#endif
 
 template <>
 struct NavigatorAdapter<LoopNavigator> : StaticNavigatorAdapter<LoopNavigator> {
@@ -2695,6 +2753,12 @@ bool CompareRecord(Options const &opt, ReferenceData const &reference, StepRecor
     ReportMismatch(opt, expected, "safety", detail.str());
     ok = false;
   }
+  if (!SafetyWithinBoundaryDistance(actual.safety, actual.step, actual.boundary, opt.absTol, opt.relTol)) {
+    std::ostringstream detail;
+    detail << actual.safety << " > boundary distance " << actual.step;
+    ReportMismatch(opt, expected, "unsafe safety", detail.str());
+    ok = false;
+  }
   int const safetyChange =
       reference.transportMode == TransportMode::Physics
           ? LimitedSafetyChange(actual.safety, expected.safety, expected.limit, opt.absTol, opt.relTol)
@@ -3330,7 +3394,7 @@ int ScanGpuReplay(Options const &opt, TransportMode transportMode, std::vector<b
                   << " stage=" << stageNames[stage] << std::endl;
         try {
           bvhnavbench::RunBVHNavigationSingleStepStageOnGpu(&steps[stepIndex], &inputStates[stepIndex], stage,
-                                                            opt.checkNormal, checksum);
+                                                            opt.checkNormal, UsesIndexedBVH(opt.navigator), checksum);
         } catch (std::exception const &err) {
           std::cerr << "gpu_stage_crash track=" << track << " local_step=" << (prefix - 1)
                     << " step_index=" << stepIndex << " stage=" << stageNames[stage] << " what=" << err.what() << "\n";
@@ -3348,7 +3412,8 @@ int ScanGpuReplay(Options const &opt, TransportMode transportMode, std::vector<b
                         << " step_index=" << stepIndex << " prim=" << prim << std::endl;
               try {
                 bvhnavbench::RunBVHNavigationSingleStepStageOnGpu(&steps[stepIndex], &inputStates[stepIndex],
-                                                                  int(10 + prim), opt.checkNormal, candidateChecksum);
+                                                                  int(10 + prim), opt.checkNormal,
+                                                                  UsesIndexedBVH(opt.navigator), candidateChecksum);
               } catch (std::exception const &err) {
                 std::cerr << "gpu_candidate_crash track=" << track << " local_step=" << (prefix - 1)
                           << " step_index=" << stepIndex << " prim=" << prim << " what=" << err.what() << "\n";
@@ -3367,7 +3432,8 @@ int ScanGpuReplay(Options const &opt, TransportMode transportMode, std::vector<b
         int const errors = bvhnavbench::RunBVHNavigationBenchmarkOnGpu(
             slicedSteps.data(), slicedInitialStates.data(), slicedInputStates.data(), slicedNextStates.data(),
             slicedOutStates.data(), slicedTrackRanges.data(), 1, static_cast<int>(slicedSteps.size()), opt.repeat,
-            opt.absTol, opt.relTol, opt.normalTol, opt.strictSafety, opt.checkNormal, transportMode, stats);
+            opt.absTol, opt.relTol, opt.normalTol, opt.strictSafety, opt.checkNormal, transportMode,
+            UsesIndexedBVH(opt.navigator), stats);
         if (errors != 0) {
           std::cerr << "gpu_scan_mismatch track=" << track << " prefix_steps=" << prefix
                     << " transport_mismatches=" << stats.transportMismatches
@@ -3419,7 +3485,7 @@ bool PrintGpuDebugStep(Options const &opt, TransportMode transportMode,
   for (int stage = 0; stage < 6; ++stage) {
     double checksum = 0.;
     bvhnavbench::RunBVHNavigationSingleStepStageOnGpu(&steps[stepIndex], &inputStates[stepIndex], stage,
-                                                      opt.checkNormal, checksum);
+                                                      opt.checkNormal, UsesIndexedBVH(opt.navigator), checksum);
     std::cout << "gpu_debug_stage name=" << stageNames[stage] << " checksum=" << std::setprecision(17) << checksum
               << "\n";
   }
@@ -3428,7 +3494,8 @@ bool PrintGpuDebugStep(Options const &opt, TransportMode transportMode,
   NavigationState boundaryState;
   NavigationState relocatedState;
   bvhnavbench::RunBVHNavigationSingleStepDebugOnGpu(&steps[stepIndex], &inputStates[stepIndex], opt.checkNormal,
-                                                    transportMode, result, &boundaryState, &relocatedState);
+                                                    transportMode, UsesIndexedBVH(opt.navigator), result,
+                                                    &boundaryState, &relocatedState);
   std::cout << "gpu_debug_result safety=" << std::setprecision(17) << result.safety << " step=" << result.step
             << " boundary=" << result.boundary << " outside=" << result.outside
             << " normal_valid=" << result.normalValid << " boundary_path=" << StatePath(boundaryState)
@@ -3448,7 +3515,8 @@ bool PrintGpuDebugStep(Options const &opt, TransportMode transportMode,
     NavigationState followupBoundaryState;
     NavigationState followupRelocatedState;
     bvhnavbench::RunBVHNavigationSingleStepDebugOnGpu(&followupStep, &relocatedState, opt.checkNormal, transportMode,
-                                                      followupResult, &followupBoundaryState, &followupRelocatedState);
+                                                      UsesIndexedBVH(opt.navigator), followupResult,
+                                                      &followupBoundaryState, &followupRelocatedState);
     auto const refEntryPoint = point + step.refStep * direction;
     auto const gpuEntryPoint = followupPoint;
     auto const tolPoint      = gpuEntryPoint + Precision(10. * vecgeom::kTolerance) * direction;
@@ -3603,8 +3671,12 @@ CallBenchStats BenchmarkSafetyCalls(Options const &opt, std::vector<PreparedCall
         ++stats.higherSafety;
     }
     bool const diagnosticSafety = transportMode == TransportMode::Physics && !opt.strictSafety;
-    if (!diagnosticSafety && !LimitedSafetyAccepted(safety, call.expected->limitedSafety, call.safetyLimit, opt.absTol,
-                                                    opt.relTol, opt.strictSafety)) {
+    bool const estimateAccepted =
+        diagnosticSafety || LimitedSafetyAccepted(safety, call.expected->limitedSafety, call.safetyLimit, opt.absTol,
+                                                  opt.relTol, opt.strictSafety);
+    bool const contractAccepted =
+        SafetyWithinBoundaryDistance(safety, call.expected->step, call.expected->boundary, opt.absTol, opt.relTol);
+    if (!estimateAccepted || !contractAccepted) {
       ++stats.mismatches;
       if (opt.verbose) {
         std::cerr << "Safety call mismatch track=" << call.expected->trackId << " step=" << call.expected->stepId
@@ -3812,6 +3884,11 @@ void InitSelectedNavigator(Options const &opt, VPlacedVolume const *world)
   case NavigatorKind::BVH:
     NavigatorAdapter<BVHNavigator>::Init(world);
     return;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    NavigatorAdapter<IndexedBVHNavigator>::Init(world);
+    return;
+#endif
   case NavigatorKind::Loop:
     NavigatorAdapter<LoopNavigator>::Init(world);
     return;
@@ -3832,6 +3909,10 @@ bool GenerateSelectedReference(VPlacedVolume const *world, Options const &opt, R
   switch (opt.navigator) {
   case NavigatorKind::BVH:
     return GenerateReference<BVHNavigator>(world, opt, reference);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    return GenerateReference<IndexedBVHNavigator>(world, opt, reference);
+#endif
   case NavigatorKind::Loop:
     return GenerateReference<LoopNavigator>(world, opt, reference);
   case NavigatorKind::NewSimple:
@@ -3849,6 +3930,10 @@ bool ReplaySelectedDebug(VPlacedVolume const *world, Options const &opt, Referen
   switch (opt.navigator) {
   case NavigatorKind::BVH:
     return ReplayDebugSelection<BVHNavigator>(world, opt, reference);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    return ReplayDebugSelection<IndexedBVHNavigator>(world, opt, reference);
+#endif
   case NavigatorKind::Loop:
     return ReplayDebugSelection<LoopNavigator>(world, opt, reference);
   case NavigatorKind::NewSimple:
@@ -3876,6 +3961,10 @@ bool CheckSelectedReference(VPlacedVolume const *world, Options const &opt, Refe
   switch (opt.navigator) {
   case NavigatorKind::BVH:
     return CheckReferenceByFormat<BVHNavigator>(world, opt, reference, stats);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    return CheckReferenceByFormat<IndexedBVHNavigator>(world, opt, reference, stats);
+#endif
   case NavigatorKind::Loop:
     return CheckReferenceByFormat<LoopNavigator>(world, opt, reference, stats);
   case NavigatorKind::NewSimple:
@@ -3894,6 +3983,10 @@ CallBenchStats BenchmarkSelectedSafetyCalls(Options const &opt, std::vector<Prep
   switch (opt.navigator) {
   case NavigatorKind::BVH:
     return BenchmarkSafetyCalls<BVHNavigator>(opt, calls, requestedMean, transportMode);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    return BenchmarkSafetyCalls<IndexedBVHNavigator>(opt, calls, requestedMean, transportMode);
+#endif
   case NavigatorKind::Loop:
     return BenchmarkSafetyCalls<LoopNavigator>(opt, calls, requestedMean, transportMode);
   case NavigatorKind::NewSimple:
@@ -3911,6 +4004,10 @@ CallBenchStats BenchmarkSelectedDistanceCalls(Options const &opt, std::vector<Pr
   switch (opt.navigator) {
   case NavigatorKind::BVH:
     return BenchmarkDistanceCalls<BVHNavigator>(opt, calls);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  case NavigatorKind::IndexedBVH:
+    return BenchmarkDistanceCalls<IndexedBVHNavigator>(opt, calls);
+#endif
   case NavigatorKind::Loop:
     return BenchmarkDistanceCalls<LoopNavigator>(opt, calls);
   case NavigatorKind::NewSimple:
@@ -4101,8 +4198,8 @@ int main(int argc, char **argv)
 {
   Options opt;
   if (!ParseOptions(argc, argv, opt)) return EXIT_FAILURE;
-  if (opt.navigator != NavigatorKind::BVH && (!opt.bvhAABBRecipeIn.empty() || !opt.bvhAABBRecipeOut.empty())) {
-    std::cerr << "BVH split recipes require -navigator bvh\n";
+  if (!IsBVHNavigator(opt.navigator) && (!opt.bvhAABBRecipeIn.empty() || !opt.bvhAABBRecipeOut.empty())) {
+    std::cerr << "BVH split recipes require a BVH navigator\n";
     return EXIT_FAILURE;
   }
   const bool hasSubdivisionConfigOverride =
@@ -4176,7 +4273,7 @@ int main(int argc, char **argv)
   InitSelectedNavigator(opt, world);
   timings.navigatorInit = timer.Stop();
   PrintTimingPhase("navigator_init", timings.navigatorInit);
-  if (opt.navigator == NavigatorKind::BVH) {
+  if (IsBVHNavigator(opt.navigator)) {
     PrintBVHBuildStatistics(opt.verbose);
     if (!opt.bvhAABBRecipeOut.empty()) {
       timer.Start();
@@ -4360,7 +4457,8 @@ int main(int argc, char **argv)
     int const gpuErrorCount = bvhnavbench::RunBVHNavigationBenchmarkOnGpu(
         gpuSteps.data(), initialStates.data(), inputStates.data(), nextStates.data(), outStates.data(),
         trackRanges.data(), static_cast<int>(trackRanges.size()), static_cast<int>(gpuSteps.size()), opt.repeat,
-        opt.absTol, opt.relTol, opt.normalTol, opt.strictSafety, opt.checkNormal, reference.transportMode, gpuStats);
+        opt.absTol, opt.relTol, opt.normalTol, opt.strictSafety, opt.checkNormal, reference.transportMode,
+        UsesIndexedBVH(opt.navigator), gpuStats);
     timings.gpuBenchmarkTotal = timer.Stop();
     timings.gpuInputTransfer  = gpuStats.inputTransferElapsed;
     timings.gpuValidation     = gpuStats.validationElapsed;

@@ -130,22 +130,24 @@ inline bool ComputeBoundaryNormal(vecgeom::Vector3D<vecgeom::Precision> const &p
   return true;
 }
 
-/** Call limited BVH Safety, returning zero without dispatch for boundary states. */
-VECCORE_ATT_HOST_DEVICE
-inline vecgeom::Precision BenchmarkSafety(vecgeom::Vector3D<vecgeom::Precision> const &point,
-                                          vecgeom::NavigationState const &state, vecgeom::Precision stepLimit)
+/** Call limited navigator Safety, returning zero without dispatch for boundary states. */
+template <typename Navigator>
+VECCORE_ATT_HOST_DEVICE inline vecgeom::Precision BenchmarkSafety(vecgeom::Vector3D<vecgeom::Precision> const &point,
+                                                                  vecgeom::NavigationState const &state,
+                                                                  vecgeom::Precision stepLimit)
 {
   if (state.IsOnBoundary()) return vecgeom::Precision(0.);
-  return vecgeom::BVHNavigator::ComputeSafety(point, state, stepLimit);
+  return Navigator::ComputeSafety(point, state, stepLimit);
 }
 
-/** Static adapter exposing BVHNavigator to the shared transport routines. */
+/** Static adapter exposing a BVH navigator to the shared transport routines. */
+template <typename Navigator>
 struct BVHTransportAdapter {
   VECCORE_ATT_HOST_DEVICE
   static vecgeom::Precision ComputeSafety(vecgeom::Vector3D<vecgeom::Precision> const &point,
                                           vecgeom::NavigationState const &state, vecgeom::Precision stepLimit)
   {
-    return BenchmarkSafety(point, state, stepLimit);
+    return BenchmarkSafety<Navigator>(point, state, stepLimit);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -155,12 +157,11 @@ struct BVHTransportAdapter {
                                                  vecgeom::NavigationState &boundaryState,
                                                  vecgeom::NavigationState &relocatedState)
   {
-    auto const step =
-        vecgeom::BVHNavigator::ComputeStepAndNextVolume(point, direction, stepLimit, state, boundaryState);
+    auto const step = Navigator::ComputeStepAndNextVolume(point, direction, stepLimit, state, boundaryState);
     boundaryState.CopyTo(&relocatedState);
     if (boundaryState.IsOnBoundary()) {
       auto const boundaryPoint = point + step * direction;
-      vecgeom::BVHNavigator::RelocateToNextVolume(boundaryPoint, direction, relocatedState);
+      Navigator::RelocateToNextVolume(boundaryPoint, direction, relocatedState);
     }
     return step;
   }
@@ -279,8 +280,8 @@ inline void AdvanceBVHTransportStep(vecgeom::Vector3D<vecgeom::Precision> const 
                                     vecgeom::NavigationState &relocatedState,
                                     vecgeom::NavigationState *boundaryState = nullptr)
 {
-  AdvanceTransportStep<BVHTransportAdapter>(point, direction, stepLimit, state, checkNormal, result, relocatedState,
-                                            boundaryState);
+  AdvanceTransportStep<BVHTransportAdapter<vecgeom::BVHNavigator>>(point, direction, stepLimit, state, checkNormal,
+                                                                   result, relocatedState, boundaryState);
 }
 
 /** BVH-specific wrapper for the shared physics workload. */
@@ -294,22 +295,22 @@ inline void AdvanceBVHPhysicsTransportStep(vecgeom::Vector3D<vecgeom::Precision>
                                            vecgeom::Vector3D<vecgeom::Precision> &nextDirection,
                                            vecgeom::NavigationState *boundaryState = nullptr)
 {
-  AdvancePhysicsTransportStep<BVHTransportAdapter>(point, direction, scatteredDirection, physicsStep, forceBoundary,
-                                                   state, checkNormal, result, relocatedState, nextDirection,
-                                                   boundaryState);
+  AdvancePhysicsTransportStep<BVHTransportAdapter<vecgeom::BVHNavigator>>(
+      point, direction, scatteredDirection, physicsStep, forceBoundary, state, checkNormal, result, relocatedState,
+      nextDirection, boundaryState);
 }
 
 #if defined(VECGEOM_CUDA_INTERFACE) || defined(VECCORE_CUDA)
 int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initialStates, void const *inputStates,
                                    void const *nextStates, void const *outStates, GpuTrackRange const *trackRanges,
                                    int nTracks, int nSteps, int repeat, double absTol, double relTol, double normalTol,
-                                   bool strictSafety, bool checkNormal, TransportMode transportMode,
+                                   bool strictSafety, bool checkNormal, TransportMode transportMode, bool useIndexedBVH,
                                    GpuBenchmarkResult &result);
 int RunBVHNavigationSingleStepStageOnGpu(GpuStepData const *step, void const *inputState, int stage, bool checkNormal,
-                                         double &checksum);
+                                         bool useIndexedBVH, double &checksum);
 int RunBVHNavigationSingleStepDebugOnGpu(GpuStepData const *step, void const *inputState, bool checkNormal,
-                                         TransportMode transportMode, NavigationStepResult &result, void *boundaryState,
-                                         void *relocatedState);
+                                         TransportMode transportMode, bool useIndexedBVH, NavigationStepResult &result,
+                                         void *boundaryState, void *relocatedState);
 #endif
 
 } // namespace bvhnavbench
