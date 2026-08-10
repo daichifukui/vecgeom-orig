@@ -237,6 +237,7 @@ set(TEST_EXECUTABLES_CORE
   core/TestOvershoot.cpp
   core/TestHybridBVH.cpp
   core/TestBVH.cpp
+  core/TestIndexedBVHVolume.cpp
   core/TestEarlyReturns.cpp
   # core/CreateTessels.cpp //--> To be adapted to new struct
   core/CreateExtruded.cpp
@@ -625,6 +626,11 @@ add_test(NAME TestTessellated COMMAND TestTessellated)
 ################################################################################
 # - CUDA tests
 if(VECGEOM_ENABLE_CUDA)
+  add_executable(IndexedBVHVolumeDeviceProbe cuda/IndexedBVHVolumeDeviceProbe.cu
+                                             cuda/IndexedBVHVolumeDeviceProbe.cpp)
+  cuda_rdc_target_link_libraries(IndexedBVHVolumeDeviceProbe PUBLIC vecgeom)
+  add_test(NAME IndexedBVHVolumeDeviceProbe COMMAND IndexedBVHVolumeDeviceProbe)
+
   add_executable(BVHSplitDeviceInitProbe cuda/BVHSplitDeviceInitProbe.cu cuda/BVHSplitDeviceInitProbe.cpp)
   cuda_rdc_target_link_libraries(BVHSplitDeviceInitProbe PUBLIC vecgeom)
   add_test(NAME BVHSplitDeviceInitProbe COMMAND BVHSplitDeviceInitProbe)
