@@ -15,6 +15,19 @@ using Corner = Vector3D<Precision>;
 constexpr int kFragments = 6;
 constexpr int kDaughters = 3;
 
+void TestVolumeNavigationBuildPolicy()
+{
+  constexpr int fineLimit    = IndexedBVH<float>::kVolumeWideLeafThreshold;
+  constexpr auto largestFine = IndexedBVH<float>::VolumeNavigationBuildConfig(fineLimit);
+  constexpr auto firstWide   = IndexedBVH<float>::VolumeNavigationBuildConfig(fineLimit + 1);
+
+  static_assert(fineLimit == 8, "fine volume trees must fit within two four-entry leaves");
+  static_assert(largestFine.traversalCost == 1.0 && largestFine.primitiveCost == 2.0 && largestFine.maxLeafSize == 4,
+                "small volume trees must retain the fine-leaf policy");
+  static_assert(firstWide.traversalCost == 2.0 && firstWide.primitiveCost == 1.0 && firstWide.maxLeafSize == 12,
+                "large volume trees must use the wider-leaf policy");
+}
+
 std::array<Corner, 2 * kFragments> FragmentBoxes()
 {
   return {{{-6., -1., -1.},
@@ -142,6 +155,7 @@ void TestMappedInputValidation()
 
 int main()
 {
+  TestVolumeNavigationBuildPolicy();
   TestMappedQueries();
   TestOriginalSafetyHierarchy();
   TestMappedInputValidation();

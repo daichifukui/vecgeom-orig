@@ -1208,17 +1208,21 @@ void ConstructIndexedBVHRange(std::size_t begin, std::size_t end, void *context)
     auto start = Clock::now();
     std::unique_ptr<IndexedBVH<BVHBuildReal_t>> bvh;
     if (boxProduct.hasSubdivision) {
+      const int primitiveCount = static_cast<int>(boxProduct.boxToDaughter.size());
+      const auto buildConfig   = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(primitiveCount);
       bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.boxes.data(),
-                                                         static_cast<int>(boxProduct.boxToDaughter.size()),
-                                                         boxProduct.boxToDaughter.data(), boxProduct.nDaughters);
+                                                         primitiveCount, boxProduct.boxToDaughter.data(),
+                                                         boxProduct.nDaughters, buildConfig);
       if (boxProduct.useOriginalSafetyHierarchy) {
+        const auto originalConfig = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(boxProduct.nDaughters);
         IndexedBVH<BVHBuildReal_t> original(boxProduct.logicalVolume->id(), boxProduct.originalAABBs,
-                                            boxProduct.nDaughters);
+                                            boxProduct.nDaughters, originalConfig);
         bvh->AdoptOriginalSafetyHierarchy(original);
       }
     } else {
+      const auto buildConfig = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(boxProduct.nDaughters);
       bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.originalAABBs,
-                                                         boxProduct.nDaughters);
+                                                         boxProduct.nDaughters, buildConfig);
     }
 
     constructionProduct.elapsed        = ElapsedSeconds(start);
@@ -1621,7 +1625,8 @@ void BVHManager::Init()
     }
     hBVH<Real_t>[logical_volume->id()] = new BVH<Real_t>(*logical_volume, ptrAABB, n);
 #ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-    hIndexedBVH<Real_t>[logical_volume->id()] = new IndexedBVH<Real_t>(logical_volume->id(), ptrAABB, n);
+    hIndexedBVH<Real_t>[logical_volume->id()] =
+        new IndexedBVH<Real_t>(logical_volume->id(), ptrAABB, n, IndexedBVH<Real_t>::VolumeNavigationBuildConfig(n));
 #endif
   }
 #endif

@@ -98,14 +98,39 @@ public:
   using Node = IndexedBVHNode<Real_t>;
 
   /**
-   * SAH cost model (Wald-style c_trav + c_isect * ...). @c kCostIntersect sits above the textbook 1:1
-   * ratio, and @c kMaxLeafSize is kept small, because the per-primitive leaf test of the main client
-   * (a facet Distance() with epsilon/parity bookkeeping) is far more expensive than an AABB test.
-   * Both bias the builder towards more, smaller leaves. Starting points for tuning, not derived constants.
+   * Facet-oriented default retained for tessellated and extruded solids. The relatively high primitive cost and
+   * small leaf cap reflect the exact facet work performed after an AABB candidate is accepted.
    */
   static constexpr Real_t kCostTraversal = Real_t(1.0);
   static constexpr Real_t kCostIntersect = Real_t(3.0);
   static constexpr int kMaxLeafSize      = 4;
+
+  /// Host-side sweep-SAH policy. It affects construction only and is not stored in the device object.
+  struct BuildConfig {
+    /// Relative cost of descending through an internal node.
+    double traversalCost{double(kCostTraversal)};
+    /// Relative cost of testing one primitive in a leaf.
+    double primitiveCost{double(kCostIntersect)};
+    /// Largest non-improving leaf accepted before forcing a median split.
+    int maxLeafSize{kMaxLeafSize};
+  };
+
+  /// Keep trees that fit in one binary level of default leaves fine-grained for point location.
+  static constexpr int kVolumeFineTreeLevels    = 1;
+  static constexpr int kVolumeWideLeafThreshold = kMaxLeafSize * (1 << kVolumeFineTreeLevels);
+  static constexpr int kVolumeWideLeafFactor    = 3;
+
+  /**
+   * Build policy for daughter-volume navigation.
+   * Large trees model an internal-node visit as two child AABB tests and permit wider leaves because
+   * their primitive AABB tests are cheap. Small trees retain fine leaves for point location.
+   * @param primitiveCount Number of primitive boxes in the hierarchy, including split boxes.
+   */
+  static constexpr BuildConfig VolumeNavigationBuildConfig(int primitiveCount)
+  {
+    return primitiveCount <= kVolumeWideLeafThreshold ? BuildConfig{1.0, 2.0, kMaxLeafSize}
+                                                      : BuildConfig{2.0, 1.0, kVolumeWideLeafFactor * kMaxLeafSize};
+  }
 
   IndexedBVH() = default;
 
@@ -117,7 +142,20 @@ public:
    */
   VECCORE_ATT_HOST
   IndexedBVH(int rootId, Vector3D<Precision> const *ptrAABB, int nChild)
-      : IndexedBVH(rootId, ptrAABB, nChild, nullptr, 0)
+      : IndexedBVH(rootId, ptrAABB, nChild, BuildConfig{})
+  {
+  }
+
+  /**
+   * Construct an identity-mapped hierarchy with an explicit host build policy.
+   * @param rootId Id of the volume/solid this BVH was built for.
+   * @param ptrAABB Array of @p nChild (min,max) corner pairs.
+   * @param nChild Number of primitive boxes.
+   * @param config Host-side construction policy.
+   */
+  VECCORE_ATT_HOST
+  IndexedBVH(int rootId, Vector3D<Precision> const *ptrAABB, int nChild, BuildConfig const &config)
+      : IndexedBVH(rootId, ptrAABB, nChild, nullptr, 0, config)
   {
   }
 
@@ -128,12 +166,16 @@ public:
    * @param nChild Number of primitive boxes.
    * @param boxToDaughter Optional primitive-box to item map. Null means identity.
    * @param nDaughter Number of mapped items, or zero to derive it from the map.
+   * @param config Host-side construction policy.
    */
   VECCORE_ATT_HOST
-  IndexedBVH(int rootId, Vector3D<Precision> const *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter = 0)
+  IndexedBVH(int rootId, Vector3D<Precision> const *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter = 0,
+             BuildConfig const &config = BuildConfig{})
       : fRootId(rootId), fNPrim(nChild)
   {
     VECGEOM_VALIDATE(nChild > 0, << "Cannot construct IndexedBVH for a volume with no primitives!");
+    VECGEOM_VALIDATE(config.traversalCost > 0. && config.primitiveCost > 0. && config.maxLeafSize > 0,
+                     << "IndexedBVH build costs and maximum leaf size must be positive!");
 
     if (boxToDaughter) {
       VECGEOM_VALIDATE(nDaughter <= 0 || nDaughter <= nChild,
@@ -178,7 +220,7 @@ public:
     fNodeCapacity = std::max(1, 2 * nChild - 1);
     fNodes        = new Node[fNodeCapacity];
     fNNodes       = 1;
-    BuildNode(0, 0, fAABBs, fPrimId, fPrimId + nChild);
+    BuildNode(0, 0, fAABBs, fPrimId, fPrimId + nChild, config);
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
@@ -1024,10 +1066,11 @@ private:
    * @return First element of the second group when @p improves, otherwise @p last.
    */
   VECCORE_ATT_HOST
-  static int *SweepSAHSplit(AABB<Real_t> const *boxes, int *first, int *last, Real_t nodeArea, bool &improves)
+  static int *SweepSAHSplit(AABB<Real_t> const *boxes, int *first, int *last, Real_t nodeArea,
+                            BuildConfig const &config, bool &improves)
   {
     const auto n         = std::distance(first, last);
-    double bestCost      = double(n) * double(kCostIntersect); // baseline: a single leaf
+    double bestCost      = double(n) * config.primitiveCost; // baseline: a single leaf
     int bestSplitAxis    = -1;
     int bestSplitOffset  = -1;
     const double invArea = 1.0 / double(nodeArea);
@@ -1050,8 +1093,8 @@ private:
       // k = number of elements in the left group; both groups must be non-empty.
       for (int *splitObject = first + 1; splitObject < last; ++splitObject) {
         const auto k      = std::distance(first, splitObject);
-        const double cost = double(kCostTraversal) + double(kCostIntersect) * (sweep[k].first * invArea * k +
-                                                                               sweep[k].second * invArea * (n - k));
+        const double cost = config.traversalCost +
+                            config.primitiveCost * (sweep[k].first * invArea * k + sweep[k].second * invArea * (n - k));
 
         if (cost < bestCost) {
           bestCost        = cost;
@@ -1086,7 +1129,7 @@ private:
 
   /** Recursively initialize node @p id for the primitive range [first,last). */
   VECCORE_ATT_HOST
-  void BuildNode(int id, int depth, AABB<Real_t> const *boxes, int *first, int *last)
+  void BuildNode(int id, int depth, AABB<Real_t> const *boxes, int *first, int *last, BuildConfig const &config)
   {
     Node &node  = fNodes[id];
     const int n = static_cast<int>(std::distance(first, last));
@@ -1105,10 +1148,10 @@ private:
 
     const Real_t nodeArea = bbox.SurfaceArea();
     bool improves         = false;
-    int *pivot            = (nodeArea > Real_t(0.)) ? SweepSAHSplit(boxes, first, last, nodeArea, improves) : last;
+    int *pivot = (nodeArea > Real_t(0.)) ? SweepSAHSplit(boxes, first, last, nodeArea, config, improves) : last;
 
     if (!improves) {
-      if (n <= kMaxLeafSize) return makeLeaf();
+      if (n <= config.maxLeafSize) return makeLeaf();
       // The leaf-size cap still forces a split: fall back to a median split.
       pivot = MedianSplitLongestAxis(boxes, first, last, bbox);
       // Truly degenerate (all primitives coincide): accept an oversized leaf rather than loop forever.
@@ -1120,8 +1163,8 @@ private:
     node.first       = childL;
     node.count       = 0;
 
-    BuildNode(childL, depth + 1, boxes, first, pivot);
-    BuildNode(childR, depth + 1, boxes, pivot, last);
+    BuildNode(childL, depth + 1, boxes, first, pivot, config);
+    BuildNode(childR, depth + 1, boxes, pivot, last, config);
   }
 };
 
