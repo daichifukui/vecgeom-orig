@@ -37,6 +37,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <typeinfo>
 #include <unordered_map>
 #include <vector>
@@ -64,8 +65,14 @@ using vecgeom::VPlacedVolume;
 
 #ifdef VECGEOM_BVH_SINGLE
 using BenchmarkBVH = vecgeom::BVH<float>;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+using BenchmarkIndexedBVH = vecgeom::IndexedBVH<float>;
+#endif
 #else
 using BenchmarkBVH = vecgeom::BVH<double>;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+using BenchmarkIndexedBVH = vecgeom::IndexedBVH<double>;
+#endif
 #endif
 
 using HybridNavigator_t      = vecgeom::HybridNavigator<>;
@@ -275,6 +282,7 @@ struct CallBenchStats {
 };
 
 struct BVHTraversalStats {
+  bool indexed                           = false;
   long distanceCalls                     = 0;
   long tracks                            = 0;
   long daughterTraversals                = 0;
@@ -288,6 +296,9 @@ struct BVHTraversalStats {
   long callsWithDuplicates               = 0;
   long cutNodes                          = 0;
   long stackedNodes                      = 0;
+  long deferredNodes                     = 0;
+  long prunableDeferredNodes             = 0;
+  long maximumStackDepth                 = 0;
   long traversalMismatches               = 0;
   long originalVisitedNodes              = 0;
   long originalPrimitiveBoxTests         = 0;
@@ -302,6 +313,7 @@ struct BVHTraversalStats {
 };
 
 struct BVHSafetyTraversalStats {
+  bool indexed                       = false;
   long safetyCalls                   = 0;
   long tracks                        = 0;
   long daughterTraversals            = 0;
@@ -1018,8 +1030,8 @@ bool ParseOptions(int argc, char **argv, Options &opt)
     std::cerr << "-ongpu 1 is currently supported only with -navigator bvh\n";
     return false;
   }
-  if (opt.bvhTraversalStats && opt.navigator != NavigatorKind::BVH) {
-    std::cerr << "-bvhTraversalStats requires -navigator bvh\n";
+  if (opt.bvhTraversalStats && !IsBVHNavigator(opt.navigator)) {
+    std::cerr << "-bvhTraversalStats requires a BVH navigator\n";
     return false;
   }
   if (opt.absTol < 0. || opt.relTol < 0. || opt.normalTol < 0.) {
@@ -2915,7 +2927,9 @@ bool PrepareCalls(VPlacedVolume const *world, ReferenceData const &reference, st
   return true;
 }
 
-BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<PreparedCall> const &calls)
+template <typename BVH_t, typename Navigator, typename BVHGetter>
+BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<PreparedCall> const &calls,
+                                               BVHGetter getBVH, bool indexed)
 {
   struct WorkEstimate {
     double nodes              = 0.;
@@ -2927,10 +2941,11 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
   };
 
   BVHTraversalStats stats;
+  stats.indexed     = indexed;
   int previousTrack = -1;
   std::vector<int> candidateIds;
   std::unordered_map<int, WorkEstimate> workEstimates;
-  std::unordered_map<int, std::unique_ptr<BenchmarkBVH>> originalBVHs;
+  std::unordered_map<int, std::unique_ptr<BVH_t>> originalBVHs;
 
   for (auto const &call : calls) {
     ++stats.distanceCalls;
@@ -2954,7 +2969,7 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
     if (initialStep < vecgeom::kTolerance) continue;
 
     const int logicalVolumeId = placed->GetLogicalVolume()->id();
-    auto const *bvh           = vecgeom::BVHManager::GetBVH(logicalVolumeId);
+    auto const *bvh           = getBVH(logicalVolumeId);
     if (!bvh) continue;
     ++stats.daughterTraversals;
 
@@ -2963,7 +2978,7 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
       int nOriginalDaughters = 0;
       auto *originalDaughterAABBs =
           vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(placed->GetLogicalVolume(), nOriginalDaughters);
-      auto originalBVH = std::make_unique<BenchmarkBVH>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
+      auto originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
       bvh->EstimateTraversalWork(estimateIt->second.nodes, estimateIt->second.boxes, estimateIt->second.candidates);
       originalBVH->EstimateTraversalWork(estimateIt->second.originalNodes, estimateIt->second.originalBoxes,
                                          estimateIt->second.originalCandidates);
@@ -2978,8 +2993,8 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
 
     Precision productionStep = initialStep;
     long productionCandidate = -1;
-    bvh->CheckDaughterIntersections<BVHNavigator, Precision>(localPoint, localDirection, productionStep, -1,
-                                                             productionCandidate);
+    bvh->template CheckDaughterIntersections<Navigator, Precision>(localPoint, localDirection, productionStep, -1,
+                                                                   productionCandidate);
 
     Precision benchmarkStep = initialStep;
     long benchmarkCandidate = -1;
@@ -2989,11 +3004,23 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
     long stackedNodes       = 0;
     long intersectedBoxes   = 0;
     long solidCalls         = 0;
+    long deferredNodes      = 0;
+    long prunableDeferred   = 0;
+    long maximumStackDepth  = 0;
     candidateIds.clear();
     BVHTraversalProbeNavigator::candidateIds = &candidateIds;
-    bvh->CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
-        localPoint, localDirection, benchmarkStep, -1, benchmarkCandidate, primitiveBoxTests, visitedLeaves, cutNodes,
-        stackedNodes, &intersectedBoxes, &solidCalls);
+    if constexpr (std::is_same_v<BVH_t, BenchmarkBVH>) {
+      bvh->template CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
+          localPoint, localDirection, benchmarkStep, -1, benchmarkCandidate, primitiveBoxTests, visitedLeaves, cutNodes,
+          stackedNodes, &intersectedBoxes, &solidCalls);
+    }
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    else {
+      bvh->template CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
+          localPoint, localDirection, benchmarkStep, -1, benchmarkCandidate, primitiveBoxTests, visitedLeaves, cutNodes,
+          stackedNodes, &intersectedBoxes, &solidCalls, &deferredNodes, &prunableDeferred, &maximumStackDepth);
+    }
+#endif
     BVHTraversalProbeNavigator::candidateIds = nullptr;
 
     if (productionCandidate != benchmarkCandidate || !Close(productionStep, benchmarkStep, opt.absTol, opt.relTol) ||
@@ -3008,6 +3035,9 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
     stats.solidCalls += solidCalls;
     stats.cutNodes += cutNodes;
     stats.stackedNodes += stackedNodes;
+    stats.deferredNodes += deferredNodes;
+    stats.prunableDeferredNodes += prunableDeferred;
+    stats.maximumStackDepth = std::max(stats.maximumStackDepth, maximumStackDepth);
 
     std::sort(candidateIds.begin(), candidateIds.end());
     auto const uniqueEnd      = std::unique(candidateIds.begin(), candidateIds.end());
@@ -3027,7 +3057,7 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
     candidateIds.clear();
     BVHTraversalProbeNavigator::candidateIds = &candidateIds;
     originalBVHs.at(logicalVolumeId)
-        ->CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
+        ->template CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
             localPoint, localDirection, originalStep, -1, originalCandidate, originalBoxTests, originalLeaves,
             originalCutNodes, originalStacked, nullptr, &originalSolidCalls);
     BVHTraversalProbeNavigator::candidateIds = nullptr;
@@ -3044,6 +3074,18 @@ BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<Prepa
   return stats;
 }
 
+BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<PreparedCall> const &calls)
+{
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  if (UsesIndexedBVH(opt.navigator)) {
+    return CollectBVHTraversalStatsImpl<BenchmarkIndexedBVH, IndexedBVHNavigator>(
+        opt, calls, [](int id) { return vecgeom::BVHManager::GetIndexedBVH(id); }, true);
+  }
+#endif
+  return CollectBVHTraversalStatsImpl<BenchmarkBVH, BVHNavigator>(
+      opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, false);
+}
+
 void PrintBVHTraversalStats(BVHTraversalStats const &stats)
 {
   auto const perDistanceCall = [&](long value) {
@@ -3057,7 +3099,8 @@ void PrintBVHTraversalStats(BVHTraversalStats const &stats)
     return original > 0. ? (original - split) / original : 0.;
   };
 
-  std::cout << "bvh_traversal_stats" << " distance_calls=" << stats.distanceCalls << " tracks=" << stats.tracks
+  std::cout << "bvh_traversal_stats" << " backend=" << (stats.indexed ? "indexed_bvh" : "legacy_bvh")
+            << " distance_calls=" << stats.distanceCalls << " tracks=" << stats.tracks
             << " daughter_traversals=" << stats.daughterTraversals << " visited_nodes=" << stats.visitedNodes
             << " visited_leaves=" << stats.visitedLeaves << " primitive_box_tests=" << stats.primitiveBoxTests
             << " intersected_boxes=" << stats.intersectedBoxes << " solid_calls=" << stats.solidCalls
@@ -3065,6 +3108,8 @@ void PrintBVHTraversalStats(BVHTraversalStats const &stats)
             << " duplicate_solid_calls=" << stats.duplicateSolidCalls
             << " calls_with_duplicates=" << stats.callsWithDuplicates << " cut_nodes=" << stats.cutNodes
             << " stacked_nodes=" << stats.stackedNodes << " traversal_mismatches=" << stats.traversalMismatches
+            << " deferred_nodes=" << stats.deferredNodes << " prunable_deferred_nodes=" << stats.prunableDeferredNodes
+            << " maximum_stack_depth=" << stats.maximumStackDepth
             << " original_visited_nodes=" << stats.originalVisitedNodes
             << " original_primitive_box_tests=" << stats.originalPrimitiveBoxTests
             << " original_solid_calls=" << stats.originalSolidCalls
@@ -3093,7 +3138,9 @@ void PrintBVHTraversalStats(BVHTraversalStats const &stats)
             << " duplicate_calls_per_track=" << perTrack(stats.duplicateSolidCalls) << "\n";
 }
 
-BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::vector<PreparedCall> const &calls)
+template <typename BVH_t, typename Navigator, typename BVHGetter>
+BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, std::vector<PreparedCall> const &calls,
+                                                           BVHGetter getBVH, bool indexed)
 {
   struct WorkEstimate {
     double nodes              = 0.;
@@ -3105,10 +3152,11 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::
   };
 
   BVHSafetyTraversalStats stats;
+  stats.indexed     = indexed;
   int previousTrack = -1;
   std::vector<int> candidateIds;
   std::unordered_map<int, WorkEstimate> workEstimates;
-  std::unordered_map<int, std::unique_ptr<BenchmarkBVH>> originalBVHs;
+  std::unordered_map<int, std::unique_ptr<BVH_t>> originalBVHs;
 
   for (auto const &call : calls) {
     ++stats.safetyCalls;
@@ -3129,7 +3177,7 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::
     const Precision limit = vecgeom::Min(initialSafety, Precision(call.safetyLimit));
 
     const int logicalVolumeId = placed->GetLogicalVolume()->id();
-    auto const *bvh           = vecgeom::BVHManager::GetBVH(logicalVolumeId);
+    auto const *bvh           = getBVH(logicalVolumeId);
     if (!bvh) continue;
     ++stats.daughterTraversals;
 
@@ -3138,7 +3186,7 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::
       int nOriginalDaughters = 0;
       auto *originalDaughterAABBs =
           vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(placed->GetLogicalVolume(), nOriginalDaughters);
-      auto originalBVH = std::make_unique<BenchmarkBVH>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
+      auto originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
       bvh->EstimateSafetyWork(estimateIt->second.nodes, estimateIt->second.boxes, estimateIt->second.candidates);
       originalBVH->EstimateSafetyWork(estimateIt->second.originalNodes, estimateIt->second.originalBoxes,
                                       estimateIt->second.originalCandidates);
@@ -3151,15 +3199,15 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::
     stats.originalEstimatedBoxTests += estimateIt->second.originalBoxes;
     stats.originalEstimatedSolidCalls += estimateIt->second.originalCandidates;
 
-    const Precision productionSafety = bvh->GetRootNDaughter() > 0
-                                           ? bvh->ComputeSplitSafety<BVHNavigator>(localPoint, initialSafety, limit)
-                                           : bvh->ComputeSafety<BVHNavigator>(localPoint, initialSafety, limit);
+    const Precision productionSafety =
+        bvh->GetRootNDaughter() > 0 ? bvh->template ComputeSplitSafety<Navigator>(localPoint, initialSafety, limit)
+                                    : bvh->template ComputeSafety<Navigator>(localPoint, initialSafety, limit);
 
     long visitedNodes = 0, visitedLeaves = 0, primitiveBoxTests = 0, relevantBoxes = 0, limitShortcuts = 0;
     long solidCalls = 0, cutNodes = 0;
     candidateIds.clear();
     BVHTraversalProbeNavigator::candidateIds = &candidateIds;
-    const Precision benchmarkSafety          = bvh->ComputeSafetyBenchmark<BVHTraversalProbeNavigator>(
+    const Precision benchmarkSafety          = bvh->template ComputeSafetyBenchmark<BVHTraversalProbeNavigator>(
         localPoint, initialSafety, limit, -vecgeom::kInfLength, visitedNodes, visitedLeaves, primitiveBoxTests,
         relevantBoxes, limitShortcuts, solidCalls, cutNodes);
     BVHTraversalProbeNavigator::candidateIds = nullptr;
@@ -3189,7 +3237,7 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::
     BVHTraversalProbeNavigator::candidateIds = &candidateIds;
     const Precision originalSafety =
         originalBVHs.at(logicalVolumeId)
-            ->ComputeSafetyBenchmark<BVHTraversalProbeNavigator>(
+            ->template ComputeSafetyBenchmark<BVHTraversalProbeNavigator>(
                 localPoint, initialSafety, limit, -vecgeom::kInfLength, originalVisitedNodes, originalVisitedLeaves,
                 originalBoxTests, originalRelevantBoxes, originalLimitShortcuts, originalSolidCalls, originalCutNodes);
     BVHTraversalProbeNavigator::candidateIds = nullptr;
@@ -3207,6 +3255,18 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::
   return stats;
 }
 
+BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::vector<PreparedCall> const &calls)
+{
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  if (UsesIndexedBVH(opt.navigator)) {
+    return CollectBVHSafetyTraversalStatsImpl<BenchmarkIndexedBVH, IndexedBVHNavigator>(
+        opt, calls, [](int id) { return vecgeom::BVHManager::GetIndexedBVH(id); }, true);
+  }
+#endif
+  return CollectBVHSafetyTraversalStatsImpl<BenchmarkBVH, BVHNavigator>(
+      opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, false);
+}
+
 void PrintBVHSafetyTraversalStats(BVHSafetyTraversalStats const &stats)
 {
   auto const perCall = [&](long value) {
@@ -3216,7 +3276,8 @@ void PrintBVHSafetyTraversalStats(BVHSafetyTraversalStats const &stats)
     return original > 0. ? (original - split) / original : 0.;
   };
 
-  std::cout << "bvh_safety_traversal_stats" << " safety_calls=" << stats.safetyCalls << " tracks=" << stats.tracks
+  std::cout << "bvh_safety_traversal_stats" << " backend=" << (stats.indexed ? "indexed_bvh" : "legacy_bvh")
+            << " safety_calls=" << stats.safetyCalls << " tracks=" << stats.tracks
             << " daughter_traversals=" << stats.daughterTraversals << " visited_nodes=" << stats.visitedNodes
             << " visited_leaves=" << stats.visitedLeaves << " primitive_box_tests=" << stats.primitiveBoxTests
             << " relevant_boxes=" << stats.relevantBoxes << " limit_shortcuts=" << stats.limitShortcuts

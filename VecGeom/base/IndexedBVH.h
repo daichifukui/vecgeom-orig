@@ -458,6 +458,120 @@ public:
     });
   }
 
+  /** Run the production ray traversal while collecting benchmark diagnostics. */
+  template <typename Navigator, typename Real_i>
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsBenchmark(
+      const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir, Real_i &step, long const last_exited_id,
+      long &hitcandidate_index, long &total_visited_children, long &total_visited_leaves, long &total_cut_nodes,
+      long &total_scheduled_nodes, long *total_intersected_children = nullptr, long *total_candidate_calls = nullptr,
+      long *total_deferred_nodes = nullptr, long *total_prunable_deferred_nodes = nullptr,
+      long *maximum_stack_depth = nullptr) const
+  {
+    struct StackItem {
+      unsigned int node;
+      Real_t tnear;
+    };
+
+    total_visited_children = 0;
+    total_visited_leaves   = 0;
+    total_cut_nodes        = 0;
+    total_scheduled_nodes  = 0;
+    if (total_intersected_children) *total_intersected_children = 0;
+    if (total_candidate_calls) *total_candidate_calls = 0;
+    if (total_deferred_nodes) *total_deferred_nodes = 0;
+    if (total_prunable_deferred_nodes) *total_prunable_deferred_nodes = 0;
+    if (maximum_stack_depth) *maximum_stack_depth = 0;
+
+    StackItem stack[BVH_MAX_DEPTH];
+    int sp = 0;
+
+    Vector3D<Real_t> binvdir(static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[0]),
+                             static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[1]),
+                             static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[2]));
+    Vector3D<Real_t> blocalpoint(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+    Real_t bstep = static_cast<Real_t>(step);
+    const unsigned int octant =
+        (binvdir[0] < Real_t(0.) ? 1u : 0u) | (binvdir[1] < Real_t(0.) ? 2u : 0u) | (binvdir[2] < Real_t(0.) ? 4u : 0u);
+
+    Real_t rootNear;
+    if (!IntersectOctant(fNodes[0].bounds, blocalpoint, binvdir, octant, bstep, rootNear)) {
+      ++total_cut_nodes;
+      return;
+    }
+
+    const bool mapped = HasDaughterMap();
+    unsigned int top  = 0;
+    for (;;) {
+      while (!fNodes[top].IsLeaf()) {
+        const unsigned int childL = fNodes[top].first;
+        const unsigned int childR = childL + 1;
+        Real_t tminL, tminR;
+        const bool hitL = IntersectOctant(fNodes[childL].bounds, blocalpoint, binvdir, octant, bstep, tminL);
+        const bool hitR = IntersectOctant(fNodes[childR].bounds, blocalpoint, binvdir, octant, bstep, tminR);
+
+        total_scheduled_nodes += static_cast<long>(hitL) + static_cast<long>(hitR);
+        if (hitL) {
+          unsigned int near = childL;
+          if (hitR) {
+            unsigned int far = childR;
+            Real_t farNear   = tminR;
+            if (tminR < tminL) {
+              near    = childR;
+              far     = childL;
+              farNear = tminL;
+            }
+            stack[sp++] = StackItem{far, farNear};
+            if (total_deferred_nodes) ++*total_deferred_nodes;
+            if (maximum_stack_depth) *maximum_stack_depth = vecgeom::Max(*maximum_stack_depth, long(sp));
+          }
+          top = near;
+        } else if (hitR) {
+          top = childR;
+        } else {
+          goto pop;
+        }
+      }
+
+      ++total_visited_leaves;
+      for (int i = 0; i < fNodes[top].count; ++i) {
+        ++total_visited_children;
+        const int boxId = fPrimId[fNodes[top].first + i];
+        Real_t approach{Real_t(0.)};
+        if (!fAABBs[boxId].IntersectInvDirApproach(blocalpoint, binvdir, bstep, approach)) continue;
+        if (total_intersected_children) ++*total_intersected_children;
+
+        const int prim = GetDaughterId(boxId);
+        if (last_exited_id >= 0 && Navigator::SkipItem(fRootId, prim, last_exited_id)) continue;
+        if (total_candidate_calls) ++*total_candidate_calls;
+
+        const auto approach_i = static_cast<Real_i>(approach);
+        Real_i dist;
+        if (!mapped) {
+          dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach_i * localdir, localdir, step);
+          if (dist > Real_i(0.)) dist += approach_i;
+        } else {
+          dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach_i * localdir, localdir,
+                                                  vecgeom::Max(step - approach_i, Real_i(0.)));
+          if (dist < Real_i(0.)) dist = Real_i(0.);
+          dist += approach_i;
+        }
+        if (dist < step) {
+          dist               = vecgeom::Max(dist, Real_i(0.));
+          step               = dist;
+          bstep              = static_cast<Real_t>(dist);
+          hitcandidate_index = prim;
+        }
+      }
+
+    pop:
+      if (sp == 0) return;
+      const auto deferred = stack[--sp];
+      if (total_prunable_deferred_nodes && deferred.tnear > bstep) ++*total_prunable_deferred_nodes;
+      top = deferred.node;
+    }
+  }
+
   /** Return the first approached daughter bound using the same candidate contract as @c BVH. */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE void ApproachNextDaughter(Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
@@ -494,6 +608,73 @@ public:
                                         useDaughterHierarchy ? fDaughterPrimId : fPrimId,
                                         useDaughterHierarchy ? fDaughterAABBs : fAABBs, useDaughterHierarchy,
                                         localpoint, safety, limit, min_valid_safety);
+  }
+
+  /** Run the production Safety reduction while collecting benchmark diagnostics. */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyBenchmark(Vector3D<Precision> localpoint, Precision safety,
+                                                           Precision limit, Precision min_valid_safety,
+                                                           long &visited_nodes, long &visited_leaves,
+                                                           long &primitive_box_tests, long &relevant_boxes,
+                                                           long &limit_shortcuts, long &candidate_calls,
+                                                           long &cut_nodes) const
+  {
+    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
+    const Node *nodes               = useDaughterHierarchy ? fDaughterNodes : fNodes;
+    const int *primId               = useDaughterHierarchy ? fDaughterPrimId : fPrimId;
+    const AABB<Real_t> *aabbs       = useDaughterHierarchy ? fDaughterAABBs : fAABBs;
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+    const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+
+    do {
+      const unsigned int id = *--ptr;
+      ++visited_nodes;
+      if (static_cast<Precision>(ConservativeSafetySqr(nodes[id], point)) > safety * safety) {
+        ++cut_nodes;
+        continue;
+      }
+
+      if (nodes[id].IsLeaf()) {
+        ++visited_leaves;
+        for (int i = 0; i < nodes[id].count; ++i) {
+          ++primitive_box_tests;
+          const int boxId       = primId[nodes[id].first + i];
+          const int prim        = useDaughterHierarchy ? boxId : GetDaughterId(boxId);
+          const auto safetyLeaf = aabbs[boxId].Safety(localpoint);
+          if (safetyLeaf >= safety) continue;
+          ++relevant_boxes;
+          if (safetyLeaf > limit) {
+            safety = safetyLeaf;
+            ++limit_shortcuts;
+            continue;
+          }
+          ++candidate_calls;
+          const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
+          if (dist > min_valid_safety && dist < safety) safety = dist;
+        }
+      } else {
+        const unsigned int childL = nodes[id].first;
+        const unsigned int childR = childL + 1;
+        const Real_t safetySqrL   = ConservativeSafetySqr(nodes[childL], point);
+        const Real_t safetySqrR   = ConservativeSafetySqr(nodes[childR], point);
+        const Precision limitSqr  = safety * safety;
+        const bool traverseL      = static_cast<Precision>(safetySqrL) < limitSqr;
+        const bool traverseR      = static_cast<Precision>(safetySqrR) < limitSqr;
+
+        if (safetySqrR < safetySqrL) {
+          if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
+        } else {
+          if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
+        }
+      }
+    } while (ptr > stack);
+
+    return safety;
   }
 
   /** Find the first non-excluded daughter containing @p localpoint. */
