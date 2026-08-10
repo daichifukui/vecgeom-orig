@@ -23,7 +23,8 @@
 
 namespace vecgeom {
 
-class BVHNavigator {
+template <bool UseIndexedBVH>
+class BVHNavigatorImpl {
 
 // to avoid changing the user code via templates, the precision is chosen at compile-time in the BVHManager and
 // BVHNavigator
@@ -32,6 +33,22 @@ class BVHNavigator {
 #else
   using Real_t = double;
 #endif
+
+  using Self_t = BVHNavigatorImpl<UseIndexedBVH>;
+
+  VECCORE_ATT_HOST_DEVICE
+  static auto GetBVH(int logicalVolumeId)
+  {
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+    if constexpr (UseIndexedBVH) {
+      return vecgeom::BVHManager::GetIndexedBVH(logicalVolumeId);
+    } else {
+      return vecgeom::BVHManager::GetBVH(logicalVolumeId);
+    }
+#else
+    return vecgeom::BVHManager::GetBVH(logicalVolumeId);
+#endif
+  }
 
 public:
   static constexpr Precision kBoundaryPush = 10 * vecgeom::kTolerance;
@@ -187,8 +204,18 @@ public:
   {
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
-    bvh.CheckDaughterIntersections<BVHNavigator, Precision>(localpoint, localdir, bvhstep, last_exited_id,
-                                                            hitcandidate_index);
+    bvh.CheckDaughterIntersections<Self_t, Precision>(localpoint, localdir, bvhstep, last_exited_id,
+                                                      hitcandidate_index);
+    return hitcandidate_index;
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  static long TestCheckDaughterIntersections(int logicalVolumeId, Vector3D<Precision> const &localpoint,
+                                             Vector3D<Precision> const &localdir, Precision &bvhstep)
+  {
+    long hitcandidate_index = -1;
+    auto const *bvh         = GetBVH(logicalVolumeId);
+    bvh->template CheckDaughterIntersections<Self_t, Precision>(localpoint, localdir, bvhstep, -1, hitcandidate_index);
     return hitcandidate_index;
   }
 
@@ -249,7 +276,7 @@ public:
     long vol_id     = -1;
 
     for (auto v = vol; v->GetDaughters().size() > 0;) {
-      auto bvh = vecgeom::BVHManager::GetBVH(v->GetLogicalVolume()->id());
+      auto bvh = GetBVH(v->GetLogicalVolume()->id());
 
       exclude_id = -1;
       if (exclude != nullptr) {
@@ -257,7 +284,7 @@ public:
       }
       vol_id = -1;
 
-      auto inside = bvh->LevelInside<BVHNavigator>(exclude_id, currentpoint, vol_id, daughterlocalpoint);
+      auto inside = bvh->template LevelInside<Self_t>(exclude_id, currentpoint, vol_id, daughterlocalpoint);
       if (inside == kOutside) break;
       if (inside == kSurface) path.SetBoundaryState(true);
 
@@ -342,9 +369,9 @@ public:
     long pvol_id    = -1;
 
     while (currentLogical->GetDaughters().size() > 0) {
-      auto *bvh = vecgeom::BVHManager::GetBVH(currentLogical->id());
+      auto *bvh = GetBVH(currentLogical->id());
 
-      auto inside = bvh->LevelInside<BVHNavigator>(exclude_id, currentpoint, pvol_id, daughterlocalpoint);
+      auto inside = bvh->template LevelInside<Self_t>(exclude_id, currentpoint, pvol_id, daughterlocalpoint);
 
       if (inside == kOutside) break; // no containing daughter here
       if (inside == kSurface) path.SetBoundaryState(true);
@@ -401,7 +428,7 @@ private:
 
     // Now distance to children
     if (pvol->GetDaughters().size() > 0) {
-      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
+      auto bvh = GetBVH(pvol->GetLogicalVolume()->id());
 
       hitcandidate_index = -1;
       // id is an uint, however we use a long in order to be able to fit the full uint range, and -1 in case there is no
@@ -409,8 +436,8 @@ private:
       last_exited_id = -1;
       // if (last_exited != nullptr) last_exited_id = last_exited->id();
 
-      bvh->CheckDaughterIntersections<BVHNavigator, Precision>(localpoint, localdir, step, last_exited_id,
-                                                               hitcandidate_index);
+      bvh->template CheckDaughterIntersections<Self_t, Precision>(localpoint, localdir, step, last_exited_id,
+                                                                  hitcandidate_index);
 
       if (hitcandidate_index >= 0) {
         // A child was hit within the step_limit
@@ -444,14 +471,14 @@ private:
     // Daughter last_exited = in_state.GetLastExited();
 
     if (pvol->GetDaughters().size() > 0) {
-      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
+      auto bvh = GetBVH(pvol->GetLogicalVolume()->id());
 
       // id is an uint, however we use a long in order to be able to fit the full uint range, and -1 in case there is no
       // last exited volume in the navigation state.
       long last_exited_id = -1;
       // if (last_exited != nullptr) last_exited_id = last_exited->id();
 
-      bvh->ApproachNextDaughter<BVHNavigator>(localpoint, localdir, step, last_exited_id);
+      bvh->template ApproachNextDaughter<Self_t>(localpoint, localdir, step, last_exited_id);
       // Make sure we don't "step" on next boundary
       step -= 10 * vecgeom::kTolerance;
     }
@@ -488,11 +515,11 @@ public:
     limit            = Min(safety, limit);
 
     if (safety > 0 && pvol->GetDaughters().size() > 0) {
-      auto bvh = vecgeom::BVHManager::GetBVH(pvol->GetLogicalVolume()->id());
+      auto bvh = GetBVH(pvol->GetLogicalVolume()->id());
       if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
-        return bvh->ComputeSplitSafety<BVHNavigator>(localpoint, safety, limit);
+        return bvh->template ComputeSplitSafety<Self_t>(localpoint, safety, limit);
       }
-      safety = bvh->ComputeSafety<BVHNavigator>(localpoint, safety, limit);
+      safety = bvh->template ComputeSafety<Self_t>(localpoint, safety, limit);
     }
 
     return safety;
@@ -671,6 +698,11 @@ public:
     }
   }
 };
+
+using BVHNavigator = BVHNavigatorImpl<false>;
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+using IndexedBVHNavigator = BVHNavigatorImpl<true>;
+#endif
 
 } // namespace vecgeom
 

@@ -426,6 +426,95 @@ public:
     }
   }
 
+  /** Check daughter intersections using the same mapped-candidate contract as @c BVH. */
+  template <typename Navigator, typename Real_i>
+  VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Real_i> &localpoint,
+                                                          const Vector3D<Real_i> &localdir, Real_i &step,
+                                                          long const last_exited_id, long &hitcandidate_index) const
+  {
+    const bool mapped = HasDaughterMap();
+    Intersect<true>(localpoint, localdir, step, [&](BVHIntersectContext<Real_t> &ctx) {
+      const int prim = GetDaughterId(ctx.primID);
+      if (last_exited_id >= 0 && Navigator::SkipItem(fRootId, prim, last_exited_id)) return false;
+
+      const auto approach = static_cast<Real_i>(ctx.tnear);
+      Real_i dist;
+      if (!mapped) {
+        dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach * localdir, localdir, step);
+        if (dist > Real_i(0.)) dist += approach;
+      } else {
+        dist = Navigator::CandidateDistanceToIn(fRootId, prim, localpoint + approach * localdir, localdir,
+                                                vecgeom::Max(step - approach, Real_i(0.)));
+        if (dist < Real_i(0.)) dist = Real_i(0.);
+        dist += approach;
+      }
+      if (dist < step) {
+        dist               = vecgeom::Max(dist, Real_i(0.));
+        step               = dist;
+        ctx.step_max       = static_cast<Real_t>(dist);
+        hitcandidate_index = prim;
+      }
+      return false;
+    });
+  }
+
+  /** Return the first approached daughter bound using the same candidate contract as @c BVH. */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE void ApproachNextDaughter(Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
+                                                    Precision &step, long const last_exited_id) const
+  {
+    Intersect<true>(localpoint, localdir, step, [&](BVHIntersectContext<Real_t> &ctx) {
+      const int prim  = GetDaughterId(ctx.primID);
+      const auto dist = Navigator::CandidateApproachSolid(fRootId, prim, localpoint, localdir);
+      if (dist < step && !(dist <= Precision(0.) && Navigator::SkipItem(fRootId, prim, last_exited_id))) {
+        step         = dist;
+        ctx.step_max = static_cast<Real_t>(dist);
+      }
+      return false;
+    });
+  }
+
+  /** Compute Safety for an identity-mapped hierarchy. */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSafety(Vector3D<Precision> localpoint, Precision safety,
+                                                  Precision limit            = InfinityLength<Precision>(),
+                                                  Precision min_valid_safety = -InfinityLength<Precision>()) const
+  {
+    return ComputeSafetyImpl<Navigator>(fNodes, fPrimId, fAABBs, true, localpoint, safety, limit, min_valid_safety);
+  }
+
+  /** Compute Safety for a mapped hierarchy, selecting the optional original-daughter hierarchy. */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSplitSafety(Vector3D<Precision> localpoint, Precision safety,
+                                                       Precision limit            = InfinityLength<Precision>(),
+                                                       Precision min_valid_safety = -InfinityLength<Precision>()) const
+  {
+    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
+    return ComputeSafetyImpl<Navigator>(useDaughterHierarchy ? fDaughterNodes : fNodes,
+                                        useDaughterHierarchy ? fDaughterPrimId : fPrimId,
+                                        useDaughterHierarchy ? fDaughterAABBs : fAABBs, useDaughterHierarchy,
+                                        localpoint, safety, limit, min_valid_safety);
+  }
+
+  /** Find the first non-excluded daughter containing @p localpoint. */
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE vecgeom::Inside_t LevelInside(long const exclude_item_id,
+                                                        Vector3D<Precision> const &localpoint, long &container_id,
+                                                        Vector3D<Precision> &daughterlocalpoint) const
+  {
+    vecgeom::Inside_t result = kOutside;
+    LocatePoint(localpoint, [&](int boxId) {
+      const int prim = GetDaughterId(boxId);
+      if (Navigator::SkipItem(fRootId, prim, exclude_item_id)) return false;
+      const auto inside = Navigator::CandidateInside(fRootId, prim, localpoint, daughterlocalpoint);
+      if (inside == kOutside) return false;
+      container_id = Navigator::ItemId(fRootId, prim);
+      result       = inside;
+      return true;
+    });
+    return result;
+  }
+
   /*
    * PointQuery() mirrors BVH::PointQuery(): returns a squared safety estimate against the primitives
    * reachable from the root, calling @p primitive_hook for every primitive of every visited leaf,
@@ -606,6 +695,55 @@ private:
     } while (ptr > stack);
 
     return kSafetyShrink * safetySqr;
+  }
+
+  template <typename Navigator>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyImpl(const Node *nodes, const int *primId, const AABB<Real_t> *aabbs,
+                                                      bool identityMapping, Vector3D<Precision> const &localpoint,
+                                                      Precision safety, Precision limit, Precision minValidSafety) const
+  {
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
+    const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
+                                 static_cast<Real_t>(localpoint[2]));
+
+    do {
+      const unsigned int id = *--ptr;
+      if (static_cast<Precision>(ConservativeSafetySqr(nodes[id], point)) > safety * safety) continue;
+
+      if (nodes[id].IsLeaf()) {
+        for (int i = 0; i < nodes[id].count; ++i) {
+          const int boxId            = primId[nodes[id].first + i];
+          const int prim             = identityMapping ? boxId : GetDaughterId(boxId);
+          const Precision safetyLeaf = aabbs[boxId].Safety(localpoint);
+          if (safetyLeaf >= safety) continue;
+          if (safetyLeaf > limit) {
+            safety = safetyLeaf;
+            continue;
+          }
+          const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
+          if (dist > minValidSafety && dist < safety) safety = dist;
+        }
+      } else {
+        const unsigned int childL = nodes[id].first;
+        const unsigned int childR = childL + 1;
+        const Real_t safetySqrL   = ConservativeSafetySqr(nodes[childL], point);
+        const Real_t safetySqrR   = ConservativeSafetySqr(nodes[childR], point);
+        const Precision limitSqr  = safety * safety;
+        const bool traverseL      = static_cast<Precision>(safetySqrL) < limitSqr;
+        const bool traverseR      = static_cast<Precision>(safetySqrR) < limitSqr;
+
+        if (safetySqrR < safetySqrL) {
+          if (traverseL) *ptr++ = childL;
+          if (traverseR) *ptr++ = childR;
+        } else {
+          if (traverseR) *ptr++ = childR;
+          if (traverseL) *ptr++ = childL;
+        }
+      }
+    } while (ptr > stack);
+
+    return safety;
   }
 
   /**
