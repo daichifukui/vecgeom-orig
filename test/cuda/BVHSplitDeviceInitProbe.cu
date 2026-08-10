@@ -8,8 +8,17 @@ __global__ void ValidateSplitBVHKernel(int logicalId, int boxId, int expectedDau
                                        bool *valid)
 {
   auto const *bvh = BVHManager::GetBVH(logicalId);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  auto const *indexed = BVHManager::GetIndexedBVH(logicalId);
+  if (!bvh || !indexed || !bvh->UsesOriginalSafetyHierarchy() || !indexed->UsesOriginalSafetyHierarchy() ||
+      bvh->GetDaughterId(boxId) != expectedDaughter || indexed->GetDaughterId(boxId) != expectedDaughter ||
+      !bvh->GetDaughterAABBs() || !indexed->GetDaughterAABBs() || indexed->GetRootNChild() <= expectedDaughters ||
+      indexed->GetRootNDaughter() != expectedDaughters || expectedDaughter < 0 ||
+      expectedDaughter >= expectedDaughters) {
+#else
   if (!bvh || bvh->UsesOriginalSafetyHierarchy() || bvh->GetDaughterId(boxId) != expectedDaughter ||
       bvh->GetDaughterAABBs() || expectedDaughter < 0 || expectedDaughter >= expectedDaughters) {
+#endif
     *valid = false;
     return;
   }

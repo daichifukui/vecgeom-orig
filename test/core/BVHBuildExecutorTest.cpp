@@ -18,6 +18,12 @@ using namespace vecgeom;
 
 namespace {
 
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+constexpr std::size_t kManagerConstructionPasses = 2;
+#else
+constexpr std::size_t kManagerConstructionPasses = 1;
+#endif
+
 // Test executor that deliberately changes the scheduler chunking while still
 // invoking the VecGeom callback synchronously. This lets the test verify that
 // BVH build jobs do not depend on a particular range partition.
@@ -186,6 +192,47 @@ void AssertEqual(BVHSnapshot const &lhs, BVHSnapshot const &rhs)
   AssertVectorsEqual(lhs.nodeMax, rhs.nodeMax);
 }
 
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+template <typename Real_t>
+void AssertEquivalentInputs(BVH<Real_t> const &legacy, IndexedBVH<Real_t> const &indexed)
+{
+  VECGEOM_ASSERT(indexed.GetRootId() == static_cast<int>(legacy.GetRootId()));
+  VECGEOM_ASSERT(indexed.GetRootNChild() == legacy.GetRootNChild());
+  VECGEOM_ASSERT(indexed.GetRootNDaughter() == legacy.GetRootNDaughter());
+  VECGEOM_ASSERT(indexed.HasDaughterMap() == (legacy.GetBoxToDaughter() != nullptr));
+  VECGEOM_ASSERT(indexed.UsesOriginalSafetyHierarchy() == legacy.UsesOriginalSafetyHierarchy());
+  VECGEOM_ASSERT((indexed.GetDaughterAABBs() != nullptr) == (legacy.GetDaughterAABBs() != nullptr));
+  VECGEOM_ASSERT(indexed.GetDeviceAllocatedSize() <= indexed.GetAllocatedSize());
+
+  for (int boxId = 0; boxId < legacy.GetRootNChild(); ++boxId) {
+    VECGEOM_ASSERT(indexed.GetDaughterId(boxId) == legacy.GetDaughterId(boxId));
+    VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetAABBs()[boxId].Min()),
+                               Vector3D<Precision>(legacy.GetAABBs()[boxId].Min())));
+    VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetAABBs()[boxId].Max()),
+                               Vector3D<Precision>(legacy.GetAABBs()[boxId].Max())));
+  }
+
+  if (legacy.GetDaughterAABBs()) {
+    for (int daughterId = 0; daughterId < legacy.GetRootNDaughter(); ++daughterId) {
+      VECGEOM_ASSERT(indexed.GetSafetyDaughterId(daughterId) == daughterId);
+      VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetDaughterAABBs()[daughterId].Min()),
+                                 Vector3D<Precision>(legacy.GetDaughterAABBs()[daughterId].Min())));
+      VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetDaughterAABBs()[daughterId].Max()),
+                                 Vector3D<Precision>(legacy.GetDaughterAABBs()[daughterId].Max())));
+    }
+  }
+}
+
+void AssertManagerInputsEquivalent(LogicalVolume const &volume)
+{
+  auto const *legacy  = BVHManager::GetBVH(&volume);
+  auto const *indexed = BVHManager::GetIndexedBVH(&volume);
+  VECGEOM_ASSERT(legacy != nullptr);
+  VECGEOM_ASSERT(indexed != nullptr);
+  AssertEquivalentInputs(*legacy, *indexed);
+}
+#endif
+
 // Verify the executor contract and the supported build-job meanings: one
 // constructor job per non-empty logical volume, plus prefilter and subdivision
 // jobs for split-capable builds.
@@ -213,18 +260,24 @@ void TestExecutorScheduling()
   VECGEOM_ASSERT(BVHManager::GetBuildThreadCount() == 2);
   BVHManager::Init();
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id()) != nullptr);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
 
   RecordingExecutor executor;
   BVHManager::SetBuildExecutor(&executor);
   BVHManager::Init();
   BVHManager::SetBuildExecutor(nullptr);
 
-  VECGEOM_ASSERT(executor.parallelForCalls == 1);
+  VECGEOM_ASSERT(executor.parallelForCalls == kManagerConstructionPasses);
   VECGEOM_ASSERT(executor.lastBegin == 0);
   VECGEOM_ASSERT(executor.lastEnd == 1);
-  VECGEOM_ASSERT(executor.coveredJobs == executor.lastEnd);
+  VECGEOM_ASSERT(executor.coveredJobs == kManagerConstructionPasses * executor.lastEnd);
   VECGEOM_ASSERT(executor.lastMinGrainSize >= 1);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id()) != nullptr);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
 
   const auto stats = BVHManager::GetBuildStatistics();
   VECGEOM_ASSERT(stats.logicalVolumes == GeoManager::Instance().GetRegisteredVolumesCount());
@@ -239,13 +292,17 @@ void TestExecutorScheduling()
   BVHManager::SetAABBSubdivisionMode(AABBSubdivisionMode::kOff);
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
 
-  VECGEOM_ASSERT(splitExecutor.parallelForCalls == 3);
-  VECGEOM_ASSERT(splitExecutor.jobCounts.size() == 3);
+  VECGEOM_ASSERT(splitExecutor.parallelForCalls == 2 + kManagerConstructionPasses);
+  VECGEOM_ASSERT(splitExecutor.jobCounts.size() == 2 + kManagerConstructionPasses);
   VECGEOM_ASSERT(splitExecutor.jobCounts[0] == world.GetDaughters().size());
   VECGEOM_ASSERT(splitExecutor.jobCounts[1] == 0);
   VECGEOM_ASSERT(splitExecutor.jobCounts[2] == 1);
-  VECGEOM_ASSERT(splitExecutor.coveredJobs == world.GetDaughters().size() + 1);
+  if (kManagerConstructionPasses == 2) VECGEOM_ASSERT(splitExecutor.jobCounts[3] == 1);
+  VECGEOM_ASSERT(splitExecutor.coveredJobs == world.GetDaughters().size() + kManagerConstructionPasses);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id()) != nullptr);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
 
   GeoManager::Instance().Clear();
 }
@@ -305,6 +362,14 @@ void TestParallelBVHConstruction()
   VECGEOM_ASSERT(parallelStats.hostAllocatedBytes == serialStats.hostAllocatedBytes);
   VECGEOM_ASSERT(parallelStats.bvhConstructionElapsed > 0.);
   VECGEOM_ASSERT(parallelStats.bvhConstructionWorkerElapsed > 0.);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  VECGEOM_ASSERT(parallelStats.indexedHostAllocatedBytes == serialStats.indexedHostAllocatedBytes);
+  VECGEOM_ASSERT(parallelStats.indexedBVHConstructionElapsed > 0.);
+  VECGEOM_ASSERT(parallelStats.indexedBVHConstructionWorkerElapsed > 0.);
+  AssertManagerInputsEquivalent(world);
+  AssertManagerInputsEquivalent(motherA);
+  AssertManagerInputsEquivalent(motherB);
+#endif
 
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
   GeoManager::Instance().Clear();
@@ -332,6 +397,10 @@ void TestConstructionFailurePreservesPublishedBVH()
   auto const *publishedBVH     = BVHManager::GetBVH(world.id());
   auto const publishedSnapshot = SnapshotBVH(*publishedBVH);
   auto const publishedStats    = BVHManager::GetBuildStatistics();
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  auto const *publishedIndexedBVH = BVHManager::GetIndexedBVH(world.id());
+  AssertManagerInputsEquivalent(world);
+#endif
   auto const recipePath = std::filesystem::temp_directory_path() /
                           ("vecgeom-bvh-failed-rebuild-" +
                            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".vgbvh");
@@ -351,6 +420,10 @@ void TestConstructionFailurePreservesPublishedBVH()
 
   VECGEOM_ASSERT(caught);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id()) == publishedBVH);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  VECGEOM_ASSERT(BVHManager::GetIndexedBVH(world.id()) == publishedIndexedBVH);
+  AssertManagerInputsEquivalent(world);
+#endif
   AssertEqual(publishedSnapshot, SnapshotBVH(*BVHManager::GetBVH(world.id())));
   auto const retainedStats = BVHManager::GetBuildStatistics();
   VECGEOM_ASSERT(retainedStats.logicalVolumes == publishedStats.logicalVolumes);
@@ -403,6 +476,9 @@ void TestSplitBuildDeterminism()
   VECGEOM_ASSERT(serialStats.finalBoxes > serialStats.originalBoxes);
   VECGEOM_ASSERT(serialSnapshot.rootNChild > static_cast<int>(world.GetDaughters().size()));
   VECGEOM_ASSERT(serialSnapshot.rootNDaughter == static_cast<int>(world.GetDaughters().size()));
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
 
   RecordingExecutor executor;
   BVHManager::SetBuildExecutor(&executor);
@@ -417,14 +493,18 @@ void TestSplitBuildDeterminism()
   auto const parallelSnapshot = SnapshotBVH(*parallelBVH);
   auto const parallelStats    = BVHManager::GetBuildStatistics();
 
-  VECGEOM_ASSERT(executor.parallelForCalls == 3);
-  VECGEOM_ASSERT(executor.jobCounts.size() == 3);
+  VECGEOM_ASSERT(executor.parallelForCalls == 2 + kManagerConstructionPasses);
+  VECGEOM_ASSERT(executor.jobCounts.size() == 2 + kManagerConstructionPasses);
   VECGEOM_ASSERT(executor.jobCounts[0] == world.GetDaughters().size());
   VECGEOM_ASSERT(executor.jobCounts[1] == world.GetDaughters().size());
   VECGEOM_ASSERT(executor.jobCounts[2] == 1);
+  if (kManagerConstructionPasses == 2) VECGEOM_ASSERT(executor.jobCounts[3] == 1);
   VECGEOM_ASSERT(parallelStats.acceptedSplits == serialStats.acceptedSplits);
   VECGEOM_ASSERT(parallelStats.finalBoxes == serialStats.finalBoxes);
   AssertEqual(serialSnapshot, parallelSnapshot);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
 
   GeoManager::Instance().Clear();
 }
@@ -467,6 +547,9 @@ void TestPostBuildCostGate()
   VECGEOM_ASSERT(stats.acceptedSplits == 0);
   VECGEOM_ASSERT(stats.finalBoxes == stats.originalBoxes);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id())->GetRootNChild() == static_cast<int>(world.GetDaughters().size()));
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
 
   config.balancedMinCostReduction = -1.;
   config.minSafetyCostReduction   = 1.;
@@ -483,6 +566,9 @@ void TestPostBuildCostGate()
   VECGEOM_ASSERT(originalSafetyBVH->GetRootNChild() > static_cast<int>(world.GetDaughters().size()));
   VECGEOM_ASSERT(originalSafetyBVH->UsesOriginalSafetyHierarchy());
   VECGEOM_ASSERT(originalSafetyBVH->GetDaughterAABBs() != nullptr);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
   auto const originalSafetyBytes = originalSafetyBVH->GetAllocatedSize();
 
   config.minSafetyCostReduction = -1.;
@@ -497,6 +583,9 @@ void TestPostBuildCostGate()
   VECGEOM_ASSERT(splitSafetyBVH->GetRootNChild() > static_cast<int>(world.GetDaughters().size()));
   VECGEOM_ASSERT(!splitSafetyBVH->UsesOriginalSafetyHierarchy());
   VECGEOM_ASSERT(splitSafetyBVH->GetDaughterAABBs() == nullptr);
+#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  AssertManagerInputsEquivalent(world);
+#endif
   VECGEOM_ASSERT(splitSafetyBVH->GetAllocatedSize() < originalSafetyBytes);
 
   BVHManager::SetAABBSubdivisionConfig(AABBSubdividerConfig{});
