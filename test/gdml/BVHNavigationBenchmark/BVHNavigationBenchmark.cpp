@@ -4008,8 +4008,10 @@ void PrintBVHBuildStatistics(bool reportSplitVolumes)
       << " recipe_rebuild_s=" << stats.recipeRebuildWallElapsed
       << " recipe_rebuild_worker_s=" << stats.recipeRebuildElapsed
       << " recipe_auto_write_s=" << stats.recipeAutoWriteElapsed << " bvh_construct_s=" << stats.bvhConstructionElapsed
-      << " bvh_construct_worker_s=" << stats.bvhConstructionWorkerElapsed << " logical_volumes=" << stats.logicalVolumes
-      << " logical_volumes_with_boxes=" << stats.logicalVolumesWithBoxes
+      << " bvh_construct_worker_s=" << stats.bvhConstructionWorkerElapsed
+      << " indexed_bvh_construct_s=" << stats.indexedBVHConstructionElapsed
+      << " indexed_bvh_construct_worker_s=" << stats.indexedBVHConstructionWorkerElapsed
+      << " logical_volumes=" << stats.logicalVolumes << " logical_volumes_with_boxes=" << stats.logicalVolumesWithBoxes
       << " split_logical_volumes=" << stats.splitLogicalVolumes << " original_boxes=" << stats.originalBoxes
       << " final_boxes=" << stats.finalBoxes << " extra_boxes=" << stats.extraBoxes
       << " split_candidates=" << stats.splitCandidates << " accepted_splits=" << stats.acceptedSplits
@@ -4027,6 +4029,7 @@ void PrintBVHBuildStatistics(bool reportSplitVolumes)
       << " fast_inflation_gt_2=" << stats.fastInflationAbove2 << " fast_inflation_gt_3=" << stats.fastInflationAbove3
       << " fast_inflation_gt_5=" << stats.fastInflationAbove5 << " fast_inflation_gt_8=" << stats.fastInflationAbove8
       << " fast_inflation_gt_13=" << stats.fastInflationAbove13 << " host_bvh_bytes=" << stats.hostAllocatedBytes
+      << " indexed_host_bvh_bytes=" << stats.indexedHostAllocatedBytes
       << " recipe_entries_loaded=" << stats.recipeEntriesLoaded << " recipe_entries_used=" << stats.recipeEntriesUsed
       << " recipe_entries_rejected=" << stats.recipeEntriesRejected
       << " recipe_entries_missing=" << stats.recipeEntriesMissing
@@ -4076,7 +4079,9 @@ void PrintBVHDeviceBuildStatistics()
 {
   auto const stats = vecgeom::BVHManager::GetBuildStatistics();
   std::cout << "bvh_device_build_stats" << " device_init_s=" << std::setprecision(17) << stats.deviceInitElapsed
-            << " device_bvh_bytes=" << stats.deviceAllocatedBytes << "\n";
+            << " device_bvh_bytes=" << stats.deviceAllocatedBytes
+            << " indexed_device_init_s=" << stats.indexedDeviceInitElapsed
+            << " indexed_device_bvh_bytes=" << stats.indexedDeviceAllocatedBytes << "\n";
 }
 #endif
 
