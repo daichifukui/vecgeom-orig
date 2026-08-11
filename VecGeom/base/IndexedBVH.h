@@ -51,8 +51,8 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  */
 template <typename Real_t>
 struct IndexedBVHNode {
-  /// Bounds as [min_x, max_x, min_y, max_y, min_z, max_z], so IntersectOctant can pick the near/far
-  /// corner per axis with a plain indexed load instead of a runtime select (madmann91 bvh::v2 layout).
+  /// Bounds as [min_x, max_x, min_y, max_y, min_z, max_z]. This supports octant-indexed near/far
+  /// loads on CUDA and fixed-address endpoint loads on the host (madmann91 bvh::v2 layout).
   Real_t bounds[6];
   int first{0};
   int count{0};
@@ -221,6 +221,17 @@ public:
     fNodes        = new Node[fNodeCapacity];
     fNNodes       = 1;
     BuildNode(0, 0, fAABBs, fPrimId, fPrimId + nChild, config);
+
+    // The recursive builder needs worst-case 2*N-1 scratch capacity. SAH normally stops at wider
+    // leaves, so discard the unused tail once construction is complete. Traversal indices remain
+    // unchanged because the live nodes already occupy the contiguous prefix [0, fNNodes).
+    if (fNNodes < fNodeCapacity) {
+      auto *compactNodes = new Node[fNNodes];
+      std::copy(fNodes, fNodes + fNNodes, compactNodes);
+      delete[] fNodes;
+      fNodes        = compactNodes;
+      fNodeCapacity = fNNodes;
+    }
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
@@ -364,8 +375,8 @@ public:
                                  static_cast<Real_t>(localpoint[2]));
     Real_t bstep = static_cast<Real_t>(step);
 
-    // 3 direction sign bits, fixed for the whole traversal: lets every node's near/far corner be
-    // picked directly (see IntersectOctant) instead of re-derived per node via min/max.
+    // CUDA reuses these direction-sign bits to select each node's near/far bounds. The host slab
+    // path uses fixed-address loads instead; after inlining, the unused sign calculation disappears.
     const unsigned int octant =
         (binvdir[0] < Real_t(0.) ? 1u : 0u) | (binvdir[1] < Real_t(0.) ? 2u : 0u) | (binvdir[2] < Real_t(0.) ? 4u : 0u);
 
@@ -925,10 +936,36 @@ private:
                                                       bool identityMapping, Vector3D<Precision> const &localpoint,
                                                       Precision safety, Precision limit, Precision minValidSafety) const
   {
-    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
-    stack[0] = 0;
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
                                  static_cast<Real_t>(localpoint[2]));
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+    // A tree cannot save many primitive-box tests when there are at most eight of them, while its
+    // internal-node tests and stack traffic are measurable on a CPU. Keep the root test for cheap
+    // rejection of distant points, then reduce the same primitive AABB lower bounds directly.
+    // CandidateSafetyToIn is called under exactly the same pruning conditions as in the tree path,
+    // so this changes traversal cost, not the computed safety. CUDA retains tree traversal because
+    // the fine-grained culling measured faster there.
+    const int primitiveCount = nodes == fDaughterNodes ? fNDaughter : fNPrim;
+    if (primitiveCount <= kVolumeWideLeafThreshold) {
+      if (static_cast<Precision>(ConservativeSafetySqr(nodes[0], point)) > safety * safety) return safety;
+      for (int index = 0; index < primitiveCount; ++index) {
+        const int boxId            = primId[index];
+        const int prim             = identityMapping ? boxId : GetDaughterId(boxId);
+        const Precision safetyLeaf = aabbs[boxId].Safety(localpoint);
+        if (safetyLeaf >= safety) continue;
+        if (safetyLeaf > limit) {
+          safety = safetyLeaf;
+          continue;
+        }
+        const Precision dist = Navigator::CandidateSafetyToIn(fRootId, prim, localpoint);
+        if (dist > minValidSafety && dist < safety) safety = dist;
+      }
+      return safety;
+    }
+#endif
+
+    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    stack[0] = 0;
 
     do {
       const unsigned int id = *--ptr;
@@ -970,11 +1007,10 @@ private:
   }
 
   /**
-   * Ray-box test for a ray whose @p octant (bit i set when the ray travels towards -i) is known.
-   * Unlike AABB::ComputeIntersectionInvDir, the near/far corner per axis is selected directly from
-   * @p octant rather than re-derived from both corners at every node (madmann91 bvh::v2's
-   * Node::get_min_bounds/get_max_bounds). The valid interval [0, step] is folded into the entry/exit
-   * reduction, so the hit test collapses to a single comparison instead of three.
+   * Ray-box slab test over the valid interval [0, @p step]. On CUDA, @p octant selects the near and
+   * far bound of each axis directly. On the host, fixed-address loads followed by min/max compile
+   * more efficiently than sign-dependent indexed loads on the measured CPUs. Both paths compute
+   * the same entry/exit interval and therefore preserve hit decisions and near-child ordering.
    * @param[out] tmin Entry distance, clamped to >= 0; used by the caller for near/far child ordering.
    * @return whether the ray crosses @p bounds within [0, step].
    */
@@ -982,6 +1018,7 @@ private:
   static bool IntersectOctant(const Real_t (&bounds)[6], const Vector3D<Real_t> &point, const Vector3D<Real_t> &invdir,
                               unsigned int octant, Real_t step, Real_t &tmin)
   {
+#ifdef VECCORE_CUDA_DEVICE_COMPILATION
     // bit_i is 0/1 so 2*axis+bit_i / 2*axis+(1-bit_i) are plain indexed loads, no select per axis.
     const unsigned int bit0 = octant & 1u;
     const unsigned int bit1 = (octant >> 1) & 1u;
@@ -1000,6 +1037,24 @@ private:
     // Same outward bias on the exit t as AABB::ComputeIntersectionInvDir, for float-narrowing safety.
     const Real_t tmax = Min(Min(Min(t1x, t1y), t1z) * (Real_t(1.) + vecgeom::kToleranceDist<Real_t>), step);
     return tmin <= tmax;
+#else
+    // Load both endpoints from fixed addresses; min/max assigns near and far after multiplication.
+    // This is algebraically identical to selecting the bounds first from the direction octant.
+    (void)octant;
+    const Real_t t0x = (bounds[0] - point[0]) * invdir[0];
+    const Real_t t1x = (bounds[1] - point[0]) * invdir[0];
+    const Real_t t0y = (bounds[2] - point[1]) * invdir[1];
+    const Real_t t1y = (bounds[3] - point[1]) * invdir[1];
+    const Real_t t0z = (bounds[4] - point[2]) * invdir[2];
+    const Real_t t1z = (bounds[5] - point[2]) * invdir[2];
+
+    using vecCore::math::Max;
+    using vecCore::math::Min;
+    tmin              = Max(Max(Max(Min(t0x, t1x), Min(t0y, t1y)), Min(t0z, t1z)), Real_t(0.));
+    const Real_t tmax = Min(
+        Min(Min(Max(t0x, t1x), Max(t0y, t1y)), Max(t0z, t1z)) * (Real_t(1.) + vecgeom::kToleranceDist<Real_t>), step);
+    return tmin <= tmax;
+#endif
   }
 
   /**
