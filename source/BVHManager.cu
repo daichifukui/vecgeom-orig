@@ -9,17 +9,6 @@
 
 namespace vecgeom {
 inline namespace cuda {
-// Legacy tessellated/extruded GPU copies still request an isolated BVH object.
-// This allocation is not the volume-navigation manager table and must not
-// overwrite the production IndexedBVH device symbol.
-template <typename Real_t>
-inline BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n)
-{
-  BVH<Real_t> *ptr = nullptr;
-  VECGEOM_DEVICE_API_CALL(Malloc((void **)&ptr, n * sizeof(BVH<Real_t>)));
-  return ptr;
-}
-
 template <typename Real_t>
 inline IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n)
 {
@@ -70,9 +59,6 @@ VSafetyEstimator *BVHSafetyEstimator::Instance()
   if (gBVHSafetyEstimator == nullptr) gBVHSafetyEstimator = new BVHSafetyEstimator();
   return gBVHSafetyEstimator;
 }
-
-template BVH<float> *AllocateDeviceBVHBuffer<float>(size_t);
-template BVH<double> *AllocateDeviceBVHBuffer<double>(size_t);
 
 template IndexedBVH<float> *AllocateDeviceIndexedBVHBuffer<float>(size_t);
 template IndexedBVH<double> *AllocateDeviceIndexedBVHBuffer<double>(size_t);

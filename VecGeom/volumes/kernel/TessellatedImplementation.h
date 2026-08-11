@@ -28,15 +28,10 @@ template <size_t NVERT, typename T>
 class TessellatedStruct;
 class UnplacedTessellated;
 
-/// The check_leaf_bb template argument of Intersect(): test each facet's own (conservatively
-/// rounded-outward) AABB before the expensive facet.Distance() call. A pure performance
-/// optimization, never a false negative. Tied to the BVH type switch in TessellatedStruct.h so
-/// both configurations reproduce their historical setup.
-#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+/// IndexedBVH leaves can contain several facets. Retest each conservatively rounded facet AABB so
+/// a ray crossing the leaf bounds does not trigger expensive distance work for unrelated facets.
+/// The outward-rounded boxes make this extra rejection conservative.
 static constexpr bool kCheckFacetBB = true;
-#else
-static constexpr bool kCheckFacetBB = false;
-#endif
 
 /// @brief Implements tessellated-solid navigation using BVH facet queries.
 /// @details Point classification uses a fixed test ray and parity counting.

@@ -177,10 +177,6 @@ else()
 endif()
 option(VECGEOM_BVH_SINGLE "Use single precision for BVH traversal" ${_default_bvh_single})
 
-# Use the explicit-index IndexedBVH (base/IndexedBVH.h) instead of the production BVH (base/BVH.h)
-# for the tessellated solid's facets. See volumes/TessellatedStruct.h.
-option(VECGEOM_TESSELLATED_INDEXED_BVH "Use IndexedBVH for the tessellated solid's facets" OFF)
-
 # IndexedBVH is the production volume-navigation hierarchy. The legacy BVH can
 # still be built alongside it for controlled correctness and performance A/Bs.
 set(VECGEOM_NAVIGATION_INDEXED_BVH ON)
