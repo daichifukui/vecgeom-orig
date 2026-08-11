@@ -73,15 +73,30 @@ struct IndexedBVHNode {
 /**
  * @brief Compact explicit-index BVH for primitive or mapped-item acceleration.
  *
- * @details The data structure uses three flat arrays:
+ * @details A binary tree is stored in one compact node array. For example:
  *
  * @verbatim
- * fNodes[inner].first --------------------> fNodes[left], fNodes[left + 1]
- * fNodes[leaf].first + i -> fPrimId[slot] -> boxId -> fAABBs[boxId]
- *                                                   -> fBoxToDaughter[boxId]
+ *                         node 0: inner, first=1
+ *                         /                    \
+ *        node 1: leaf, first=0,count=2    node 2: inner, first=3
+ *                                         /                    \
+ *                        node 3: leaf, first=2,count=1    node 4: leaf, first=3,count=2
+ *
+ * node index:       0       1       2       3       4
+ * fNodes:         inner    leaf    inner    leaf    leaf
+ * first:            1       0       3       2       3
+ * count:            0       2       0       1       2
+ *
+ * fPrimId:         [4, 1, 0, 3, 2]
+ *                    ^-- node 1 uses slots [0,2): box ids 4 and 1
+ *
+ * box id 4 -> fAABBs[4] -> optional fBoxToDaughter[4]
  * @endverbatim
  *
- * `fBoxToDaughter` is optional and allows several boxes to map to one item.
+ * An inner node's children are `first` and `first + 1`. A leaf owns `count`
+ * consecutive slots in `fPrimId`, starting at `first`. Each slot gives the box
+ * id used to access `fAABBs`. `fBoxToDaughter` is optional and allows several
+ * boxes to map to one item.
  * An optional second node/index/AABB set can be used for Safety queries.
  *
  * The host builder tests sweep-SAH splits on all axes. It keeps a leaf when the
