@@ -10,6 +10,10 @@ placed solid, the logical-volume topology, or the solid distance kernels. The
 global default is `off`; applications must select subdivision before BVHs are
 built.
 
+See [Indexed BVH](indexed_bvh.md) for the hierarchy representation, current
+integrations, and CPU/GPU query model. This document focuses on subdivision policy and
+configuration.
+
 ## Configuration
 
 The primary interface is `vecgeom::BVHManager` in

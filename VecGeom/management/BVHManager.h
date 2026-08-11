@@ -55,9 +55,9 @@ struct BVHBuildStatistics {
   double subdivisionWallElapsed        = 0.; ///< Wall time spent running parallel clipped-extent subdivision.
   double subdivisionElapsed           = 0.; ///< Accumulated worker time spent building clipped-extent split candidates.
   double boxAssemblyElapsed           = 0.; ///< Serial time spent assembling daughter products by mother.
-  double bvhConstructionElapsed       = 0.; ///< Wall time spent constructing production BVHs.
-  double bvhConstructionWorkerElapsed = 0.; ///< Accumulated worker time constructing production BVHs.
-  double deviceInitElapsed            = 0.; ///< Time spent copying production BVHs to device storage.
+  double bvhConstructionElapsed       = 0.; ///< Wall time spent constructing IndexedBVHs.
+  double bvhConstructionWorkerElapsed = 0.; ///< Accumulated worker time constructing IndexedBVHs.
+  double deviceInitElapsed            = 0.; ///< Time spent copying IndexedBVHs to device storage.
   double indexedBVHConstructionElapsed       = 0.; ///< Compatibility diagnostic for IndexedBVH construction wall time.
   double indexedBVHConstructionWorkerElapsed = 0.; ///< Compatibility diagnostic for IndexedBVH worker time.
   double indexedDeviceInitElapsed            = 0.; ///< Compatibility diagnostic for IndexedBVH device-copy time.
@@ -104,8 +104,8 @@ struct BVHBuildStatistics {
   std::size_t recipeAutoWriteCreated       = 0;  ///< Missing environment recipe files created after the build.
   std::size_t recipeAutoWriteSkipped       = 0;  ///< Recipe files published first by another initializer.
   std::size_t recipeAutoWriteFailed        = 0;  ///< Missing environment recipe files that could not be published.
-  std::size_t hostAllocatedBytes           = 0;  ///< Host arrays owned by production BVHs.
-  std::size_t deviceAllocatedBytes         = 0;  ///< Device arrays copied for production BVHs.
+  std::size_t hostAllocatedBytes           = 0;  ///< Host arrays owned by IndexedBVHs.
+  std::size_t deviceAllocatedBytes         = 0;  ///< Device arrays copied for IndexedBVHs.
   std::size_t indexedHostAllocatedBytes    = 0;  ///< Compatibility diagnostic for IndexedBVH host arrays.
   std::size_t indexedDeviceAllocatedBytes  = 0;  ///< Compatibility diagnostic for IndexedBVH device arrays.
   std::size_t legacyHostAllocatedBytes     = 0;  ///< Host arrays owned by optional legacy A/B BVHs.
@@ -302,7 +302,7 @@ public:
   /** Access the device BVH pointer if CUDA is enabled. **/
   static cuda::IndexedBVH<Real_t> const *GetDeviceBVH();
 
-  /** Compatibility name for the production device BVH array. */
+  /** Compatibility name for the IndexedBVH device array. */
   static cuda::IndexedBVH<Real_t> const *GetDeviceIndexedBVH() { return GetDeviceBVH(); }
 
   VECCORE_ATT_HOST_DEVICE
@@ -318,10 +318,11 @@ public:
   VECCORE_ATT_HOST_DEVICE
   static IndexedBVH<Real_t> const *GetBVH(LogicalVolume const *v) { return GetBVH(v->id()); }
 
-  /** Compatibility name for the production IndexedBVH. */
+  /** Compatibility name for the active IndexedBVH. */
   VECCORE_ATT_HOST_DEVICE
   static IndexedBVH<Real_t> const *GetIndexedBVH(int id) { return GetBVH(id); }
 
+  /** Compatibility overload accepting a logical-volume pointer. */
   VECCORE_ATT_HOST_DEVICE
   static IndexedBVH<Real_t> const *GetIndexedBVH(LogicalVolume const *v) { return GetBVH(v); }
 

@@ -97,6 +97,7 @@ use of VecGeom by their consumers.
 ## Documentation
 - [Release notes](docs/Release/ReleaseNotes.v2.1.1.md)
 - [Doxygen reference guide](https://lcgapp-services.cern.ch/spi-jenkins/job/VecGeom-Doxygen/doxygen/)
+- [Indexed BVH](docs/indexed_bvh.md)
 - [BVH daughter AABB subdivision](docs/aabb_subdivision.md)
 
 ### Note on using VecGeom CUDA Support

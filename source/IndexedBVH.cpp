@@ -1,8 +1,5 @@
-/// \file IndexedBVH.cpp
-/// \brief Host/device transfer support for IndexedBVH (see base/IndexedBVH.h).
-///
-/// Started June 2026 by Sandro Wenzel (sandro.wenzel@cern.ch) and Tristan Wenzel
-/// (tristan.wenzel@cern.ch).
+/// @file IndexedBVH.cpp
+/// @brief Device-transfer support for the compact IndexedBVH representation.
 
 #include "VecGeom/base/IndexedBVH.h"
 
@@ -28,8 +25,10 @@ DevicePtr<cuda::IndexedBVH<Real_t>> IndexedBVH<Real_t>::CopyToGpu(void *addr) co
   int *dDaughterPrimId                         = nullptr;
   cuda::AABB<Real_t> *dDaughterAABBs           = nullptr;
 
-  // Three flat POD arrays (vs. five for BVH): packed nodes, the primitive-id permutation, and the
-  // per-primitive AABBs. Host and device node types share their layout, so sizeof() the host one.
+  // The primary hierarchy is exactly three flat POD arrays: packed nodes, the primitive-id
+  // permutation, and per-primitive AABBs. A split hierarchy adds one box-to-daughter map; only a
+  // separately selected Safety hierarchy adds another node/permutation/AABB triplet. Host and
+  // device node types share their layout, so use sizeof() on the host type.
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dNodes, fNNodes * sizeof(Node)));
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dPrimId, fNPrim * sizeof(int)));
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&dAABBs, fNPrim * sizeof(AABB<Real_t>)));

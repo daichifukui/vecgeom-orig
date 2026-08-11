@@ -1197,6 +1197,10 @@ void ConstructIndexedBVHRange(std::size_t begin, std::size_t end, void *context)
     auto start = Clock::now();
     std::unique_ptr<IndexedBVH<BVHBuildReal_t>> bvh;
     if (boxProduct.hasSubdivision) {
+      // Build the mapped split hierarchy first: the acceptance model must measure the actual
+      // IndexedBVH topology, not infer its cost from the input box count. A Distance rejection
+      // restores the original identity hierarchy. A Safety-only rejection retains the split
+      // hierarchy for Distance and attaches the original hierarchy exclusively for Safety.
       const int primitiveCount = static_cast<int>(boxProduct.boxToDaughter.size());
       const auto buildConfig   = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(primitiveCount);
       bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.boxes.data(),
@@ -1561,7 +1565,7 @@ void BVHManager::Init()
   auto products                        = BuildBoxProducts(inputs, subdivisionConfig, nextBuildStats);
   nextBuildStats.boxPreparationElapsed = ElapsedSeconds(boxPreparationStart);
 
-  // The production IndexedBVH build owns split-cost acceptance. An optional
+  // The IndexedBVH build owns split-cost acceptance. An optional
   // legacy A/B build then consumes exactly the same accepted box products.
   auto indexedConstructionStart                = Clock::now();
   auto indexedConstructionProducts             = ConstructIndexedBVHs(products, subdivisionConfig);

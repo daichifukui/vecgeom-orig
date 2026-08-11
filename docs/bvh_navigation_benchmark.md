@@ -3,7 +3,7 @@
 This note documents the workflow for `BVHNavigationBenchmark`, a GDML-based
 reference and timing tool for VecGeom navigators.
 
-The benchmark is intended to be merged before production BVH changes. Its main
+The benchmark is intended to be merged before BVH implementation changes. Its main
 purpose is to record the behavior of the current `BVHNavigator` on a geometry,
 then replay the same tracks on another branch to detect any navigation output
 change. It also measures transport, safety, and distance calls separately on
@@ -25,7 +25,7 @@ Safety and distance for every iteration, preserving the original broad
 navigation workload. The `physics` workflow uses limited Safety to avoid
 distance calls for free flights that cannot reach a boundary.
 
-The production regression workflow uses `-navigator bvh` on both sides. Other
+The default regression workflow uses `-navigator indexed_bvh` on both sides. Other
 navigators can intentionally be checked against the same persisted BVH
 reference to prove that the benchmark catches behavioral differences. Such
 cross-navigator differences are not automatically benchmark bugs; they are
@@ -54,7 +54,7 @@ normally `master`:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -ntracks 100000 \
   -maxSteps 128 \
   -seed 12345 \
@@ -67,7 +67,7 @@ For correctness checks, use the default `-repeat 1`:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.bvhnav.ref \
   <geometry.gdml>
 ```
@@ -223,12 +223,12 @@ selected slabs are clipped once during reconstruction:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh -bvhAABBSplit fast \
+  -navigator indexed_bvh -bvhAABBSplit fast \
   -bvhAABBRecipeOut geometry.vgbvh \
   geometry.gdml
 
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh -bvhAABBSplit off \
+  -navigator indexed_bvh -bvhAABBSplit off \
   -bvhAABBRecipeIn geometry.vgbvh \
   geometry.gdml
 ```
@@ -274,14 +274,15 @@ The selected navigator is controlled with `-navigator NAME`. Valid names are:
 
 | Name | Purpose |
 | --- | --- |
-| `bvh` | default; production BVHNavigator reference and CUDA-supported path |
+| `indexed_bvh` | default BVHNavigator and CUDA-supported path |
+| `bvh` | optional legacy volume BVH, present only in A/B builds configured with `VECGEOM_NAVIGATION_LEGACY_BVH=ON` |
 | `loop` | host LoopNavigator comparison |
 | `new_simple` | host NewSimpleNavigator comparison |
 | `simple_abbox` | host SimpleABBoxNavigator comparison |
 | `hybrid` | host HybridNavigator comparison |
 
-CUDA replay and GPU call benchmarks are currently supported only for
-`-navigator bvh`. Runs with another navigator must use `-ongpu 0`.
+CUDA replay and GPU call benchmarks are supported for `indexed_bvh` and, when
+built, `bvh`. Runs with another navigator must use `-ongpu 0`.
 
 The benchmark does not require the selected navigator to match the navigator
 that produced the reference. When they differ, `navigator_config` prints both
@@ -378,7 +379,7 @@ Use a full reference to explain a timing change in terms of BVH work:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.full.bvhnav.ref \
   -benchCalls 0 \
   -bvhTraversalStats 1 \
@@ -479,7 +480,7 @@ reference and geometry with `-debugTrack`:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.bvhnav.ref \
   -debugTrack <track-id> \
   <geometry.gdml>
@@ -489,7 +490,7 @@ To inspect a single stored input step:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.bvhnav.ref \
   -debugTrack <track-id> \
   -debugStep <step-id> \
@@ -520,7 +521,7 @@ full GPU replay crashes before printing a mismatch, use:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.bvhnav.ref \
   -gpuScan 1 \
   -ongpu 1 \
@@ -598,7 +599,7 @@ count and keep the step cap fixed. First generate the reference:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -stepModel exponential \
   -ntracks 1000000 \
   -maxSteps 128 \
@@ -616,7 +617,7 @@ Replay the same reference on the branch under test for the correctness result:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.bvhnav.ref \
   <geometry.gdml>
 ```
@@ -628,7 +629,7 @@ and repeat the timed loops on that reference:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh \
+  -navigator indexed_bvh \
   -refin <geometry>.bvhnav.ref \
   -repeat 10 \
   <geometry.gdml>

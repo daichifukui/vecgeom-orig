@@ -9,6 +9,12 @@
 
 namespace vecgeom {
 inline namespace cuda {
+/**
+ * @brief Allocate and publish the device array of IndexedBVHs.
+ * @tparam Real_t Hierarchy storage precision.
+ * @param n Number of device hierarchy objects.
+ * @return Allocated device-array base address, also stored in `dBVH<Real_t>`.
+ */
 template <typename Real_t>
 inline IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n)
 {
@@ -19,6 +25,11 @@ inline IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n)
   return ptr;
 }
 
+/**
+ * @brief Read back the published IndexedBVH device-array address.
+ * @tparam Real_t Hierarchy storage precision.
+ * @return Device-array base address stored in `dBVH<Real_t>`.
+ */
 template <typename Real_t>
 inline IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer()
 {

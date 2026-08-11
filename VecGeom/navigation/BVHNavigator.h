@@ -199,6 +199,7 @@ public:
     return (global_id == GetPlacedVolume(aLVIndex, index)->id());
   }
 
+  /** Test adapter exposing one IndexedBVH daughter-intersection query. */
   VECCORE_ATT_HOST_DEVICE
   static long TestBVHCheckDaughterIntersections(const vecgeom::IndexedBVH<Real_t> &bvh, Vector3D<Precision> &localpoint,
                                                 Vector3D<Precision> &localdir, Precision &bvhstep)
@@ -700,9 +701,12 @@ public:
   }
 };
 
-using BVHNavigator        = BVHNavigatorImpl<false>;
+/// Daughter-volume navigator backed by IndexedBVH.
+using BVHNavigator = BVHNavigatorImpl<false>;
+/// Explicit compatibility name for the IndexedBVH navigator.
 using IndexedBVHNavigator = BVHNavigator;
 #ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+/// Optional legacy hierarchy navigator used only for controlled A/B validation.
 using LegacyBVHNavigator = BVHNavigatorImpl<true>;
 #endif
 

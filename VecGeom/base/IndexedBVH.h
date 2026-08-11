@@ -1,17 +1,5 @@
-/// \file IndexedBVH.h
-/// \brief BVH over a set of primitive AABBs, using explicit child indices.
-///
-/// Unlike @c BVH (base/BVH.h), which stores a fixed-depth complete binary tree as an implicit heap
-/// (children of node `id` at `2*id+1`/`2*id+2`), nodes here carry an explicit child index. Children
-/// are still allocated as a contiguous pair, so traversal remains `first`/`first+1`, but the tree may
-/// be unbalanced and only grows as deep as the data requires -- the layout needed for high-quality
-/// builders (surface area heuristic (SAH) sweep, reinsertion optimization) that do not produce
-/// complete trees.
-///
-/// Intended to eventually supersede @c BVH; both currently coexist behind build-time switches.
-///
-/// Started June 2026 by Sandro Wenzel (sandro.wenzel@cern.ch) and Tristan Wenzel
-/// (tristan.wenzel@cern.ch).
+/// @file IndexedBVH.h
+/// @brief Compact host-built, host/device-queryable BVH with explicit child indices.
 
 #ifndef VECGEOM_BASE_INDEXEDBVH_H_
 #define VECGEOM_BASE_INDEXEDBVH_H_
@@ -42,24 +30,22 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, IndexedBVHNode, typename);
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
- * A single IndexedBVH node, exposed as @c IndexedBVH::Node. Kept top-level (like @c cuda::AABB in BVH)
- * so that @c cuda::IndexedBVHNode<Real_t>* can be named in host code, where @c cuda::IndexedBVH is only
- * forward-declared and its nested types are therefore unnameable.
+ * @brief One node in the flat explicit-index hierarchy.
  *
- * Leaf (@c count > 0): @c first indexes this leaf's first primitive in @c fPrimId. Inner (@c count == 0):
- * its children are the contiguous node pair @c first, @c first + 1.
+ * A leaf has `count > 0`; `first` indexes the primitive permutation. An
+ * internal node has `count == 0`; its children are `first` and `first + 1`.
  */
 template <typename Real_t>
 struct IndexedBVHNode {
-  /// Bounds as [min_x, max_x, min_y, max_y, min_z, max_z]. This supports octant-indexed near/far
-  /// loads on CUDA and fixed-address endpoint loads on the host (madmann91 bvh::v2 layout).
-  Real_t bounds[6];
-  int first{0};
-  int count{0};
+  Real_t bounds[6]; ///< `[min_x,max_x,min_y,max_y,min_z,max_z]`, optimized for slab endpoint loads.
+  int first{0};     ///< Primitive-permutation offset for a leaf, left-child node index otherwise.
+  int count{0};     ///< Number of leaf primitives; zero identifies an internal node.
 
+  /** Return whether this node is a leaf. */
   VECCORE_ATT_HOST_DEVICE
   bool IsLeaf() const { return count > 0; }
 
+  /** Reconstruct this node's AABB from its interleaved bounds. */
   VECCORE_ATT_HOST_DEVICE
   AABB<Real_t> Bounds() const
   {
@@ -67,6 +53,7 @@ struct IndexedBVHNode {
                         Vector3D<Real_t>(bounds[1], bounds[3], bounds[5]));
   }
 
+  /** Store @p box with a one-ULP outward bias in the hierarchy precision. */
   VECCORE_ATT_HOST
   void SetBounds(const AABB<Real_t> &b)
   {
@@ -84,47 +71,69 @@ struct IndexedBVHNode {
 };
 
 /**
- * @brief BVH over a set of primitive AABBs, built on the host with a cost-based sweep SAH.
- * @details Per-primitive AABBs are retained (indexed by primitive id), so @c Intersect can prefilter
- * each primitive by its own box (@c check_leaf_bb, on by default). Callers whose leaf hook already
- * performs an exact geometric test may pass @c check_leaf_bb=false.
+ * @brief Compact explicit-index BVH for primitive or mapped-item acceleration.
+ *
+ * @details The data structure uses three flat arrays:
+ *
+ * @verbatim
+ * fNodes[inner].first --------------------> fNodes[left], fNodes[left + 1]
+ * fNodes[leaf].first + i -> fPrimId[slot] -> boxId -> fAABBs[boxId]
+ *                                                   -> fBoxToDaughter[boxId]
+ * @endverbatim
+ *
+ * `fBoxToDaughter` is optional and allows several boxes to map to one item.
+ * An optional second node/index/AABB set can be used for Safety queries.
+ *
+ * The host builder tests sweep-SAH splits on all axes. It keeps a leaf when the
+ * split cost is not lower, unless the leaf cap forces a longest-axis median
+ * split. Traversal is iterative, bounded by `BVH_MAX_DEPTH`, and near-first.
+ *
+ * CPU and CUDA use the same arrays. The CPU slab test uses fixed endpoint loads
+ * and min/max; CUDA selects endpoints with direction-octant bits. CPU Safety
+ * scans up to eight boxes directly; CUDA always traverses the tree.
+ *
+ * @tparam Real_t Scalar type stored in nodes and AABBs. Bounds are rounded
+ *                    outward when converted to this type.
  */
 template <typename Real_t>
 class IndexedBVH {
 public:
-  /** Maximum depth of the tree. Bounds the fixed traversal stacks. */
+  /** Maximum construction depth; also bounds every fixed traversal stack. */
   static constexpr int BVH_MAX_DEPTH = 32;
 
+  /// Node representation stored in the flat hierarchy array.
   using Node = IndexedBVHNode<Real_t>;
 
-  /**
-   * Facet-oriented default retained for tessellated and extruded solids. The relatively high primitive cost and
-   * small leaf cap reflect the exact facet work performed after an AABB candidate is accepted.
-   */
-  static constexpr Real_t kCostTraversal = Real_t(1.0);
-  static constexpr Real_t kCostIntersect = Real_t(3.0);
-  static constexpr int kMaxLeafSize      = 4;
+  /** Default policy for relatively expensive work after accepting an AABB candidate. */
+  static constexpr Real_t kCostTraversal = Real_t(1.0); ///< Relative internal-node traversal cost.
+  static constexpr Real_t kCostIntersect = Real_t(3.0); ///< Relative exact primitive-candidate cost.
+  static constexpr int kMaxLeafSize      = 4;           ///< Default maximum non-improving leaf size.
 
-  /// Host-side sweep-SAH policy. It affects construction only and is not stored in the device object.
+  /** @brief Host-side sweep-SAH cost model; it is not stored in the hierarchy. */
   struct BuildConfig {
-    /// Relative cost of descending through an internal node.
+    /// Relative cost of descending through an internal node and testing its children.
     double traversalCost{double(kCostTraversal)};
-    /// Relative cost of testing one primitive in a leaf.
+    /// Relative cost of accepting and processing one primitive in a leaf.
     double primitiveCost{double(kCostIntersect)};
-    /// Largest non-improving leaf accepted before forcing a median split.
+    /// Largest leaf retained when SAH finds no cost-improving split.
     int maxLeafSize{kMaxLeafSize};
   };
 
-  /// Keep trees that fit in one binary level of default leaves fine-grained for point location.
-  static constexpr int kVolumeFineTreeLevels    = 1;
+  /// Binary levels of default leaves retained by the fine-grained volume policy.
+  static constexpr int kVolumeFineTreeLevels = 1;
+  /// Largest primitive count using the fine-grained volume policy.
   static constexpr int kVolumeWideLeafThreshold = kMaxLeafSize * (1 << kVolumeFineTreeLevels);
-  static constexpr int kVolumeWideLeafFactor    = 3;
+  /// Scale factor converting the default leaf cap to the wide-leaf cap.
+  static constexpr int kVolumeWideLeafFactor = 3;
 
   /**
-   * Build policy for daughter-volume navigation.
-   * Large trees model an internal-node visit as two child AABB tests and permit wider leaves because
-   * their primitive AABB tests are cheap. Small trees retain fine leaves for point location.
-   * @param primitiveCount Number of primitive boxes in the hierarchy, including split boxes.
+   * @brief Return a wide-leaf policy for hierarchies with cheap primitive tests.
+   *
+   * Up to eight boxes use `{1,2,4}`; larger hierarchies use `{2,1,12}`.
+   * @p primitiveCount includes mapped or split boxes.
+   *
+   * @param primitiveCount Number of primitive boxes in the hierarchy.
+   * @return Sweep-SAH costs and leaf cap selected for this hierarchy size.
    */
   static constexpr BuildConfig VolumeNavigationBuildConfig(int primitiveCount)
   {
@@ -135,7 +144,8 @@ public:
   IndexedBVH() = default;
 
   /**
-   * Constructor.
+   * @brief Construct an identity-mapped hierarchy with the default policy.
+   *
    * @param rootId Id of the volume/solid this BVH was built for (opaque to this class).
    * @param ptrAABB Array of @p nChild (min,max) corner pairs, one per primitive.
    * @param nChild Number of primitives.
@@ -147,7 +157,8 @@ public:
   }
 
   /**
-   * Construct an identity-mapped hierarchy with an explicit host build policy.
+   * @brief Construct an identity-mapped hierarchy with an explicit host policy.
+   *
    * @param rootId Id of the volume/solid this BVH was built for.
    * @param ptrAABB Array of @p nChild (min,max) corner pairs.
    * @param nChild Number of primitive boxes.
@@ -160,7 +171,13 @@ public:
   }
 
   /**
-   * Construct a BVH whose primitive boxes optionally map to a smaller set of items.
+   * @brief Construct a hierarchy whose boxes may map to fewer logical items.
+   *
+   * @details The optional map must be dense in `[0,nDaughter)` and every item
+   * must own at least one box. Repeated item ids are permitted and represent
+   * conservative split boxes. Passing zero for @p nDaughter derives the count
+   * from the largest mapped id.
+   *
    * @param rootId Id of the volume/solid this BVH was built for.
    * @param ptrAABB Array of @p nChild (min,max) corner pairs.
    * @param nChild Number of primitive boxes.
@@ -235,6 +252,15 @@ public:
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
+  /**
+   * @brief Construct an identity-mapped non-owning device view.
+   * @param rootId Opaque owner id used by callbacks.
+   * @param nPrim Number of primitive boxes.
+   * @param nNodes Number of hierarchy nodes.
+   * @param nodes Node array.
+   * @param primId Primitive-id permutation.
+   * @param aabbs Primitive AABB array.
+   */
   VECCORE_ATT_HOST_DEVICE
   IndexedBVH(int rootId, int nPrim, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs)
       : IndexedBVH(rootId, nPrim, 0, nNodes, nodes, primId, aabbs, nullptr)
@@ -242,8 +268,23 @@ public:
   }
 
   /**
-   * Constructor for GPU residency, adopting (without owning) device buffers produced by CopyToGpu();
-   * they belong to the surrounding CUDA allocation. Mirrors the device constructor of @c BVH.
+   * @brief Construct a non-owning device view over already resident arrays.
+   *
+   * @details This constructor is called by `CopyToGpu()` through placement
+   * construction. Device code must not release any supplied buffer.
+   *
+   * @param rootId Opaque owner id used by query callbacks.
+   * @param nPrim Number of primitive boxes in the primary hierarchy.
+   * @param nDaughter Number of mapped items, or zero for identity mapping.
+   * @param nNodes Number of nodes in the primary hierarchy.
+   * @param nodes Primary node array.
+   * @param primId Primary primitive-id permutation.
+   * @param aabbs Primary primitive AABBs.
+   * @param boxToDaughter Optional primitive-box to item map.
+   * @param daughterNNodes Number of nodes in the optional Safety hierarchy.
+   * @param daughterNodes Optional original-item Safety node array.
+   * @param daughterPrimId Optional original-item primitive permutation.
+   * @param daughterAABBs Optional original-item AABBs.
    */
   VECCORE_ATT_HOST_DEVICE
   IndexedBVH(int rootId, int nPrim, int nDaughter, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs,
@@ -258,33 +299,55 @@ public:
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  /** Copy nodes, primitive ids and per-primitive AABBs to the device and construct an instance at
-   * @p addr. Unlike BVH::CopyToGpu, this needs no LogicalVolume lookup. */
+  /**
+   * @brief Copy all active arrays and placement-construct a device view.
+   *
+   * @param addr Device address reserved for the `cuda::IndexedBVH` object.
+   * @return Device pointer referring to the object constructed at @p addr.
+   *
+   * The primary hierarchy always transfers nodes, primitive ids, and AABBs.
+   * Mapped and original-Safety arrays are allocated only when present. Unlike
+   * `BVH::CopyToGpu()`, no `LogicalVolume` lookup is needed.
+   */
   DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
 
-  /// Accessors shared by primitive and volume-navigation clients.
+  /// Opaque owner id supplied at construction.
   VECCORE_ATT_HOST_DEVICE int GetRootId() const { return fRootId; }
+  /// Number of primitive boxes in the primary hierarchy, including split boxes.
   VECCORE_ATT_HOST_DEVICE int GetRootNChild() const { return fNPrim; }
+  /// Number of mapped items, or zero for an identity-mapped hierarchy.
   VECCORE_ATT_HOST_DEVICE int GetRootNDaughter() const { return fNDaughter; }
+  /// Number of live nodes in the primary hierarchy.
   VECCORE_ATT_HOST_DEVICE int GetNNodes() const { return fNNodes; }
+  /// Primary flat node array.
   VECCORE_ATT_HOST_DEVICE const Node *GetNodes() const { return fNodes; }
+  /// Primary leaf-slot to primitive-box permutation.
   VECCORE_ATT_HOST_DEVICE const int *GetPrimId() const { return fPrimId; }
+  /// Primary primitive AABBs indexed by primitive-box id.
   VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetAABBs() const { return fAABBs; }
+  /// Optional primitive-box to mapped-item table.
   VECCORE_ATT_HOST_DEVICE const int *GetBoxToDaughter() const { return fBoxToDaughter; }
+  /// Whether primitive boxes are mapped to a smaller item set.
   VECCORE_ATT_HOST_DEVICE bool HasDaughterMap() const { return fBoxToDaughter != nullptr; }
+  /// Resolve a primitive-box id to its mapped item id, or return it unchanged.
   VECCORE_ATT_HOST_DEVICE int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
+  /// Whether Safety uses an adopted hierarchy over original item AABBs.
   VECCORE_ATT_HOST_DEVICE bool UsesOriginalSafetyHierarchy() const { return fDaughterNodes != nullptr; }
+  /// Original item AABBs used by the optional Safety hierarchy.
   VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetDaughterAABBs() const { return fDaughterAABBs; }
+  /// AABBs belonging to the hierarchy currently selected for Safety.
   VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetSafetyAABBs() const
   {
     return fDaughterAABBs ? fDaughterAABBs : fAABBs;
   }
+  /// Resolve a Safety primitive id to its original item id.
   VECCORE_ATT_HOST_DEVICE int GetSafetyDaughterId(int boxId) const
   {
     return fDaughterNodes ? boxId : GetDaughterId(boxId);
   }
 
+  /** @return Bytes owned by the active host arrays, excluding the object itself. */
   std::size_t GetAllocatedSize() const
   {
     std::size_t size = static_cast<std::size_t>(fNodeCapacity) * sizeof(Node) +
@@ -297,7 +360,7 @@ public:
     return size;
   }
 
-  /** Return the compact array bytes allocated by CopyToGpu(), excluding the object itself. */
+  /** @return Bytes allocated for device arrays by `CopyToGpu()`, excluding the object itself. */
   std::size_t GetDeviceAllocatedSize() const
   {
     std::size_t size = static_cast<std::size_t>(fNNodes) * sizeof(Node) +
@@ -310,7 +373,15 @@ public:
     return size;
   }
 
-  /** Transfer an identity-mapped BVH into this mapped BVH for Safety queries. */
+  /**
+   * @brief Adopt an identity-mapped hierarchy for original-item Safety queries.
+   *
+   * The primary hierarchy remains unchanged. Node, index, and AABB ownership
+   * moves from @p source to the optional Safety arrays.
+   *
+   * @param source Matching identity-mapped hierarchy over exactly
+   *               `GetRootNDaughter()` original items.
+   */
   VECCORE_ATT_HOST
   void AdoptOriginalSafetyHierarchy(IndexedBVH<Real_t> &source)
   {
@@ -335,6 +406,7 @@ public:
 
   ~IndexedBVH() { Clear(); }
 
+  /** Release every host-owned primary, mapping, and Safety array. */
   VECCORE_ATT_HOST
   void Clear()
   {
@@ -356,10 +428,19 @@ public:
 #endif
   }
 
-  /*
-   * Intersect() walks the tree with a ray, calling @p intersect_hook for the primitives of every leaf
-   * crossed within the current step; the hook may shrink ctx.step_max to prune, or return true to stop.
-   * Semantics match BVH::Intersect(), including check_leaf_bb (see the class doc).
+  /**
+   * @brief Traverse ray-intersected leaves and invoke a primitive callback.
+   *
+   * Children are visited near-first. The hook may reduce `step_max`; returning
+   * true skips the remaining primitives in the current leaf.
+   *
+   * @tparam check_leaf_bb Retest each primitive AABB before invoking the hook.
+   * @tparam Real_i Scalar query precision.
+   * @tparam leaf_function Callable accepting `BVHIntersectContext<Real_t>&`.
+   * @param localpoint Ray origin in owner-local coordinates.
+   * @param localdir Ray direction in owner-local coordinates.
+   * @param step Maximum ray distance considered.
+   * @param intersect_hook Primitive candidate callback.
    */
   template <bool check_leaf_bb = true, typename Real_i, typename leaf_function>
   VECCORE_ATT_HOST_DEVICE void Intersect(const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir,
@@ -435,10 +516,15 @@ public:
   }
 
   /**
-   * Descend nodes and primitive boxes containing @p localpoint.
+   * @brief Visit primitive boxes containing a point.
    *
-   * The hook receives a primitive-box id and returns true to stop traversal.
-   * Mapped clients resolve that id with GetDaughterId().
+   * @tparam check_leaf_bb Retest primitive boxes after the containing leaf.
+   * @tparam leaf_function Callable accepting a primitive-box id and returning
+   *                       true to stop the complete traversal.
+   * @param localpoint Point in owner-local coordinates.
+   * @param primitive_hook Primitive-box callback. Mapped clients resolve the
+   *                       supplied id with `GetDaughterId()`.
+   * @return Whether the callback requested early termination.
    */
   template <bool check_leaf_bb = true, typename leaf_function>
   VECCORE_ATT_HOST_DEVICE bool LocatePoint(Vector3D<Precision> localpoint, leaf_function &&primitive_hook) const
@@ -479,7 +565,23 @@ public:
     }
   }
 
-  /** Check daughter intersections using the same mapped-candidate contract as @c BVH. */
+  /**
+   * @brief Find the nearest daughter entry along a bounded ray.
+   *
+   * Primitive-box ids are mapped before the exact query. The query starts at
+   * the box entry distance. A mapped box may start inside its item, so a
+   * negative residual distance is clamped to zero.
+   *
+   * @tparam Navigator Static adapter providing daughter geometry callbacks.
+   * @tparam Real_i Scalar query precision.
+   * @param localpoint Ray origin in mother-local coordinates.
+   * @param localdir Ray direction in mother-local coordinates.
+   * @param[in,out] step Maximum step on input; nearest accepted entry on output.
+   * @param last_exited_id Placed-volume id excluded from immediate re-entry, or
+   *                       a negative value when no exclusion applies.
+   * @param[out] hitcandidate_index Daughter index of the nearest accepted hit;
+   *                                unchanged when no closer daughter is found.
+   */
   template <typename Navigator, typename Real_i>
   VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersections(const Vector3D<Real_i> &localpoint,
                                                           const Vector3D<Real_i> &localdir, Real_i &step,
@@ -511,7 +613,11 @@ public:
     });
   }
 
-  /** Run the production ray traversal while collecting benchmark diagnostics. */
+  /**
+   * @brief Run `CheckDaughterIntersections()` while collecting traversal work.
+   * @details This diagnostic path reproduces the candidate semantics of
+   * `CheckDaughterIntersections()`; it is not used by normal queries.
+   */
   template <typename Navigator, typename Real_i>
   VECCORE_ATT_HOST_DEVICE void CheckDaughterIntersectionsBenchmark(
       const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir, Real_i &step, long const last_exited_id,
@@ -625,7 +731,18 @@ public:
     }
   }
 
-  /** Return the first approached daughter bound using the same candidate contract as @c BVH. */
+  /**
+   * @brief Reduce @p step to the nearest approached daughter solid.
+   *
+   * The hierarchy filters candidate boxes; the callback tests the mapped item.
+   *
+   * @tparam Navigator Static adapter providing daughter callbacks.
+   * @param localpoint Ray origin in mother-local coordinates.
+   * @param localdir Ray direction in mother-local coordinates.
+   * @param[in,out] step Maximum approach on input; nearest accepted approach
+   *                     on output.
+   * @param last_exited_id Placed-volume id excluded at non-positive distance.
+   */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE void ApproachNextDaughter(Vector3D<Precision> localpoint, Vector3D<Precision> localdir,
                                                     Precision &step, long const last_exited_id) const
@@ -641,7 +758,17 @@ public:
     });
   }
 
-  /** Compute Safety for an identity-mapped hierarchy. */
+  /**
+   * @brief Reduce an initial Safety against an identity-mapped hierarchy.
+   *
+   * @tparam Navigator Static adapter providing primitive Safety callbacks.
+   * @param localpoint Point in owner-local coordinates.
+   * @param safety Initial upper bound and current best Safety.
+   * @param limit Accuracy limit. A primitive callback is unnecessary when its
+   *              conservative AABB Safety already exceeds this value.
+   * @param min_valid_safety Ignore exact primitive values at or below this value.
+   * @return Minimum accepted primitive Safety or the input @p safety.
+   */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE Precision ComputeSafety(Vector3D<Precision> localpoint, Precision safety,
                                                   Precision limit            = InfinityLength<Precision>(),
@@ -650,7 +777,19 @@ public:
     return ComputeSafetyImpl<Navigator>(fNodes, fPrimId, fAABBs, true, localpoint, safety, limit, min_valid_safety);
   }
 
-  /** Compute Safety for a mapped hierarchy, selecting the optional original-daughter hierarchy. */
+  /**
+   * @brief Reduce Safety for mapped daughters using the selected hierarchy.
+   *
+   * Uses the optional Safety hierarchy when present. Otherwise it uses the
+   * primary hierarchy and maps each primitive box to its item.
+   *
+   * @tparam Navigator Static adapter providing daughter Safety callbacks.
+   * @param localpoint Point in mother-local coordinates.
+   * @param safety Initial upper bound and current best Safety.
+   * @param limit Accuracy limit for exact daughter calls.
+   * @param min_valid_safety Ignore exact daughter values at or below this value.
+   * @return Minimum accepted daughter Safety or the input @p safety.
+   */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE Precision ComputeSplitSafety(Vector3D<Precision> localpoint, Precision safety,
                                                        Precision limit            = InfinityLength<Precision>(),
@@ -663,7 +802,7 @@ public:
                                         localpoint, safety, limit, min_valid_safety);
   }
 
-  /** Run the production Safety reduction while collecting benchmark diagnostics. */
+  /** Run `ComputeSplitSafety()` while collecting traversal-work diagnostics. */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyBenchmark(Vector3D<Precision> localpoint, Precision safety,
                                                            Precision limit, Precision min_valid_safety,
@@ -730,7 +869,17 @@ public:
     return safety;
   }
 
-  /** Find the first non-excluded daughter containing @p localpoint. */
+  /**
+   * @brief Find the first non-excluded daughter containing a point.
+   *
+   * @tparam Navigator Static adapter providing daughter callbacks and ids.
+   * @param exclude_item_id Placed-volume id to skip, or a negative value.
+   * @param localpoint Point in mother-local coordinates.
+   * @param[out] container_id Placed-volume id of the containing daughter.
+   * @param[out] daughterlocalpoint Point transformed into that daughter.
+   * @return `kInside` or `kSurface` for the first accepted daughter, otherwise
+   *         `kOutside`.
+   */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE vecgeom::Inside_t LevelInside(long const exclude_item_id,
                                                         Vector3D<Precision> const &localpoint, long &container_id,
@@ -749,10 +898,18 @@ public:
     return result;
   }
 
-  /*
-   * PointQuery() mirrors BVH::PointQuery(): returns a squared safety estimate against the primitives
-   * reachable from the root, calling @p primitive_hook for every primitive of every visited leaf,
-   * which may shrink ctx.safetySqr.
+  /**
+   * @brief Traverse primitive candidates using a squared-distance bound.
+   *
+   * The hook may reduce `safetySqr`. With @p return_top_estimate, the query may
+   * return a conservative node bound without visiting its leaves.
+   *
+   * @tparam return_top_estimate Permit a conservative hierarchy estimate.
+   * @tparam leaf_function Callable accepting `BVHPointQueryContext<Real_t>&`.
+   * @param localpoint Point in owner-local coordinates.
+   * @param primitive_hook Primitive callback.
+   * @param limit_sq Initial squared-distance bound.
+   * @return Reduced or conservatively estimated squared distance.
    */
   template <bool return_top_estimate, typename leaf_function>
   VECCORE_ATT_HOST_DEVICE Precision PointQuery(Vector3D<Precision> localpoint, leaf_function &&primitive_hook,
@@ -762,7 +919,11 @@ public:
                                                limit_sq);
   }
 
-  /** Point query over the hierarchy selected for mapped-item Safety. */
+  /**
+   * @brief Run `PointQuery()` over the hierarchy selected for mapped-item Safety.
+   * @details The callback receives original item ids when an adopted Safety
+   * hierarchy is active, otherwise primary primitive-box ids.
+   */
   template <bool return_top_estimate, typename leaf_function>
   VECCORE_ATT_HOST_DEVICE Precision SafetyPointQuery(Vector3D<Precision> localpoint, leaf_function &&primitive_hook,
                                                      Precision limit_sq = InfinityLength<Precision>()) const
@@ -773,7 +934,12 @@ public:
                                                limit_sq);
   }
 
-  /** Estimate isotropic ray traversal work from surface-area ratios. */
+  /**
+   * @brief Estimate isotropic ray work using surface-area probabilities.
+   * @param[out] nodeVisits Estimated internal and leaf node visits.
+   * @param[out] primitiveBoxTests Estimated primitive AABB tests.
+   * @param[out] candidateCalls Estimated exact primitive callbacks.
+   */
   VECCORE_ATT_HOST void EstimateTraversalWork(double &nodeVisits, double &primitiveBoxTests,
                                               double &candidateCalls) const
   {
@@ -803,7 +969,15 @@ public:
     }
   }
 
-  /** Estimate point-Safety traversal work for the hierarchy selected by SafetyPointQuery(). */
+  /**
+   * @brief Estimate point-Safety work for the selected Safety hierarchy.
+   * @details Node visits use boundary-biased surface-area ratios; leaf and
+   * candidate work use occupied-volume ratios. The builder uses this estimate
+   * only to choose between split and original-AABB Safety hierarchies.
+   * @param[out] nodeVisits Estimated node visits.
+   * @param[out] primitiveBoxTests Estimated primitive AABB tests.
+   * @param[out] candidateCalls Estimated exact item callbacks.
+   */
   VECCORE_ATT_HOST void EstimateSafetyWork(double &nodeVisits, double &primitiveBoxTests, double &candidateCalls) const
   {
     nodeVisits = primitiveBoxTests = candidateCalls = 0.;
@@ -841,24 +1015,30 @@ public:
   }
 
 private:
-  int fRootId{0};
-  int fNPrim{0};
-  int fNDaughter{0};
-  int fNNodes{0};
-  int fNodeCapacity{0};
-  Node *fNodes{nullptr};
-  int *fPrimId{nullptr};
-  AABB<Real_t> *fAABBs{nullptr}; ///< Per-primitive AABBs, indexed by primitive id.
-  int *fBoxToDaughter{nullptr};  ///< Optional primitive-box id to mapped-item id.
-  int fDaughterNNodes{0};
-  int fDaughterNodeCapacity{0};
-  Node *fDaughterNodes{nullptr};
-  int *fDaughterPrimId{nullptr};
-  AABB<Real_t> *fDaughterAABBs{nullptr};
+  int fRootId{0};                        ///< Opaque owner id forwarded to query callbacks.
+  int fNPrim{0};                         ///< Number of primitive boxes in the primary hierarchy.
+  int fNDaughter{0};                     ///< Number of mapped items; zero means identity mapping.
+  int fNNodes{0};                        ///< Live nodes in the primary hierarchy.
+  int fNodeCapacity{0};                  ///< Host allocation capacity; compacted to `fNNodes` after build.
+  Node *fNodes{nullptr};                 ///< Flat primary hierarchy.
+  int *fPrimId{nullptr};                 ///< Leaf-slot to primitive-box id permutation.
+  AABB<Real_t> *fAABBs{nullptr};         ///< Primary AABBs indexed by primitive-box id.
+  int *fBoxToDaughter{nullptr};          ///< Optional primitive-box id to mapped-item id.
+  int fDaughterNNodes{0};                ///< Live nodes in the optional original-item Safety hierarchy.
+  int fDaughterNodeCapacity{0};          ///< Host capacity of the optional Safety node array.
+  Node *fDaughterNodes{nullptr};         ///< Optional original-item Safety hierarchy.
+  int *fDaughterPrimId{nullptr};         ///< Optional Safety leaf-slot to original-item permutation.
+  AABB<Real_t> *fDaughterAABBs{nullptr}; ///< Optional original-item AABBs for Safety.
 
+  /// Downward relative bias applied to squared AABB Safety in hierarchy precision.
   static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
 
-  /** Squared node distance with a cheap downward bias for Real_t arithmetic. */
+  /**
+   * @brief Return a conservative squared distance to one node.
+   * @details Bounds are already widened. Multiplying the squared result by
+   * `kSafetyShrink` also covers accumulated `Real_t` subtraction, max, square,
+   * and addition rounding without a square root in the hot traversal.
+   */
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_t ConservativeSafetySqr(const Node &node,
                                                                                    const Vector3D<Real_t> &point)
   {
@@ -931,6 +1111,12 @@ private:
     return kSafetyShrink * safetySqr;
   }
 
+  /**
+   * @brief Shared identity/mapped Safety reduction.
+   *
+   * CPU queries with at most eight boxes scan them after one root test. CUDA
+   * and larger CPU queries traverse near-first.
+   */
   template <typename Navigator>
   VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyImpl(const Node *nodes, const int *primId, const AABB<Real_t> *aabbs,
                                                       bool identityMapping, Vector3D<Precision> const &localpoint,
@@ -939,12 +1125,8 @@ private:
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
                                  static_cast<Real_t>(localpoint[2]));
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-    // A tree cannot save many primitive-box tests when there are at most eight of them, while its
-    // internal-node tests and stack traffic are measurable on a CPU. Keep the root test for cheap
-    // rejection of distant points, then reduce the same primitive AABB lower bounds directly.
-    // CandidateSafetyToIn is called under exactly the same pruning conditions as in the tree path,
-    // so this changes traversal cost, not the computed safety. CUDA retains tree traversal because
-    // the fine-grained culling measured faster there.
+    // For up to eight boxes, one root test plus a linear scan is cheaper on CPU.
+    // CUDA keeps tree traversal; candidate predicates are identical.
     const int primitiveCount = nodes == fDaughterNodes ? fNDaughter : fNPrim;
     if (primitiveCount <= kVolumeWideLeafThreshold) {
       if (static_cast<Precision>(ConservativeSafetySqr(nodes[0], point)) > safety * safety) return safety;
@@ -1007,12 +1189,18 @@ private:
   }
 
   /**
-   * Ray-box slab test over the valid interval [0, @p step]. On CUDA, @p octant selects the near and
-   * far bound of each axis directly. On the host, fixed-address loads followed by min/max compile
-   * more efficiently than sign-dependent indexed loads on the measured CPUs. Both paths compute
-   * the same entry/exit interval and therefore preserve hit decisions and near-child ordering.
+   * @brief Test a ray against one node AABB.
+   *
+   * CUDA uses @p octant to select slab endpoints. CPU loads both endpoints and
+   * applies min/max. Both test the interval `[0,step]`.
+   *
+   * @param bounds Interleaved minimum/maximum endpoints of the node AABB.
+   * @param point Ray origin in the hierarchy coordinate system.
+   * @param invdir Component-wise reciprocal ray direction.
+   * @param octant Direction-sign bits used by the CUDA endpoint loads; ignored on the host.
+   * @param step Maximum accepted ray parameter.
    * @param[out] tmin Entry distance, clamped to >= 0; used by the caller for near/far child ordering.
-   * @return whether the ray crosses @p bounds within [0, step].
+   * @return Whether the ray crosses @p bounds within `[0,step]`.
    */
   VECCORE_ATT_HOST_DEVICE
   static bool IntersectOctant(const Real_t (&bounds)[6], const Vector3D<Real_t> &point, const Vector3D<Real_t> &invdir,
@@ -1058,8 +1246,13 @@ private:
   }
 
   /**
-   * Narrow @p v to @c Real_t rounding outward (down if @c isMin, up otherwise), so converting a double
-   * AABB corner to float can only grow the box, never shrink it. A no-op when the narrowing is exact.
+   * @brief Narrow a bound to `Real_t` without shrinking its AABB.
+   *
+   * @tparam isMin Round down when true and up otherwise.
+   * @tparam From Source scalar type.
+   * @param v Bound to convert.
+   * @return The converted bound, advanced by one representable value only when
+   *         the ordinary conversion rounded inward.
    */
   template <bool isMin, typename From>
   VECCORE_ATT_HOST static Real_t RoundOutward(From v)
@@ -1073,8 +1266,13 @@ private:
   }
 
   /**
-   * Strict, stable 3D order along @p sortAxis, breaking ties on the other two axes so STL sorting
-   * algorithms never see "equal" elements.
+   * @brief Lexicographically compare 3D keys starting with one axis.
+   *
+   * @tparam T Three-component key type.
+   * @param left First key.
+   * @param right Second key.
+   * @param sortAxis Primary axis; the other two axes break ties cyclically.
+   * @return Whether @p left precedes @p right. Identical keys remain equivalent.
    */
   template <typename T>
   VECCORE_ATT_HOST static bool less3D(const T &left, const T &right, int sortAxis)
@@ -1086,9 +1284,16 @@ private:
   }
 
   /**
-   * Surface areas of the boxes enclosing the primitives left and right of each split position:
-   * @c [k].first covers [begin, begin+k), @c [k].second covers [begin+k, end).
-   * Ported from BVH.cpp::sweepSurfaceArea().
+   * @brief Compute prefix/suffix surface areas for one sorted primitive range.
+   *
+   * @details The returned `[k].first` covers `[begin,begin+k)`, while
+   * `[k].second` covers `[begin+k,end)`. Ported from
+   * `BVH.cpp::sweepSurfaceArea()`.
+   *
+   * @param boxes Primitive AABBs indexed by the values in the range.
+   * @param begin First primitive-id slot.
+   * @param end One-past-last primitive-id slot.
+   * @return Prefix/suffix enclosing-box surface areas for all split positions.
    */
   VECCORE_ATT_HOST
   static std::vector<std::pair<double, double>> SweepSurfaceArea(AABB<Real_t> const *boxes, int const *begin,
@@ -1114,9 +1319,16 @@ private:
   }
 
   /**
-   * Cost-based sweep SAH split over all three axes, minimizing c_trav + c_isect * sum of
-   * child-probability * child-count. The baseline is the cost of not splitting at all, so a split is
-   * only reported if genuinely cheaper.
+   * @brief Find a cost-improving sweep-SAH partition over all three axes.
+   *
+   * Minimizes `c_trav + c_prim * sum(P(child) * N(child))` against the leaf
+   * cost. A small extent term orders boxes with equal centroids.
+   *
+   * @param boxes Primitive AABBs indexed by the mutable range.
+   * @param first First primitive-id slot.
+   * @param last One-past-last primitive-id slot.
+   * @param nodeArea Surface area of the range's enclosing AABB.
+   * @param config Relative traversal/primitive costs and leaf cap.
    * @param[out] improves Whether a strictly cost-improving split was found.
    * @return First element of the second group when @p improves, otherwise @p last.
    */
@@ -1168,8 +1380,15 @@ private:
   }
 
   /**
-   * Median-centroid split along the longest axis of @p bounds, used as fallback when the leaf-size cap
-   * forces a split the cost model declines (e.g. coincident boxes). Strictly interior for n >= 2.
+   * @brief Partition at the median centroid along the longest node axis.
+   *
+   * Used when the leaf cap requires a split that SAH rejects.
+   *
+   * @param boxes Primitive AABBs indexed by the mutable range.
+   * @param first First primitive-id slot.
+   * @param last One-past-last primitive-id slot.
+   * @param bounds Enclosing AABB used to select the longest axis.
+   * @return First primitive-id slot in the right partition.
    */
   VECCORE_ATT_HOST
   static int *MedianSplitLongestAxis(AABB<Real_t> const *boxes, int *first, int *last, AABB<Real_t> const &bounds)
@@ -1182,7 +1401,20 @@ private:
     return mid;
   }
 
-  /** Recursively initialize node @p id for the primitive range [first,last). */
+  /**
+   * @brief Recursively build one node for the primitive range `[first,last)`.
+   * @details Stores the range union, accepts a leaf at one primitive or maximum
+   * depth, otherwise applies sweep SAH. A non-improving range remains a leaf up
+   * to `BuildConfig::maxLeafSize`; larger ranges use the longest-axis median.
+   * Child nodes are allocated as one contiguous pair before recursion.
+   *
+   * @param id Node-array slot to populate.
+   * @param depth Current root-relative depth.
+   * @param boxes Primitive AABBs indexed by values in `[first,last)`.
+   * @param first First primitive-id slot owned by this node.
+   * @param last One-past-last primitive-id slot owned by this node.
+   * @param config Construction cost model and maximum leaf size.
+   */
   VECCORE_ATT_HOST
   void BuildNode(int id, int depth, AABB<Real_t> const *boxes, int *first, int *last, BuildConfig const &config)
   {
