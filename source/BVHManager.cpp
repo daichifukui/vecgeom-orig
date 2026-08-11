@@ -37,15 +37,14 @@ inline
     namespace cuda {
 
 template <typename Real_t>
-BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n);
-template <typename Real_t>
-BVH<Real_t> *GetDeviceBVHBuffer();
-void FreeDeviceBVHBuffer();
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-template <typename Real_t>
 IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n);
 template <typename Real_t>
 IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer();
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+template <typename Real_t>
+BVH<Real_t> *AllocateDeviceLegacyBVHBuffer(size_t n);
+template <typename Real_t>
+BVH<Real_t> *GetDeviceLegacyBVHBuffer();
 #endif
 
 } // namespace cuda
@@ -64,9 +63,9 @@ using BVHBuildReal_t = float;
 using BVHBuildReal_t = double;
 #endif
 
-using BVHOwnerTable = std::vector<std::unique_ptr<BVH<BVHBuildReal_t>>>;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
 using IndexedBVHOwnerTable = std::vector<std::unique_ptr<IndexedBVH<BVHBuildReal_t>>>;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+using BVHOwnerTable = std::vector<std::unique_ptr<BVH<BVHBuildReal_t>>>;
 #endif
 
 AABBSubdividerConfig gSubdivisionConfig;
@@ -84,12 +83,12 @@ std::unique_ptr<bvhrecipe::Recipe> gLoadedRecipe;
 VPlacedVolume const *gLastBuildWorld = nullptr;
 bool gHasSuccessfulBuild             = false;
 std::vector<LogicalVolume const *> gLastBuildLogicalVolumes;
-// hBVH remains the ABI-compatible raw lookup table. This parallel owner table
+// hBVH remains the raw lookup table used by navigation. This parallel owner table
 // makes successful rebuilds release the previous hierarchy and also cleans up
 // the final hierarchy during process shutdown.
-BVHOwnerTable gOwnedBVHs;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
 IndexedBVHOwnerTable gOwnedIndexedBVHs;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+BVHOwnerTable gOwnedBVHs;
 #endif
 // Retain only accepted decisions so post-Init export does not keep a second
 // copy of final slab coordinates or empty per-logical-volume vectors.
@@ -150,19 +149,19 @@ struct RecipeIdentitySet {
 
 // One independently owned BVH result per logical volume. Workers only write
 // their assigned slot; ownership moves into hBVH during serial publication.
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
 struct BVHConstructionProduct {
   std::unique_ptr<BVH<BVHBuildReal_t>> bvh;
   double elapsed{0.};
   std::size_t allocatedBytes{0};
 };
+#endif
 
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
 struct IndexedBVHConstructionProduct {
   std::unique_ptr<IndexedBVH<BVHBuildReal_t>> bvh;
   double elapsed{0.};
   std::size_t allocatedBytes{0};
 };
-#endif
 
 // One executor job for split-capable modes. The index represents a daughter in
 // a mother volume, not the full mother product.
@@ -222,20 +221,20 @@ struct BVHRecipeBuildContext {
   std::vector<BVHDaughterProduct> *daughterProducts{nullptr};
 };
 
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
 struct BVHConstructionContext {
   std::vector<BVHBoxProduct> *boxProducts{nullptr};
   std::vector<std::size_t> const *jobs{nullptr};
   std::vector<BVHConstructionProduct> *constructionProducts{nullptr};
-  AABBSubdividerConfig subdivisionConfig;
-};
-
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-struct IndexedBVHConstructionContext {
-  std::vector<BVHBoxProduct> const *boxProducts{nullptr};
-  std::vector<std::size_t> const *jobs{nullptr};
-  std::vector<IndexedBVHConstructionProduct> *constructionProducts{nullptr};
 };
 #endif
+
+struct IndexedBVHConstructionContext {
+  std::vector<BVHBoxProduct> *boxProducts{nullptr};
+  std::vector<std::size_t> const *jobs{nullptr};
+  std::vector<IndexedBVHConstructionProduct> *constructionProducts{nullptr};
+  AABBSubdividerConfig subdivisionConfig;
+};
 
 std::string Lowercase(std::string value)
 {
@@ -1087,7 +1086,7 @@ Precision MinimumBVHCostReduction(AABBSubdividerConfig const &config)
   return config.fastMinCostReduction;
 }
 
-double EstimatedBVHCost(BVH<BVHBuildReal_t> const &bvh, AABBSubdividerConfig const &config)
+double EstimatedBVHCost(IndexedBVH<BVHBuildReal_t> const &bvh, AABBSubdividerConfig const &config)
 {
   double nodes = 0., boxes = 0., candidates = 0.;
   bvh.EstimateTraversalWork(nodes, boxes, candidates);
@@ -1095,7 +1094,7 @@ double EstimatedBVHCost(BVH<BVHBuildReal_t> const &bvh, AABBSubdividerConfig con
          static_cast<double>(config.solidCost) * candidates;
 }
 
-double EstimatedSafetyBVHCost(BVH<BVHBuildReal_t> const &bvh, AABBSubdividerConfig const &config)
+double EstimatedSafetyBVHCost(IndexedBVH<BVHBuildReal_t> const &bvh, AABBSubdividerConfig const &config)
 {
   double nodes = 0., boxes = 0., candidates = 0.;
   bvh.EstimateSafetyWork(nodes, boxes, candidates);
@@ -1104,20 +1103,23 @@ double EstimatedSafetyBVHCost(BVH<BVHBuildReal_t> const &bvh, AABBSubdividerConf
 }
 
 struct SplitBVHCostEvaluation {
-  std::unique_ptr<BVH<BVHBuildReal_t>> originalBVH;
+  std::unique_ptr<IndexedBVH<BVHBuildReal_t>> originalBVH;
   bool distanceAccepted{true};
   bool splitSafetyAccepted{true};
 };
 
-SplitBVHCostEvaluation EvaluateSplitBVHCosts(BVH<BVHBuildReal_t> const &splitBVH, Vector3D<Precision> *originalAABBs,
-                                             int nDaughters, AABBSubdividerConfig const &config, bool evaluateDistance)
+SplitBVHCostEvaluation EvaluateSplitBVHCosts(IndexedBVH<BVHBuildReal_t> const &splitBVH,
+                                             Vector3D<Precision> *originalAABBs, int nDaughters,
+                                             AABBSubdividerConfig const &config, bool evaluateDistance)
 {
   SplitBVHCostEvaluation result;
   const double minimumDistanceReduction = evaluateDistance ? static_cast<double>(MinimumBVHCostReduction(config)) : -1.;
   const double minimumSafetyReduction   = static_cast<double>(config.minSafetyCostReduction);
   if (minimumDistanceReduction < 0. && minimumSafetyReduction < 0.) return result;
 
-  result.originalBVH = std::make_unique<BVH<BVHBuildReal_t>>(splitBVH.GetRootId(), originalAABBs, nDaughters);
+  const auto buildConfig = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(nDaughters);
+  result.originalBVH =
+      std::make_unique<IndexedBVH<BVHBuildReal_t>>(splitBVH.GetRootId(), originalAABBs, nDaughters, buildConfig);
   if (minimumDistanceReduction >= 0.) {
     const double originalCost = EstimatedBVHCost(*result.originalBVH, config);
     const double splitCost    = EstimatedBVHCost(splitBVH, config);
@@ -1157,6 +1159,7 @@ void RejectSplitProduct(BVHBoxProduct &product)
   std::vector<bvhrecipe::Daughter>{}.swap(product.splitDecisions);
 }
 
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
 void ConstructBVHRange(std::size_t begin, std::size_t end, void *context)
 {
   auto &buildContext = *static_cast<BVHConstructionContext *>(context);
@@ -1172,7 +1175,33 @@ void ConstructBVHRange(std::size_t begin, std::size_t end, void *context)
                                                     boxProduct.boxToDaughter.size(), boxProduct.boxToDaughter.data())
             : std::make_unique<BVH<BVHBuildReal_t>>(*boxProduct.logicalVolume, boxProduct.originalAABBs,
                                                     boxProduct.nDaughters);
+    if (boxProduct.hasSubdivision && boxProduct.useOriginalSafetyHierarchy) {
+      BVH<BVHBuildReal_t> original(*boxProduct.logicalVolume, boxProduct.originalAABBs, boxProduct.nDaughters);
+      bvh->AdoptOriginalSafetyHierarchy(original);
+    }
+    constructionProduct.elapsed        = ElapsedSeconds(start);
+    constructionProduct.allocatedBytes = bvh->GetAllocatedSize();
+    constructionProduct.bvh            = std::move(bvh);
+  }
+}
+#endif
+
+void ConstructIndexedBVHRange(std::size_t begin, std::size_t end, void *context)
+{
+  auto &buildContext = *static_cast<IndexedBVHConstructionContext *>(context);
+  for (std::size_t jobIndex = begin; jobIndex < end; ++jobIndex) {
+    const std::size_t productIndex = (*buildContext.jobs)[jobIndex];
+    auto &boxProduct               = (*buildContext.boxProducts)[productIndex];
+    auto &constructionProduct      = (*buildContext.constructionProducts)[productIndex];
+
+    auto start = Clock::now();
+    std::unique_ptr<IndexedBVH<BVHBuildReal_t>> bvh;
     if (boxProduct.hasSubdivision) {
+      const int primitiveCount = static_cast<int>(boxProduct.boxToDaughter.size());
+      const auto buildConfig   = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(primitiveCount);
+      bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.boxes.data(),
+                                                         primitiveCount, boxProduct.boxToDaughter.data(),
+                                                         boxProduct.nDaughters, buildConfig);
       const bool evaluateDistance = !boxProduct.fromRecipe;
       const bool evaluateSafety   = buildContext.subdivisionConfig.minSafetyCostReduction >= 0.;
       if (evaluateDistance || evaluateSafety) {
@@ -1189,36 +1218,6 @@ void ConstructBVHRange(std::size_t begin, std::size_t end, void *context)
           bvh->AdoptOriginalSafetyHierarchy(*evaluation.originalBVH);
         }
       }
-    }
-    constructionProduct.elapsed        = ElapsedSeconds(start);
-    constructionProduct.allocatedBytes = bvh->GetAllocatedSize();
-    constructionProduct.bvh            = std::move(bvh);
-  }
-}
-
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-void ConstructIndexedBVHRange(std::size_t begin, std::size_t end, void *context)
-{
-  auto &buildContext = *static_cast<IndexedBVHConstructionContext *>(context);
-  for (std::size_t jobIndex = begin; jobIndex < end; ++jobIndex) {
-    const std::size_t productIndex = (*buildContext.jobs)[jobIndex];
-    auto const &boxProduct         = (*buildContext.boxProducts)[productIndex];
-    auto &constructionProduct      = (*buildContext.constructionProducts)[productIndex];
-
-    auto start = Clock::now();
-    std::unique_ptr<IndexedBVH<BVHBuildReal_t>> bvh;
-    if (boxProduct.hasSubdivision) {
-      const int primitiveCount = static_cast<int>(boxProduct.boxToDaughter.size());
-      const auto buildConfig   = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(primitiveCount);
-      bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.boxes.data(),
-                                                         primitiveCount, boxProduct.boxToDaughter.data(),
-                                                         boxProduct.nDaughters, buildConfig);
-      if (boxProduct.useOriginalSafetyHierarchy) {
-        const auto originalConfig = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(boxProduct.nDaughters);
-        IndexedBVH<BVHBuildReal_t> original(boxProduct.logicalVolume->id(), boxProduct.originalAABBs,
-                                            boxProduct.nDaughters, originalConfig);
-        bvh->AdoptOriginalSafetyHierarchy(original);
-      }
     } else {
       const auto buildConfig = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(boxProduct.nDaughters);
       bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.originalAABBs,
@@ -1231,7 +1230,8 @@ void ConstructIndexedBVHRange(std::size_t begin, std::size_t end, void *context)
   }
 }
 
-std::vector<IndexedBVHConstructionProduct> ConstructIndexedBVHs(std::vector<BVHBoxProduct> const &boxProducts)
+std::vector<IndexedBVHConstructionProduct> ConstructIndexedBVHs(std::vector<BVHBoxProduct> &boxProducts,
+                                                                AABBSubdividerConfig const &subdivisionConfig)
 {
   std::vector<std::size_t> jobs;
   jobs.reserve(boxProducts.size());
@@ -1240,14 +1240,13 @@ std::vector<IndexedBVHConstructionProduct> ConstructIndexedBVHs(std::vector<BVHB
   }
 
   std::vector<IndexedBVHConstructionProduct> constructionProducts(boxProducts.size());
-  IndexedBVHConstructionContext context{&boxProducts, &jobs, &constructionProducts};
+  IndexedBVHConstructionContext context{&boxProducts, &jobs, &constructionProducts, subdivisionConfig};
   CurrentBuildExecutor().ParallelFor(0, jobs.size(), 1, &ConstructIndexedBVHRange, &context);
   return constructionProducts;
 }
-#endif
 
-std::vector<BVHConstructionProduct> ConstructBVHs(std::vector<BVHBoxProduct> &boxProducts,
-                                                  AABBSubdividerConfig const &subdivisionConfig)
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+std::vector<BVHConstructionProduct> ConstructBVHs(std::vector<BVHBoxProduct> &boxProducts)
 {
   std::vector<std::size_t> jobs;
   jobs.reserve(boxProducts.size());
@@ -1256,13 +1255,27 @@ std::vector<BVHConstructionProduct> ConstructBVHs(std::vector<BVHBoxProduct> &bo
   }
 
   std::vector<BVHConstructionProduct> constructionProducts(boxProducts.size());
-  BVHConstructionContext context{&boxProducts, &jobs, &constructionProducts, subdivisionConfig};
+  BVHConstructionContext context{&boxProducts, &jobs, &constructionProducts};
   CurrentBuildExecutor().ParallelFor(0, jobs.size(), 1, &ConstructBVHRange, &context);
   return constructionProducts;
 }
+#endif
 
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
 void CollectBVHProduct(BVHBoxProduct &boxProduct, BVHConstructionProduct &constructionProduct, BVHOwnerTable &nextBVHs,
                        BVHBuildStatistics &stats)
+{
+  if (boxProduct.nDaughters == 0) return;
+
+  stats.legacyBVHConstructionWorkerElapsed += constructionProduct.elapsed;
+  stats.legacyHostAllocatedBytes += constructionProduct.allocatedBytes;
+  assert(constructionProduct.bvh);
+  nextBVHs[boxProduct.logicalVolume->id()] = std::move(constructionProduct.bvh);
+}
+#endif
+
+void CollectIndexedBVHProduct(BVHBoxProduct const &boxProduct, IndexedBVHConstructionProduct &constructionProduct,
+                              IndexedBVHOwnerTable &nextBVHs, BVHBuildStatistics &stats)
 {
   AccumulateProductStats(stats, boxProduct.stats);
 
@@ -1270,25 +1283,15 @@ void CollectBVHProduct(BVHBoxProduct &boxProduct, BVHConstructionProduct &constr
 
   stats.finalBoxes += boxProduct.hasSubdivision ? boxProduct.boxToDaughter.size() : boxProduct.nDaughters;
   if (boxProduct.hasSubdivision) ++stats.splitLogicalVolumes;
+  stats.indexedBVHConstructionWorkerElapsed += constructionProduct.elapsed;
+  stats.indexedHostAllocatedBytes += constructionProduct.allocatedBytes;
   stats.bvhConstructionWorkerElapsed += constructionProduct.elapsed;
   stats.hostAllocatedBytes += constructionProduct.allocatedBytes;
   assert(constructionProduct.bvh);
   nextBVHs[boxProduct.logicalVolume->id()] = std::move(constructionProduct.bvh);
 }
 
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-void CollectIndexedBVHProduct(BVHBoxProduct const &boxProduct, IndexedBVHConstructionProduct &constructionProduct,
-                              IndexedBVHOwnerTable &nextBVHs, BVHBuildStatistics &stats)
-{
-  if (boxProduct.nDaughters == 0) return;
-
-  stats.indexedBVHConstructionWorkerElapsed += constructionProduct.elapsed;
-  stats.indexedHostAllocatedBytes += constructionProduct.allocatedBytes;
-  assert(constructionProduct.bvh);
-  nextBVHs[boxProduct.logicalVolume->id()] = std::move(constructionProduct.bvh);
-}
-#endif
-
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
 void ReplacePublishedBVHs(BVHOwnerTable nextBVHs)
 {
   std::vector<BVH<BVHBuildReal_t> *> nextLookup(nextBVHs.size(), nullptr);
@@ -1298,10 +1301,10 @@ void ReplacePublishedBVHs(BVHOwnerTable nextBVHs)
   // Both swaps are non-throwing. Old BVHs stay owned until the raw lookup table
   // refers exclusively to the new hierarchy, then die with nextBVHs.
   gOwnedBVHs.swap(nextBVHs);
-  hBVH<BVHBuildReal_t>.swap(nextLookup);
+  hLegacyBVH<BVHBuildReal_t>.swap(nextLookup);
 }
+#endif
 
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
 void ReplacePublishedIndexedBVHs(IndexedBVHOwnerTable nextBVHs)
 {
   std::vector<IndexedBVH<BVHBuildReal_t> *> nextLookup(nextBVHs.size(), nullptr);
@@ -1309,9 +1312,8 @@ void ReplacePublishedIndexedBVHs(IndexedBVHOwnerTable nextBVHs)
     nextLookup[index] = nextBVHs[index].get();
 
   gOwnedIndexedBVHs.swap(nextBVHs);
-  hIndexedBVH<BVHBuildReal_t>.swap(nextLookup);
+  hBVH<BVHBuildReal_t>.swap(nextLookup);
 }
-#endif
 
 bool CreateCurrentRecipe(bvhrecipe::Recipe &recipe, std::string &error)
 {
@@ -1559,26 +1561,26 @@ void BVHManager::Init()
   auto products                        = BuildBoxProducts(inputs, subdivisionConfig, nextBuildStats);
   nextBuildStats.boxPreparationElapsed = ElapsedSeconds(boxPreparationStart);
 
-  // Constructors consume immutable products and write independently owned
-  // results. Publish only after every executor task succeeds, so workers never
-  // expose partially initialized BVHs through hBVH.
-  auto bvhConstructionStart             = Clock::now();
-  auto constructionProducts             = ConstructBVHs(products, subdivisionConfig);
-  nextBuildStats.bvhConstructionElapsed = ElapsedSeconds(bvhConstructionStart);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+  // The production IndexedBVH build owns split-cost acceptance. An optional
+  // legacy A/B build then consumes exactly the same accepted box products.
   auto indexedConstructionStart                = Clock::now();
-  auto indexedConstructionProducts             = ConstructIndexedBVHs(products);
+  auto indexedConstructionProducts             = ConstructIndexedBVHs(products, subdivisionConfig);
   nextBuildStats.indexedBVHConstructionElapsed = ElapsedSeconds(indexedConstructionStart);
+  nextBuildStats.bvhConstructionElapsed        = nextBuildStats.indexedBVHConstructionElapsed;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  auto legacyConstructionStart                = Clock::now();
+  auto constructionProducts                   = ConstructBVHs(products);
+  nextBuildStats.legacyBVHConstructionElapsed = ElapsedSeconds(legacyConstructionStart);
 #endif
   // There may be volumes not used in the hierarchy, so the maximum index may be larger.
-  BVHOwnerTable nextBVHs(GeoManager::Instance().GetLogicalVolumesMap().size());
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   IndexedBVHOwnerTable nextIndexedBVHs(GeoManager::Instance().GetLogicalVolumesMap().size());
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  BVHOwnerTable nextBVHs(GeoManager::Instance().GetLogicalVolumesMap().size());
 #endif
   for (std::size_t index = 0; index < products.size(); ++index) {
-    CollectBVHProduct(products[index], constructionProducts[index], nextBVHs, nextBuildStats);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
     CollectIndexedBVHProduct(products[index], indexedConstructionProducts[index], nextIndexedBVHs, nextBuildStats);
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    CollectBVHProduct(products[index], constructionProducts[index], nextBVHs, nextBuildStats);
 #endif
   }
 
@@ -1597,9 +1599,9 @@ void BVHManager::Init()
 
   auto nextLogicalVolumes = lvols;
   auto *nextWorld         = GeoManager::Instance().GetWorld();
-  ReplacePublishedBVHs(std::move(nextBVHs));
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   ReplacePublishedIndexedBVHs(std::move(nextIndexedBVHs));
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  ReplacePublishedBVHs(std::move(nextBVHs));
 #endif
   gLastBuildSplitDecisions.swap(nextSplitDecisions);
   gLastBuildLogicalVolumes.swap(nextLogicalVolumes);
@@ -1610,23 +1612,23 @@ void BVHManager::Init()
 #else
   // There may be volumes not used in the hierarchy, so the maximum index may be larger.
   hBVH<Real_t>.resize(GeoManager::Instance().GetLogicalVolumesMap().size());
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  hIndexedBVH<Real_t>.resize(GeoManager::Instance().GetLogicalVolumesMap().size());
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  hLegacyBVH<Real_t>.resize(GeoManager::Instance().GetLogicalVolumesMap().size());
 #endif
   for (auto logical_volume : lvols) {
     int n{0};
     auto ptrAABB = ABBoxManager<Precision>::Instance().GetABBoxes(logical_volume, n);
     if (n == 0) {
       hBVH<Real_t>[logical_volume->id()] = nullptr;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-      hIndexedBVH<Real_t>[logical_volume->id()] = nullptr;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+      hLegacyBVH<Real_t>[logical_volume->id()] = nullptr;
 #endif
       continue;
     }
-    hBVH<Real_t>[logical_volume->id()] = new BVH<Real_t>(*logical_volume, ptrAABB, n);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-    hIndexedBVH<Real_t>[logical_volume->id()] =
+    hBVH<Real_t>[logical_volume->id()] =
         new IndexedBVH<Real_t>(logical_volume->id(), ptrAABB, n, IndexedBVH<Real_t>::VolumeNavigationBuildConfig(n));
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    hLegacyBVH<Real_t>[logical_volume->id()] = new BVH<Real_t>(*logical_volume, ptrAABB, n);
 #endif
   }
 #endif
@@ -1636,50 +1638,52 @@ void BVHManager::Init()
 #endif
 }
 
-cuda::BVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
+cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 {
 #ifdef VECGEOM_CUDA_INTERFACE
 #ifndef VECCORE_CUDA
-  auto deviceStart                 = Clock::now();
-  gBuildStats.deviceAllocatedBytes = 0;
+  auto indexedDeviceStart                 = Clock::now();
+  gBuildStats.deviceAllocatedBytes        = 0;
+  gBuildStats.indexedDeviceAllocatedBytes = 0;
 #endif
 
-  int n = hBVH<Real_t>.size();
-
-  cuda::BVH<Real_t> *ptr = vecgeom::cuda::AllocateDeviceBVHBuffer<Real_t>(n);
-
+  int n     = hBVH<Real_t>.size();
+  auto *ptr = vecgeom::cuda::AllocateDeviceIndexedBVHBuffer<Real_t>(n);
   for (int id = 0; id < n; ++id) {
     auto *hostBVH = hBVH<Real_t>[id];
     if (!hostBVH) continue;
 
-    hostBVH->CopyToGpu(&reinterpret_cast<cxx::BVH<Real_t> *>(ptr)[id]);
+    hostBVH->CopyToGpu(&reinterpret_cast<cxx::IndexedBVH<Real_t> *>(ptr)[id]);
 #ifndef VECCORE_CUDA
-    gBuildStats.deviceAllocatedBytes += hostBVH->GetAllocatedSize();
+    const auto allocatedBytes = hostBVH->GetDeviceAllocatedSize();
+    gBuildStats.deviceAllocatedBytes += allocatedBytes;
+    gBuildStats.indexedDeviceAllocatedBytes += allocatedBytes;
 #endif
   }
 
-#ifndef VECCORE_CUDA
-  gBuildStats.deviceInitElapsed = ElapsedSeconds(deviceStart);
-#endif
-
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-#ifndef VECCORE_CUDA
-  auto indexedDeviceStart                 = Clock::now();
-  gBuildStats.indexedDeviceAllocatedBytes = 0;
-#endif
-  int indexedCount = hIndexedBVH<Real_t>.size();
-  auto *indexedPtr = vecgeom::cuda::AllocateDeviceIndexedBVHBuffer<Real_t>(indexedCount);
-  for (int id = 0; id < indexedCount; ++id) {
-    auto *hostBVH = hIndexedBVH<Real_t>[id];
-    if (!hostBVH) continue;
-
-    hostBVH->CopyToGpu(&reinterpret_cast<cxx::IndexedBVH<Real_t> *>(indexedPtr)[id]);
-#ifndef VECCORE_CUDA
-    gBuildStats.indexedDeviceAllocatedBytes += hostBVH->GetDeviceAllocatedSize();
-#endif
-  }
 #ifndef VECCORE_CUDA
   gBuildStats.indexedDeviceInitElapsed = ElapsedSeconds(indexedDeviceStart);
+  gBuildStats.deviceInitElapsed        = gBuildStats.indexedDeviceInitElapsed;
+#endif
+
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+#ifndef VECCORE_CUDA
+  auto legacyDeviceStart                 = Clock::now();
+  gBuildStats.legacyDeviceAllocatedBytes = 0;
+#endif
+  int legacyCount = hLegacyBVH<Real_t>.size();
+  auto *legacyPtr = vecgeom::cuda::AllocateDeviceLegacyBVHBuffer<Real_t>(legacyCount);
+  for (int id = 0; id < legacyCount; ++id) {
+    auto *hostBVH = hLegacyBVH<Real_t>[id];
+    if (!hostBVH) continue;
+
+    hostBVH->CopyToGpu(&reinterpret_cast<cxx::BVH<Real_t> *>(legacyPtr)[id]);
+#ifndef VECCORE_CUDA
+    gBuildStats.legacyDeviceAllocatedBytes += hostBVH->GetAllocatedSize();
+#endif
+  }
+#ifndef VECCORE_CUDA
+  gBuildStats.legacyDeviceInitElapsed = ElapsedSeconds(legacyDeviceStart);
 #endif
 #endif
   return ptr;
@@ -1689,8 +1693,7 @@ cuda::BVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 #endif
 }
 
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceIndexedBVH()
+cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceBVH()
 {
 #ifdef VECGEOM_CUDA_INTERFACE
   return cuda::GetDeviceIndexedBVHBuffer<Real_t>();
@@ -1698,16 +1701,17 @@ cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceIndexedBVH()
   return nullptr;
 #endif
 }
-#endif
 
-cuda::BVH<BVHManager::Real_t> const *BVHManager::GetDeviceBVH()
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+cuda::BVH<BVHManager::Real_t> const *BVHManager::GetDeviceLegacyBVH()
 {
 #ifdef VECGEOM_CUDA_INTERFACE
-  return cuda::GetDeviceBVHBuffer<Real_t>();
+  return cuda::GetDeviceLegacyBVHBuffer<Real_t>();
 #else
   return nullptr;
 #endif
 }
+#endif
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

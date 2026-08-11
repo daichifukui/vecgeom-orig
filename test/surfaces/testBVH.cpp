@@ -15,6 +15,10 @@
 #include <persistency/gdml/source/include/Frontend.h>
 #endif
 
+#include <algorithm>
+#include <utility>
+#include <vector>
+
 using namespace vecgeom;
 using Real_t     = double;
 using BrepHelper = vgbrep::BrepHelper<Real_t>;
@@ -40,6 +44,29 @@ int LoadGDML(const char *gdml_name, bool ongpu, int min_per_scene, double mmunit
   if (!world) return 3;
   vecgeom::cxx::BVHManager::Init();
   return 0;
+}
+
+template <typename Real_t>
+int IndexedBVHNodeCounts(vecgeom::IndexedBVH<Real_t> const &bvh, std::vector<int> &counts)
+{
+  counts.clear();
+  counts.reserve(bvh.GetNNodes());
+  for (int nodeId = 0; nodeId < bvh.GetNNodes(); ++nodeId)
+    counts.push_back(bvh.GetNodes()[nodeId].count);
+
+  int maxDepth = 0;
+  std::vector<std::pair<int, int>> pending{{0, 0}};
+  while (!pending.empty()) {
+    auto const [nodeId, depth] = pending.back();
+    pending.pop_back();
+    maxDepth         = std::max(maxDepth, depth);
+    auto const &node = bvh.GetNodes()[nodeId];
+    if (!node.IsLeaf()) {
+      pending.emplace_back(node.first + 1, depth + 1);
+      pending.emplace_back(node.first, depth + 1);
+    }
+  }
+  return maxDepth;
 }
 
 //==================================================================================
@@ -197,7 +224,9 @@ int main(int argc, char *argv[])
     auto num_lvol   = vecgeom::GeoManager::Instance().GetRegisteredVolumesCount();
     int aRootNChild = 0;
     int aDepth      = 0;
+    int aNumNodes   = 0;
     const int *aNChild{nullptr};
+    std::vector<int> solidNodeCounts;
     double *times;
     long *total_children_visits;
     long *total_leaf_visits;
@@ -225,8 +254,9 @@ int main(int argc, char *argv[])
           auto bvh = vecgeom::BVHManager::GetBVH(lvol_id);
           if (bvh == nullptr) continue;
           aRootNChild           = bvh->GetRootNChild();
-          aDepth                = bvh->GetDepth();
-          aNChild               = bvh->GetNChild();
+          aDepth                = IndexedBVHNodeCounts(*bvh, solidNodeCounts);
+          aNumNodes             = bvh->GetNNodes();
+          aNChild               = solidNodeCounts.data();
           times                 = solids_times;
           total_children_visits = solids_total_children_visits;
           total_leaf_visits     = solids_total_leaf_visits;
@@ -238,6 +268,7 @@ int main(int argc, char *argv[])
           if (bvh == nullptr) continue;
           aRootNChild           = bvh->GetRootNChild();
           aDepth                = bvh->GetDepth();
+          aNumNodes             = (2 << aDepth) - 1;
           aNChild               = bvh->GetNChild();
           times                 = surfaces_times;
           total_children_visits = surfaces_total_children_visits;
@@ -264,17 +295,14 @@ int main(int argc, char *argv[])
           bvh_file << "\"num_children\": " << aRootNChild << "," << std::endl;
           auto depth = aDepth;
           bvh_file << "\"depth\": " << depth << "," << std::endl;
-          // Compute size of nodes array
-          auto num_nodes = (2 << depth) - 1;
           // Write the nodes array to the file
           const int *nodes = aNChild;
           bvh_file << "\"nodes\": [";
-          for (int n = 0; n < num_nodes; n++)
-            if (n != num_nodes - 1)
+          for (int n = 0; n < aNumNodes; n++)
+            if (n != aNumNodes - 1)
               bvh_file << nodes[n] << ", ";
             else
-              bvh_file << nodes[n] << "]"
-                       << "," << std::endl;
+              bvh_file << nodes[n] << "]" << "," << std::endl;
           bvh_file << "\"time\": " << times[lvol_id] << "," << std::endl;
           bvh_file << "\"total_children_visits\": " << total_children_visits[lvol_id] << "," << std::endl;
           bvh_file << "\"avg_children_visits\": " << (double)total_children_visits[lvol_id] / nrays << "," << std::endl;

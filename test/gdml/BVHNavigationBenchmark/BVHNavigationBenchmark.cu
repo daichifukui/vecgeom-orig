@@ -782,46 +782,46 @@ int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initial
                                    bool strictSafety, bool checkNormal, TransportMode transportMode, bool useIndexedBVH,
                                    GpuBenchmarkResult &result)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   if (useIndexedBVH)
-    return RunBVHNavigationBenchmarkOnGpuImpl<vecgeom::IndexedBVHNavigator>(
+    return RunBVHNavigationBenchmarkOnGpuImpl<vecgeom::BVHNavigator>(
         steps, initialStates, inputStates, nextStates, outStates, trackRanges, nTracks, nSteps, repeat, absTol, relTol,
         normalTol, strictSafety, checkNormal, transportMode, result);
-#else
-  (void)useIndexedBVH;
-#endif
-  return RunBVHNavigationBenchmarkOnGpuImpl<vecgeom::BVHNavigator>(
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  return RunBVHNavigationBenchmarkOnGpuImpl<vecgeom::LegacyBVHNavigator>(
       steps, initialStates, inputStates, nextStates, outStates, trackRanges, nTracks, nSteps, repeat, absTol, relTol,
       normalTol, strictSafety, checkNormal, transportMode, result);
+#else
+  return 1;
+#endif
 }
 
 int RunBVHNavigationSingleStepStageOnGpu(GpuStepData const *step, void const *inputState, int stage, bool checkNormal,
                                          bool useIndexedBVH, double &checksum)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   if (useIndexedBVH)
-    return RunBVHNavigationSingleStepStageOnGpuImpl<vecgeom::IndexedBVHNavigator>(step, inputState, stage, checkNormal,
-                                                                                  checksum);
+    return RunBVHNavigationSingleStepStageOnGpuImpl<vecgeom::BVHNavigator>(step, inputState, stage, checkNormal,
+                                                                           checksum);
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  return RunBVHNavigationSingleStepStageOnGpuImpl<vecgeom::LegacyBVHNavigator>(step, inputState, stage, checkNormal,
+                                                                               checksum);
 #else
-  (void)useIndexedBVH;
+  return 1;
 #endif
-  return RunBVHNavigationSingleStepStageOnGpuImpl<vecgeom::BVHNavigator>(step, inputState, stage, checkNormal,
-                                                                         checksum);
 }
 
 int RunBVHNavigationSingleStepDebugOnGpu(GpuStepData const *step, void const *inputState, bool checkNormal,
                                          TransportMode transportMode, bool useIndexedBVH, NavigationStepResult &result,
                                          void *boundaryState, void *relocatedState)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   if (useIndexedBVH)
-    return RunBVHNavigationSingleStepDebugOnGpuImpl<vecgeom::IndexedBVHNavigator>(
-        step, inputState, checkNormal, transportMode, result, boundaryState, relocatedState);
+    return RunBVHNavigationSingleStepDebugOnGpuImpl<vecgeom::BVHNavigator>(step, inputState, checkNormal, transportMode,
+                                                                           result, boundaryState, relocatedState);
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  return RunBVHNavigationSingleStepDebugOnGpuImpl<vecgeom::LegacyBVHNavigator>(
+      step, inputState, checkNormal, transportMode, result, boundaryState, relocatedState);
 #else
-  (void)useIndexedBVH;
+  return 1;
 #endif
-  return RunBVHNavigationSingleStepDebugOnGpuImpl<vecgeom::BVHNavigator>(step, inputState, checkNormal, transportMode,
-                                                                         result, boundaryState, relocatedState);
 }
 
 } // namespace bvhnavbench

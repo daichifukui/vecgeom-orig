@@ -181,9 +181,10 @@ option(VECGEOM_BVH_SINGLE "Use single precision for BVH traversal" ${_default_bv
 # for the tessellated solid's facets. See volumes/TessellatedStruct.h.
 option(VECGEOM_TESSELLATED_INDEXED_BVH "Use IndexedBVH for the tessellated solid's facets" OFF)
 
-# Build an IndexedBVH alongside the production BVH for each logical volume. Navigation still uses
-# the production BVH until an explicit A/B selector is enabled by a later integration step.
-option(VECGEOM_NAVIGATION_INDEXED_BVH "Build IndexedBVH for volume-navigation A/B validation" OFF)
+# IndexedBVH is the production volume-navigation hierarchy. The legacy BVH can
+# still be built alongside it for controlled correctness and performance A/Bs.
+set(VECGEOM_NAVIGATION_INDEXED_BVH ON)
+option(VECGEOM_NAVIGATION_LEGACY_BVH "Build legacy BVH for volume-navigation A/B validation" OFF)
 
 # Precision and accuracy
 option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)

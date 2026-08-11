@@ -30,11 +30,7 @@ int main()
   config.mode                     = AABBSubdivisionMode::kBalanced;
   config.balancedMaxM             = 4;
   config.balancedMinCostReduction = -1.;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  config.minSafetyCostReduction = 1.;
-#else
-  config.minSafetyCostReduction = -1.;
-#endif
+  config.minSafetyCostReduction   = 1.;
   BVHManager::SetAABBSubdivisionConfig(config);
   BVHManager::SetBuildThreadCount(1);
 
@@ -46,20 +42,17 @@ int main()
 
   auto const *hostBVH  = BVHManager::GetBVH(world.id());
   int const nDaughters = world.GetDaughters().size();
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  auto const *hostIndexedBVH = BVHManager::GetIndexedBVH(world.id());
-  if (!hostBVH || !hostIndexedBVH || hostBVH->GetRootNChild() <= nDaughters ||
-      hostIndexedBVH->GetRootNChild() != hostBVH->GetRootNChild() || !hostBVH->GetBoxToDaughter() ||
-      !hostIndexedBVH->HasDaughterMap() || !hostBVH->UsesOriginalSafetyHierarchy() ||
-      !hostIndexedBVH->UsesOriginalSafetyHierarchy() || !hostBVH->GetDaughterAABBs() ||
-      !hostIndexedBVH->GetDaughterAABBs()) {
-    std::cerr << "matching host split BVHs were not constructed\n";
+  if (!hostBVH || hostBVH->GetRootNChild() <= nDaughters || !hostBVH->HasDaughterMap() ||
+      !hostBVH->UsesOriginalSafetyHierarchy() || !hostBVH->GetDaughterAABBs()) {
+    std::cerr << "host split BVH was not constructed\n";
     return EXIT_FAILURE;
   }
-#else
-  if (!hostBVH || hostBVH->GetRootNChild() <= nDaughters || !hostBVH->GetBoxToDaughter() ||
-      hostBVH->GetDaughterAABBs()) {
-    std::cerr << "host split BVH was not constructed\n";
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  auto const *hostLegacyBVH = BVHManager::GetLegacyBVH(world.id());
+  if (!hostLegacyBVH || hostLegacyBVH->GetRootNChild() != hostBVH->GetRootNChild() ||
+      !hostLegacyBVH->GetBoxToDaughter() || !hostLegacyBVH->UsesOriginalSafetyHierarchy() ||
+      !hostLegacyBVH->GetDaughterAABBs()) {
+    std::cerr << "matching legacy split BVH was not constructed\n";
     return EXIT_FAILURE;
   }
 #endif
@@ -85,9 +78,13 @@ int main()
     std::cerr << "failed to initialize split BVHs on the device\n";
     return EXIT_FAILURE;
   }
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  if (!BVHManager::GetDeviceIndexedBVH()) {
+  if (!BVHManager::GetDeviceBVH()) {
     std::cerr << "failed to initialize IndexedBVHs on the device\n";
+    return EXIT_FAILURE;
+  }
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  if (!BVHManager::GetDeviceLegacyBVH()) {
+    std::cerr << "failed to initialize legacy BVHs on the device\n";
     return EXIT_FAILURE;
   }
 #endif

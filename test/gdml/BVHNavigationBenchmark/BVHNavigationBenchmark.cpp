@@ -48,8 +48,8 @@ constexpr char const *kBVHSubdivisionRecipeEnvironment = "VECGEOM_BVH_AABB_SUBDI
 
 using bvhnavbench::TransportMode;
 using vecgeom::BVHNavigator;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-using vecgeom::IndexedBVHNavigator;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+using vecgeom::LegacyBVHNavigator;
 #endif
 using vecgeom::kIntersection;
 using vecgeom::kSubtraction;
@@ -64,14 +64,14 @@ using vecgeom::Vector3D;
 using vecgeom::VPlacedVolume;
 
 #ifdef VECGEOM_BVH_SINGLE
-using BenchmarkBVH = vecgeom::BVH<float>;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
 using BenchmarkIndexedBVH = vecgeom::IndexedBVH<float>;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+using BenchmarkBVH = vecgeom::BVH<float>;
 #endif
 #else
-using BenchmarkBVH = vecgeom::BVH<double>;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
 using BenchmarkIndexedBVH = vecgeom::IndexedBVH<double>;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+using BenchmarkBVH = vecgeom::BVH<double>;
 #endif
 #endif
 
@@ -79,16 +79,7 @@ using HybridNavigator_t      = vecgeom::HybridNavigator<>;
 using NewSimpleNavigator_t   = vecgeom::NewSimpleNavigator<>;
 using SimpleABBoxNavigator_t = vecgeom::SimpleABBoxNavigator<>;
 
-enum class NavigatorKind {
-  BVH,
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  IndexedBVH,
-#endif
-  Loop,
-  NewSimple,
-  SimpleABBox,
-  Hybrid
-};
+enum class NavigatorKind { BVH, IndexedBVH, Loop, NewSimple, SimpleABBox, Hybrid };
 enum class ReferenceFormat { Auto, Full, Compact };
 enum class CompactDigestMode { Exact, ToleranceStable };
 enum class StepLimitModel : uint8_t { Uniform, Exponential };
@@ -106,7 +97,7 @@ struct Options {
   std::string gdmlFile;
   std::string refOut;
   std::string refIn;
-  NavigatorKind navigator                   = NavigatorKind::BVH;
+  NavigatorKind navigator                   = NavigatorKind::IndexedBVH;
   ReferenceFormat refFormat                 = ReferenceFormat::Auto;
   int nTracks                               = 1024;
   int maxSteps                              = 128;
@@ -430,10 +421,8 @@ char const *NavigatorName(NavigatorKind navigator)
   switch (navigator) {
   case NavigatorKind::BVH:
     return "bvh";
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   case NavigatorKind::IndexedBVH:
     return "indexed_bvh";
-#endif
   case NavigatorKind::Loop:
     return "loop";
   case NavigatorKind::NewSimple:
@@ -523,15 +512,17 @@ bool ParseNavigator(std::string const &text, NavigatorKind &navigator)
 {
   auto const name = Lowercase(text);
   if (name == "bvh" || name == "bvhnavigator") {
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
     navigator = NavigatorKind::BVH;
     return true;
+#else
+    return false;
+#endif
   }
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   if (name == "indexed_bvh" || name == "indexed-bvh" || name == "indexedbvh") {
     navigator = NavigatorKind::IndexedBVH;
     return true;
   }
-#endif
   if (name == "loop" || name == "loopnavigator") {
     navigator = NavigatorKind::Loop;
     return true;
@@ -576,20 +567,15 @@ bool ParseAABBSubdivisionMode(std::string const &text, vecgeom::AABBSubdivisionM
 
 bool IsBVHNavigator(NavigatorKind navigator)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   return navigator == NavigatorKind::BVH || navigator == NavigatorKind::IndexedBVH;
-#else
-  return navigator == NavigatorKind::BVH;
-#endif
 }
 
 [[maybe_unused]] bool UsesIndexedBVH(NavigatorKind navigator)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
   return navigator == NavigatorKind::IndexedBVH;
 #else
-  (void)navigator;
-  return false;
+  return IsBVHNavigator(navigator);
 #endif
 }
 
@@ -641,11 +627,11 @@ void Usage(char const *prog)
       << "  -physicsBoundaryInterval N Force a boundary after N consecutive free flights; 0 disables [10]\n"
       << "  -safetyMean X       Mean of exponential Safety limits [auto: transport mean or 1% of stepMax]\n"
       << "  -mmunit X           GDML length scale passed to VGDML [0.1]\n"
-      << "  -navigator NAME     Host navigator: bvh"
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-      << ", indexed_bvh"
+      << "  -navigator NAME     Host navigator: indexed_bvh"
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+      << ", bvh"
 #endif
-      << ", loop, new_simple, simple_abbox, hybrid [bvh]\n"
+      << ", loop, new_simple, simple_abbox, hybrid [indexed_bvh]\n"
       << "  -bvhAABBSplit NAME  BVH daughter AABB subdivision mode: off, fast, balanced, navigation [global default]\n"
       << "  -bvhAABBSplitMaxM N Override maximum slabs considered by the selected subdivision mode [mode default]\n"
       << "  -bvhAABBFastMinReduction X Minimum raw SA reduction accepted by fast mode [0.15]\n"
@@ -861,9 +847,9 @@ bool ParseOptions(int argc, char **argv, Options &opt)
     } else if (arg == "-navigator") {
       auto value = requireValue("-navigator");
       if (!value || !ParseNavigator(value, opt.navigator)) {
-        std::cerr << "Unknown navigator '" << (value ? value : "") << "'. Valid values: bvh"
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-                  << ", indexed_bvh"
+        std::cerr << "Unknown navigator '" << (value ? value : "") << "'. Valid values: indexed_bvh"
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+                  << ", bvh"
 #endif
                   << ", loop, new_simple, simple_abbox, hybrid\n";
         return false;
@@ -1618,15 +1604,15 @@ struct StaticNavigatorAdapter {
 
 template <>
 struct NavigatorAdapter<BVHNavigator> : StaticNavigatorAdapter<BVHNavigator> {
-  static char const *Name() { return "bvh"; }
+  static char const *Name() { return "indexed_bvh"; }
   static void Init(VPlacedVolume const *) { vecgeom::BVHManager::Init(); }
   static bool SupportsGpu() { return true; }
 };
 
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
 template <>
-struct NavigatorAdapter<IndexedBVHNavigator> : StaticNavigatorAdapter<IndexedBVHNavigator> {
-  static char const *Name() { return "indexed_bvh"; }
+struct NavigatorAdapter<LegacyBVHNavigator> : StaticNavigatorAdapter<LegacyBVHNavigator> {
+  static char const *Name() { return "bvh"; }
   static void Init(VPlacedVolume const *) { vecgeom::BVHManager::Init(); }
   static bool SupportsGpu() { return true; }
 };
@@ -3009,15 +2995,12 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
       auto *originalDaughterAABBs =
           vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(placed->GetLogicalVolume(), nOriginalDaughters);
       std::unique_ptr<BVH_t> originalBVH;
-      if constexpr (std::is_same_v<BVH_t, BenchmarkBVH>) {
-        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
-      }
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-      else {
+      if constexpr (std::is_same_v<BVH_t, BenchmarkIndexedBVH>) {
         originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters,
                                               BVH_t::VolumeNavigationBuildConfig(nOriginalDaughters));
+      } else {
+        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
       }
-#endif
       bvh->EstimateTraversalWork(estimateIt->second.nodes, estimateIt->second.boxes, estimateIt->second.candidates);
       originalBVH->EstimateTraversalWork(estimateIt->second.originalNodes, estimateIt->second.originalBoxes,
                                          estimateIt->second.originalCandidates);
@@ -3048,18 +3031,15 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     long maximumStackDepth  = 0;
     candidateIds.clear();
     BVHTraversalProbeNavigator::candidateIds = &candidateIds;
-    if constexpr (std::is_same_v<BVH_t, BenchmarkBVH>) {
+    if constexpr (std::is_same_v<BVH_t, BenchmarkIndexedBVH>) {
+      bvh->template CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
+          localPoint, localDirection, benchmarkStep, -1, benchmarkCandidate, primitiveBoxTests, visitedLeaves, cutNodes,
+          stackedNodes, &intersectedBoxes, &solidCalls, &deferredNodes, &prunableDeferred, &maximumStackDepth);
+    } else {
       bvh->template CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
           localPoint, localDirection, benchmarkStep, -1, benchmarkCandidate, primitiveBoxTests, visitedLeaves, cutNodes,
           stackedNodes, &intersectedBoxes, &solidCalls);
     }
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-    else {
-      bvh->template CheckDaughterIntersectionsBenchmark<BVHTraversalProbeNavigator, Precision>(
-          localPoint, localDirection, benchmarkStep, -1, benchmarkCandidate, primitiveBoxTests, visitedLeaves, cutNodes,
-          stackedNodes, &intersectedBoxes, &solidCalls, &deferredNodes, &prunableDeferred, &maximumStackDepth);
-    }
-#endif
     BVHTraversalProbeNavigator::candidateIds = nullptr;
 
     if (productionCandidate != benchmarkCandidate || !Close(productionStep, benchmarkStep, opt.absTol, opt.relTol) ||
@@ -3131,14 +3111,16 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
 
 BVHTraversalStats CollectBVHTraversalStats(Options const &opt, std::vector<PreparedCall> const &calls)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   if (UsesIndexedBVH(opt.navigator)) {
-    return CollectBVHTraversalStatsImpl<BenchmarkIndexedBVH, IndexedBVHNavigator>(
-        opt, calls, [](int id) { return vecgeom::BVHManager::GetIndexedBVH(id); }, true);
+    return CollectBVHTraversalStatsImpl<BenchmarkIndexedBVH, BVHNavigator>(
+        opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, true);
   }
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  return CollectBVHTraversalStatsImpl<BenchmarkBVH, LegacyBVHNavigator>(
+      opt, calls, [](int id) { return vecgeom::BVHManager::GetLegacyBVH(id); }, false);
+#else
+  return {};
 #endif
-  return CollectBVHTraversalStatsImpl<BenchmarkBVH, BVHNavigator>(
-      opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, false);
 }
 
 void PrintBVHVolumeHotspots(std::vector<BVHVolumeWorkStats> const &volumes, bool indexed, char const *query)
@@ -3159,15 +3141,15 @@ void PrintBVHVolumeHotspots(std::vector<BVHVolumeWorkStats> const &volumes, bool
         volume.visitedLeaves > 0 ? double(volume.primitiveBoxTests) / double(volume.visitedLeaves) : 0.;
     auto const nodeShare = totalNodes > 0 ? double(volume.visitedNodes) / double(totalNodes) : 0.;
 
-    std::cout << "bvh_volume_hotspot"
-              << " query=" << query << " backend=" << (indexed ? "indexed_bvh" : "legacy_bvh") << " rank=" << ++rank
-              << " logical_volume_id=" << volume.logicalVolumeId << " name=" << std::quoted(volume.name)
-              << " daughters=" << volume.daughters << " primitive_boxes=" << volume.primitiveBoxes
-              << " traversals=" << volume.traversals << " visited_nodes=" << volume.visitedNodes
-              << " nontrivial_node_share=" << nodeShare << " visited_leaves=" << volume.visitedLeaves
-              << " primitive_box_tests=" << volume.primitiveBoxTests << " qualified_boxes=" << volume.filteredBoxes
-              << " solid_calls=" << volume.solidCalls << " duplicate_calls=" << volume.duplicateCalls
-              << " deferred_nodes=" << volume.deferredNodes << " prunable_deferred_nodes=" << volume.prunableDeferred
+    std::cout << "bvh_volume_hotspot" << " query=" << query << " backend=" << (indexed ? "indexed_bvh" : "legacy_bvh")
+              << " rank=" << ++rank << " logical_volume_id=" << volume.logicalVolumeId
+              << " name=" << std::quoted(volume.name) << " daughters=" << volume.daughters
+              << " primitive_boxes=" << volume.primitiveBoxes << " traversals=" << volume.traversals
+              << " visited_nodes=" << volume.visitedNodes << " nontrivial_node_share=" << nodeShare
+              << " visited_leaves=" << volume.visitedLeaves << " primitive_box_tests=" << volume.primitiveBoxTests
+              << " qualified_boxes=" << volume.filteredBoxes << " solid_calls=" << volume.solidCalls
+              << " duplicate_calls=" << volume.duplicateCalls << " deferred_nodes=" << volume.deferredNodes
+              << " prunable_deferred_nodes=" << volume.prunableDeferred
               << " maximum_stack_depth=" << volume.maximumStackDepth
               << " nodes_per_traversal=" << perTraversal(volume.visitedNodes)
               << " boxes_per_traversal=" << perTraversal(volume.primitiveBoxTests)
@@ -3290,15 +3272,12 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
       auto *originalDaughterAABBs =
           vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(placed->GetLogicalVolume(), nOriginalDaughters);
       std::unique_ptr<BVH_t> originalBVH;
-      if constexpr (std::is_same_v<BVH_t, BenchmarkBVH>) {
-        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
-      }
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-      else {
+      if constexpr (std::is_same_v<BVH_t, BenchmarkIndexedBVH>) {
         originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters,
                                               BVH_t::VolumeNavigationBuildConfig(nOriginalDaughters));
+      } else {
+        originalBVH = std::make_unique<BVH_t>(logicalVolumeId, originalDaughterAABBs, nOriginalDaughters);
       }
-#endif
       bvh->EstimateSafetyWork(estimateIt->second.nodes, estimateIt->second.boxes, estimateIt->second.candidates);
       originalBVH->EstimateSafetyWork(estimateIt->second.originalNodes, estimateIt->second.originalBoxes,
                                       estimateIt->second.originalCandidates);
@@ -3382,14 +3361,16 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
 
 BVHSafetyTraversalStats CollectBVHSafetyTraversalStats(Options const &opt, std::vector<PreparedCall> const &calls)
 {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
   if (UsesIndexedBVH(opt.navigator)) {
-    return CollectBVHSafetyTraversalStatsImpl<BenchmarkIndexedBVH, IndexedBVHNavigator>(
-        opt, calls, [](int id) { return vecgeom::BVHManager::GetIndexedBVH(id); }, true);
+    return CollectBVHSafetyTraversalStatsImpl<BenchmarkIndexedBVH, BVHNavigator>(
+        opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, true);
   }
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  return CollectBVHSafetyTraversalStatsImpl<BenchmarkBVH, LegacyBVHNavigator>(
+      opt, calls, [](int id) { return vecgeom::BVHManager::GetLegacyBVH(id); }, false);
+#else
+  return {};
 #endif
-  return CollectBVHSafetyTraversalStatsImpl<BenchmarkBVH, BVHNavigator>(
-      opt, calls, [](int id) { return vecgeom::BVHManager::GetBVH(id); }, false);
 }
 
 void PrintBVHSafetyTraversalStats(BVHSafetyTraversalStats const &stats)
@@ -4069,13 +4050,15 @@ void InitSelectedNavigator(Options const &opt, VPlacedVolume const *world)
 {
   switch (opt.navigator) {
   case NavigatorKind::BVH:
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    NavigatorAdapter<LegacyBVHNavigator>::Init(world);
+#else
+    NavigatorAdapter<BVHNavigator>::Init(world);
+#endif
+    return;
+  case NavigatorKind::IndexedBVH:
     NavigatorAdapter<BVHNavigator>::Init(world);
     return;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  case NavigatorKind::IndexedBVH:
-    NavigatorAdapter<IndexedBVHNavigator>::Init(world);
-    return;
-#endif
   case NavigatorKind::Loop:
     NavigatorAdapter<LoopNavigator>::Init(world);
     return;
@@ -4095,11 +4078,13 @@ bool GenerateSelectedReference(VPlacedVolume const *world, Options const &opt, R
 {
   switch (opt.navigator) {
   case NavigatorKind::BVH:
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    return GenerateReference<LegacyBVHNavigator>(world, opt, reference);
+#else
     return GenerateReference<BVHNavigator>(world, opt, reference);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  case NavigatorKind::IndexedBVH:
-    return GenerateReference<IndexedBVHNavigator>(world, opt, reference);
 #endif
+  case NavigatorKind::IndexedBVH:
+    return GenerateReference<BVHNavigator>(world, opt, reference);
   case NavigatorKind::Loop:
     return GenerateReference<LoopNavigator>(world, opt, reference);
   case NavigatorKind::NewSimple:
@@ -4116,11 +4101,13 @@ bool ReplaySelectedDebug(VPlacedVolume const *world, Options const &opt, Referen
 {
   switch (opt.navigator) {
   case NavigatorKind::BVH:
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    return ReplayDebugSelection<LegacyBVHNavigator>(world, opt, reference);
+#else
     return ReplayDebugSelection<BVHNavigator>(world, opt, reference);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  case NavigatorKind::IndexedBVH:
-    return ReplayDebugSelection<IndexedBVHNavigator>(world, opt, reference);
 #endif
+  case NavigatorKind::IndexedBVH:
+    return ReplayDebugSelection<BVHNavigator>(world, opt, reference);
   case NavigatorKind::Loop:
     return ReplayDebugSelection<LoopNavigator>(world, opt, reference);
   case NavigatorKind::NewSimple:
@@ -4147,11 +4134,13 @@ bool CheckSelectedReference(VPlacedVolume const *world, Options const &opt, Refe
 {
   switch (opt.navigator) {
   case NavigatorKind::BVH:
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    return CheckReferenceByFormat<LegacyBVHNavigator>(world, opt, reference, stats);
+#else
     return CheckReferenceByFormat<BVHNavigator>(world, opt, reference, stats);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  case NavigatorKind::IndexedBVH:
-    return CheckReferenceByFormat<IndexedBVHNavigator>(world, opt, reference, stats);
 #endif
+  case NavigatorKind::IndexedBVH:
+    return CheckReferenceByFormat<BVHNavigator>(world, opt, reference, stats);
   case NavigatorKind::Loop:
     return CheckReferenceByFormat<LoopNavigator>(world, opt, reference, stats);
   case NavigatorKind::NewSimple:
@@ -4169,11 +4158,13 @@ CallBenchStats BenchmarkSelectedSafetyCalls(Options const &opt, std::vector<Prep
 {
   switch (opt.navigator) {
   case NavigatorKind::BVH:
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    return BenchmarkSafetyCalls<LegacyBVHNavigator>(opt, calls, requestedMean, transportMode);
+#else
     return BenchmarkSafetyCalls<BVHNavigator>(opt, calls, requestedMean, transportMode);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  case NavigatorKind::IndexedBVH:
-    return BenchmarkSafetyCalls<IndexedBVHNavigator>(opt, calls, requestedMean, transportMode);
 #endif
+  case NavigatorKind::IndexedBVH:
+    return BenchmarkSafetyCalls<BVHNavigator>(opt, calls, requestedMean, transportMode);
   case NavigatorKind::Loop:
     return BenchmarkSafetyCalls<LoopNavigator>(opt, calls, requestedMean, transportMode);
   case NavigatorKind::NewSimple:
@@ -4190,11 +4181,13 @@ CallBenchStats BenchmarkSelectedDistanceCalls(Options const &opt, std::vector<Pr
 {
   switch (opt.navigator) {
   case NavigatorKind::BVH:
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    return BenchmarkDistanceCalls<LegacyBVHNavigator>(opt, calls);
+#else
     return BenchmarkDistanceCalls<BVHNavigator>(opt, calls);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  case NavigatorKind::IndexedBVH:
-    return BenchmarkDistanceCalls<IndexedBVHNavigator>(opt, calls);
 #endif
+  case NavigatorKind::IndexedBVH:
+    return BenchmarkDistanceCalls<BVHNavigator>(opt, calls);
   case NavigatorKind::Loop:
     return BenchmarkDistanceCalls<LoopNavigator>(opt, calls);
   case NavigatorKind::NewSimple:
@@ -4295,6 +4288,8 @@ void PrintBVHBuildStatistics(bool reportSplitVolumes)
       << " bvh_construct_worker_s=" << stats.bvhConstructionWorkerElapsed
       << " indexed_bvh_construct_s=" << stats.indexedBVHConstructionElapsed
       << " indexed_bvh_construct_worker_s=" << stats.indexedBVHConstructionWorkerElapsed
+      << " legacy_bvh_construct_s=" << stats.legacyBVHConstructionElapsed
+      << " legacy_bvh_construct_worker_s=" << stats.legacyBVHConstructionWorkerElapsed
       << " logical_volumes=" << stats.logicalVolumes << " logical_volumes_with_boxes=" << stats.logicalVolumesWithBoxes
       << " split_logical_volumes=" << stats.splitLogicalVolumes << " original_boxes=" << stats.originalBoxes
       << " final_boxes=" << stats.finalBoxes << " extra_boxes=" << stats.extraBoxes
@@ -4314,6 +4309,7 @@ void PrintBVHBuildStatistics(bool reportSplitVolumes)
       << " fast_inflation_gt_5=" << stats.fastInflationAbove5 << " fast_inflation_gt_8=" << stats.fastInflationAbove8
       << " fast_inflation_gt_13=" << stats.fastInflationAbove13 << " host_bvh_bytes=" << stats.hostAllocatedBytes
       << " indexed_host_bvh_bytes=" << stats.indexedHostAllocatedBytes
+      << " legacy_host_bvh_bytes=" << stats.legacyHostAllocatedBytes
       << " recipe_entries_loaded=" << stats.recipeEntriesLoaded << " recipe_entries_used=" << stats.recipeEntriesUsed
       << " recipe_entries_rejected=" << stats.recipeEntriesRejected
       << " recipe_entries_missing=" << stats.recipeEntriesMissing
@@ -4365,7 +4361,9 @@ void PrintBVHDeviceBuildStatistics()
   std::cout << "bvh_device_build_stats" << " device_init_s=" << std::setprecision(17) << stats.deviceInitElapsed
             << " device_bvh_bytes=" << stats.deviceAllocatedBytes
             << " indexed_device_init_s=" << stats.indexedDeviceInitElapsed
-            << " indexed_device_bvh_bytes=" << stats.indexedDeviceAllocatedBytes << "\n";
+            << " indexed_device_bvh_bytes=" << stats.indexedDeviceAllocatedBytes
+            << " legacy_device_init_s=" << stats.legacyDeviceInitElapsed
+            << " legacy_device_bvh_bytes=" << stats.legacyDeviceAllocatedBytes << "\n";
 }
 #endif
 

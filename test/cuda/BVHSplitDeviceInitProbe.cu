@@ -8,20 +8,20 @@ __global__ void ValidateSplitBVHKernel(int logicalId, int boxId, int expectedDau
                                        bool *valid)
 {
   auto const *bvh = BVHManager::GetBVH(logicalId);
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-  auto const *indexed = BVHManager::GetIndexedBVH(logicalId);
-  if (!bvh || !indexed || !bvh->UsesOriginalSafetyHierarchy() || !indexed->UsesOriginalSafetyHierarchy() ||
-      bvh->GetDaughterId(boxId) != expectedDaughter || indexed->GetDaughterId(boxId) != expectedDaughter ||
-      !bvh->GetDaughterAABBs() || !indexed->GetDaughterAABBs() || indexed->GetRootNChild() <= expectedDaughters ||
-      indexed->GetRootNDaughter() != expectedDaughters || expectedDaughter < 0 ||
-      expectedDaughter >= expectedDaughters) {
-#else
-  if (!bvh || bvh->UsesOriginalSafetyHierarchy() || bvh->GetDaughterId(boxId) != expectedDaughter ||
-      bvh->GetDaughterAABBs() || expectedDaughter < 0 || expectedDaughter >= expectedDaughters) {
-#endif
+  if (!bvh || !bvh->UsesOriginalSafetyHierarchy() || bvh->GetDaughterId(boxId) != expectedDaughter ||
+      !bvh->GetDaughterAABBs() || bvh->GetRootNChild() <= expectedDaughters ||
+      bvh->GetRootNDaughter() != expectedDaughters || expectedDaughter < 0 || expectedDaughter >= expectedDaughters) {
     *valid = false;
     return;
   }
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+  auto const *legacy = BVHManager::GetLegacyBVH(logicalId);
+  if (!legacy || !legacy->UsesOriginalSafetyHierarchy() || legacy->GetDaughterId(boxId) != expectedDaughter ||
+      !legacy->GetDaughterAABBs() || legacy->GetRootNDaughter() != expectedDaughters) {
+    *valid = false;
+    return;
+  }
+#endif
 
   *valid = true;
 }

@@ -102,6 +102,40 @@ BVHSnapshot Snapshot(BVH<Real_t> const &bvh)
   return snapshot;
 }
 
+template <typename Real_t>
+BVHSnapshot Snapshot(IndexedBVH<Real_t> const &bvh)
+{
+  BVHSnapshot snapshot;
+  snapshot.primitiveCount = bvh.GetRootNChild();
+  snapshot.daughterCount  = bvh.GetRootNDaughter();
+  snapshot.primitiveIds.assign(bvh.GetPrimId(), bvh.GetPrimId() + snapshot.primitiveCount);
+  if (bvh.GetBoxToDaughter())
+    snapshot.boxToDaughter.assign(bvh.GetBoxToDaughter(), bvh.GetBoxToDaughter() + snapshot.primitiveCount);
+
+  std::vector<std::pair<int, int>> pending{{0, 0}};
+  while (!pending.empty()) {
+    auto const [nodeId, depth] = pending.back();
+    pending.pop_back();
+    snapshot.depth   = std::max(snapshot.depth, depth);
+    auto const &node = bvh.GetNodes()[nodeId];
+    snapshot.offsets.push_back(node.first);
+    snapshot.childCounts.push_back(node.count);
+    auto const bounds = node.Bounds();
+    snapshot.nodeMin.emplace_back(bounds.Min());
+    snapshot.nodeMax.emplace_back(bounds.Max());
+    if (!node.IsLeaf()) {
+      pending.emplace_back(node.first + 1, depth + 1);
+      pending.emplace_back(node.first, depth + 1);
+    }
+  }
+
+  for (int boxId = 0; boxId < snapshot.primitiveCount; ++boxId) {
+    snapshot.boxMin.emplace_back(bvh.GetAABBs()[boxId].Min());
+    snapshot.boxMax.emplace_back(bvh.GetAABBs()[boxId].Max());
+  }
+  return snapshot;
+}
+
 void AssertEqual(BVHSnapshot const &lhs, BVHSnapshot const &rhs)
 {
   VECGEOM_ASSERT(lhs.depth == rhs.depth);

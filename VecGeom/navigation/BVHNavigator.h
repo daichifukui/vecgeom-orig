@@ -23,7 +23,7 @@
 
 namespace vecgeom {
 
-template <bool UseIndexedBVH>
+template <bool UseLegacyBVH>
 class BVHNavigatorImpl {
 
 // to avoid changing the user code via templates, the precision is chosen at compile-time in the BVHManager and
@@ -34,18 +34,19 @@ class BVHNavigatorImpl {
   using Real_t = double;
 #endif
 
-  using Self_t = BVHNavigatorImpl<UseIndexedBVH>;
+  using Self_t = BVHNavigatorImpl<UseLegacyBVH>;
 
   VECCORE_ATT_HOST_DEVICE
   static auto GetBVH(int logicalVolumeId)
   {
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-    if constexpr (UseIndexedBVH) {
-      return vecgeom::BVHManager::GetIndexedBVH(logicalVolumeId);
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+    if constexpr (UseLegacyBVH) {
+      return vecgeom::BVHManager::GetLegacyBVH(logicalVolumeId);
     } else {
       return vecgeom::BVHManager::GetBVH(logicalVolumeId);
     }
 #else
+    static_assert(!UseLegacyBVH, "Legacy BVH navigation is not enabled");
     return vecgeom::BVHManager::GetBVH(logicalVolumeId);
 #endif
   }
@@ -199,7 +200,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  static long TestBVHCheckDaughterIntersections(const vecgeom::BVH<Real_t> &bvh, Vector3D<Precision> &localpoint,
+  static long TestBVHCheckDaughterIntersections(const vecgeom::IndexedBVH<Real_t> &bvh, Vector3D<Precision> &localpoint,
                                                 Vector3D<Precision> &localdir, Precision &bvhstep)
   {
     long hitcandidate_index = -1;
@@ -699,9 +700,10 @@ public:
   }
 };
 
-using BVHNavigator = BVHNavigatorImpl<false>;
-#ifdef VECGEOM_NAVIGATION_INDEXED_BVH
-using IndexedBVHNavigator = BVHNavigatorImpl<true>;
+using BVHNavigator        = BVHNavigatorImpl<false>;
+using IndexedBVHNavigator = BVHNavigator;
+#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
+using LegacyBVHNavigator = BVHNavigatorImpl<true>;
 #endif
 
 } // namespace vecgeom

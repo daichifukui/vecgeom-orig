@@ -100,6 +100,8 @@ void TestOriginalSafetyHierarchy()
   VECGEOM_ASSERT(split.GetRootNDaughter() == kDaughters);
   VECGEOM_ASSERT(!original.HasDaughterMap());
   VECGEOM_ASSERT(original.GetRootNDaughter() == 0);
+  VECGEOM_ASSERT(split.GetAllocatedSize() == split.GetDeviceAllocatedSize());
+  VECGEOM_ASSERT(original.GetAllocatedSize() == original.GetDeviceAllocatedSize());
 
   int primaryCalls = 0;
   split.SafetyPointQuery<false>(Vector3D<Precision>(5., 0., 0.), [&](BVHPointQueryContext<float> &ctx) {
@@ -116,6 +118,7 @@ void TestOriginalSafetyHierarchy()
   VECGEOM_ASSERT(split.GetDaughterAABBs() != nullptr);
   VECGEOM_ASSERT(split.GetSafetyAABBs() == split.GetDaughterAABBs());
   VECGEOM_ASSERT(split.GetAllocatedSize() == splitBytes + originalBytes);
+  VECGEOM_ASSERT(split.GetAllocatedSize() == split.GetDeviceAllocatedSize());
   VECGEOM_ASSERT(original.GetRootNChild() == 0);
   VECGEOM_ASSERT(original.GetAllocatedSize() == 0);
 
