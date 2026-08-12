@@ -93,6 +93,15 @@ int main()
     std::cerr << "device split BVH state differs from the host\n";
     return EXIT_FAILURE;
   }
+
+  // CleanGpu owns the packed arena. Re-upload and reconstruct it to exercise
+  // cleanup registration rather than relying on process-exit CUDA cleanup.
+  cudaManager.CleanGpu();
+  if (!cudaManager.Synchronize() || !BVHManager::DeviceInit() ||
+      !ValidateSplitBVHOnDevice(world.id(), boxId, nDaughters, daughterId)) {
+    std::cerr << "device split BVH cleanup/reinitialization failed\n";
+    return EXIT_FAILURE;
+  }
   BVHManager::SetAABBSubdivisionConfig(AABBSubdividerConfig{});
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
   geoManager.Clear();

@@ -3,6 +3,9 @@
 
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/ABBoxManager.h"
+#ifdef VECGEOM_CUDA_INTERFACE
+#include "VecGeom/management/CudaManager.h"
+#endif
 #include "VecGeom/management/Environment.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/Logger.h"
@@ -37,7 +40,7 @@ inline
     namespace cuda {
 
 template <typename Real_t>
-IndexedBVH<Real_t> *AllocateDeviceIndexedBVHBuffer(size_t n);
+IndexedBVH<Real_t> *InitializeDeviceIndexedBVHBuffer(void *arena, size_t n, size_t objectStride, size_t layoutSize);
 template <typename Real_t>
 IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer();
 #ifdef VECGEOM_NAVIGATION_LEGACY_BVH
@@ -1648,26 +1651,45 @@ cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 #ifndef VECCORE_CUDA
   auto indexedDeviceStart                 = Clock::now();
   gBuildStats.deviceAllocatedBytes        = 0;
+  gBuildStats.deviceAllocationCount       = 0;
   gBuildStats.indexedDeviceAllocatedBytes = 0;
 #endif
 
-  int n     = hBVH<Real_t>.size();
-  auto *ptr = vecgeom::cuda::AllocateDeviceIndexedBVHBuffer<Real_t>(n);
-  for (int id = 0; id < n; ++id) {
-    auto *hostBVH = hBVH<Real_t>[id];
-    if (!hostBVH) continue;
+  using HostBVH = IndexedBVH<Real_t>;
+  using Layout  = typename HostBVH::DeviceImageLayout;
+  static_assert(sizeof(Layout) <= sizeof(HostBVH), "IndexedBVH device layout must fit in one object slot");
 
-    hostBVH->CopyToGpu(&reinterpret_cast<cxx::IndexedBVH<Real_t> *>(ptr)[id]);
-#ifndef VECCORE_CUDA
-    const auto allocatedBytes = hostBVH->GetDeviceAllocatedSize();
-    gBuildStats.deviceAllocatedBytes += allocatedBytes;
-    gBuildStats.indexedDeviceAllocatedBytes += allocatedBytes;
-#endif
+  const std::size_t n = hBVH<Real_t>.size();
+  if (n == 0) return nullptr;
+
+  // Reserve every array in one aligned arena. Object slots initially hold descriptors; the
+  // initialization kernel consumes and replaces them with non-owning IndexedBVH views.
+  std::vector<Layout> layouts(n);
+  std::size_t arenaSize = n * sizeof(HostBVH);
+  for (std::size_t id = 0; id < n; ++id) {
+    auto const *hostBVH = hBVH<Real_t>[id];
+    if (!hostBVH) continue;
+    layouts[id] = hostBVH->MakeDeviceImageLayout(arenaSize);
   }
 
+  std::vector<char> hostArena(arenaSize, 0);
+  for (std::size_t id = 0; id < n; ++id) {
+    auto const *hostBVH = hBVH<Real_t>[id];
+    if (!hostBVH) continue;
+    hostBVH->PackDeviceImage(hostArena.data(), hostArena.size(), id * sizeof(HostBVH), layouts[id]);
+  }
+
+  auto deviceArena = vecgeom::cxx::CudaManager::Instance().AllocateDeviceBuffer(arenaSize);
+  deviceArena.ToDevice(hostArena.data(), arenaSize);
+  auto *ptr =
+      vecgeom::cuda::InitializeDeviceIndexedBVHBuffer<Real_t>(deviceArena.GetPtr(), n, sizeof(HostBVH), sizeof(Layout));
+
 #ifndef VECCORE_CUDA
-  gBuildStats.indexedDeviceInitElapsed = ElapsedSeconds(indexedDeviceStart);
-  gBuildStats.deviceInitElapsed        = gBuildStats.indexedDeviceInitElapsed;
+  gBuildStats.deviceAllocatedBytes        = arenaSize;
+  gBuildStats.deviceAllocationCount       = 1;
+  gBuildStats.indexedDeviceAllocatedBytes = arenaSize;
+  gBuildStats.indexedDeviceInitElapsed    = ElapsedSeconds(indexedDeviceStart);
+  gBuildStats.deviceInitElapsed           = gBuildStats.indexedDeviceInitElapsed;
 #endif
 
 #ifdef VECGEOM_NAVIGATION_LEGACY_BVH

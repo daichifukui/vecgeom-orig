@@ -105,9 +105,10 @@ struct BVHBuildStatistics {
   std::size_t recipeAutoWriteSkipped       = 0;  ///< Recipe files published first by another initializer.
   std::size_t recipeAutoWriteFailed        = 0;  ///< Missing environment recipe files that could not be published.
   std::size_t hostAllocatedBytes           = 0;  ///< Host arrays owned by IndexedBVHs.
-  std::size_t deviceAllocatedBytes         = 0;  ///< Device arrays copied for IndexedBVHs.
+  std::size_t deviceAllocatedBytes         = 0;  ///< Packed IndexedBVH device arena, including object slots.
+  std::size_t deviceAllocationCount        = 0;  ///< Persistent device allocations for the active BVH table.
   std::size_t indexedHostAllocatedBytes    = 0;  ///< Compatibility diagnostic for IndexedBVH host arrays.
-  std::size_t indexedDeviceAllocatedBytes  = 0;  ///< Compatibility diagnostic for IndexedBVH device arrays.
+  std::size_t indexedDeviceAllocatedBytes  = 0;  ///< Compatibility mirror of the packed device arena size.
   std::size_t legacyHostAllocatedBytes     = 0;  ///< Host arrays owned by optional legacy A/B BVHs.
   std::size_t legacyDeviceAllocatedBytes   = 0;  ///< Device arrays copied for optional legacy A/B BVHs.
 

@@ -13,8 +13,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cmath>
+#include <cstring>
 #include <limits>
+#include <new>
 #include <numeric>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -267,6 +270,24 @@ public:
   }
 
 #ifdef VECGEOM_ENABLE_CUDA
+  /** Opaque byte-offset layout for one non-owning device view and its arrays. */
+  struct DeviceImageLayout {
+    int rootId{0};
+    int nPrim{0};
+    int nDaughter{0};
+    int nNodes{0};
+    int daughterNNodes{0};
+    std::size_t nodesOffset{0};
+    std::size_t primIdOffset{0};
+    std::size_t aabbsOffset{0};
+    std::size_t boxToDaughterOffset{0};
+    std::size_t daughterNodesOffset{0};
+    std::size_t daughterPrimIdOffset{0};
+    std::size_t daughterAABBsOffset{0};
+  };
+  static_assert(std::is_trivially_copyable<DeviceImageLayout>::value,
+                "IndexedBVH device-image layout must remain byte-copyable");
+
   /**
    * @brief Construct an identity-mapped non-owning device view.
    * @param rootId Opaque owner id used by callbacks.
@@ -311,18 +332,68 @@ public:
         fDaughterAABBs(daughterAABBs)
   {
   }
+
+  /**
+   * @brief Replace one packed descriptor with a non-owning view over its arena.
+   * @param arena Base address containing the descriptor and copied arrays.
+   * @param objectOffset Byte offset of the descriptor/object slot.
+   * @param target Optional separate address for the resulting view; the descriptor slot is used when null.
+   */
+  VECCORE_ATT_HOST_DEVICE
+  static void MaterializeDeviceImage(char *arena, std::size_t objectOffset, IndexedBVH<Real_t> *target = nullptr)
+  {
+    DeviceImageLayout layout;
+    memcpy(&layout, arena + objectOffset, sizeof(layout));
+
+    auto *bvh = target ? target : reinterpret_cast<IndexedBVH<Real_t> *>(arena + objectOffset);
+    if (layout.nPrim == 0) {
+      new (bvh) IndexedBVH<Real_t>();
+      return;
+    }
+
+    auto *nodes  = reinterpret_cast<Node *>(arena + layout.nodesOffset);
+    auto *primId = reinterpret_cast<int *>(arena + layout.primIdOffset);
+    auto *aabbs  = reinterpret_cast<AABB<Real_t> *>(arena + layout.aabbsOffset);
+    auto *boxToDaughter =
+        layout.boxToDaughterOffset ? reinterpret_cast<int *>(arena + layout.boxToDaughterOffset) : nullptr;
+    auto *daughterNodes =
+        layout.daughterNodesOffset ? reinterpret_cast<Node *>(arena + layout.daughterNodesOffset) : nullptr;
+    auto *daughterPrimId =
+        layout.daughterPrimIdOffset ? reinterpret_cast<int *>(arena + layout.daughterPrimIdOffset) : nullptr;
+    auto *daughterAABBs =
+        layout.daughterAABBsOffset ? reinterpret_cast<AABB<Real_t> *>(arena + layout.daughterAABBsOffset) : nullptr;
+
+    new (bvh) IndexedBVH<Real_t>(layout.rootId, layout.nPrim, layout.nDaughter, layout.nNodes, nodes, primId, aabbs,
+                                 boxToDaughter, layout.daughterNNodes, daughterNodes, daughterPrimId, daughterAABBs);
+  }
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
+  /**
+   * @brief Reserve this BVH's arrays in a packed arena.
+   * @param[in,out] nextOffset First free byte; advanced past the reserved arrays.
+   * @return Opaque layout consumed by `PackDeviceImage()` and `MaterializeDeviceImage()`.
+   */
+  DeviceImageLayout MakeDeviceImageLayout(std::size_t &nextOffset) const;
+
+  /**
+   * @brief Write this BVH's descriptor and arrays into a host staging arena.
+   * @param arena Base address of the staging arena.
+   * @param arenaSize Available bytes in @p arena.
+   * @param objectOffset Byte offset reserved for this BVH object.
+   * @param layout Layout returned by `MakeDeviceImageLayout()` for this BVH.
+   */
+  void PackDeviceImage(char *arena, std::size_t arenaSize, std::size_t objectOffset,
+                       DeviceImageLayout const &layout) const;
+
   /**
    * @brief Copy all active arrays and placement-construct a device view.
    *
    * @param addr Device address reserved for the `cuda::IndexedBVH` object.
    * @return Device pointer referring to the object constructed at @p addr.
    *
-   * The primary hierarchy always transfers nodes, primitive ids, and AABBs.
-   * Mapped and original-Safety arrays are allocated only when present. Unlike
-   * `BVH::CopyToGpu()`, no `LogicalVolume` lookup is needed.
+   * All active arrays share one packed allocation. Mapped and original-Safety
+   * arrays are present only when needed. No `LogicalVolume` lookup is required.
    */
   DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
@@ -375,7 +446,7 @@ public:
     return size;
   }
 
-  /** @return Bytes allocated for device arrays by `CopyToGpu()`, excluding the object itself. */
+  /** @return Active device-array payload bytes, excluding layout, alignment, and object storage. */
   std::size_t GetDeviceAllocatedSize() const
   {
     std::size_t size = static_cast<std::size_t>(fNNodes) * sizeof(Node) +
