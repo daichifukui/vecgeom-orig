@@ -65,6 +65,18 @@ struct TraversalOrderNavigator {
   static bool SkipItem(int, int, long) { return false; }
 };
 
+struct InfiniteSafetyNavigator {
+  static Precision CandidateSafetyToIn(int, int, Vector3D<Precision>) { return InfinityLength<Precision>(); }
+};
+
+template <typename Real_t>
+int IndexedTreeDepth(IndexedBVH<Real_t> const &bvh, int nodeId = 0)
+{
+  auto const &node = bvh.GetNodes()[nodeId];
+  if (node.IsLeaf()) return 0;
+  return 1 + std::max(IndexedTreeDepth(bvh, node.first), IndexedTreeDepth(bvh, node.first + 1));
+}
+
 std::unique_ptr<BVH<float>> MakeTraversalOrderBVH()
 {
   constexpr int kPrimitiveCount = 10;
@@ -230,6 +242,41 @@ void TestIndexedEqualSAHKeys()
   int visited = 0;
   structure.PointQuery<false>(Vector3D<Precision>(0., 0., 0.), [&](BVHPointQueryContext<float> &) { ++visited; });
   VECGEOM_ASSERT(visited == kPrimitiveCount);
+}
+
+void TestIndexedMaximumDepthTraversal()
+{
+  constexpr int kPrimitiveCount = 500;
+  std::vector<BoxCorner_t> corners(2 * kPrimitiveCount);
+  for (int prim = 0; prim < kPrimitiveCount; ++prim) {
+    const Precision center = std::pow(Precision(0.9), prim);
+    const Precision half   = Precision(0.1) * center;
+    corners[2 * prim]      = {center - half, -half, -half};
+    corners[2 * prim + 1]  = {center + half, half, half};
+  }
+
+  IndexedBVH<Precision> structure(0, corners.data(), kPrimitiveCount);
+  VECGEOM_ASSERT(IndexedTreeDepth(structure) == IndexedBVH<Precision>::BVH_MAX_DEPTH);
+
+  const Vector3D<Precision> point(0., 0., 0.);
+  const Precision safety = structure.ComputeSafety<InfiniteSafetyNavigator>(point, InfinityLength<Precision>());
+  VECGEOM_ASSERT(safety == InfinityLength<Precision>());
+
+  long visitedNodes = 0, visitedLeaves = 0, boxTests = 0, relevantBoxes = 0;
+  long limitShortcuts = 0, safetyCalls = 0, cutNodes = 0;
+  const Precision benchmarkSafety = structure.ComputeSafetyBenchmark<InfiniteSafetyNavigator>(
+      point, InfinityLength<Precision>(), InfinityLength<Precision>(), -InfinityLength<Precision>(), visitedNodes,
+      visitedLeaves, boxTests, relevantBoxes, limitShortcuts, safetyCalls, cutNodes);
+  VECGEOM_ASSERT(benchmarkSafety == InfinityLength<Precision>() && visitedNodes > 0 && safetyCalls > 0);
+
+  const Precision safetySqr = structure.PointQuery<false>(point, [](BVHPointQueryContext<Precision> &) {});
+  VECGEOM_ASSERT(safetySqr > Precision(0.));
+
+  double nodeVisits = 0., primitiveBoxTests = 0., candidateCalls = 0.;
+  structure.EstimateTraversalWork(nodeVisits, primitiveBoxTests, candidateCalls);
+  VECGEOM_ASSERT(nodeVisits > 0. && primitiveBoxTests > 0. && candidateCalls > 0.);
+  structure.EstimateSafetyWork(nodeVisits, primitiveBoxTests, candidateCalls);
+  VECGEOM_ASSERT(nodeVisits > 0. && primitiveBoxTests > 0. && candidateCalls > 0.);
 }
 
 void TestApproachTraversalOrder()
@@ -478,6 +525,7 @@ int main()
   TestIndexedPointQueryRoundingSafety();
   TestPointQueryEstimateSafety();
   TestIndexedEqualSAHKeys();
+  TestIndexedMaximumDepthTraversal();
   TestApproachTraversalOrder();
 
   std::cout << "test passed\n";

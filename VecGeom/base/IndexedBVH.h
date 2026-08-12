@@ -532,7 +532,7 @@ public:
   VECCORE_ATT_HOST_DEVICE void Intersect(const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir,
                                          Real_i step, leaf_function &&intersect_hook) const
   {
-    unsigned int stack[BVH_MAX_DEPTH];
+    unsigned int stack[kTraversalStackSize];
     int sp = 0;
 
     Vector3D<Real_t> binvdir(static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[0]),
@@ -615,7 +615,7 @@ public:
   template <bool check_leaf_bb = true, typename leaf_function>
   VECCORE_ATT_HOST_DEVICE bool LocatePoint(Vector3D<Precision> localpoint, leaf_function &&primitive_hook) const
   {
-    unsigned int stack[BVH_MAX_DEPTH];
+    unsigned int stack[kTraversalStackSize];
     int sp = 0;
 
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
@@ -727,7 +727,7 @@ public:
     if (total_prunable_deferred_nodes) *total_prunable_deferred_nodes = 0;
     if (maximum_stack_depth) *maximum_stack_depth = 0;
 
-    StackItem stack[BVH_MAX_DEPTH];
+    StackItem stack[kTraversalStackSize];
     int sp = 0;
 
     Vector3D<Real_t> binvdir(static_cast<Real_t>(1.0) / vecgeom::NonZero(localdir[0]),
@@ -902,7 +902,7 @@ public:
     const int *primId               = useDaughterHierarchy ? fDaughterPrimId : fPrimId;
     const AABB<Real_t> *aabbs       = useDaughterHierarchy ? fDaughterAABBs : fAABBs;
 
-    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    unsigned int stack[kTraversalStackSize], *ptr = &stack[1];
     stack[0] = 0;
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
                                  static_cast<Real_t>(localpoint[2]));
@@ -1035,7 +1035,7 @@ public:
     const double rootArea = static_cast<double>(fNodes[0].Bounds().SurfaceArea());
     if (!(rootArea > 0.)) return;
 
-    unsigned int stack[BVH_MAX_DEPTH];
+    unsigned int stack[kTraversalStackSize];
     int sp   = 1;
     stack[0] = 0;
     while (sp > 0) {
@@ -1080,7 +1080,7 @@ public:
     const double rootVolume = volume(nodes[0].Bounds());
     if (!(rootArea > 0.) || !(rootVolume > 0.)) return;
 
-    unsigned int stack[BVH_MAX_DEPTH];
+    unsigned int stack[kTraversalStackSize];
     int sp   = 1;
     stack[0] = 0;
     while (sp > 0) {
@@ -1118,6 +1118,8 @@ private:
 
   /// Downward relative bias applied to squared AABB Safety in hierarchy precision.
   static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
+  /// A depth-N binary DFS may hold N deferred siblings plus the next node.
+  static constexpr int kTraversalStackSize = BVH_MAX_DEPTH + 1;
 
   /**
    * @brief Return a conservative squared distance to one node.
@@ -1142,7 +1144,7 @@ private:
       unsigned int node;
       Real_t safetySq;
     };
-    StackItem stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    StackItem stack[kTraversalStackSize], *ptr = &stack[1];
 
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
                                  static_cast<Real_t>(localpoint[2]));
@@ -1232,7 +1234,7 @@ private:
     }
 #endif
 
-    unsigned int stack[BVH_MAX_DEPTH], *ptr = &stack[1];
+    unsigned int stack[kTraversalStackSize], *ptr = &stack[1];
     stack[0] = 0;
 
     do {
