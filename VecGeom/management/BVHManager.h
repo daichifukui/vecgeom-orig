@@ -113,7 +113,6 @@ struct BVHBuildStatistics {
   std::size_t legacyDeviceAllocatedBytes   = 0;  ///< Device arrays copied for optional legacy A/B BVHs.
 
   std::size_t distanceCostRejectedLogicalVolumes = 0; ///< Split mothers reverted by the ray/Distance cost gate.
-  std::size_t originalSafetyBVHLogicalVolumes    = 0; ///< Split mothers using original daughter AABBs for Safety.
 };
 
 /// Range callback used by BVH build executors.

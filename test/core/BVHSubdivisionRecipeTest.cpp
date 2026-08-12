@@ -158,7 +158,6 @@ AABBSubdividerConfig BalancedConfig()
   config.balancedMaxM               = 4;
   config.balancedMinCostReduction   = -1.;
   config.navigationMinCostReduction = -1.;
-  config.minSafetyCostReduction     = -1.;
   return config;
 }
 
@@ -361,8 +360,7 @@ int main()
     // same boxes with live subdivision off by rebuilding each selected slab
     // once, without evaluating candidates or alternative split scenarios.
     AABBSubdividerConfig offConfig;
-    offConfig.fastMinCostReduction   = 1.;
-    offConfig.minSafetyCostReduction = -1.;
+    offConfig.fastMinCostReduction = 1.;
     BVHManager::SetAABBSubdivisionConfig(offConfig);
     SetRecipeEnvironment(recipePath.string().c_str());
     BVHManager::Init();
@@ -401,25 +399,6 @@ int main()
     persistedStats = BVHManager::GetBuildStatistics();
     VECGEOM_ASSERT(persistedStats.recipeEntriesUsed == 1);
     AssertEqual(liveSnapshot, Snapshot(*BVHManager::GetBVH(geometry.world.id())));
-
-    // A recipe persists the expensive split selection, not the Safety
-    // hierarchy policy. Re-evaluate that cheap post-build gate and retain the
-    // split boxes for Distance while selecting original AABBs for Safety.
-    auto safetyFallbackConfig                   = config;
-    safetyFallbackConfig.minSafetyCostReduction = 1.;
-    BVHManager::SetAABBSubdivisionConfig(safetyFallbackConfig);
-    VECGEOM_ASSERT(BVHManager::ReadAABBSubdivisionRecipe(recipePath.string(), &error));
-    BVHManager::Init();
-    auto const safetyFallbackStats = BVHManager::GetBuildStatistics();
-    VECGEOM_ASSERT(safetyFallbackStats.recipeEntriesUsed == 1);
-    VECGEOM_ASSERT(safetyFallbackStats.costEvaluatedLogicalVolumes == 1);
-    VECGEOM_ASSERT(safetyFallbackStats.distanceCostRejectedLogicalVolumes == 0);
-    VECGEOM_ASSERT(safetyFallbackStats.originalSafetyBVHLogicalVolumes == 1);
-    VECGEOM_ASSERT(safetyFallbackStats.acceptedSplits == liveStats.acceptedSplits);
-    VECGEOM_ASSERT(safetyFallbackStats.finalBoxes == liveStats.finalBoxes);
-    VECGEOM_ASSERT(BVHManager::GetBVH(geometry.world.id())->UsesOriginalSafetyHierarchy());
-    AssertEqual(liveSnapshot, Snapshot(*BVHManager::GetBVH(geometry.world.id())));
-    BVHManager::SetAABBSubdivisionConfig(config);
 
     // Changing the live heuristic does not invalidate fixed decisions. It only
     // controls fallback for missing or stale mother entries.

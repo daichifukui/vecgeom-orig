@@ -24,18 +24,11 @@ struct LocatePointHook {
   }
 };
 
-template <typename Real_t>
-VECCORE_ATT_DEVICE bool ContainsOrigin(AABB<Real_t> const &box)
-{
-  return box.Contains(Vector3D<Real_t>(0., 0., 0.));
-}
-
 __global__ void ValidateSplitBVHKernel(int logicalId, int boxId, int expectedDaughters, int expectedDaughter,
                                        bool *valid)
 {
   auto const *bvh = BVHManager::GetBVH(logicalId);
-  if (!bvh || !bvh->UsesOriginalSafetyHierarchy() || bvh->GetDaughterId(boxId) != expectedDaughter ||
-      !bvh->GetDaughterAABBs() || bvh->GetRootNChild() <= expectedDaughters ||
+  if (!bvh || bvh->GetDaughterId(boxId) != expectedDaughter || bvh->GetRootNChild() <= expectedDaughters ||
       bvh->GetRootNDaughter() != expectedDaughters || expectedDaughter < 0 || expectedDaughter >= expectedDaughters) {
     *valid = false;
     return;
@@ -43,19 +36,16 @@ __global__ void ValidateSplitBVHKernel(int logicalId, int boxId, int expectedDau
 
   int primaryCalls = 0;
   bvh->PointQuery<false>(Vector3D<Precision>(0., 0., 0.), CountPointQueryHook{&primaryCalls});
-  int safetyCalls = 0;
-  bvh->SafetyPointQuery<false>(Vector3D<Precision>(0., 0., 0.), CountPointQueryHook{&safetyCalls});
   int locatedBox     = -1;
   const bool located = bvh->LocatePoint(Vector3D<Precision>(0., 0., 0.), LocatePointHook{&locatedBox});
-  if (primaryCalls != bvh->GetRootNChild() || safetyCalls != expectedDaughters || !located ||
-      bvh->GetDaughterId(locatedBox) != 1 || !ContainsOrigin(bvh->GetDaughterAABBs()[1])) {
+  if (primaryCalls != bvh->GetRootNChild() || !located || bvh->GetDaughterId(locatedBox) != 1) {
     *valid = false;
     return;
   }
 #ifdef VECGEOM_NAVIGATION_LEGACY_BVH
   auto const *legacy = BVHManager::GetLegacyBVH(logicalId);
-  if (!legacy || !legacy->UsesOriginalSafetyHierarchy() || legacy->GetDaughterId(boxId) != expectedDaughter ||
-      !legacy->GetDaughterAABBs() || legacy->GetRootNDaughter() != expectedDaughters) {
+  if (!legacy || legacy->UsesOriginalSafetyHierarchy() || legacy->GetDaughterId(boxId) != expectedDaughter ||
+      legacy->GetRootNDaughter() != expectedDaughters) {
     *valid = false;
     return;
   }

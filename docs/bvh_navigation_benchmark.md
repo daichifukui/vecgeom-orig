@@ -235,8 +235,7 @@ selected slabs are clipped once during reconstruction:
 
 A valid saved decision takes precedence over the live mode; `off` in the
 second command applies only to missing or rejected mother entries. Fixed slab
-reconstruction reruns the inexpensive Safety hierarchy comparison, but does not
-test alternative axes or values of `M`.
+reconstruction does not test alternative axes or values of `M`.
 The equivalent process cache is:
 
 ```bash
@@ -305,6 +304,37 @@ cross-navigator run than in a same-navigator regression run. The independent
 safety and distance call benchmarks still cover all stored reference calls that
 can be reconstructed.
 
+### Legacy BVH A/B build
+
+The legacy volume BVH is excluded from normal builds. Enable it only in a
+separate comparison build:
+
+```bash
+cmake -S . -B build-bvh-ab \
+  -DVECGEOM_NAVIGATION_LEGACY_BVH=ON \
+  <other configuration options>
+cmake --build build-bvh-ab --target BVHNavigationBenchmark
+```
+
+`BVHManager::Init()` then builds both hierarchies from the same daughter boxes
+and split policy. Replay one reference with each query path:
+
+```bash
+build-bvh-ab/test/gdml/BVHNavigationBenchmark \
+  -navigator bvh -bvhAABBSplit off \
+  -refin geometry.bvhnav.ref geometry.gdml
+
+build-bvh-ab/test/gdml/BVHNavigationBenchmark \
+  -navigator indexed_bvh -bvhAABBSplit off \
+  -refin geometry.bvhnav.ref geometry.gdml
+```
+
+Use the same `-bvhAABBSplit`, reference, `-repeat`, and GPU setting in both
+runs. The dual build reports `indexed_*` and `legacy_*` initialization fields;
+its total initialization and memory include both hierarchies and do not
+represent the default IndexedBVH-only build. This switch is retained as a
+temporary correctness and performance oracle for eventual legacy-BVH removal.
+
 ## Common Options
 
 | Option | Meaning |
@@ -320,7 +350,7 @@ can be reconstructed.
 | `-physicsBoundaryInterval N` | force an unlimited distance call on the Nth consecutive iteration without a boundary; default `10`, `0` disables |
 | `-safetyMean X` | mean free path for generated exponential Safety limits; default is the exponential transport mean or 1 percent of `stepMax` |
 | `-mmunit X` | GDML length scale passed to VGDML; default `0.1` |
-| `-navigator NAME` | selected navigator; default `bvh` |
+| `-navigator NAME` | selected navigator; default `indexed_bvh` |
 | `-bvhAABBSplit NAME` | live BVH subdivision mode; also controls fallback for an incomplete slicing recipe |
 | `-bvhBuildThreads N` | BVH build thread cap; `0` uses standard-library hardware concurrency |
 | `-bvhAABBRecipeIn FILE` | load persisted split decisions before BVH initialization |
@@ -389,7 +419,7 @@ Use a full reference to explain a timing change in terms of BVH work:
 
 The diagnostic replays the stored distance-call inputs outside the timed loops.
 For every input, it compares the instrumented traversal result with the normal
-production traversal. A nonzero `traversal_mismatches` value invalidates the
+traversal. A nonzero `traversal_mismatches` value invalidates the
 reported counters and contributes to `benchmark_result total_errors`.
 
 `primitive_box_tests` counts tested leaf AABBs. `intersected_boxes` counts those
@@ -404,27 +434,22 @@ they are diagnostics, not performance timings.
 The same record includes `original_*` counters from an unsplit daughter BVH
 reconstructed temporarily by the diagnostic, plus `estimated_*` values from
 the build-time isotropic surface-area model. This diagnostic hierarchy is
-temporary and independent of any original-AABB hierarchy selected for
-production Safety. `original_result_differences` may be nonzero in
-invalid overlapping geometry when equal-distance candidates are selected in a
-different order. `traversal_mismatches` must remain zero: it compares the
-instrumented active traversal with the production traversal.
+temporary. `original_result_differences` may be nonzero in invalid overlapping
+geometry when equal-distance candidates are selected in a different order.
+`traversal_mismatches` must remain zero: it compares the instrumented traversal
+with the normal traversal.
 
 When the reference contains limited-Safety inputs, `-bvhTraversalStats 1` also
 prints `bvh_safety_traversal_stats`. It reports visited nodes and leaves,
 primitive-box tests, boxes below the current Safety, limit shortcuts, daughter
 `SafetyToIn()` calls, duplicate daughter calls, and pruned nodes. The
 `original_*` fields replay the same point and limit through a temporary unsplit
-daughter BVH. The `estimated_*` fields report the sampling-free hybrid model
-used by the split Safety cost gate: surface-area ratios for node visits and
-occupied-volume ratios for box and solid work. Compare node, box, and
-solid-call reductions separately: fewer primitive calls do not compensate
-automatically for a large increase in BVH node visits. For a mother reported in
-`original_safety_bvh_lvs`, the active counters and estimates follow its
-original-daughter Safety hierarchy while Distance continues to use split boxes.
+daughter BVH. The `estimated_*` fields report surface-area ratios for node
+visits and occupied-volume ratios for box and solid work. Compare node, box,
+and solid-call reductions separately.
 
 `bvh_safety_traversal_stats traversal_mismatches` compares the instrumented
-active hierarchy with production and must be zero. Its
+hierarchy with the normal query and must be zero. Its
 `original_result_differences` field is diagnostic. A tighter split hierarchy
 can return a different conservative Safety, and invalid overlaps can expose
 candidate-order differences; use the normal Safety reference counters and the

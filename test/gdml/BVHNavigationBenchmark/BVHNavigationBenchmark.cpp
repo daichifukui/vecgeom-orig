@@ -763,14 +763,6 @@ bool ApplyAABBTune(std::string const &text, vecgeom::AABBSubdividerConfig &confi
         config.boxCost = value;
       } else if (key == "cost.solid") {
         config.solidCost = value;
-      } else if (key == "safety.reduction" || key == "safety.reduce") {
-        config.minSafetyCostReduction = value;
-      } else if (key == "safety.node") {
-        config.safetyNodeCost = value;
-      } else if (key == "safety.box") {
-        config.safetyBoxCost = value;
-      } else if (key == "safety.solid") {
-        config.safetySolidCost = value;
       } else if (key == "mother.min_fraction" || key == "mother.fraction" || key == "fast.mother.min_fraction") {
         if (value > 1.) {
           std::cerr << "Invalid -bvhAABBTune fast mother candidate fraction; expected a value in [0,1]\n";
@@ -1513,12 +1505,16 @@ void PrintBVHSafetyProbe(NavigationState const &state, Vector3D<Precision> const
     }
   }
 
-  auto const *originalBoxes = bvh->GetDaughterAABBs();
-  if (!originalBoxes && !bvh->GetBoxToDaughter()) originalBoxes = bvh->GetAABBs();
-  auto const originalBoxSafety =
-      originalBoxes ? Precision(originalBoxes[nearestDaughter].Safety(localPoint)) : vecgeom::kInfLength;
-  auto const *daughter                 = logical->GetDaughters()[nearestDaughter];
-  auto const nearestBoxDaughter        = bvh->GetDaughterId(nearestBox);
+  int originalDaughters     = 0;
+  auto const *originalBoxes = vecgeom::ABBoxManager<Precision>::Instance().GetABBoxes(logical, originalDaughters);
+  VECGEOM_ASSERT(originalDaughters == static_cast<int>(logical->GetDaughters().size()));
+  auto const originalBoxSafety  = originalBoxes
+                                      ? Precision(vecgeom::AABB<Precision>(originalBoxes[2 * nearestDaughter],
+                                                                           originalBoxes[2 * nearestDaughter + 1])
+                                                      .Safety(localPoint))
+                                      : vecgeom::kInfLength;
+  auto const *daughter          = logical->GetDaughters()[nearestDaughter];
+  auto const nearestBoxDaughter = bvh->GetDaughterId(nearestBox);
   auto const nearestBoxPrimitiveSafety = logical->GetDaughters()[nearestBoxDaughter]->SafetyToIn(localPoint);
   std::cout << "bvh_safety_probe logical_id=" << logical->id() << " logical=" << logical->GetLabel()
             << " local_point=" << FormatVec(localPoint) << " primitive_boxes=" << bvh->GetRootNChild()
@@ -3013,10 +3009,10 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     stats.originalEstimatedPrimitiveTests += estimateIt->second.originalBoxes;
     stats.originalEstimatedSolidCalls += estimateIt->second.originalCandidates;
 
-    Precision productionStep = initialStep;
-    long productionCandidate = -1;
-    bvh->template CheckDaughterIntersections<Navigator, Precision>(localPoint, localDirection, productionStep, -1,
-                                                                   productionCandidate);
+    Precision selectedStep = initialStep;
+    long selectedCandidate = -1;
+    bvh->template CheckDaughterIntersections<Navigator, Precision>(localPoint, localDirection, selectedStep, -1,
+                                                                   selectedCandidate);
 
     Precision benchmarkStep = initialStep;
     long benchmarkCandidate = -1;
@@ -3042,7 +3038,7 @@ BVHTraversalStats CollectBVHTraversalStatsImpl(Options const &opt, std::vector<P
     }
     BVHTraversalProbeNavigator::candidateIds = nullptr;
 
-    if (productionCandidate != benchmarkCandidate || !Close(productionStep, benchmarkStep, opt.absTol, opt.relTol) ||
+    if (selectedCandidate != benchmarkCandidate || !Close(selectedStep, benchmarkStep, opt.absTol, opt.relTol) ||
         solidCalls != long(candidateIds.size())) {
       ++stats.traversalMismatches;
     }
@@ -3290,9 +3286,9 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
     stats.originalEstimatedBoxTests += estimateIt->second.originalBoxes;
     stats.originalEstimatedSolidCalls += estimateIt->second.originalCandidates;
 
-    const Precision productionSafety =
-        bvh->GetRootNDaughter() > 0 ? bvh->template ComputeSplitSafety<Navigator>(localPoint, initialSafety, limit)
-                                    : bvh->template ComputeSafety<Navigator>(localPoint, initialSafety, limit);
+    const Precision selectedSafety = bvh->GetRootNDaughter() > 0
+                                         ? bvh->template ComputeSplitSafety<Navigator>(localPoint, initialSafety, limit)
+                                         : bvh->template ComputeSafety<Navigator>(localPoint, initialSafety, limit);
 
     long visitedNodes = 0, visitedLeaves = 0, primitiveBoxTests = 0, relevantBoxes = 0, limitShortcuts = 0;
     long solidCalls = 0, cutNodes = 0;
@@ -3303,7 +3299,7 @@ BVHSafetyTraversalStats CollectBVHSafetyTraversalStatsImpl(Options const &opt, s
         relevantBoxes, limitShortcuts, solidCalls, cutNodes);
     BVHTraversalProbeNavigator::candidateIds = nullptr;
 
-    if (!Close(productionSafety, benchmarkSafety, opt.absTol, opt.relTol) || solidCalls != long(candidateIds.size()))
+    if (!Close(selectedSafety, benchmarkSafety, opt.absTol, opt.relTol) || solidCalls != long(candidateIds.size()))
       ++stats.traversalMismatches;
 
     stats.visitedNodes += visitedNodes;
@@ -4243,10 +4239,6 @@ void PrintNavigatorConfig(Options const &opt, ReferenceData const *reference = n
             << " bvh_aabb_node_cost=" << subdivisionConfig.nodeCost
             << " bvh_aabb_box_cost=" << subdivisionConfig.boxCost
             << " bvh_aabb_solid_cost=" << subdivisionConfig.solidCost
-            << " bvh_aabb_min_safety_cost_reduction=" << subdivisionConfig.minSafetyCostReduction
-            << " bvh_aabb_safety_node_cost=" << subdivisionConfig.safetyNodeCost
-            << " bvh_aabb_safety_box_cost=" << subdivisionConfig.safetyBoxCost
-            << " bvh_aabb_safety_solid_cost=" << subdivisionConfig.safetySolidCost
             << " bvh_aabb_fast_mother_max_daughters=" << subdivisionConfig.fastMaxDaughtersPerMother
             << " bvh_aabb_fast_mother_min_candidate_fraction=" << subdivisionConfig.fastMinCandidateFractionPerMother
             << " bvh_build_threads=" << vecgeom::BVHManager::GetBuildThreadCount()
@@ -4297,7 +4289,6 @@ void PrintBVHBuildStatistics(bool reportSplitVolumes)
       << " split_boxes=" << stats.splitBoxes << " cost_evaluated_lvs=" << stats.costEvaluatedLogicalVolumes
       << " cost_rejected_lvs=" << stats.costRejectedLogicalVolumes
       << " distance_cost_rejected_lvs=" << stats.distanceCostRejectedLogicalVolumes
-      << " original_safety_bvh_lvs=" << stats.originalSafetyBVHLogicalVolumes
       << " cost_rejected_splits=" << stats.costRejectedSplits
       << " cost_rejected_extra_boxes=" << stats.costRejectedExtraBoxes
       << " fast_mother_skipped_daughters=" << stats.fastMotherSkippedDaughters

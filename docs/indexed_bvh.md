@@ -50,5 +50,9 @@ Squared AABB Safety is biased downward before conversion to geometry precision.
 ## Validation and comparison
 
 Use [BVHNavigationBenchmark](bvh_navigation_benchmark.md) with
-`-navigator indexed_bvh`. Configure
-`-DVECGEOM_NAVIGATION_LEGACY_BVH=ON` only for legacy A/B comparison.
+`-navigator indexed_bvh`. For a legacy A/B comparison, configure a separate
+build with `-DVECGEOM_NAVIGATION_LEGACY_BVH=ON`; `BVHManager::Init()` then
+builds both hierarchies from the same inputs. Select `-navigator bvh` and
+`-navigator indexed_bvh` in separate benchmark runs using the same reference
+and options. The legacy build switch is a temporary validation path and a
+candidate for removal after the IndexedBVH transition is established.

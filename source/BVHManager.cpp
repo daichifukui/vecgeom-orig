@@ -116,7 +116,6 @@ struct BVHBoxProduct {
   std::vector<bvhrecipe::Daughter> splitDecisions;
   bool hasSubdivision{false};
   bool fromRecipe{false};
-  bool useOriginalSafetyHierarchy{false};
   // Product-local counters are merged after all compute tasks finish. This
   // keeps the split-build phase free of writes to global diagnostics.
   BVHBuildStatistics stats;
@@ -594,7 +593,6 @@ void AccumulateProductStats(BVHBuildStatistics &stats, BVHBuildStatistics const 
   stats.costEvaluatedLogicalVolumes += productStats.costEvaluatedLogicalVolumes;
   stats.costRejectedLogicalVolumes += productStats.costRejectedLogicalVolumes;
   stats.distanceCostRejectedLogicalVolumes += productStats.distanceCostRejectedLogicalVolumes;
-  stats.originalSafetyBVHLogicalVolumes += productStats.originalSafetyBVHLogicalVolumes;
   stats.costRejectedSplits += productStats.costRejectedSplits;
   stats.costRejectedExtraBoxes += productStats.costRejectedExtraBoxes;
   stats.fastMotherSkippedDaughters += productStats.fastMotherSkippedDaughters;
@@ -1097,46 +1095,25 @@ double EstimatedBVHCost(IndexedBVH<BVHBuildReal_t> const &bvh, AABBSubdividerCon
          static_cast<double>(config.solidCost) * candidates;
 }
 
-double EstimatedSafetyBVHCost(IndexedBVH<BVHBuildReal_t> const &bvh, AABBSubdividerConfig const &config)
-{
-  double nodes = 0., boxes = 0., candidates = 0.;
-  bvh.EstimateSafetyWork(nodes, boxes, candidates);
-  return static_cast<double>(config.safetyNodeCost) * nodes + static_cast<double>(config.safetyBoxCost) * boxes +
-         static_cast<double>(config.safetySolidCost) * candidates;
-}
-
 struct SplitBVHCostEvaluation {
   std::unique_ptr<IndexedBVH<BVHBuildReal_t>> originalBVH;
   bool distanceAccepted{true};
-  bool splitSafetyAccepted{true};
 };
 
-SplitBVHCostEvaluation EvaluateSplitBVHCosts(IndexedBVH<BVHBuildReal_t> const &splitBVH,
-                                             Vector3D<Precision> *originalAABBs, int nDaughters,
-                                             AABBSubdividerConfig const &config, bool evaluateDistance)
+SplitBVHCostEvaluation EvaluateSplitBVHCost(IndexedBVH<BVHBuildReal_t> const &splitBVH,
+                                            Vector3D<Precision> *originalAABBs, int nDaughters,
+                                            AABBSubdividerConfig const &config)
 {
   SplitBVHCostEvaluation result;
-  const double minimumDistanceReduction = evaluateDistance ? static_cast<double>(MinimumBVHCostReduction(config)) : -1.;
-  const double minimumSafetyReduction   = static_cast<double>(config.minSafetyCostReduction);
-  if (minimumDistanceReduction < 0. && minimumSafetyReduction < 0.) return result;
+  const double minimumDistanceReduction = static_cast<double>(MinimumBVHCostReduction(config));
+  if (minimumDistanceReduction < 0.) return result;
 
   const auto buildConfig = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(nDaughters);
   result.originalBVH =
       std::make_unique<IndexedBVH<BVHBuildReal_t>>(splitBVH.GetRootId(), originalAABBs, nDaughters, buildConfig);
-  if (minimumDistanceReduction >= 0.) {
-    const double originalCost = EstimatedBVHCost(*result.originalBVH, config);
-    const double splitCost    = EstimatedBVHCost(splitBVH, config);
-    result.distanceAccepted =
-        originalCost > 0. && (originalCost - splitCost) / originalCost >= minimumDistanceReduction;
-    if (!result.distanceAccepted) return result;
-  }
-
-  if (minimumSafetyReduction >= 0.) {
-    const double originalCost = EstimatedSafetyBVHCost(*result.originalBVH, config);
-    const double splitCost    = EstimatedSafetyBVHCost(splitBVH, config);
-    result.splitSafetyAccepted =
-        originalCost > 0. && (originalCost - splitCost) / originalCost >= minimumSafetyReduction;
-  }
+  const double originalCost = EstimatedBVHCost(*result.originalBVH, config);
+  const double splitCost    = EstimatedBVHCost(splitBVH, config);
+  result.distanceAccepted = originalCost > 0. && (originalCost - splitCost) / originalCost >= minimumDistanceReduction;
   return result;
 }
 
@@ -1178,10 +1155,6 @@ void ConstructBVHRange(std::size_t begin, std::size_t end, void *context)
                                                     boxProduct.boxToDaughter.size(), boxProduct.boxToDaughter.data())
             : std::make_unique<BVH<BVHBuildReal_t>>(*boxProduct.logicalVolume, boxProduct.originalAABBs,
                                                     boxProduct.nDaughters);
-    if (boxProduct.hasSubdivision && boxProduct.useOriginalSafetyHierarchy) {
-      BVH<BVHBuildReal_t> original(*boxProduct.logicalVolume, boxProduct.originalAABBs, boxProduct.nDaughters);
-      bvh->AdoptOriginalSafetyHierarchy(original);
-    }
     constructionProduct.elapsed        = ElapsedSeconds(start);
     constructionProduct.allocatedBytes = bvh->GetAllocatedSize();
     constructionProduct.bvh            = std::move(bvh);
@@ -1202,27 +1175,20 @@ void ConstructIndexedBVHRange(std::size_t begin, std::size_t end, void *context)
     if (boxProduct.hasSubdivision) {
       // Build the mapped split hierarchy first: the acceptance model must measure the actual
       // IndexedBVH topology, not infer its cost from the input box count. A Distance rejection
-      // restores the original identity hierarchy. A Safety-only rejection retains the split
-      // hierarchy for Distance and attaches the original hierarchy exclusively for Safety.
+      // restores the original identity hierarchy; an accepted split serves both Distance and Safety.
       const int primitiveCount = static_cast<int>(boxProduct.boxToDaughter.size());
       const auto buildConfig   = IndexedBVH<BVHBuildReal_t>::VolumeNavigationBuildConfig(primitiveCount);
       bvh = std::make_unique<IndexedBVH<BVHBuildReal_t>>(boxProduct.logicalVolume->id(), boxProduct.boxes.data(),
                                                          primitiveCount, boxProduct.boxToDaughter.data(),
                                                          boxProduct.nDaughters, buildConfig);
-      const bool evaluateDistance = !boxProduct.fromRecipe;
-      const bool evaluateSafety   = buildContext.subdivisionConfig.minSafetyCostReduction >= 0.;
-      if (evaluateDistance || evaluateSafety) {
+      if (!boxProduct.fromRecipe && MinimumBVHCostReduction(buildContext.subdivisionConfig) >= 0.) {
         ++boxProduct.stats.costEvaluatedLogicalVolumes;
-        auto evaluation = EvaluateSplitBVHCosts(*bvh, boxProduct.originalAABBs, boxProduct.nDaughters,
-                                                buildContext.subdivisionConfig, evaluateDistance);
+        auto evaluation =
+            EvaluateSplitBVHCost(*bvh, boxProduct.originalAABBs, boxProduct.nDaughters, buildContext.subdivisionConfig);
         if (!evaluation.distanceAccepted) {
           ++boxProduct.stats.distanceCostRejectedLogicalVolumes;
           RejectSplitProduct(boxProduct);
           bvh = std::move(evaluation.originalBVH);
-        } else if (!evaluation.splitSafetyAccepted) {
-          ++boxProduct.stats.originalSafetyBVHLogicalVolumes;
-          boxProduct.useOriginalSafetyHierarchy = true;
-          bvh->AdoptOriginalSafetyHierarchy(*evaluation.originalBVH);
         }
       }
     } else {

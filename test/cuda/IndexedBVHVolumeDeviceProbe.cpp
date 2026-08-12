@@ -20,12 +20,9 @@ int main()
                                    {4., 1., 1.},
                                    {4., -1., -1.},
                                    {6., 1., 1.}}};
-  std::array<Corner, 4> daughters{{{-4., -1., -1.}, {0., 1., 1.}, {2., -1., -1.}, {6., 1., 1.}}};
   int const mapping[4] = {0, 0, 1, 1};
 
   IndexedBVH<float> split(31, fragments.data(), 4, mapping, 2);
-  IndexedBVH<float> original(31, daughters.data(), 2);
-  split.AdoptOriginalSafetyHierarchy(original);
 
   auto *deviceBVH = AllocateOnGpu<cuda::IndexedBVH<float>>(sizeof(IndexedBVH<float>));
   split.CopyToGpu(deviceBVH);

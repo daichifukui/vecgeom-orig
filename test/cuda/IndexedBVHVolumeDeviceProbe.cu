@@ -20,11 +20,17 @@ struct PointHook {
   VECCORE_ATT_DEVICE void operator()(BVHPointQueryContext<float> &) const { ++*calls; }
 };
 
+struct SafetyNavigator {
+  VECCORE_ATT_DEVICE static Precision CandidateSafetyToIn(int, int daughterId, Vector3D<Precision>)
+  {
+    return Precision(daughterId + 1);
+  }
+};
+
 __global__ void ValidateKernel(IndexedBVH<float> const *bvh, bool *valid)
 {
   bool result = bvh && bvh->GetRootId() == 31 && bvh->GetRootNChild() == 4 && bvh->GetRootNDaughter() == 2 &&
-                bvh->GetBoxToDaughter() && bvh->GetDaughterId(3) == 1 && bvh->UsesOriginalSafetyHierarchy() &&
-                bvh->GetDaughterAABBs() && bvh->GetSafetyAABBs() == bvh->GetDaughterAABBs();
+                bvh->GetBoxToDaughter() && bvh->GetDaughterId(3) == 1;
 
   int locatedBox = -1;
   result &= bvh->LocatePoint(Vector3D<Precision>(3., 0., 0.), LocateHook{&locatedBox});
@@ -34,9 +40,8 @@ __global__ void ValidateKernel(IndexedBVH<float> const *bvh, bool *valid)
   bvh->PointQuery<false>(Vector3D<Precision>(1., 0., 0.), PointHook{&primaryCalls});
   result &= primaryCalls == 4;
 
-  int safetyCalls = 0;
-  bvh->SafetyPointQuery<false>(Vector3D<Precision>(1., 0., 0.), PointHook{&safetyCalls});
-  result &= safetyCalls == 2;
+  const auto safety = bvh->ComputeSplitSafety<SafetyNavigator>(Vector3D<Precision>(1., 0., 0.), Precision(100.));
+  result &= safety == Precision(1.);
 
   *valid = result;
 }

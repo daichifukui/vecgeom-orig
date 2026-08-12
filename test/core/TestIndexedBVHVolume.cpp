@@ -15,6 +15,23 @@ using Corner = Vector3D<Precision>;
 constexpr int kFragments = 6;
 constexpr int kDaughters = 3;
 
+template <typename Real_t>
+struct IndexedBVHObjectLayoutContract {
+  int rootId, primitiveCount, daughterCount, nodeCount, nodeCapacity;
+  typename IndexedBVH<Real_t>::Node *nodes;
+  int *primitiveIds;
+  AABB<Real_t> *aabbs;
+  int *boxToDaughter;
+  int reservedNodeCount, reservedNodeCapacity;
+  typename IndexedBVH<Real_t>::Node *reservedNodes;
+  int *reservedPrimitiveIds;
+  AABB<Real_t> *reservedAABBs;
+};
+
+// The reserved tail prevents weak inline constructors in already-built clients from overrunning the object.
+static_assert(sizeof(IndexedBVH<float>) == sizeof(IndexedBVHObjectLayoutContract<float>));
+static_assert(sizeof(IndexedBVH<double>) == sizeof(IndexedBVHObjectLayoutContract<double>));
+
 void TestVolumeNavigationBuildPolicy()
 {
   constexpr int fineLimit    = IndexedBVH<float>::kVolumeWideLeafThreshold;
@@ -44,10 +61,18 @@ std::array<Corner, 2 * kFragments> FragmentBoxes()
            {10., 1., 1.}}};
 }
 
-std::array<Corner, 2 * kDaughters> DaughterBoxes()
-{
-  return {{{-6., -1., -1.}, {-2., 1., 1.}, {0., -1., -1.}, {4., 1., 1.}, {6., -1., -1.}, {10., 1., 1.}}};
-}
+std::array<int, kDaughters> gSafetyCalls{};
+
+struct MappedSafetyNavigator {
+  static Precision CandidateSafetyToIn(int rootId, int daughterId, Vector3D<Precision>)
+  {
+    VECGEOM_ASSERT(rootId == 23);
+    VECGEOM_ASSERT(daughterId >= 0 && daughterId < kDaughters);
+    ++gSafetyCalls[daughterId];
+    constexpr Precision safety[kDaughters] = {5., 0.5, 3.};
+    return safety[daughterId];
+  }
+};
 
 void TestMappedQueries()
 {
@@ -88,51 +113,20 @@ void TestMappedQueries()
     VECGEOM_ASSERT(hit);
 }
 
-void TestOriginalSafetyHierarchy()
+void TestMappedSafetyHierarchy()
 {
   auto fragmentBoxes            = FragmentBoxes();
-  auto daughterBoxes            = DaughterBoxes();
   int const mapping[kFragments] = {0, 0, 1, 1, 2, 2};
   IndexedBVH<float> split(23, fragmentBoxes.data(), kFragments, mapping, kDaughters);
-  IndexedBVH<float> original(23, daughterBoxes.data(), kDaughters);
 
   VECGEOM_ASSERT(split.HasDaughterMap());
   VECGEOM_ASSERT(split.GetRootNDaughter() == kDaughters);
-  VECGEOM_ASSERT(!original.HasDaughterMap());
-  VECGEOM_ASSERT(original.GetRootNDaughter() == 0);
   VECGEOM_ASSERT(split.GetAllocatedSize() == split.GetDeviceAllocatedSize());
-  VECGEOM_ASSERT(original.GetAllocatedSize() == original.GetDeviceAllocatedSize());
 
-  int primaryCalls = 0;
-  split.SafetyPointQuery<false>(Vector3D<Precision>(5., 0., 0.), [&](BVHPointQueryContext<float> &ctx) {
-    ++primaryCalls;
-    VECGEOM_ASSERT(split.GetSafetyDaughterId(ctx.primID) == mapping[ctx.primID]);
-  });
-  VECGEOM_ASSERT(primaryCalls == kFragments);
-
-  const std::size_t splitBytes    = split.GetAllocatedSize();
-  const std::size_t originalBytes = original.GetAllocatedSize();
-  split.AdoptOriginalSafetyHierarchy(original);
-
-  VECGEOM_ASSERT(split.UsesOriginalSafetyHierarchy());
-  VECGEOM_ASSERT(split.GetDaughterAABBs() != nullptr);
-  VECGEOM_ASSERT(split.GetSafetyAABBs() == split.GetDaughterAABBs());
-  VECGEOM_ASSERT(split.GetAllocatedSize() == splitBytes + originalBytes);
-  VECGEOM_ASSERT(split.GetAllocatedSize() == split.GetDeviceAllocatedSize());
-  VECGEOM_ASSERT(original.GetRootNChild() == 0);
-  VECGEOM_ASSERT(original.GetAllocatedSize() == 0);
-
-  int safetyCalls = 0;
-  split.SafetyPointQuery<false>(Vector3D<Precision>(5., 0., 0.), [&](BVHPointQueryContext<float> &ctx) {
-    ++safetyCalls;
-    VECGEOM_ASSERT(ctx.primID >= 0 && ctx.primID < kDaughters);
-    VECGEOM_ASSERT(split.GetSafetyDaughterId(ctx.primID) == ctx.primID);
-  });
-  VECGEOM_ASSERT(safetyCalls == kDaughters);
-
-  int stillPrimaryCalls = 0;
-  split.PointQuery<false>(Vector3D<Precision>(5., 0., 0.), [&](BVHPointQueryContext<float> &) { ++stillPrimaryCalls; });
-  VECGEOM_ASSERT(stillPrimaryCalls == kFragments);
+  gSafetyCalls.fill(0);
+  const auto safety = split.ComputeSplitSafety<MappedSafetyNavigator>(Vector3D<Precision>(3., 0., 0.), 100.);
+  VECGEOM_ASSERT(std::abs(safety - Precision(0.5)) < Precision(1.e-12));
+  VECGEOM_ASSERT(gSafetyCalls[1] > 0);
 
   double nodes = 0., boxTests = 0., candidates = 0.;
   split.EstimateTraversalWork(nodes, boxTests, candidates);
@@ -160,7 +154,7 @@ int main()
 {
   TestVolumeNavigationBuildPolicy();
   TestMappedQueries();
-  TestOriginalSafetyHierarchy();
+  TestMappedSafetyHierarchy();
   TestMappedInputValidation();
   std::cout << "TestIndexedBVHVolume passed\n";
   return 0;

@@ -22,7 +22,7 @@ inline constexpr int kMaximumAABBSubdivisionM = 1024;
 /// Build/navigation trade-off used by automatic daughter-AABB subdivision.
 enum class AABBSubdivisionMode {
   kOff,        ///< Never split; use one AABB per daughter.
-  kFast,       ///< Bounded clipped-extent search for production-style build cost.
+  kFast,       ///< Bounded clipped-extent search with low build cost.
   kBalanced,   ///< Moderate build/memory cost for stronger pruning.
   kNavigation, ///< Higher build/memory cost, optimized for navigation speed.
 };
@@ -40,7 +40,7 @@ struct AABBSubdividerConfig {
   /// Hard upper limit on M in navigation mode.
   int autoMaxM = 20;
 
-  /// Maximum M in fast mode. This keeps production-style build cost bounded.
+  /// Maximum M in fast mode. This keeps build cost bounded.
   int fastMaxM = 4;
 
   /// Maximum M in balanced mode.
@@ -98,22 +98,6 @@ struct AABBSubdividerConfig {
 
   /// Relative cost assigned to one daughter solid distance call by the post-build gate.
   Precision solidCost = Precision(5.0);
-
-  /// Minimum reduction required to use split boxes for Safety; negative always uses them.
-  ///
-  /// This independent choice is applied after the ray-oriented whole-mother
-  /// BVH cost gate. When the split hierarchy does not reach the threshold, the
-  /// split remains active for Distance and Safety uses an original-AABB BVH.
-  Precision minSafetyCostReduction = Precision(0.0);
-
-  /// Relative cost assigned to visiting one BVH node during a Safety query.
-  Precision safetyNodeCost = Precision(1.0);
-
-  /// Relative cost assigned to testing one primitive AABB during a Safety query.
-  Precision safetyBoxCost = Precision(1.0);
-
-  /// Relative cost assigned to one daughter solid SafetyToIn call.
-  Precision safetySolidCost = Precision(1.0);
 
   /// Maximum mother daughter count eligible for subdivision in fast mode.
   ///

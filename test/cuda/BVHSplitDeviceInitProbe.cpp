@@ -30,7 +30,6 @@ int main()
   config.mode                     = AABBSubdivisionMode::kBalanced;
   config.balancedMaxM             = 4;
   config.balancedMinCostReduction = -1.;
-  config.minSafetyCostReduction   = 1.;
   BVHManager::SetAABBSubdivisionConfig(config);
   BVHManager::SetBuildThreadCount(1);
 
@@ -42,16 +41,14 @@ int main()
 
   auto const *hostBVH  = BVHManager::GetBVH(world.id());
   int const nDaughters = world.GetDaughters().size();
-  if (!hostBVH || hostBVH->GetRootNChild() <= nDaughters || !hostBVH->HasDaughterMap() ||
-      !hostBVH->UsesOriginalSafetyHierarchy() || !hostBVH->GetDaughterAABBs()) {
+  if (!hostBVH || hostBVH->GetRootNChild() <= nDaughters || !hostBVH->HasDaughterMap()) {
     std::cerr << "host split BVH was not constructed\n";
     return EXIT_FAILURE;
   }
 #ifdef VECGEOM_NAVIGATION_LEGACY_BVH
   auto const *hostLegacyBVH = BVHManager::GetLegacyBVH(world.id());
   if (!hostLegacyBVH || hostLegacyBVH->GetRootNChild() != hostBVH->GetRootNChild() ||
-      !hostLegacyBVH->GetBoxToDaughter() || !hostLegacyBVH->UsesOriginalSafetyHierarchy() ||
-      !hostLegacyBVH->GetDaughterAABBs()) {
+      !hostLegacyBVH->GetBoxToDaughter() || hostLegacyBVH->UsesOriginalSafetyHierarchy()) {
     std::cerr << "matching legacy split BVH was not constructed\n";
     return EXIT_FAILURE;
   }

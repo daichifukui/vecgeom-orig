@@ -100,7 +100,6 @@ struct IndexedBVHNode {
  * consecutive slots in `fPrimId`, starting at `first`. Each slot gives the box
  * id used to access `fAABBs`. `fBoxToDaughter` is optional and allows several
  * boxes to map to one item.
- * An optional second node/index/AABB set can be used for Safety queries.
  *
  * The host builder tests sweep-SAH splits on all axes. It keeps a leaf when the
  * split cost is not lower, unless the leaf cap forces a longest-axis median
@@ -276,14 +275,10 @@ public:
     int nPrim{0};
     int nDaughter{0};
     int nNodes{0};
-    int daughterNNodes{0};
     std::size_t nodesOffset{0};
     std::size_t primIdOffset{0};
     std::size_t aabbsOffset{0};
     std::size_t boxToDaughterOffset{0};
-    std::size_t daughterNodesOffset{0};
-    std::size_t daughterPrimIdOffset{0};
-    std::size_t daughterAABBsOffset{0};
   };
   static_assert(std::is_trivially_copyable<DeviceImageLayout>::value,
                 "IndexedBVH device-image layout must remain byte-copyable");
@@ -317,19 +312,12 @@ public:
    * @param primId Primary primitive-id permutation.
    * @param aabbs Primary primitive AABBs.
    * @param boxToDaughter Optional primitive-box to item map.
-   * @param daughterNNodes Number of nodes in the optional Safety hierarchy.
-   * @param daughterNodes Optional original-item Safety node array.
-   * @param daughterPrimId Optional original-item primitive permutation.
-   * @param daughterAABBs Optional original-item AABBs.
    */
   VECCORE_ATT_HOST_DEVICE
   IndexedBVH(int rootId, int nPrim, int nDaughter, int nNodes, Node *nodes, int *primId, AABB<Real_t> *aabbs,
-             int *boxToDaughter, int daughterNNodes = 0, Node *daughterNodes = nullptr, int *daughterPrimId = nullptr,
-             AABB<Real_t> *daughterAABBs = nullptr)
+             int *boxToDaughter)
       : fRootId(rootId), fNPrim(nPrim), fNDaughter(nDaughter), fNNodes(nNodes), fNodeCapacity(nNodes), fNodes(nodes),
-        fPrimId(primId), fAABBs(aabbs), fBoxToDaughter(boxToDaughter), fDaughterNNodes(daughterNNodes),
-        fDaughterNodeCapacity(daughterNNodes), fDaughterNodes(daughterNodes), fDaughterPrimId(daughterPrimId),
-        fDaughterAABBs(daughterAABBs)
+        fPrimId(primId), fAABBs(aabbs), fBoxToDaughter(boxToDaughter)
   {
   }
 
@@ -356,15 +344,9 @@ public:
     auto *aabbs  = reinterpret_cast<AABB<Real_t> *>(arena + layout.aabbsOffset);
     auto *boxToDaughter =
         layout.boxToDaughterOffset ? reinterpret_cast<int *>(arena + layout.boxToDaughterOffset) : nullptr;
-    auto *daughterNodes =
-        layout.daughterNodesOffset ? reinterpret_cast<Node *>(arena + layout.daughterNodesOffset) : nullptr;
-    auto *daughterPrimId =
-        layout.daughterPrimIdOffset ? reinterpret_cast<int *>(arena + layout.daughterPrimIdOffset) : nullptr;
-    auto *daughterAABBs =
-        layout.daughterAABBsOffset ? reinterpret_cast<AABB<Real_t> *>(arena + layout.daughterAABBsOffset) : nullptr;
 
     new (bvh) IndexedBVH<Real_t>(layout.rootId, layout.nPrim, layout.nDaughter, layout.nNodes, nodes, primId, aabbs,
-                                 boxToDaughter, layout.daughterNNodes, daughterNodes, daughterPrimId, daughterAABBs);
+                                 boxToDaughter);
   }
 #endif
 
@@ -392,8 +374,8 @@ public:
    * @param addr Device address reserved for the `cuda::IndexedBVH` object.
    * @return Device pointer referring to the object constructed at @p addr.
    *
-   * All active arrays share one packed allocation. Mapped and original-Safety
-   * arrays are present only when needed. No `LogicalVolume` lookup is required.
+   * All active arrays share one packed allocation. The mapped-item array is
+   * present only when needed. No `LogicalVolume` lookup is required.
    */
   DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
@@ -418,20 +400,6 @@ public:
   VECCORE_ATT_HOST_DEVICE bool HasDaughterMap() const { return fBoxToDaughter != nullptr; }
   /// Resolve a primitive-box id to its mapped item id, or return it unchanged.
   VECCORE_ATT_HOST_DEVICE int GetDaughterId(int boxId) const { return fBoxToDaughter ? fBoxToDaughter[boxId] : boxId; }
-  /// Whether Safety uses an adopted hierarchy over original item AABBs.
-  VECCORE_ATT_HOST_DEVICE bool UsesOriginalSafetyHierarchy() const { return fDaughterNodes != nullptr; }
-  /// Original item AABBs used by the optional Safety hierarchy.
-  VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetDaughterAABBs() const { return fDaughterAABBs; }
-  /// AABBs belonging to the hierarchy currently selected for Safety.
-  VECCORE_ATT_HOST_DEVICE const AABB<Real_t> *GetSafetyAABBs() const
-  {
-    return fDaughterAABBs ? fDaughterAABBs : fAABBs;
-  }
-  /// Resolve a Safety primitive id to its original item id.
-  VECCORE_ATT_HOST_DEVICE int GetSafetyDaughterId(int boxId) const
-  {
-    return fDaughterNodes ? boxId : GetDaughterId(boxId);
-  }
 
   /** @return Bytes owned by the active host arrays, excluding the object itself. */
   std::size_t GetAllocatedSize() const
@@ -439,10 +407,6 @@ public:
     std::size_t size = static_cast<std::size_t>(fNodeCapacity) * sizeof(Node) +
                        static_cast<std::size_t>(fNPrim) * (sizeof(int) + sizeof(AABB<Real_t>));
     if (fBoxToDaughter) size += static_cast<std::size_t>(fNPrim) * sizeof(int);
-    if (fDaughterNodes) {
-      size += static_cast<std::size_t>(fDaughterNodeCapacity) * sizeof(Node) +
-              static_cast<std::size_t>(fNDaughter) * (sizeof(int) + sizeof(AABB<Real_t>));
-    }
     return size;
   }
 
@@ -452,47 +416,12 @@ public:
     std::size_t size = static_cast<std::size_t>(fNNodes) * sizeof(Node) +
                        static_cast<std::size_t>(fNPrim) * (sizeof(int) + sizeof(AABB<Real_t>));
     if (fBoxToDaughter) size += static_cast<std::size_t>(fNPrim) * sizeof(int);
-    if (fDaughterNodes) {
-      size += static_cast<std::size_t>(fDaughterNNodes) * sizeof(Node) +
-              static_cast<std::size_t>(fNDaughter) * (sizeof(int) + sizeof(AABB<Real_t>));
-    }
     return size;
-  }
-
-  /**
-   * @brief Adopt an identity-mapped hierarchy for original-item Safety queries.
-   *
-   * The primary hierarchy remains unchanged. Node, index, and AABB ownership
-   * moves from @p source to the optional Safety arrays.
-   *
-   * @param source Matching identity-mapped hierarchy over exactly
-   *               `GetRootNDaughter()` original items.
-   */
-  VECCORE_ATT_HOST
-  void AdoptOriginalSafetyHierarchy(IndexedBVH<Real_t> &source)
-  {
-    VECGEOM_VALIDATE(fBoxToDaughter && !fDaughterNodes && fNDaughter > 0,
-                     << "Original Safety hierarchy requires a mapped IndexedBVH!");
-    VECGEOM_VALIDATE(
-        source.fRootId == fRootId && source.fNPrim == fNDaughter && !source.fBoxToDaughter && !source.fDaughterNodes,
-        << "Original Safety hierarchy does not match the mapped IndexedBVH items!");
-
-    fDaughterNNodes       = source.fNNodes;
-    fDaughterNodeCapacity = source.fNodeCapacity;
-    fDaughterNodes        = source.fNodes;
-    fDaughterPrimId       = source.fPrimId;
-    fDaughterAABBs        = source.fAABBs;
-    source.fNPrim         = 0;
-    source.fNNodes        = 0;
-    source.fNodeCapacity  = 0;
-    source.fNodes         = nullptr;
-    source.fPrimId        = nullptr;
-    source.fAABBs         = nullptr;
   }
 
   ~IndexedBVH() { Clear(); }
 
-  /** Release every host-owned primary, mapping, and Safety array. */
+  /** Release every host-owned node, primitive, AABB, and mapping array. */
   VECCORE_ATT_HOST
   void Clear()
   {
@@ -505,12 +434,14 @@ public:
     fAABBs = nullptr;
     delete[] fBoxToDaughter;
     fBoxToDaughter = nullptr;
-    delete[] fDaughterNodes;
-    fDaughterNodes = nullptr;
-    delete[] fDaughterPrimId;
-    fDaughterPrimId = nullptr;
-    delete[] fDaughterAABBs;
-    fDaughterAABBs = nullptr;
+    delete[] fReservedSafetyNodes;
+    fReservedSafetyNodes = nullptr;
+    delete[] fReservedSafetyPrimId;
+    fReservedSafetyPrimId = nullptr;
+    delete[] fReservedSafetyAABBs;
+    fReservedSafetyAABBs        = nullptr;
+    fReservedSafetyNNodes       = 0;
+    fReservedSafetyNodeCapacity = 0;
 #endif
   }
 
@@ -860,14 +791,11 @@ public:
                                                   Precision limit            = InfinityLength<Precision>(),
                                                   Precision min_valid_safety = -InfinityLength<Precision>()) const
   {
-    return ComputeSafetyImpl<Navigator>(fNodes, fPrimId, fAABBs, true, localpoint, safety, limit, min_valid_safety);
+    return ComputeSafetyImpl<Navigator, true>(localpoint, safety, limit, min_valid_safety);
   }
 
   /**
-   * @brief Reduce Safety for mapped daughters using the selected hierarchy.
-   *
-   * Uses the optional Safety hierarchy when present. Otherwise it uses the
-   * primary hierarchy and maps each primitive box to its item.
+   * @brief Reduce Safety for mapped daughters using the split-box hierarchy.
    *
    * @tparam Navigator Static adapter providing daughter Safety callbacks.
    * @param localpoint Point in mother-local coordinates.
@@ -881,11 +809,7 @@ public:
                                                        Precision limit            = InfinityLength<Precision>(),
                                                        Precision min_valid_safety = -InfinityLength<Precision>()) const
   {
-    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
-    return ComputeSafetyImpl<Navigator>(useDaughterHierarchy ? fDaughterNodes : fNodes,
-                                        useDaughterHierarchy ? fDaughterPrimId : fPrimId,
-                                        useDaughterHierarchy ? fDaughterAABBs : fAABBs, useDaughterHierarchy,
-                                        localpoint, safety, limit, min_valid_safety);
+    return ComputeSafetyImpl<Navigator, false>(localpoint, safety, limit, min_valid_safety);
   }
 
   /** Run `ComputeSplitSafety()` while collecting traversal-work diagnostics. */
@@ -897,11 +821,6 @@ public:
                                                            long &limit_shortcuts, long &candidate_calls,
                                                            long &cut_nodes) const
   {
-    const bool useDaughterHierarchy = fDaughterNodes != nullptr;
-    const Node *nodes               = useDaughterHierarchy ? fDaughterNodes : fNodes;
-    const int *primId               = useDaughterHierarchy ? fDaughterPrimId : fPrimId;
-    const AABB<Real_t> *aabbs       = useDaughterHierarchy ? fDaughterAABBs : fAABBs;
-
     unsigned int stack[kTraversalStackSize], *ptr = &stack[1];
     stack[0] = 0;
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
@@ -910,18 +829,18 @@ public:
     do {
       const unsigned int id = *--ptr;
       ++visited_nodes;
-      if (static_cast<Precision>(ConservativeSafetySqr(nodes[id], point)) > safety * safety) {
+      if (static_cast<Precision>(ConservativeSafetySqr(fNodes[id], point)) > safety * safety) {
         ++cut_nodes;
         continue;
       }
 
-      if (nodes[id].IsLeaf()) {
+      if (fNodes[id].IsLeaf()) {
         ++visited_leaves;
-        for (int i = 0; i < nodes[id].count; ++i) {
+        for (int i = 0; i < fNodes[id].count; ++i) {
           ++primitive_box_tests;
-          const int boxId       = primId[nodes[id].first + i];
-          const int prim        = useDaughterHierarchy ? boxId : GetDaughterId(boxId);
-          const auto safetyLeaf = aabbs[boxId].Safety(localpoint);
+          const int boxId       = fPrimId[fNodes[id].first + i];
+          const int prim        = GetDaughterId(boxId);
+          const auto safetyLeaf = fAABBs[boxId].Safety(localpoint);
           if (safetyLeaf >= safety) continue;
           ++relevant_boxes;
           if (safetyLeaf > limit) {
@@ -934,10 +853,10 @@ public:
           if (dist > min_valid_safety && dist < safety) safety = dist;
         }
       } else {
-        const unsigned int childL = nodes[id].first;
+        const unsigned int childL = fNodes[id].first;
         const unsigned int childR = childL + 1;
-        const Real_t safetySqrL   = ConservativeSafetySqr(nodes[childL], point);
-        const Real_t safetySqrR   = ConservativeSafetySqr(nodes[childR], point);
+        const Real_t safetySqrL   = ConservativeSafetySqr(fNodes[childL], point);
+        const Real_t safetySqrR   = ConservativeSafetySqr(fNodes[childR], point);
         const Precision limitSqr  = safety * safety;
         const bool traverseL      = static_cast<Precision>(safetySqrL) < limitSqr;
         const bool traverseR      = static_cast<Precision>(safetySqrR) < limitSqr;
@@ -1006,21 +925,6 @@ public:
   }
 
   /**
-   * @brief Run `PointQuery()` over the hierarchy selected for mapped-item Safety.
-   * @details The callback receives original item ids when an adopted Safety
-   * hierarchy is active, otherwise primary primitive-box ids.
-   */
-  template <bool return_top_estimate, typename leaf_function>
-  VECCORE_ATT_HOST_DEVICE Precision SafetyPointQuery(Vector3D<Precision> localpoint, leaf_function &&primitive_hook,
-                                                     Precision limit_sq = InfinityLength<Precision>()) const
-  {
-    const Node *nodes = fDaughterNodes ? fDaughterNodes : fNodes;
-    const int *primId = fDaughterPrimId ? fDaughterPrimId : fPrimId;
-    return PointQueryImpl<return_top_estimate>(nodes, primId, localpoint, std::forward<leaf_function>(primitive_hook),
-                                               limit_sq);
-  }
-
-  /**
    * @brief Estimate isotropic ray work using surface-area probabilities.
    * @param[out] nodeVisits Estimated internal and leaf node visits.
    * @param[out] primitiveBoxTests Estimated primitive AABB tests.
@@ -1056,10 +960,9 @@ public:
   }
 
   /**
-   * @brief Estimate point-Safety work for the selected Safety hierarchy.
+   * @brief Estimate point-Safety work for the primary hierarchy.
    * @details Node visits use boundary-biased surface-area ratios; leaf and
-   * candidate work use occupied-volume ratios. The builder uses this estimate
-   * only to choose between split and original-AABB Safety hierarchies.
+   * candidate work use occupied-volume ratios.
    * @param[out] nodeVisits Estimated node visits.
    * @param[out] primitiveBoxTests Estimated primitive AABB tests.
    * @param[out] candidateCalls Estimated exact item callbacks.
@@ -1067,17 +970,14 @@ public:
   VECCORE_ATT_HOST void EstimateSafetyWork(double &nodeVisits, double &primitiveBoxTests, double &candidateCalls) const
   {
     nodeVisits = primitiveBoxTests = candidateCalls = 0.;
-    const Node *nodes                               = fDaughterNodes ? fDaughterNodes : fNodes;
-    const int *primId                               = fDaughterPrimId ? fDaughterPrimId : fPrimId;
-    const AABB<Real_t> *aabbs                       = fDaughterAABBs ? fDaughterAABBs : fAABBs;
-    if (!nodes || !primId || !aabbs) return;
+    if (!fNodes || !fPrimId || !fAABBs) return;
 
     const auto volume = [](AABB<Real_t> const &box) {
       const auto extent = box.Size();
       return static_cast<double>(extent[0]) * static_cast<double>(extent[1]) * static_cast<double>(extent[2]);
     };
-    const double rootArea   = static_cast<double>(nodes[0].Bounds().SurfaceArea());
-    const double rootVolume = volume(nodes[0].Bounds());
+    const double rootArea   = static_cast<double>(fNodes[0].Bounds().SurfaceArea());
+    const double rootVolume = volume(fNodes[0].Bounds());
     if (!(rootArea > 0.) || !(rootVolume > 0.)) return;
 
     unsigned int stack[kTraversalStackSize];
@@ -1085,36 +985,38 @@ public:
     stack[0] = 0;
     while (sp > 0) {
       const unsigned int id = stack[--sp];
-      nodeVisits += id == 0 ? 1. : static_cast<double>(nodes[id].Bounds().SurfaceArea()) / rootArea;
-      if (nodes[id].IsLeaf()) {
-        const double occupancy = id == 0 ? 1. : volume(nodes[id].Bounds()) / rootVolume;
-        primitiveBoxTests += occupancy * nodes[id].count;
-        for (int child = 0; child < nodes[id].count; ++child) {
-          const int boxId = primId[nodes[id].first + child];
-          candidateCalls += volume(aabbs[boxId]) / rootVolume;
+      nodeVisits += id == 0 ? 1. : static_cast<double>(fNodes[id].Bounds().SurfaceArea()) / rootArea;
+      if (fNodes[id].IsLeaf()) {
+        const double occupancy = id == 0 ? 1. : volume(fNodes[id].Bounds()) / rootVolume;
+        primitiveBoxTests += occupancy * fNodes[id].count;
+        for (int child = 0; child < fNodes[id].count; ++child) {
+          const int boxId = fPrimId[fNodes[id].first + child];
+          candidateCalls += volume(fAABBs[boxId]) / rootVolume;
         }
       } else {
-        stack[sp++] = nodes[id].first;
-        stack[sp++] = nodes[id].first + 1;
+        stack[sp++] = fNodes[id].first;
+        stack[sp++] = fNodes[id].first + 1;
       }
     }
   }
 
 private:
-  int fRootId{0};                        ///< Opaque owner id forwarded to query callbacks.
-  int fNPrim{0};                         ///< Number of primitive boxes in the primary hierarchy.
-  int fNDaughter{0};                     ///< Number of mapped items; zero means identity mapping.
-  int fNNodes{0};                        ///< Live nodes in the primary hierarchy.
-  int fNodeCapacity{0};                  ///< Host allocation capacity; compacted to `fNNodes` after build.
-  Node *fNodes{nullptr};                 ///< Flat primary hierarchy.
-  int *fPrimId{nullptr};                 ///< Leaf-slot to primitive-box id permutation.
-  AABB<Real_t> *fAABBs{nullptr};         ///< Primary AABBs indexed by primitive-box id.
-  int *fBoxToDaughter{nullptr};          ///< Optional primitive-box id to mapped-item id.
-  int fDaughterNNodes{0};                ///< Live nodes in the optional original-item Safety hierarchy.
-  int fDaughterNodeCapacity{0};          ///< Host capacity of the optional Safety node array.
-  Node *fDaughterNodes{nullptr};         ///< Optional original-item Safety hierarchy.
-  int *fDaughterPrimId{nullptr};         ///< Optional Safety leaf-slot to original-item permutation.
-  AABB<Real_t> *fDaughterAABBs{nullptr}; ///< Optional original-item AABBs for Safety.
+  int fRootId{0};                ///< Opaque owner id forwarded to query callbacks.
+  int fNPrim{0};                 ///< Number of primitive boxes in the primary hierarchy.
+  int fNDaughter{0};             ///< Number of mapped items; zero means identity mapping.
+  int fNNodes{0};                ///< Live nodes in the primary hierarchy.
+  int fNodeCapacity{0};          ///< Host allocation capacity; compacted to `fNNodes` after build.
+  Node *fNodes{nullptr};         ///< Flat primary hierarchy.
+  int *fPrimId{nullptr};         ///< Leaf-slot to primitive-box id permutation.
+  AABB<Real_t> *fAABBs{nullptr}; ///< Primary AABBs indexed by primitive-box id.
+  int *fBoxToDaughter{nullptr};  ///< Optional primitive-box id to mapped-item id.
+
+  // ABI-reserved tail matching the published object layout. Construction and queries leave it zero/null.
+  int fReservedSafetyNNodes{0};
+  int fReservedSafetyNodeCapacity{0};
+  Node *fReservedSafetyNodes{nullptr};
+  int *fReservedSafetyPrimId{nullptr};
+  AABB<Real_t> *fReservedSafetyAABBs{nullptr};
 
   /// Downward relative bias applied to squared AABB Safety in hierarchy precision.
   static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
@@ -1205,23 +1107,21 @@ private:
    * CPU queries with at most eight boxes scan them after one root test. CUDA
    * and larger CPU queries traverse near-first.
    */
-  template <typename Navigator>
-  VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyImpl(const Node *nodes, const int *primId, const AABB<Real_t> *aabbs,
-                                                      bool identityMapping, Vector3D<Precision> const &localpoint,
-                                                      Precision safety, Precision limit, Precision minValidSafety) const
+  template <typename Navigator, bool identityMapping>
+  VECCORE_ATT_HOST_DEVICE Precision ComputeSafetyImpl(Vector3D<Precision> const &localpoint, Precision safety,
+                                                      Precision limit, Precision minValidSafety) const
   {
     const Vector3D<Real_t> point(static_cast<Real_t>(localpoint[0]), static_cast<Real_t>(localpoint[1]),
                                  static_cast<Real_t>(localpoint[2]));
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
     // For up to eight boxes, one root test plus a linear scan is cheaper on CPU.
     // CUDA keeps tree traversal; candidate predicates are identical.
-    const int primitiveCount = nodes == fDaughterNodes ? fNDaughter : fNPrim;
-    if (primitiveCount <= kVolumeWideLeafThreshold) {
-      if (static_cast<Precision>(ConservativeSafetySqr(nodes[0], point)) > safety * safety) return safety;
-      for (int index = 0; index < primitiveCount; ++index) {
-        const int boxId            = primId[index];
+    if (fNPrim <= kVolumeWideLeafThreshold) {
+      if (static_cast<Precision>(ConservativeSafetySqr(fNodes[0], point)) > safety * safety) return safety;
+      for (int index = 0; index < fNPrim; ++index) {
+        const int boxId            = fPrimId[index];
         const int prim             = identityMapping ? boxId : GetDaughterId(boxId);
-        const Precision safetyLeaf = aabbs[boxId].Safety(localpoint);
+        const Precision safetyLeaf = fAABBs[boxId].Safety(localpoint);
         if (safetyLeaf >= safety) continue;
         if (safetyLeaf > limit) {
           safety = safetyLeaf;
@@ -1239,13 +1139,13 @@ private:
 
     do {
       const unsigned int id = *--ptr;
-      if (static_cast<Precision>(ConservativeSafetySqr(nodes[id], point)) > safety * safety) continue;
+      if (static_cast<Precision>(ConservativeSafetySqr(fNodes[id], point)) > safety * safety) continue;
 
-      if (nodes[id].IsLeaf()) {
-        for (int i = 0; i < nodes[id].count; ++i) {
-          const int boxId            = primId[nodes[id].first + i];
+      if (fNodes[id].IsLeaf()) {
+        for (int i = 0; i < fNodes[id].count; ++i) {
+          const int boxId            = fPrimId[fNodes[id].first + i];
           const int prim             = identityMapping ? boxId : GetDaughterId(boxId);
-          const Precision safetyLeaf = aabbs[boxId].Safety(localpoint);
+          const Precision safetyLeaf = fAABBs[boxId].Safety(localpoint);
           if (safetyLeaf >= safety) continue;
           if (safetyLeaf > limit) {
             safety = safetyLeaf;
@@ -1255,10 +1155,10 @@ private:
           if (dist > minValidSafety && dist < safety) safety = dist;
         }
       } else {
-        const unsigned int childL = nodes[id].first;
+        const unsigned int childL = fNodes[id].first;
         const unsigned int childR = childL + 1;
-        const Real_t safetySqrL   = ConservativeSafetySqr(nodes[childL], point);
-        const Real_t safetySqrR   = ConservativeSafetySqr(nodes[childR], point);
+        const Real_t safetySqrL   = ConservativeSafetySqr(fNodes[childL], point);
+        const Real_t safetySqrR   = ConservativeSafetySqr(fNodes[childR], point);
         const Precision limitSqr  = safety * safety;
         const bool traverseL      = static_cast<Precision>(safetySqrL) < limitSqr;
         const bool traverseR      = static_cast<Precision>(safetySqrR) < limitSqr;

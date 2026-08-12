@@ -58,12 +58,6 @@ typename IndexedBVH<Real_t>::DeviceImageLayout IndexedBVH<Real_t>::MakeDeviceIma
   layout.primIdOffset        = ReserveDeviceArray<int>(nextOffset, fNPrim);
   layout.aabbsOffset         = ReserveDeviceArray<AABB<Real_t>>(nextOffset, fNPrim);
   layout.boxToDaughterOffset = fBoxToDaughter ? ReserveDeviceArray<int>(nextOffset, fNPrim) : 0;
-  layout.daughterNNodes      = fDaughterNNodes;
-  layout.daughterNodesOffset = ReserveDeviceArray<Node>(nextOffset, fDaughterNNodes);
-  if (fDaughterNodes) {
-    layout.daughterPrimIdOffset = ReserveDeviceArray<int>(nextOffset, fNDaughter);
-    layout.daughterAABBsOffset  = ReserveDeviceArray<AABB<Real_t>>(nextOffset, fNDaughter);
-  }
   return layout;
 }
 
@@ -73,15 +67,12 @@ void IndexedBVH<Real_t>::PackDeviceImage(char *arena, std::size_t arenaSize, std
 {
   assert(arena != nullptr && objectOffset + sizeof(layout) <= arenaSize);
   assert(layout.rootId == fRootId && layout.nPrim == fNPrim && layout.nDaughter == fNDaughter &&
-         layout.nNodes == fNNodes && layout.daughterNNodes == fDaughterNNodes);
+         layout.nNodes == fNNodes);
   std::memcpy(arena + objectOffset, &layout, sizeof(layout));
   PackDeviceArray(arena, arenaSize, layout.nodesOffset, fNodes, fNNodes);
   PackDeviceArray(arena, arenaSize, layout.primIdOffset, fPrimId, fNPrim);
   PackDeviceArray(arena, arenaSize, layout.aabbsOffset, fAABBs, fNPrim);
   PackDeviceArray(arena, arenaSize, layout.boxToDaughterOffset, fBoxToDaughter, fBoxToDaughter ? fNPrim : 0);
-  PackDeviceArray(arena, arenaSize, layout.daughterNodesOffset, fDaughterNodes, fDaughterNNodes);
-  PackDeviceArray(arena, arenaSize, layout.daughterPrimIdOffset, fDaughterPrimId, fDaughterNodes ? fNDaughter : 0);
-  PackDeviceArray(arena, arenaSize, layout.daughterAABBsOffset, fDaughterAABBs, fDaughterNodes ? fNDaughter : 0);
 }
 
 template <typename Real_t>

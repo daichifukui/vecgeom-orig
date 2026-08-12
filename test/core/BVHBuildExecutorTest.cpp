@@ -200,12 +200,6 @@ BVHSnapshot SnapshotBVH(IndexedBVH<Real_t> const &bvh)
     snapshot.aabbMin.emplace_back(bvh.GetAABBs()[i].Min());
     snapshot.aabbMax.emplace_back(bvh.GetAABBs()[i].Max());
   }
-  if (bvh.GetDaughterAABBs()) {
-    for (int i = 0; i < snapshot.rootNDaughter; ++i) {
-      snapshot.daughterAABBMin.emplace_back(bvh.GetDaughterAABBs()[i].Min());
-      snapshot.daughterAABBMax.emplace_back(bvh.GetDaughterAABBs()[i].Max());
-    }
-  }
   return snapshot;
 }
 
@@ -241,8 +235,8 @@ void AssertEquivalentInputs(BVH<Real_t> const &legacy, IndexedBVH<Real_t> const 
   VECGEOM_ASSERT(indexed.GetRootNChild() == legacy.GetRootNChild());
   VECGEOM_ASSERT(indexed.GetRootNDaughter() == legacy.GetRootNDaughter());
   VECGEOM_ASSERT(indexed.HasDaughterMap() == (legacy.GetBoxToDaughter() != nullptr));
-  VECGEOM_ASSERT(indexed.UsesOriginalSafetyHierarchy() == legacy.UsesOriginalSafetyHierarchy());
-  VECGEOM_ASSERT((indexed.GetDaughterAABBs() != nullptr) == (legacy.GetDaughterAABBs() != nullptr));
+  VECGEOM_ASSERT(!legacy.UsesOriginalSafetyHierarchy());
+  VECGEOM_ASSERT(legacy.GetDaughterAABBs() == nullptr);
   VECGEOM_ASSERT(indexed.GetDeviceAllocatedSize() <= indexed.GetAllocatedSize());
 
   for (int boxId = 0; boxId < legacy.GetRootNChild(); ++boxId) {
@@ -251,16 +245,6 @@ void AssertEquivalentInputs(BVH<Real_t> const &legacy, IndexedBVH<Real_t> const 
                                Vector3D<Precision>(legacy.GetAABBs()[boxId].Min())));
     VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetAABBs()[boxId].Max()),
                                Vector3D<Precision>(legacy.GetAABBs()[boxId].Max())));
-  }
-
-  if (legacy.GetDaughterAABBs()) {
-    for (int daughterId = 0; daughterId < legacy.GetRootNDaughter(); ++daughterId) {
-      VECGEOM_ASSERT(indexed.GetSafetyDaughterId(daughterId) == daughterId);
-      VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetDaughterAABBs()[daughterId].Min()),
-                                 Vector3D<Precision>(legacy.GetDaughterAABBs()[daughterId].Min())));
-      VECGEOM_ASSERT(CloseVector(Vector3D<Precision>(indexed.GetDaughterAABBs()[daughterId].Max()),
-                                 Vector3D<Precision>(legacy.GetDaughterAABBs()[daughterId].Max())));
-    }
   }
 }
 
@@ -482,8 +466,7 @@ void TestConstructionFailurePreservesPublishedBVH()
 
 // Build the same split-capable geometry twice: once with forced serial
 // scheduling and once through a chunking executor. The accepted split boxes,
-// box-to-daughter map, optional original-Safety hierarchy, and final BVH node
-// arrays must be identical.
+// box-to-daughter map and final BVH node arrays must be identical.
 void TestSplitBuildDeterminism()
 {
   GeoManager::Instance().Clear();
@@ -504,7 +487,6 @@ void TestSplitBuildDeterminism()
   splitConfig.mode                     = AABBSubdivisionMode::kBalanced;
   splitConfig.balancedMaxM             = 4;
   splitConfig.balancedMinCostReduction = -1.;
-  splitConfig.minSafetyCostReduction   = -1.;
   BVHManager::SetAABBSubdivisionConfig(splitConfig);
   BVHManager::SetBuildThreadCount(1);
   auto *worldPlaced = world.Place();
@@ -587,7 +569,6 @@ void TestPostBuildCostGate()
   VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 1);
   VECGEOM_ASSERT(stats.costRejectedLogicalVolumes == 1);
   VECGEOM_ASSERT(stats.distanceCostRejectedLogicalVolumes == 1);
-  VECGEOM_ASSERT(stats.originalSafetyBVHLogicalVolumes == 0);
   VECGEOM_ASSERT(stats.costRejectedSplits == world.GetDaughters().size());
   VECGEOM_ASSERT(stats.acceptedSplits == 0);
   VECGEOM_ASSERT(stats.finalBoxes == stats.originalBoxes);
@@ -597,41 +578,19 @@ void TestPostBuildCostGate()
 #endif
 
   config.balancedMinCostReduction = -1.;
-  config.minSafetyCostReduction   = 1.;
   BVHManager::SetAABBSubdivisionConfig(config);
   BVHManager::Init();
   stats = BVHManager::GetBuildStatistics();
-  VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 1);
+  VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 0);
   VECGEOM_ASSERT(stats.costRejectedLogicalVolumes == 0);
   VECGEOM_ASSERT(stats.distanceCostRejectedLogicalVolumes == 0);
-  VECGEOM_ASSERT(stats.originalSafetyBVHLogicalVolumes == 1);
   VECGEOM_ASSERT(stats.acceptedSplits == world.GetDaughters().size());
   VECGEOM_ASSERT(stats.finalBoxes > stats.originalBoxes);
-  auto const *originalSafetyBVH = BVHManager::GetBVH(world.id());
-  VECGEOM_ASSERT(originalSafetyBVH->GetRootNChild() > static_cast<int>(world.GetDaughters().size()));
-  VECGEOM_ASSERT(originalSafetyBVH->UsesOriginalSafetyHierarchy());
-  VECGEOM_ASSERT(originalSafetyBVH->GetDaughterAABBs() != nullptr);
-#ifdef VECGEOM_NAVIGATION_LEGACY_BVH
-  AssertManagerInputsEquivalent(world);
-#endif
-  auto const originalSafetyBytes = originalSafetyBVH->GetAllocatedSize();
-
-  config.minSafetyCostReduction = -1.;
-  BVHManager::SetAABBSubdivisionConfig(config);
-  BVHManager::Init();
-  stats = BVHManager::GetBuildStatistics();
-  VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 1);
-  VECGEOM_ASSERT(stats.costRejectedLogicalVolumes == 0);
-  VECGEOM_ASSERT(stats.originalSafetyBVHLogicalVolumes == 0);
-  VECGEOM_ASSERT(stats.acceptedSplits == world.GetDaughters().size());
   auto const *splitSafetyBVH = BVHManager::GetBVH(world.id());
   VECGEOM_ASSERT(splitSafetyBVH->GetRootNChild() > static_cast<int>(world.GetDaughters().size()));
-  VECGEOM_ASSERT(!splitSafetyBVH->UsesOriginalSafetyHierarchy());
-  VECGEOM_ASSERT(splitSafetyBVH->GetDaughterAABBs() == nullptr);
 #ifdef VECGEOM_NAVIGATION_LEGACY_BVH
   AssertManagerInputsEquivalent(world);
 #endif
-  VECGEOM_ASSERT(splitSafetyBVH->GetAllocatedSize() < originalSafetyBytes);
 
   BVHManager::SetAABBSubdivisionConfig(AABBSubdividerConfig{});
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
@@ -667,7 +626,6 @@ void TestFastMotherPolicy()
   AABBSubdividerConfig config;
   config.mode                              = AABBSubdivisionMode::kFast;
   config.fastMinCostReduction              = -1.;
-  config.minSafetyCostReduction            = -1.;
   config.fastMaxDaughtersPerMother         = 3;
   config.fastMinCandidateFractionPerMother = 0.;
   BVHManager::SetAABBSubdivisionConfig(config);
