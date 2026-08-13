@@ -68,14 +68,16 @@ struct IndexedBVHNode {
   VECCORE_ATT_HOST
   void SetBounds(const AABB<Real_t> &b)
   {
-    const auto lo = b.Min();
-    const auto hi = b.Max();
-    bounds[0]     = lo[0];
-    bounds[1]     = hi[0];
-    bounds[2]     = lo[1];
-    bounds[3]     = hi[1];
-    bounds[4]     = lo[2];
-    bounds[5]     = hi[2];
+    const auto lo  = b.Min();
+    const auto hi  = b.Max();
+    const auto inf = std::numeric_limits<Real_t>::infinity();
+    // One stored ULP covers query-point narrowing without adding work in PointQuery's hot path.
+    bounds[0] = std::nextafter(lo[0], -inf);
+    bounds[1] = std::nextafter(hi[0], inf);
+    bounds[2] = std::nextafter(lo[1], -inf);
+    bounds[3] = std::nextafter(hi[1], inf);
+    bounds[4] = std::nextafter(lo[2], -inf);
+    bounds[5] = std::nextafter(hi[2], inf);
   }
 };
 
@@ -272,7 +274,7 @@ public:
     Real_t safetySqr = static_cast<Real_t>(limit_sq);
 
     stack[0].node     = 0;
-    stack[0].safetySq = fNodes[0].Bounds().SafetySqr(blocalpoint);
+    stack[0].safetySq = ConservativeSafetySqr(fNodes[0], blocalpoint);
 
     if (return_top_estimate && stack[0].safetySq > 0.) return stack[0].safetySq;
 
@@ -291,8 +293,8 @@ public:
       } else {
         const unsigned int childL = fNodes[id].first;
         const unsigned int childR = childL + 1;
-        const Real_t safetySqrL   = fNodes[childL].Bounds().SafetySqr(blocalpoint);
-        const Real_t safetySqrR   = fNodes[childR].Bounds().SafetySqr(blocalpoint);
+        const Real_t safetySqrL   = ConservativeSafetySqr(fNodes[childL], blocalpoint);
+        const Real_t safetySqrR   = ConservativeSafetySqr(fNodes[childR], blocalpoint);
         bool traverseL            = safetySqrL < safetySqr;
         bool traverseR            = safetySqrR < safetySqr;
 
@@ -307,17 +309,19 @@ public:
             safetySqr = vecCore::math::Min(safetySqr, safetySqrR);
           }
         }
+        // The stack is LIFO, so push the farther child first.
         if (safetySqrR < safetySqrL) {
-          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
           if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
+          if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
         } else {
-          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
           if (traverseR) *ptr++ = StackItem{childR, safetySqrR};
+          if (traverseL) *ptr++ = StackItem{childL, safetySqrL};
         }
       }
     } while (ptr > stack);
 
-    return safetySqr;
+    // Hooks store their pruning cap in Real_t; bias that final conversion down as well.
+    return kSafetyShrink * safetySqr;
   }
 
 private:
@@ -327,6 +331,18 @@ private:
   Node *fNodes{nullptr};
   int *fPrimId{nullptr};
   AABB<Real_t> *fAABBs{nullptr}; ///< Per-primitive AABBs, indexed by primitive id.
+
+  static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
+
+  /** Squared node distance with a cheap downward bias for Real_t arithmetic. */
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_t ConservativeSafetySqr(const Node &node,
+                                                                                   const Vector3D<Real_t> &point)
+  {
+    const Real_t dx = vecgeom::Max(vecgeom::Max(node.bounds[0] - point[0], Real_t(0.)), point[0] - node.bounds[1]);
+    const Real_t dy = vecgeom::Max(vecgeom::Max(node.bounds[2] - point[1], Real_t(0.)), point[1] - node.bounds[3]);
+    const Real_t dz = vecgeom::Max(vecgeom::Max(node.bounds[4] - point[2], Real_t(0.)), point[2] - node.bounds[5]);
+    return kSafetyShrink * (dx * dx + dy * dy + dz * dz);
+  }
 
   /**
    * Ray-box test for a ray whose @p octant (bit i set when the ray travels towards -i) is known.
@@ -430,7 +446,7 @@ private:
     const auto n         = std::distance(first, last);
     double bestCost      = double(n) * double(kCostIntersect); // baseline: a single leaf
     int bestSplitAxis    = -1;
-    int bestSplitObject  = -1;
+    int bestSplitOffset  = -1;
     const double invArea = 1.0 / double(nodeArea);
 
     int currentSortAxis = 0;
@@ -457,7 +473,7 @@ private:
         if (cost < bestCost) {
           bestCost        = cost;
           bestSplitAxis   = axis;
-          bestSplitObject = *splitObject;
+          bestSplitOffset = static_cast<int>(k);
         }
       }
     }
@@ -466,7 +482,8 @@ private:
     if (!improves) return last;
 
     currentSortAxis = bestSplitAxis;
-    return std::partition(first, last, [sorter, bestSplitObject](int i) { return sorter(i, bestSplitObject); });
+    std::sort(first, last, sorter);
+    return first + bestSplitOffset;
   }
 
   /**

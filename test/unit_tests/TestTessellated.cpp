@@ -37,6 +37,31 @@ vecgeom::SimpleTessellated *CreateTrdLikeTessellated(const char *name, double x1
   return stsl;
 }
 
+void TestShiftedSafetyToIn()
+{
+  using Vec_t = vecgeom::Vector3D<vecgeom::Precision>;
+  for (const Precision offset : {Precision(0.), Precision(1.e6)}) {
+    vecgeom::SimpleTessellated solid("Shifted box");
+    auto *tsl = const_cast<vecgeom::UnplacedTessellated *>(
+        static_cast<const vecgeom::UnplacedTessellated *>(solid.GetUnplacedVolume()));
+    const Precision lo = offset + 1.;
+    const Precision hi = offset + 2.;
+    tsl->AddQuadrilateralFacet(Vec_t(lo, 1., 1.), Vec_t(lo, -1., 1.), Vec_t(hi, -1., 1.), Vec_t(hi, 1., 1.));
+    tsl->AddQuadrilateralFacet(Vec_t(lo, 1., -1.), Vec_t(hi, 1., -1.), Vec_t(hi, -1., -1.), Vec_t(lo, -1., -1.));
+    tsl->AddQuadrilateralFacet(Vec_t(lo, -1., 1.), Vec_t(lo, -1., -1.), Vec_t(hi, -1., -1.), Vec_t(hi, -1., 1.));
+    tsl->AddQuadrilateralFacet(Vec_t(hi, -1., 1.), Vec_t(hi, -1., -1.), Vec_t(hi, 1., -1.), Vec_t(hi, 1., 1.));
+    tsl->AddQuadrilateralFacet(Vec_t(hi, 1., 1.), Vec_t(hi, 1., -1.), Vec_t(lo, 1., -1.), Vec_t(lo, 1., 1.));
+    tsl->AddQuadrilateralFacet(Vec_t(lo, 1., 1.), Vec_t(lo, 1., -1.), Vec_t(lo, -1., -1.), Vec_t(lo, -1., 1.));
+    tsl->Close();
+
+    const Vec_t point(offset + 0.9, 0., 0.);
+    const Precision safety   = solid.SafetyToIn(point);
+    const Precision distance = solid.DistanceToIn(point, Vec_t(1., 0., 0.));
+    VECGEOM_ASSERT(safety > 0.);
+    VECGEOM_ASSERT(safety <= distance);
+  }
+}
+
 template <class Tessellated_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestTessellated()
 {
@@ -379,6 +404,7 @@ bool TestTessellated()
 int main(int argc, char *argv[])
 {
   TestTessellated<vecgeom::SimpleTessellated>();
+  TestShiftedSafetyToIn();
   std::cout << "VecGeom Tessellated passed\n";
 
   return 0;
