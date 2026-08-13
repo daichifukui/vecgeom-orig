@@ -80,6 +80,14 @@ private:
   int *fDaughterNChild{nullptr};         ///< Leaf child counts in the original-daughter Safety hierarchy
   AABB<Real_t> *fDaughterNodes{nullptr}; ///< Nodes of the original-daughter Safety hierarchy
 
+  static constexpr Real_t kSafetyShrink = Real_t(1.) - Real_t(8.) * vecgeom::kEpsilonT<Real_t>;
+
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_t ConservativeSafetySqr(const AABB<Real_t> &node,
+                                                                                   const Vector3D<Real_t> &point)
+  {
+    return kSafetyShrink * node.SafetySqr(point);
+  }
+
   /// Construct a mapped BVH with an explicit original-daughter count.
   BVH(int rootID, Vector3D<Precision> *ptrAABB, int nChild, int const *boxToDaughter, int nDaughter, int depth);
 
@@ -849,7 +857,7 @@ public:
     Real_t safetySqr = static_cast<Real_t>(limit_sq);
     // initialize stack for ROOT node
     stack[0].prim     = 0;
-    stack[0].safetySq = fNodes[0].SafetySqr(blocalpoint);
+    stack[0].safetySq = ConservativeSafetySqr(fNodes[0], blocalpoint);
 
     if (return_top_estimate) {
       if (stack[0].safetySq > 0.) {
@@ -879,8 +887,8 @@ public:
         // this is an indermediate node
         const unsigned int childL = 2 * id + 1;
         const unsigned int childR = 2 * id + 2;
-        const Real_t safetySqrL   = fNodes[childL].SafetySqr(blocalpoint);
-        const Real_t safetySqrR   = fNodes[childR].SafetySqr(blocalpoint);
+        const Real_t safetySqrL   = ConservativeSafetySqr(fNodes[childL], blocalpoint);
+        const Real_t safetySqrR   = ConservativeSafetySqr(fNodes[childR], blocalpoint);
         bool traverseL            = safetySqrL < safetySqr;
         bool traverseR            = safetySqrR < safetySqr;
 
@@ -911,7 +919,7 @@ public:
       }
     } while (ptr > stack);
 
-    return safetySqr;
+    return kSafetyShrink * safetySqr;
   }
 
   // a special version for safety queries using a priority queue
@@ -924,7 +932,7 @@ public:
 
     Real_t safetySqr = static_cast<Real_t>(limit_sq);
 
-    const Real_t rootSafetySq = fNodes[0].SafetySqr(blocalpoint);
+    const Real_t rootSafetySq = ConservativeSafetySqr(fNodes[0], blocalpoint);
     if (return_top_estimate) {
       if (rootSafetySq > 0.) return rootSafetySq;
     }
@@ -951,8 +959,8 @@ public:
         const unsigned int childL = 2 * id + 1;
         const unsigned int childR = 2 * id + 2;
 
-        const Real_t safetySqrL = fNodes[childL].SafetySqr(blocalpoint);
-        const Real_t safetySqrR = fNodes[childR].SafetySqr(blocalpoint);
+        const Real_t safetySqrL = ConservativeSafetySqr(fNodes[childL], blocalpoint);
+        const Real_t safetySqrR = ConservativeSafetySqr(fNodes[childR], blocalpoint);
 
         // If we are just interested in quick estimates ... we do not
         // need to traverse further if the safety to intermediate bounding box
@@ -976,7 +984,7 @@ public:
         if (traverseR) pq.push(childR, safetySqrR);
       }
     }
-    return safetySqr;
+    return kSafetyShrink * safetySqr;
   }
 
   /**
