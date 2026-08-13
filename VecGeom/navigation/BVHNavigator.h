@@ -144,7 +144,7 @@ public:
                                            Vector3D<Precision> &daughterlocalpoint)
   {
     auto daughter      = GetPlacedVolume(aLVIndex, index);
-    daughterlocalpoint = daughter->GetTransformation()->Transform<Precision>(localpoint);
+    daughterlocalpoint = daughter->GetTransformation()->template Transform<Precision>(localpoint);
     return daughter->GetUnplacedVolume()->Inside(daughterlocalpoint);
   };
 
