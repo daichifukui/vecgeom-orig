@@ -1285,7 +1285,6 @@ private:
         RelocatePoint(localpoint, out_state);
       } else {
         // Otherwise check if we're directly entering other daughters transitively.
-        localpoint = hitcandidate->GetTransformation()->Transform(localpoint);
         LocatePointIn(hitcandidate, localpoint, out_state, false);
       }
 

@@ -237,6 +237,7 @@ set(TEST_EXECUTABLES_CORE
   core/TestOvershoot.cpp
   core/TestHybridBVH.cpp
   core/TestBVH.cpp
+  core/PropagatedStateTest.cpp
   core/TestIndexedBVHVolume.cpp
   core/TestEarlyReturns.cpp
   # core/CreateTessels.cpp //--> To be adapted to new struct
