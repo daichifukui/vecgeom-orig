@@ -28,15 +28,10 @@ template <size_t NVERT, typename T>
 class TessellatedStruct;
 class UnplacedTessellated;
 
-/// The check_leaf_bb template argument of Intersect(): test each facet's own (conservatively
-/// rounded-outward) AABB before the expensive facet.Distance() call. A pure performance
-/// optimization, never a false negative. Tied to the BVH type switch in TessellatedStruct.h so
-/// both configurations reproduce their historical setup.
-#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+/// IndexedBVH leaves can contain several facets. Retest each conservatively rounded facet AABB so
+/// a ray crossing the leaf bounds does not trigger expensive distance work for unrelated facets.
+/// The outward-rounded boxes make this extra rejection conservative.
 static constexpr bool kCheckFacetBB = true;
-#else
-static constexpr bool kCheckFacetBB = false;
-#endif
 
 /// @brief Implements tessellated-solid navigation using BVH facet queries.
 /// @details Point classification uses a fixed test ray and parity counting.
@@ -47,6 +42,150 @@ struct TessellatedImplementation {
   using PlacedShape_t    = PlacedTessellated;
   using UnplacedStruct_t = TessellatedRuntimeStruct<Precision>;
   using UnplacedVolume_t = UnplacedTessellated;
+
+  /**
+   * @brief Traverse ray-intersected facet boxes near-first.
+   * @details The visitor receives a mutable traversal bound initialized from
+   * @p step. Reducing it prunes later nodes and boxes; returning true skips the
+   * remaining facets in the current leaf.
+   * @tparam check_leaf_bb Retest each facet AABB within an accepted leaf.
+   * @tparam Real_v Query scalar type.
+   * @tparam LeafFunction Facet visitor type.
+   * @param bvh Facet hierarchy.
+   * @param point Local ray origin.
+   * @param direction Local ray direction.
+   * @param step Initial ray bound.
+   * @param visit Exact facet operation receiving `(facetId, traversalBound)`;
+   *              it may reduce the ray bound by reference.
+   */
+  template <bool check_leaf_bb, typename Real_v, typename LeafFunction>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void VisitRayBoxes(FacetBVH_t const &bvh,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction, Real_v step,
+                                                                         LeafFunction &&visit)
+  {
+    unsigned int stack[FacetBVH_t::kTraversalStackSize];
+    int stackSize = 0;
+    const Vector3D<float> bvhPoint(static_cast<float>(point[0]), static_cast<float>(point[1]),
+                                   static_cast<float>(point[2]));
+    const Vector3D<float> invDirection(1.f / vecgeom::NonZero(direction[0]), 1.f / vecgeom::NonZero(direction[1]),
+                                       1.f / vecgeom::NonZero(direction[2]));
+    const unsigned int octant =
+        (invDirection[0] < 0.f ? 1u : 0u) | (invDirection[1] < 0.f ? 2u : 0u) | (invDirection[2] < 0.f ? 4u : 0u);
+    float bvhStep = static_cast<float>(step);
+    float approach;
+    if (!bvh.IntersectNode(0, bvhPoint, invDirection, octant, bvhStep, approach)) return;
+
+    auto const *nodes  = bvh.GetNodes();
+    auto const *primId = bvh.GetPrimId();
+    unsigned int top   = 0;
+    for (;;) {
+      while (!nodes[top].IsLeaf()) {
+        const unsigned int childL = nodes[top].first;
+        const unsigned int childR = childL + 1;
+        float approachL, approachR;
+        const bool hitL = bvh.IntersectNode(childL, bvhPoint, invDirection, octant, bvhStep, approachL);
+        const bool hitR = bvh.IntersectNode(childR, bvhPoint, invDirection, octant, bvhStep, approachR);
+        if (hitL) {
+          unsigned int near = childL;
+          if (hitR) {
+            unsigned int far = childR;
+            if (approachR < approachL) {
+              near = childR;
+              far  = childL;
+            }
+            stack[stackSize++] = far;
+          }
+          top = near;
+        } else if (hitR) {
+          top = childR;
+        } else {
+          goto pop;
+        }
+      }
+
+      for (int i = 0; i < nodes[top].count; ++i) {
+        const int facetId = primId[nodes[top].first + i];
+        approach          = 0.f;
+        if (check_leaf_bb && !bvh.IntersectBox(facetId, bvhPoint, invDirection, bvhStep, approach)) continue;
+        if (visit(facetId, bvhStep)) break;
+      }
+
+    pop:
+      if (stackSize == 0) return;
+      top = stack[--stackSize];
+    }
+  }
+
+  /**
+   * @brief Traverse facet boxes with a mutable squared-Safety bound.
+   * @details Children are visited near-first. Entry queries may accept a
+   * conservative node estimate instead of descending to facets.
+   * @tparam return_top_estimate Permit conservative node estimates.
+   * @tparam LeafFunction Facet Safety visitor type.
+   * @param bvh Facet hierarchy.
+   * @param localpoint Local query point.
+   * @param limitSq Initial squared-Safety bound.
+   * @param visit Exact facet Safety operation receiving `(facetId, safetySqr)`;
+   *              it may reduce the squared bound by reference.
+   * @return Reduced or conservatively estimated squared Safety.
+   */
+  template <bool return_top_estimate, typename LeafFunction>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Precision VisitPointSafetyBoxes(
+      FacetBVH_t const &bvh, Vector3D<Precision> const &localpoint, Precision limitSq, LeafFunction &&visit)
+  {
+    struct StackItem {
+      unsigned int node;
+      float safetySqr;
+    };
+    StackItem stack[FacetBVH_t::kTraversalStackSize], *stackPtr = &stack[1];
+    const Vector3D<float> point(static_cast<float>(localpoint[0]), static_cast<float>(localpoint[1]),
+                                static_cast<float>(localpoint[2]));
+    float safetySqr = static_cast<float>(limitSq);
+    stack[0]        = StackItem{0, bvh.NodeSafetySqr(0, point)};
+    if constexpr (return_top_estimate) {
+      if (stack[0].safetySqr > 0.f) return static_cast<Precision>(stack[0].safetySqr);
+    }
+
+    auto const *nodes  = bvh.GetNodes();
+    auto const *primId = bvh.GetPrimId();
+    do {
+      const auto current     = *--stackPtr;
+      const unsigned int top = current.node;
+      if (current.safetySqr > safetySqr) continue;
+      if (nodes[top].IsLeaf()) {
+        for (int i = 0; i < nodes[top].count; ++i)
+          visit(primId[nodes[top].first + i], safetySqr);
+        continue;
+      }
+
+      const unsigned int childL = nodes[top].first;
+      const unsigned int childR = childL + 1;
+      const float safetyL       = bvh.NodeSafetySqr(childL, point);
+      const float safetyR       = bvh.NodeSafetySqr(childR, point);
+      bool traverseL            = safetyL < safetySqr;
+      bool traverseR            = safetyR < safetySqr;
+      if constexpr (return_top_estimate) {
+        constexpr float threshold = 0.1f;
+        if (traverseL && safetyL > threshold) {
+          traverseL = false;
+          safetySqr = vecCore::math::Min(safetySqr, safetyL);
+        }
+        if (traverseR && safetyR > threshold) {
+          traverseR = false;
+          safetySqr = vecCore::math::Min(safetySqr, safetyR);
+        }
+      }
+      if (safetyR < safetyL) {
+        if (traverseL) *stackPtr++ = StackItem{childL, safetyL};
+        if (traverseR) *stackPtr++ = StackItem{childR, safetyR};
+      } else {
+        if (traverseR) *stackPtr++ = StackItem{childR, safetyR};
+        if (traverseL) *stackPtr++ = StackItem{childL, safetyL};
+      }
+    } while (stackPtr > stack);
+    return FacetBVH_t::FinalizeSafetySqr(safetySqr);
+  }
 
   /// @brief Test whether a point is inside the closed tessellated shell.
   /// @details A bounding-box rejection is followed by a parity count of facet
@@ -66,18 +205,15 @@ struct TessellatedImplementation {
       return;
     }
 
-    // more expensive check involving intersection with the BVH
+    // More expensive parity check over facet boxes crossed by the test ray.
     int parity_counter = 0;
-    auto userhook_bvh  = [&](BVHIntersectContext<float> &ctx) {
-      const auto primID    = ctx.primID;
-      const auto &facet    = tessellated.fFacets[primID];
-      const auto this_dist = facet.Distance(point, tessellated.fTestDir /*, CAN GIVE EPSILON*/);
-      if (this_dist < InfinityLength<Real_v>()) {
-        parity_counter++;
-      }
-      return false; // do not stop here because we might see another triangle at
-    };
-    tessellated.fBVH->Intersect<kCheckFacetBB>(point, tessellated.fTestDir, InfinityLength<Real_v>(), userhook_bvh);
+    VisitRayBoxes<kCheckFacetBB>(
+        *tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(), [&](int primID, float &) {
+          const auto &facet    = tessellated.fFacets[primID];
+          const auto this_dist = facet.Distance(point, tessellated.fTestDir /*, CAN GIVE EPSILON*/);
+          if (this_dist < InfinityLength<Real_v>()) ++parity_counter;
+          return false;
+        });
     contains = (parity_counter % 2 == 1);
   }
 
@@ -105,23 +241,22 @@ struct TessellatedImplementation {
 
     int parity_counter = 0;
     bool onSurface     = false;
-    auto userhook_bvh  = [&](BVHIntersectContext<float> &ctx) {
-      const auto primID    = ctx.primID;
-      const auto &facet    = tessellated.fFacets[primID];
-      const auto this_dist = facet.Distance(point, tessellated.fTestDir, -kHalfTolerance);
-      if (this_dist < InfinityLength<Real_v>()) {
-        parity_counter++;
-        // Check uniform surface thickness via perpendicular projection
-        const auto sp     = facet.fNormal.Dot(tessellated.fTestDir);
-        const auto d_perp = this_dist * Abs(sp);
-        if (d_perp < kHalfTolerance) {
-          onSurface = true;
-          return true; // stop BVH search here: early exit
-        }
-      }
-      return false; // do not stop here because we might see another triangle at
-    };
-    tessellated.fBVH->Intersect<kCheckFacetBB>(point, tessellated.fTestDir, InfinityLength<Real_v>(), userhook_bvh);
+    VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(),
+                                 [&](int primID, float &) {
+                                   const auto &facet    = tessellated.fFacets[primID];
+                                   const auto this_dist = facet.Distance(point, tessellated.fTestDir, -kHalfTolerance);
+                                   if (this_dist < InfinityLength<Real_v>()) {
+                                     parity_counter++;
+                                     // Check uniform surface thickness via perpendicular projection
+                                     const auto sp     = facet.fNormal.Dot(tessellated.fTestDir);
+                                     const auto d_perp = this_dist * Abs(sp);
+                                     if (d_perp < kHalfTolerance) {
+                                       onSurface = true;
+                                       return true;
+                                     }
+                                   }
+                                   return false;
+                                 });
     if (onSurface) {
       inside = kSurface;
       return;
@@ -154,8 +289,7 @@ struct TessellatedImplementation {
 
     // NOTE: a quick intersection check against the outer bounding box is already done as part of the BVH
     // intersection and does not need to be done in addition here
-    auto userhook_bvh = [&](BVHIntersectContext<float> &ctx) {
-      const auto primID = ctx.primID;
+    VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, direction, stepMax, [&](int primID, float &bvhStep) {
       const auto &facet = tessellated.fFacets[primID];
       // we are checking a triangle. Rule out early by a simple normal check
       const auto sp = facet.fNormal.Dot(direction);
@@ -171,18 +305,15 @@ struct TessellatedImplementation {
         }
       }
       const bool wrong_orientation = sp > 0.; // coming from outside the dot product must be negative
-      if (wrong_orientation) {
-        return false;
-      }
+      if (wrong_orientation) return false;
       const auto this_dist = facet.Distance(point, direction, -kHalfTolerance);
       if (this_dist < distance) {
         // update stuff
-        distance     = Max(this_dist, Real_v(0.));
-        ctx.step_max = this_dist; // important for bvh culling (double to float conversion)
+        distance = Max(this_dist, Real_v(0.));
+        bvhStep  = static_cast<float>(this_dist); // prune later boxes in BVH precision
       }
-      return false; // do not stop here
-    };
-    tessellated.fBVH->Intersect<kCheckFacetBB>(point, direction, stepMax, userhook_bvh);
+      return false;
+    });
     if (found_surface_entry &&
         (distance == InfinityLength<Real_v>() || distance * surface_entry_projection > kToleranceDist<Real_v>)) {
       distance = Real_v(0.);
@@ -236,8 +367,7 @@ struct TessellatedImplementation {
   {
     distance = InfinityLength<Real_v>();
 
-    auto userhook_bvh = [&](BVHIntersectContext<float> &ctx) {
-      const auto primID = ctx.primID;
+    VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, direction, stepMax, [&](int primID, float &bvhStep) {
       const auto &facet = tessellated.fFacets[primID];
       // we are checking a triangle. Rule out early by a simple normal check
       const auto sp                = facet.fNormal.Dot(direction);
@@ -248,24 +378,21 @@ struct TessellatedImplementation {
       if (AllowSurfaceZero && sp >= -kToleranceDist<Real_v> && Abs(plane_dist) < kToleranceDist<Real_v>) {
         const auto safety_sq = facet.template SafetySq<Real_v>(point);
         if (safety_sq < kToleranceDistSquared<Real_v>) {
-          distance     = Real_v(0.);
-          ctx.step_max = 0.f;
+          distance = Real_v(0.);
+          bvhStep  = 0.f;
           return true;
         }
       }
-      if (wrong_orientation) {
-        return false;
-      }
+      if (wrong_orientation) return false;
       // the -kHalfTolerance is to get 0 if we are on surface
       const auto this_dist = facet.Distance(point, direction, -kHalfTolerance); // /*, CAN GIVE EPSILON*/);
       if (this_dist < distance) {
         // update stuff
-        distance     = Max(this_dist, Real_v(0.));
-        ctx.step_max = this_dist; // important for bvh culling (double to float conversion)
+        distance = Max(this_dist, Real_v(0.));
+        bvhStep  = static_cast<float>(this_dist); // prune later boxes in BVH precision
       }
-      return false; // do not stop here because we might see triangles
-    };
-    tessellated.fBVH->Intersect<kCheckFacetBB>(point, direction, stepMax, userhook_bvh);
+      return false;
+    });
     if (distance == InfinityLength<Real_v>() && stepMax < InfinityLength<Real_v>()) {
       distance = stepMax;
     }
@@ -475,17 +602,15 @@ struct TessellatedImplementation {
     isurf      = -1;
     Vector3D<T> pointv(point);
 
-    auto userhook = [&](BVHPointQueryContext<float> &ctx) {
-      const T this_safety_sq = tessellated.fFacets[ctx.primID].template SafetySq<T>(pointv);
-      if (this_safety_sq < safetysq) {
-        safetysq = this_safety_sq;
-        isurf    = ctx.primID;
-      }
-      ctx.safetySqr = Min((float)this_safety_sq,
-                          ctx.safetySqr); // for culling bvh --> need to round up (this one is definitely in float)
-    };
-
-    const auto safety_estimated_sq = tessellated.fBVH->PointQuery<ToIn>(point, userhook, limit_sq);
+    const auto safety_estimated_sq =
+        VisitPointSafetyBoxes<ToIn>(*tessellated.fBVH, point, limit_sq, [&](int primID, float &bvhSafetySqr) {
+          const T this_safety_sq = tessellated.fFacets[primID].template SafetySq<T>(pointv);
+          if (this_safety_sq < safetysq) {
+            safetysq = this_safety_sq;
+            isurf    = primID;
+          }
+          bvhSafetySqr = vecCore::math::Min(bvhSafetySqr, static_cast<float>(this_safety_sq));
+        });
     // if (isurf != -1) {
     //  this is the best value
     //   return safetysq;

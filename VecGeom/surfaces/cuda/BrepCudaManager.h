@@ -2,93 +2,12 @@
 #define VECGEOM_SURFACE_BREPCUDAMANAGER_H_
 
 #include "VecGeom/surfaces/SurfData.h"
-#include "VecGeom/base/AABB.h"
-#include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
 #include "VecGeom/volumes/VolumeTree.h"
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/base/Assert.h"
 
 namespace vgbrep {
-
-template <typename Real_t>
-__global__ void FinishBVHCopy(vecgeom::BVH<Real_t> *dBVH, int *dPrimId, int *dOffset, int *dNChild,
-                              vecgeom::AABB<typename SurfData<Real_t>::Real_b> *dAABBs,
-                              vecgeom::AABB<typename SurfData<Real_t>::Real_b> *dNodes)
-{
-  if (dBVH == nullptr) {
-    printf("Error: Null pointer 'dBVH' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dPrimId == nullptr) {
-    printf("Error: Null pointer 'dPrimId' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dOffset == nullptr) {
-    printf("Error: Null pointer 'dOffset' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dNChild == nullptr) {
-    printf("Error: Null pointer 'dNChild' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dAABBs == nullptr) {
-    printf("Error: Null pointer 'dAABBs' encountered in FinishBVHCopy\n");
-    return;
-  }
-  if (dNodes == nullptr) {
-    printf("Error: Null pointer 'dNodes' encountered in FinishBVHCopy\n");
-    return;
-  }
-  dBVH->SetPointers(dPrimId, dOffset, dNChild, dAABBs, dNodes);
-}
-
-template <typename Real_t>
-void CopyBVH(const vecgeom::BVH<Real_t> &hBVH, vecgeom::BVH<Real_t> *dBVH)
-{
-  int *dPrimId;
-  int *dOffset;
-  int *dNChild;
-  vecgeom::AABB<Real_t> *dNodes;
-  vecgeom::AABB<Real_t> *dAABBs;
-
-  int rootNChild = hBVH.GetRootNChild();
-  if (rootNChild <= 0) {
-    std::ostringstream oss;
-    oss << "Invalid number of root children: " << rootNChild;
-    throw std::logic_error(oss.str());
-  }
-  int nodes = (2 << hBVH.GetDepth()) - 1;
-  if (nodes <= 0) {
-    std::ostringstream oss;
-    oss << "Invalid number of nodes: " << nodes;
-    throw std::logic_error(oss.str());
-  }
-
-  VECGEOM_DEVICE_API_CALL(Malloc(&dPrimId, hBVH.GetRootNChild() * sizeof(int)));
-  VECGEOM_DEVICE_API_CALL(Malloc(&dOffset, nodes * sizeof(int)));
-  VECGEOM_DEVICE_API_CALL(Malloc(&dNChild, nodes * sizeof(int)));
-  VECGEOM_DEVICE_API_CALL(Malloc(&dNodes, nodes * sizeof(vecgeom::AABB<Real_t>)));
-  VECGEOM_DEVICE_API_CALL(Malloc(&dAABBs, hBVH.GetRootNChild() * sizeof(vecgeom::AABB<Real_t>)));
-
-  // Ensure pointers are not null after allocation
-  if (!dPrimId || !dAABBs || !dOffset || !dNChild || !dNodes) {
-    throw std::runtime_error("Memory allocation failed: One or more pointers are null.");
-  }
-
-  VECGEOM_DEVICE_API_CALL(Memcpy(dPrimId, hBVH.GetPrimId(), hBVH.GetRootNChild() * sizeof(int),
-                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-  VECGEOM_DEVICE_API_CALL(
-      Memcpy(dOffset, hBVH.GetOffset(), nodes * sizeof(int), VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-  VECGEOM_DEVICE_API_CALL(
-      Memcpy(dNChild, hBVH.GetNChild(), nodes * sizeof(int), VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-  VECGEOM_DEVICE_API_CALL(Memcpy(dNodes, hBVH.GetNodes(), nodes * sizeof(vecgeom::AABB<Real_t>),
-                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-  VECGEOM_DEVICE_API_CALL(Memcpy(dAABBs, hBVH.GetAABBs(), hBVH.GetRootNChild() * sizeof(vecgeom::AABB<Real_t>),
-                                 VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-
-  // Adjust pointers in the GPU instance
-  FinishBVHCopy<<<1, 1>>>(dBVH, dPrimId, dOffset, dNChild, dAABBs, dNodes);
-}
 
 // This function sets the correct pointers on device memory in the data structures that were copied
 static __global__ void FinishVolumeTreeTransfer(vecgeom::VolumeTree *volumeTree, long shift_children)
@@ -336,34 +255,10 @@ public:
     VECGEOM_DEVICE_API_CALL(Memcpy(fSurfDataStaging.fShellDaughterPvolTransList, surfData.fShellDaughterPvolTransList,
                                    sizeInBytes, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
 
-    // Allocate space for the BVHs
-    // Surface BVHs
-    sizeInBytes = sizeof(surfData.fBVH[0]) * surfData.fNshells;
-    VECGEOM_DEVICE_API_CALL(Malloc(&fSurfDataStaging.fBVH, sizeInBytes));
-    VECGEOM_DEVICE_API_CALL(
-        Memcpy(fSurfDataStaging.fBVH, surfData.fBVH, sizeInBytes, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-    // Solid BVHs
-    sizeInBytes = sizeof(surfData.fBVHSolids[0]) * surfData.fNshells;
-    VECGEOM_DEVICE_API_CALL(Malloc(&fSurfDataStaging.fBVHSolids, sizeInBytes));
-    VECGEOM_DEVICE_API_CALL(Memcpy(fSurfDataStaging.fBVHSolids, surfData.fBVHSolids, sizeInBytes,
-                                   VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-
-    // Allocate and copy BVH members
-    for (int i = 0; i < surfData.fNshells; ++i) {
-      // Surface BVHs
-      if (surfData.fShells[i].fNsurf > 0) { // this checks that the BVH is actually populated and not null
-        auto const &hBVH = surfData.fBVH[i];
-        auto dBVH        = &(fSurfDataStaging.fBVH[i]);
-        CopyBVH<Real_b>(hBVH, dBVH);
-      }
-      // Solid BVHs
-      if (surfData.fShells[i].fNEnteringSurfaces >
-          0) { // If there are no entering surfaces, the volume has no daughters
-        auto const &hBVH = surfData.fBVHSolids[i];
-        auto dBVH        = &(fSurfDataStaging.fBVHSolids[i]);
-        CopyBVH<Real_b>(hBVH, dBVH);
-      }
-    }
+    // Surface and daughter-solid hierarchies use separate packed arenas. Each family has one allocation
+    // containing its object slots, nodes, primitive permutations, and AABBs.
+    fSurfDataStaging.fBVH       = vecgeom::CopyManyIndexedBVHToGpu<Real_b>(surfData.fBVH, surfData.fNshells);
+    fSurfDataStaging.fBVHSolids = vecgeom::CopyManyIndexedBVHToGpu<Real_b>(surfData.fBVHSolids, surfData.fNshells);
 
     // Allocate and copy surfaces
     fSurfDataStaging.fNlocalSurf = surfData.fNlocalSurf;
@@ -480,6 +375,10 @@ public:
 
   void Cleanup()
   {
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fBVH));
+    fSurfDataStaging.fBVH = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fBVHSolids));
+    fSurfDataStaging.fBVHSolids = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fPVolTrans));
     fSurfDataStaging.fPVolTrans = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fEllipData));

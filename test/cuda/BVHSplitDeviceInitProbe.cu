@@ -8,12 +8,36 @@ __global__ void ValidateSplitBVHKernel(int logicalId, int boxId, int expectedDau
                                        bool *valid)
 {
   auto const *bvh = BVHManager::GetBVH(logicalId);
-  if (!bvh || bvh->UsesOriginalSafetyHierarchy() || bvh->GetDaughterId(boxId) != expectedDaughter ||
-      bvh->GetDaughterAABBs() || expectedDaughter < 0 || expectedDaughter >= expectedDaughters) {
+  if (!bvh || bvh->GetDaughterId(boxId) != expectedDaughter || bvh->GetRootNChild() <= expectedDaughters ||
+      bvh->GetRootNDaughter() != expectedDaughters || expectedDaughter < 0 || expectedDaughter >= expectedDaughters) {
     *valid = false;
     return;
   }
 
+  if (!bvh->GetNodes() || !bvh->GetPrimId() || !bvh->GetAABBs() || !bvh->GetBoxToDaughter()) {
+    *valid = false;
+    return;
+  }
+
+  int locatedBox = -1;
+  const Vector3D<float> point(0.f, 0.f, 0.f);
+  if (!bvh->NodeContains(0, point)) {
+    *valid = false;
+    return;
+  }
+  for (int slot = 0; slot < bvh->GetRootNChild(); ++slot) {
+    const int candidate = bvh->GetPrimId()[slot];
+    if (bvh->BoxContains(candidate, point)) {
+      locatedBox = candidate;
+      break;
+    }
+  }
+  const bool located = locatedBox >= 0;
+  if (!located || bvh->GetDaughterId(locatedBox) != 1 ||
+      bvh->BoxSafety(locatedBox, Vector3D<Precision>(point)) > Precision(0.)) {
+    *valid = false;
+    return;
+  }
   *valid = true;
 }
 

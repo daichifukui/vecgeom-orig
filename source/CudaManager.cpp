@@ -253,7 +253,7 @@ void CudaManager::LoadGeometry() { LoadGeometry(GeoManager::Instance().GetWorld(
 void CudaManager::CleanGpu()
 {
 
-  if (memory_map_.size() == 0 && world_gpu_ == NULL) return;
+  if (allocated_memory_.empty() && memory_map_.empty() && world_gpu_ == NULL) return;
 
   if (verbose_ > 1) std::cerr << "Cleaning GPU...";
 
@@ -268,6 +268,15 @@ void CudaManager::CleanGpu()
   synchronized_ = false;
 
   if (verbose_ > 1) std::cerr << " OK\n";
+}
+
+DevicePtr<char> CudaManager::AllocateDeviceBuffer(std::size_t bytes)
+{
+  VECGEOM_ASSERT(bytes > 0);
+  DevicePtr<char> buffer;
+  buffer.Allocate(bytes);
+  allocated_memory_.push_back(buffer);
+  return buffer;
 }
 
 void CudaManager::Clear()

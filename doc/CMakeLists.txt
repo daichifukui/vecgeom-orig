@@ -56,6 +56,10 @@ set(DOXYGEN_PREDEFINED
 # Call CMake function from FindDoxygen to generate
 doxygen_add_docs(doxygen
   "${PROJECT_SOURCE_DIR}/README.md"
+  "${PROJECT_SOURCE_DIR}/docs/Release/ReleaseNotes.v2.1.1.md"
+  "${PROJECT_SOURCE_DIR}/docs/indexed_bvh.md"
+  "${PROJECT_SOURCE_DIR}/docs/aabb_subdivision.md"
+  "${PROJECT_SOURCE_DIR}/docs/bvh_navigation_benchmark.md"
   "${PROJECT_SOURCE_DIR}/VecGeom"
   "${PROJECT_SOURCE_DIR}/persistency"
   "${PROJECT_SOURCE_DIR}/source"

@@ -10,28 +10,47 @@
 namespace vecgeom {
 inline namespace cuda {
 template <typename Real_t>
-inline BVH<Real_t> *AllocateDeviceBVHBuffer(size_t n)
+__global__ void InitializeDeviceIndexedBVHs(char *arena, size_t n)
 {
-  BVH<Real_t> *ptr = nullptr;
-  VECGEOM_DEVICE_API_CALL(Malloc((void **)&ptr, n * sizeof(BVH<Real_t>)));
+  using DeviceBVH = IndexedBVH<Real_t>;
+  using Layout    = typename DeviceBVH::DeviceImageLayout;
+  static_assert(sizeof(Layout) <= sizeof(DeviceBVH), "IndexedBVH device layout does not fit in an object slot");
+  static_assert(alignof(Layout) <= alignof(DeviceBVH), "IndexedBVH device layout requires stronger alignment");
+
+  for (size_t id = blockIdx.x * blockDim.x + threadIdx.x; id < n; id += blockDim.x * gridDim.x)
+    DeviceBVH::MaterializeDeviceImage(arena, id * sizeof(DeviceBVH));
+}
+
+/** Construct and publish IndexedBVH views over one packed device arena. */
+template <typename Real_t>
+inline IndexedBVH<Real_t> *InitializeDeviceIndexedBVHBuffer(void *arena, size_t n, size_t objectStride,
+                                                            size_t layoutSize)
+{
+  using Layout = typename IndexedBVH<Real_t>::DeviceImageLayout;
+  VECGEOM_ASSERT(arena != nullptr && n > 0);
+  VECGEOM_ASSERT(objectStride == sizeof(IndexedBVH<Real_t>));
+  VECGEOM_ASSERT(layoutSize == sizeof(Layout));
+  auto *ptr               = reinterpret_cast<IndexedBVH<Real_t> *>(arena);
+  constexpr int blockSize = 256;
+  const int gridSize      = static_cast<int>((n + blockSize - 1) / blockSize);
+  InitializeDeviceIndexedBVHs<Real_t><<<gridSize, blockSize>>>(reinterpret_cast<char *>(arena), n);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
   VECGEOM_DEVICE_API_CALL(MemcpyToSymbol(dBVH<Real_t>, &ptr, sizeof(ptr)));
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   return ptr;
 }
 
+/**
+ * @brief Read back the published IndexedBVH device-array address.
+ * @tparam Real_t Hierarchy storage precision.
+ * @return Device-array base address stored in `dBVH<Real_t>`.
+ */
 template <typename Real_t>
-inline BVH<Real_t> *GetDeviceBVHBuffer()
+inline IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer()
 {
-  BVH<Real_t> *ptr = nullptr;
-
+  IndexedBVH<Real_t> *ptr = nullptr;
   VECGEOM_DEVICE_API_CALL(MemcpyFromSymbol(&ptr, dBVH<Real_t>, sizeof(ptr)));
   return ptr;
-}
-
-template <typename Real_t>
-inline void FreeDeviceBVHBuffer()
-{
-  VECGEOM_DEVICE_API_CALL(Free(GetDeviceBVHBuffer<Real_t>()));
 }
 
 // Temporary hack (used already in LogicalVolume.cpp) implementing the Instance functionality
@@ -47,14 +66,11 @@ VSafetyEstimator *BVHSafetyEstimator::Instance()
   return gBVHSafetyEstimator;
 }
 
-template BVH<float> *AllocateDeviceBVHBuffer<float>(size_t);
-template BVH<double> *AllocateDeviceBVHBuffer<double>(size_t);
+template IndexedBVH<float> *InitializeDeviceIndexedBVHBuffer<float>(void *, size_t, size_t, size_t);
+template IndexedBVH<double> *InitializeDeviceIndexedBVHBuffer<double>(void *, size_t, size_t, size_t);
 
-template BVH<float> *GetDeviceBVHBuffer<float>();
-template BVH<double> *GetDeviceBVHBuffer<double>();
-
-template void FreeDeviceBVHBuffer<float>();
-template void FreeDeviceBVHBuffer<double>();
+template IndexedBVH<float> *GetDeviceIndexedBVHBuffer<float>();
+template IndexedBVH<double> *GetDeviceIndexedBVHBuffer<double>();
 
 } // namespace cuda
 } // namespace vecgeom

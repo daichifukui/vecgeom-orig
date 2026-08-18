@@ -2,7 +2,8 @@
 #define BVH_SURF_NAVIGATOR_H
 
 #include "VecGeom/base/Vector3D.h"
-#include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
+#include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/surfaces/Navigator.h"
 
 namespace vgbrep {
@@ -35,9 +36,95 @@ VECCORE_ATT_HOST_DEVICE bool ExitCS(FSlocator &hit_frame, bool is_hit, Vector3D<
 
 template <typename Real_t>
 class BVHSurfNavigator {
+  using BVHReal_t = typename SurfData<Real_t>::Real_b;
+  using BVH_t     = vecgeom::IndexedBVH<BVHReal_t>;
+
 public:
   BVHSurfNavigator()  = default;
   ~BVHSurfNavigator() = default;
+
+  /** Find the nearest exact surface hit among ray-intersected IndexedBVH boxes. */
+  template <typename QueryReal_t>
+  VECCORE_ATT_HOST_DEVICE static void CheckDaughterIntersections(BVH_t const &bvh,
+                                                                 Vector3D<QueryReal_t> const &localpoint,
+                                                                 Vector3D<QueryReal_t> const &localdir,
+                                                                 QueryReal_t &step, long last_exited_id,
+                                                                 long &hitcandidate_index)
+  {
+    vecgeom::BVHNavigator::CheckDaughterIntersections<BVHSurfNavigator<Real_t>>(bvh, localpoint, localdir, step,
+                                                                                last_exited_id, hitcandidate_index);
+  }
+
+  /** Run the exact surface-hit query while collecting box-traversal counters. */
+  template <typename QueryReal_t>
+  VECCORE_ATT_HOST_DEVICE static void CheckDaughterIntersectionsBenchmark(
+      BVH_t const &bvh, Vector3D<QueryReal_t> const &localpoint, Vector3D<QueryReal_t> const &localdir,
+      QueryReal_t &step, long last_exited_id, long &hitcandidate_index, long &total_visited_children,
+      long &total_visited_leaves, long &total_cut_nodes, long &total_scheduled_nodes,
+      long *total_intersected_children = nullptr, long *total_candidate_calls = nullptr)
+  {
+    vecgeom::BVHNavigator::CheckDaughterIntersectionsBenchmark<BVHSurfNavigator<Real_t>>(
+        bvh, localpoint, localdir, step, last_exited_id, hitcandidate_index, total_visited_children,
+        total_visited_leaves, total_cut_nodes, total_scheduled_nodes, total_intersected_children,
+        total_candidate_calls);
+  }
+
+  /** Reduce a Safety bound using navigator-owned BVH traversal and exact surface candidates. */
+  VECCORE_ATT_HOST_DEVICE static Precision ComputeBVHSafety(
+      BVH_t const &bvh, Vector3D<Precision> const &localpoint, Precision safety,
+      Precision limit            = vecgeom::InfinityLength<Precision>(),
+      Precision min_valid_safety = -vecgeom::InfinityLength<Precision>())
+  {
+    return vecgeom::BVHNavigator::ComputeBVHSafety<BVHSurfNavigator<Real_t>>(bvh, localpoint, safety, limit,
+                                                                             min_valid_safety);
+  }
+
+  /** Find the first non-excluded daughter solid containing the local point. */
+  VECCORE_ATT_HOST_DEVICE static bool LevelLocate(BVH_t const &bvh, int exclude_item_id,
+                                                  Vector3D<Precision> const &localpoint, int &container_id,
+                                                  vecgeom::NavigationState &path)
+  {
+    const Vector3D<BVHReal_t> point(static_cast<BVHReal_t>(localpoint[0]), static_cast<BVHReal_t>(localpoint[1]),
+                                    static_cast<BVHReal_t>(localpoint[2]));
+    if (!bvh.NodeContains(0, point)) return false;
+
+    unsigned int stack[BVH_t::kTraversalStackSize];
+    int stackSize      = 0;
+    auto const *nodes  = bvh.GetNodes();
+    auto const *primId = bvh.GetPrimId();
+    unsigned int top   = 0;
+    for (;;) {
+      while (!nodes[top].IsLeaf()) {
+        const unsigned int childL = nodes[top].first;
+        const unsigned int childR = childL + 1;
+        const bool inL            = bvh.NodeContains(childL, point);
+        const bool inR            = bvh.NodeContains(childR, point);
+        if (inL) {
+          if (inR) stack[stackSize++] = childR;
+          top = childL;
+        } else if (inR) {
+          top = childR;
+        } else {
+          goto pop;
+        }
+      }
+
+      for (int i = 0; i < nodes[top].count; ++i) {
+        const int boxId = primId[nodes[top].first + i];
+        if (!bvh.BoxContains(boxId, point)) continue;
+        const int primitive = bvh.GetDaughterId(boxId);
+        if (SkipItem(bvh.GetRootId(), primitive, exclude_item_id) ||
+            !CandidateContains(bvh.GetRootId(), primitive, localpoint, path))
+          continue;
+        container_id = ItemId(bvh.GetRootId(), primitive);
+        return true;
+      }
+
+    pop:
+      if (stackSize == 0) return false;
+      top = stack[--stackSize];
+    }
+  }
 
   /*
    * @param[in] lv_index Global index of a LogicalVolume
@@ -216,22 +303,20 @@ public:
     return false;
   }
 
-  template <typename BVH_t>
-  VECCORE_ATT_HOST_DEVICE static long TestBVHCheckDaughterIntersections(BVH_t &bvh, Vector3D<Real_t> &localpoint,
+  VECCORE_ATT_HOST_DEVICE static long TestBVHCheckDaughterIntersections(BVH_t const &bvh, Vector3D<Real_t> &localpoint,
                                                                         Vector3D<Real_t> &localdir, double &bvhstep)
   {
     long hitcandidate_index = -1;
     long last_exited_id     = -1;
-    bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint, localdir, bvhstep, last_exited_id,
-                                                              hitcandidate_index);
+    CheckDaughterIntersections(bvh, localpoint, localdir, bvhstep, last_exited_id, hitcandidate_index);
     return hitcandidate_index;
   }
 
-  template <typename BVH_t>
-  VECCORE_ATT_HOST_DEVICE static double TestBVHComputeSafety(BVH_t &bvh, Vector3D<Real_t> &localpoint, Real_t safety)
+  VECCORE_ATT_HOST_DEVICE static double TestBVHComputeSafety(BVH_t const &bvh, Vector3D<Real_t> &localpoint,
+                                                             Real_t safety)
   {
-    return bvh.template ComputeSafety<BVHSurfNavigator>(localpoint, safety, vecgeom::InfinityLength<Precision>(),
-                                                        -vecgeom::kToleranceDist<Precision>);
+    return ComputeBVHSafety(bvh, localpoint, safety, vecgeom::InfinityLength<Precision>(),
+                            -vecgeom::kToleranceDist<Precision>);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -256,8 +341,8 @@ public:
     in_state.TopMatrix(lv_trans);
     auto localpoint = lv_trans.Transform(point);
 
-    auto safety = bvh.template ComputeSafety<BVHSurfNavigator<Real_t>>(
-        localpoint, limit, vecgeom::InfinityLength<Precision>(), -vecgeom::kToleranceDist<Precision>);
+    auto safety = ComputeBVHSafety(bvh, localpoint, limit, vecgeom::InfinityLength<Precision>(),
+                                   -vecgeom::kToleranceDist<Precision>);
     // Safety is rounded from float, so round down with float relative tolerance
     safety = vecgeom::MakeMinusTolerantRel<float>(safety);
     return static_cast<Real_t>(safety);
@@ -346,7 +431,7 @@ public:
       daughter_id = -1;
 
       // daughter_id will be the global id of the placed volume
-      if (!bvh.template LevelLocate<BVHSurfNavigator<Real_t>>(exclude_id, currentpoint, daughter_id, path)) break;
+      if (!LevelLocate(bvh, exclude_id, currentpoint, daughter_id, path)) break;
 
       path.Push(daughter_id);
 
@@ -426,7 +511,7 @@ public:
 
     auto bvhstep = stepmax;
     // long last_exited_id     = -1;
-    bvh.template CheckDaughterIntersections<BVHSurfNavigator>(localpoint, localdir, bvhstep, -1, hitsurf_index);
+    CheckDaughterIntersections(bvh, localpoint, localdir, bvhstep, -1, hitsurf_index);
     // If there is no physics step limitation, a surface must be found
     if (hitsurf_index < 0) {
       // Nothing is hit within the step limit
