@@ -5,6 +5,7 @@
 #define VECGEOM_NAVIGATION_BVHSAFETYESTIMATOR_H_
 
 #include "VecGeom/management/BVHManager.h"
+#include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/navigation/VSafetyEstimator.h"
 
 namespace vecgeom {
@@ -62,10 +63,7 @@ public:
 
     if (safety > 0.0 && pvol->GetDaughters().size() > 0) {
       auto const *bvh = BVHManager::GetBVH(pvol->GetLogicalVolume());
-      if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
-        return bvh->ComputeSplitSafety<BVHSafetyEstimator>(localpoint, safety);
-      }
-      safety = bvh->ComputeSafety<BVHSafetyEstimator>(localpoint, safety);
+      safety          = BVHNavigator::ComputeBVHSafety<BVHSafetyEstimator>(*bvh, localpoint, safety);
     }
     return safety;
   }
@@ -82,10 +80,7 @@ public:
                                                   LogicalVolume const *lvol) const final
   {
     auto const *bvh = BVHManager::GetBVH(lvol);
-    if (VECGEOM_UNLIKELY(bvh->GetRootNDaughter() > 0)) {
-      return bvh->ComputeSplitSafety<BVHSafetyEstimator>(localpoint, kInfLength);
-    }
-    return bvh->ComputeSafety<BVHSafetyEstimator>(localpoint, kInfLength);
+    return BVHNavigator::ComputeBVHSafety<BVHSafetyEstimator>(*bvh, localpoint, kInfLength);
   }
 };
 

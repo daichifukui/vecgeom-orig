@@ -51,6 +51,9 @@ int main(int argc, char **argv)
   }
   auto const uploadSeconds = timer.Stop();
 
+  std::size_t freeBeforeBVH = 0;
+  std::size_t totalMemory   = 0;
+  VECGEOM_DEVICE_API_CALL(MemGetInfo(&freeBeforeBVH, &totalMemory));
   timer.Start();
   auto const *deviceBVH = BVHManager::DeviceInit();
   if (deviceBVH == nullptr) {
@@ -59,6 +62,9 @@ int main(int argc, char **argv)
   }
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   auto const deviceBvhSeconds = timer.Stop();
+  std::size_t freeAfterBVH    = 0;
+  VECGEOM_DEVICE_API_CALL(MemGetInfo(&freeAfterBVH, &totalMemory));
+  auto const buildStats = BVHManager::GetBuildStatistics();
 
   std::cout << "GDML " << argv[1] << "\n";
   std::cout << "placed_volumes " << geoManager.GetPlacedVolumesCount() << "\n";
@@ -68,6 +74,9 @@ int main(int argc, char **argv)
   std::cout << "bvh_init_s " << bvhInitSeconds << "\n";
   std::cout << "cuda_upload_s " << uploadSeconds << "\n";
   std::cout << "device_bvh_init_s " << deviceBvhSeconds << "\n";
+  std::cout << "device_bvh_memory_bytes " << freeBeforeBVH - freeAfterBVH << "\n";
+  std::cout << "device_bvh_allocations " << buildStats.deviceAllocationCount << "\n";
+  std::cout << "device_bvh_requested_bytes " << buildStats.deviceAllocatedBytes << "\n";
   std::cout << "total_s " << total.Stop() << "\n";
 
   return EXIT_SUCCESS;

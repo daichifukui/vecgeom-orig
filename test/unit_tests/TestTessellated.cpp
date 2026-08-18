@@ -174,7 +174,7 @@ bool TestTessellated()
   // SafetyToOut(P)
   //
   // The tessellated safety is an under-estimate, not the exact distance: SafetySq asks the BVH for
-  // an approximate answer (PointQuery<return_top_estimate=true>), which stops descending at any node
+  // an approximate answer (the entry-Safety traversal), which stops descending at any node
   // box farther than an internal threshold and reports that box's distance instead of the enclosed
   // facet distances. How tight the result is therefore depends on the shape of the BVH tree, so only
   // the bound can be asserted -- as the SafetyToIn checks further down already do.

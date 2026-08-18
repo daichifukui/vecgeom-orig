@@ -10,6 +10,10 @@ placed solid, the logical-volume topology, or the solid distance kernels. The
 global default is `off`; applications must select subdivision before BVHs are
 built.
 
+See [Indexed BVH](indexed_bvh.md) for the hierarchy representation, current
+integrations, and CPU/GPU query model. This document focuses on subdivision policy and
+configuration.
+
 ## Configuration
 
 The primary interface is `vecgeom::BVHManager` in
@@ -52,12 +56,12 @@ impractical allocations.
 
 | Mode | Intended use | Axis and M search | Default maximum M |
 |---|---|---|---:|
-| `kOff` | Production default and reference behavior | No subdivision | 1 |
-| `kFast` | Bounded production-style experiment | One estimated axis; bounded M from AABB aspect ratio | 4 |
+| `kOff` | Default and reference behavior | No subdivision | 1 |
+| `kFast` | Bounded build-cost experiment | One estimated axis; bounded M from AABB aspect ratio | 4 |
 | `kBalanced` | Offline tuning with moderate build and memory cost | One axis for moderately loose AABBs; all axes for very loose AABBs | 8 |
 | `kNavigation` | Build-time/navigation trade-off studies | All axes and a wider M scan | 20 |
 
-`kFast` is the production-oriented opt-in mode. `kBalanced` and
+`kFast` is the bounded-cost opt-in mode. `kBalanced` and
 `kNavigation` are experimental modes for studying initialization, memory, and
 navigation trade-offs. Selecting a mode never guarantees that every daughter
 will be split; a daughter keeps its original AABB unless a candidate satisfies
@@ -112,10 +116,6 @@ The full tuning structure is `AABBSubdividerConfig` in
 | `nodeCost` | 1.0 | Relative cost of visiting one BVH node in the post-build estimate. |
 | `boxCost` | 1.0 | Relative cost of testing one primitive AABB in the post-build estimate. |
 | `solidCost` | 5.0 | Relative cost of one daughter solid distance call in the post-build estimate. |
-| `minSafetyCostReduction` | 0.0 | Minimum estimated limited-Safety cost reduction required to use the split hierarchy; zero selects an original-AABB Safety BVH for a predicted regression, and a negative value always uses the split hierarchy. |
-| `safetyNodeCost` | 1.0 | Relative cost of visiting one BVH node during a Safety query. |
-| `safetyBoxCost` | 1.0 | Relative cost of testing one primitive AABB during a Safety query. |
-| `safetySolidCost` | 1.0 | Relative cost of one daughter solid `SafetyToIn()` call. |
 | `fastMaxDaughtersPerMother` | 100000 | Largest mother eligible for Fast; a non-positive value disables this gate. |
 | `fastMinCandidateFractionPerMother` | 0.15 | Required fraction of Fast-prefiltered daughters in a mother; zero disables this gate. |
 
@@ -273,11 +273,11 @@ objective is not a guarantee of faster navigation.
 
 After all daughter choices for one logical volume are assembled, the builder
 constructs the candidate split BVH and a temporary original-daughter BVH. The
-first score estimates ray and Distance traversal from surface-area ratios in
-the two complete trees:
+score estimates ray and Distance traversal from surface-area ratios in the two
+complete trees:
 
 ```text
-nodeCost * nodes + boxCost * boxes + candidateCost * candidates
+nodeCost * nodes + boxCost * boxes + solidCost * candidates
 ```
 
 Here `nodes`, `boxes`, and `candidates` are isotropic expected counts from the
@@ -291,46 +291,18 @@ The split tree is discarded unless
 `(original score - split score) / original score` is at least the mode's
 `*MinCostReduction` threshold.
 
-A second, independent gate estimates limited-Safety work. Transport points are
-boundary-biased, so the node term continues to use surface-area ratios. Leaf
-box tests and daughter `SafetyToIn()` calls use occupied-volume ratios, which
-model the zero-reach probability that a point lies in each box without random
-sampling. Its score is
-
-```text
-safetyNodeCost * nodes + safetyBoxCost * boxes + safetySolidCost * candidates
-```
-
-Fast, Balanced, and Navigation use this same Safety score, weights, and
-`minSafetyCostReduction` threshold. The modes differ in how they construct and
-accept the split hierarchy for Distance; applying the common Safety comparison
-to those different hierarchies can therefore select different Safety
-representations.
-
-The split hierarchy is used for Safety when it reduces this score by at least
-`minSafetyCostReduction`. The default value zero permits a neutral estimate but
-selects an original-daughter AABB hierarchy for a predicted Safety regression.
-A negative value always uses the split hierarchy for Safety. This choice does
-not remove subdivision: the split hierarchy remains active for Distance.
-
-The two policies are deliberately separate. A hierarchy that helps directional
-ray traversal can add enough nodes to slow isotropic Safety reduction. Failing
-the Distance gate restores the original BVH and removes that mother's split
-decisions. Failing only the Safety comparison retains the split boxes and adds
-an original-AABB hierarchy used only by Safety. The original hierarchy's boxes,
-nodes, and indices are transferred into the split `BVH` only in that case.
+An accepted split hierarchy serves both Distance and Safety. Failing this gate
+restores the original BVH and removes that mother's split decisions.
 
 Valid decisions loaded from a persisted slicing recipe bypass the Distance
-gate because the accepted axis and `M` are the persisted result. After the slab
-boxes are reconstructed, VecGeom reruns only the inexpensive Safety hierarchy
-comparison. No alternative split axes or values of `M` are tested.
+gate because the accepted axis and `M` are the persisted result. The stored slab
+choices are reconstructed without testing alternative axes or values of `M`.
 
 The Distance complete-tree gate prevents individually attractive slices from
 being kept when their additional nodes and boxes make the resulting BVH
-unattractive as a whole. The Safety comparison selects the hierarchy used by
-Safety without changing those Distance split decisions. Both remain geometric
-estimates rather than models of how often transport reaches each logical
-volume. Validate selected policies with a representative navigation workload.
+unattractive as a whole. This remains a geometric estimate rather than a model
+of how often transport reaches each logical volume. Validate selected policies
+with a representative navigation workload.
 
 ## Clipped Extent Contract
 
@@ -379,8 +351,6 @@ daughter count:
 `BVH::GetRootNChild()` reports primitive-box count, not daughter count, once
 splitting is active. `GetRootNDaughter()` reports the original daughter count
 for mapped BVHs and `GetDaughterId(boxId)` resolves a primitive to its daughter.
-`GetDaughterAABBs()` returns the optional original-Safety box array, or null
-when Safety uses the primary hierarchy.
 
 Neither an original nor a split AABB is a physical boundary. The original AABB
 encloses the whole daughter, so its ray-entry distance cannot be greater than
@@ -411,30 +381,16 @@ step cutoff could otherwise replace an already valid candidate. The
 adversarial regression covers both a later-slice wrong-side query and this
 step-bound predicate.
 
-Safety uses a hierarchy chosen independently for each split logical volume.
-When the Safety cost gate passes, it traverses the complete split-box
-hierarchy. No individual slab bounds the whole daughter, but every daughter
-point is contained by at least one slab. The minimum distance to all slabs
-therefore cannot exceed the distance to the daughter and is a conservative
-Safety bound. Inner BVH nodes and slab boxes can prune the query without
-calling the solid when their bound is already beyond the requested Safety
-limit.
+Safety traverses the complete split-box hierarchy. No individual slab bounds
+the whole daughter, but every daughter point is contained by at least one slab.
+The minimum distance to all slabs therefore cannot exceed the distance to the
+daughter and is a conservative Safety bound. Inner nodes and slab boxes can
+prune the query without calling the solid when their bound already exceeds the
+requested Safety limit.
 
-When the Safety cost gate fails, Distance keeps the split hierarchy and Safety
-traverses an optional hierarchy built from the original daughter AABBs. This is
-stored in the same `BVH` object, not published as a second managed BVH. Its
-original boxes, nodes, and indices are owned by that `BVH` only when this
-fallback is selected. No per-track state or runtime policy decision is added.
-
-The hierarchy choice is fixed for the complete logical-volume BVH during
-initialization. Navigation dispatches once at the start of each Safety query:
-identity-mapped unsplit BVHs use the original `BVH::ComputeSafety()` traversal,
-while mapped split BVHs use `BVH::ComputeSplitSafety()`. The split method uses
-the stored original-AABB hierarchy when present, otherwise the primary split
-hierarchy, for the complete traversal. It does not switch after reaching a node
-or primitive. This keeps split-specific mapping and hierarchy selection out of
-the unsplit and surface-model hot paths. Distance queries always use the primary
-split hierarchy.
+`BVHNavigator` traverses the IndexedBVH nodes and primitive boxes, resolves each
+accepted box through the optional daughter map, and calls `SafetyToIn()`.
+Distance and Safety always use the same primary hierarchy.
 
 When Safety uses split boxes, several relevant slabs can map to the same
 daughter, so one query can call that daughter's `SafetyToIn()` more than once.
@@ -443,17 +399,11 @@ per-track checked-id storage. The focused regression test covers both outcomes:
 multiple relevant slabs resolve one daughter, while split boxes reject an
 empty corner of its original AABB without any solid call.
 
-Split BVHs whose Safety gate accepts the primary hierarchy do not duplicate the
-original daughter AABBs. The baseline boxes computed by `ABBoxManager` remain
-available to the host builder, but they are attached to a split `BVH` only as
-part of a selected original-Safety hierarchy. The clipped-extent shape contract
-validates complete uniform M=20 slab coverage for every configured solid case,
-through the same `AABBSubdivider` fallback used during production initialization.
-
-The primitive map is copied with every split BVH to the GPU. Original daughter
-AABBs and their hierarchy are copied only when the Safety fallback selected
-them. Subdivision and `CalculateClippedExtent()` run only during host
-initialization; the resulting BVH traversal is host/device code.
+The clipped-extent shape contract validates complete uniform M=20 slab coverage
+for every configured solid case through the same `AABBSubdivider` fallback used
+during initialization. The primitive map is copied with every split BVH to the
+GPU. Subdivision and `CalculateClippedExtent()` run only on the host; the
+resulting traversal is host/device code.
 
 Multiple boxes can cause the same daughter distance to be evaluated more than
 once for one ray. Traversal does not maintain a per-ray cache of checked
@@ -562,7 +512,6 @@ The navigation benchmark prints the same data in `bvh_build_stats`:
 | `split_logical_volumes` | Logical volumes containing at least one split daughter. |
 | `cost_evaluated_lvs`, `cost_rejected_lvs` | Split logical volumes evaluated by the post-build policies / reverted by the Distance gate. |
 | `distance_cost_rejected_lvs` | Logical volumes reverted by the ray/Distance cost gate. |
-| `original_safety_bvh_lvs` | Split logical volumes using an original-daughter AABB hierarchy for Safety. |
 | `cost_rejected_splits`, `cost_rejected_extra_boxes` | Daughter decisions and added boxes removed by the Distance gate. |
 | `fast_mother_skipped_daughters` | Daughters retained because a Fast mother gate rejected the mother. |
 | `balanced_single_axis_candidates`, `balanced_multi_axis_candidates` | Balanced search-tier counts. |
@@ -584,8 +533,7 @@ ratio distribution and help tune prefilters.
 `BVHNavigationBenchmark -bvhTraversalStats 1` performs an untimed diagnostic
 replay that counts primitive boxes, solid calls, duplicate solid calls, and
 the corresponding unsplit-BVH work. The benchmark reconstructs its comparison
-BVH temporarily; it is independent of the optional original-AABB hierarchy
-selected for production Safety. Navigation retains no per-track candidate
+BVH temporarily; navigation retains no second hierarchy or per-track candidate
 cache.
 
 `BVHNavigationBenchmark -verbose 1` also prints the largest split logical
@@ -597,12 +545,12 @@ A representative comparison starts from an unsplit reference:
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh -bvhAABBSplit off \
+  -navigator indexed_bvh -bvhAABBSplit off \
   -ntracks 100000 -maxSteps 256 -refFormat compact \
   -refout geometry.bvhnav.ref geometry.gdml
 
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh -bvhAABBSplit fast \
+  -navigator indexed_bvh -bvhAABBSplit fast \
   -refin geometry.bvhnav.ref geometry.gdml
 ```
 
@@ -701,9 +649,7 @@ cache write failure instead of exposing a partially copied recipe file.
 A valid persisted decision takes precedence over the selected live mode. The
 mode and split-selection tuning are not part of compatibility because the
 axis/`M` decision has already been made. They control only fallback for a
-current mother that is missing from the file or fails validation. The current
-Safety cost settings still choose which hierarchy serves Safety after fixed
-slab reconstruction. Explicit
+current mother that is missing from the file or fails validation. Explicit
 `ReadAABBSubdivisionRecipe()` and `ClearAABBSubdivisionRecipe()` calls override
 the environment selector. Recipe input is one-shot: `Init()` consumes and
 releases the parsed payload after assembling normal BVH products. A later
@@ -746,9 +692,9 @@ The parsed input object is released during `Init()`. VecGeom retains one compact
 axis/`M` decision per split daughter, grouped only by logical volumes that
 actually split, so `WriteAABBSubdivisionRecipe()` remains available after the
 build. `recipe_decision_bytes_retained` reports this host cache. The resulting
-host and device BVHs use split boxes for Distance and the hierarchy selected by
-the Safety cost comparison. The decision cache is not copied to the GPU, and
-neither representation adds per-track state.
+host and device BVHs use the same primary hierarchy for Distance and Safety.
+The decision cache is not copied to the GPU, and neither representation adds
+per-track state.
 
 ### Benchmark workflow
 
@@ -756,11 +702,11 @@ neither representation adds per-track state.
 
 ```bash
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh -bvhAABBSplit fast \
+  -navigator indexed_bvh -bvhAABBSplit fast \
   -bvhAABBRecipeOut geometry.vgbvh geometry.gdml
 
 <build-dir>/test/gdml/BVHNavigationBenchmark \
-  -navigator bvh -bvhAABBSplit off \
+  -navigator indexed_bvh -bvhAABBSplit off \
   -bvhAABBRecipeIn geometry.vgbvh geometry.gdml
 ```
 

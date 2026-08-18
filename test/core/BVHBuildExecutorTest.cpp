@@ -18,6 +18,8 @@ using namespace vecgeom;
 
 namespace {
 
+constexpr std::size_t kManagerConstructionPasses = 1;
+
 // Test executor that deliberately changes the scheduler chunking while still
 // invoking the VecGeom callback synchronously. This lets the test verify that
 // BVH build jobs do not depend on a particular range partition.
@@ -120,8 +122,6 @@ void TestSubdivisionMLimit()
   BVHManager::SetAABBSubdivisionMaxM(0);
 }
 
-int NodeCount(int depth) { return (2 << depth) - 1; }
-
 bool CloseVector(Vector3D<Precision> const &lhs, Vector3D<Precision> const &rhs)
 {
   constexpr Precision tolerance = 1.e-12;
@@ -130,34 +130,36 @@ bool CloseVector(Vector3D<Precision> const &lhs, Vector3D<Precision> const &rhs)
 }
 
 template <typename Real_t>
-BVHSnapshot SnapshotBVH(BVH<Real_t> const &bvh)
+BVHSnapshot SnapshotBVH(IndexedBVH<Real_t> const &bvh)
 {
   BVHSnapshot snapshot;
-  snapshot.depth         = bvh.GetDepth();
   snapshot.rootNChild    = bvh.GetRootNChild();
   snapshot.rootNDaughter = bvh.GetRootNDaughter();
 
-  const int nodeCount = NodeCount(snapshot.depth);
   snapshot.primId.assign(bvh.GetPrimId(), bvh.GetPrimId() + snapshot.rootNChild);
-  snapshot.offset.assign(bvh.GetOffset(), bvh.GetOffset() + nodeCount);
-  snapshot.nChild.assign(bvh.GetNChild(), bvh.GetNChild() + nodeCount);
-
   if (bvh.GetBoxToDaughter())
     snapshot.boxToDaughter.assign(bvh.GetBoxToDaughter(), bvh.GetBoxToDaughter() + snapshot.rootNChild);
 
-  for (int i = 0; i < snapshot.rootNChild; ++i) {
-    snapshot.aabbMin.push_back(Vector3D<Precision>(bvh.GetAABBs()[i].Min()));
-    snapshot.aabbMax.push_back(Vector3D<Precision>(bvh.GetAABBs()[i].Max()));
-  }
-  if (bvh.GetDaughterAABBs()) {
-    for (int i = 0; i < snapshot.rootNDaughter; ++i) {
-      snapshot.daughterAABBMin.push_back(Vector3D<Precision>(bvh.GetDaughterAABBs()[i].Min()));
-      snapshot.daughterAABBMax.push_back(Vector3D<Precision>(bvh.GetDaughterAABBs()[i].Max()));
+  std::vector<std::pair<int, int>> pending{{0, 0}};
+  while (!pending.empty()) {
+    auto const [nodeId, depth] = pending.back();
+    pending.pop_back();
+    snapshot.depth   = std::max(snapshot.depth, depth);
+    auto const &node = bvh.GetNodes()[nodeId];
+    snapshot.offset.push_back(node.first);
+    snapshot.nChild.push_back(node.count);
+    auto const bounds = node.Bounds();
+    snapshot.nodeMin.emplace_back(bounds.Min());
+    snapshot.nodeMax.emplace_back(bounds.Max());
+    if (!node.IsLeaf()) {
+      pending.emplace_back(node.first + 1, depth + 1);
+      pending.emplace_back(node.first, depth + 1);
     }
   }
-  for (int i = 0; i < nodeCount; ++i) {
-    snapshot.nodeMin.push_back(Vector3D<Precision>(bvh.GetNodes()[i].Min()));
-    snapshot.nodeMax.push_back(Vector3D<Precision>(bvh.GetNodes()[i].Max()));
+
+  for (int i = 0; i < snapshot.rootNChild; ++i) {
+    snapshot.aabbMin.emplace_back(bvh.GetAABBs()[i].Min());
+    snapshot.aabbMax.emplace_back(bvh.GetAABBs()[i].Max());
   }
   return snapshot;
 }
@@ -219,10 +221,10 @@ void TestExecutorScheduling()
   BVHManager::Init();
   BVHManager::SetBuildExecutor(nullptr);
 
-  VECGEOM_ASSERT(executor.parallelForCalls == 1);
+  VECGEOM_ASSERT(executor.parallelForCalls == kManagerConstructionPasses);
   VECGEOM_ASSERT(executor.lastBegin == 0);
   VECGEOM_ASSERT(executor.lastEnd == 1);
-  VECGEOM_ASSERT(executor.coveredJobs == executor.lastEnd);
+  VECGEOM_ASSERT(executor.coveredJobs == kManagerConstructionPasses * executor.lastEnd);
   VECGEOM_ASSERT(executor.lastMinGrainSize >= 1);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id()) != nullptr);
 
@@ -239,12 +241,12 @@ void TestExecutorScheduling()
   BVHManager::SetAABBSubdivisionMode(AABBSubdivisionMode::kOff);
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
 
-  VECGEOM_ASSERT(splitExecutor.parallelForCalls == 3);
-  VECGEOM_ASSERT(splitExecutor.jobCounts.size() == 3);
+  VECGEOM_ASSERT(splitExecutor.parallelForCalls == 2 + kManagerConstructionPasses);
+  VECGEOM_ASSERT(splitExecutor.jobCounts.size() == 2 + kManagerConstructionPasses);
   VECGEOM_ASSERT(splitExecutor.jobCounts[0] == world.GetDaughters().size());
   VECGEOM_ASSERT(splitExecutor.jobCounts[1] == 0);
   VECGEOM_ASSERT(splitExecutor.jobCounts[2] == 1);
-  VECGEOM_ASSERT(splitExecutor.coveredJobs == world.GetDaughters().size() + 1);
+  VECGEOM_ASSERT(splitExecutor.coveredJobs == world.GetDaughters().size() + kManagerConstructionPasses);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id()) != nullptr);
 
   GeoManager::Instance().Clear();
@@ -302,9 +304,12 @@ void TestParallelBVHConstruction()
   AssertEqual(serialMotherA, SnapshotBVH(*BVHManager::GetBVH(motherA.id())));
   AssertEqual(serialMotherB, SnapshotBVH(*BVHManager::GetBVH(motherB.id())));
   VECGEOM_ASSERT(parallelStats.finalBoxes == serialStats.finalBoxes);
-  VECGEOM_ASSERT(parallelStats.hostAllocatedBytes == serialStats.hostAllocatedBytes);
-  VECGEOM_ASSERT(parallelStats.bvhConstructionElapsed > 0.);
-  VECGEOM_ASSERT(parallelStats.bvhConstructionWorkerElapsed > 0.);
+  VECGEOM_ASSERT(parallelStats.indexedHostAllocatedBytes == serialStats.indexedHostAllocatedBytes);
+  VECGEOM_ASSERT(parallelStats.hostAllocatedBytes == parallelStats.indexedHostAllocatedBytes);
+  VECGEOM_ASSERT(parallelStats.indexedBVHConstructionElapsed > 0.);
+  VECGEOM_ASSERT(parallelStats.indexedBVHConstructionWorkerElapsed > 0.);
+  VECGEOM_ASSERT(parallelStats.bvhConstructionElapsed == parallelStats.indexedBVHConstructionElapsed);
+  VECGEOM_ASSERT(parallelStats.bvhConstructionWorkerElapsed == parallelStats.indexedBVHConstructionWorkerElapsed);
 
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
   GeoManager::Instance().Clear();
@@ -365,8 +370,7 @@ void TestConstructionFailurePreservesPublishedBVH()
 
 // Build the same split-capable geometry twice: once with forced serial
 // scheduling and once through a chunking executor. The accepted split boxes,
-// box-to-daughter map, optional original-Safety hierarchy, and final BVH node
-// arrays must be identical.
+// box-to-daughter map and final BVH node arrays must be identical.
 void TestSplitBuildDeterminism()
 {
   GeoManager::Instance().Clear();
@@ -387,7 +391,6 @@ void TestSplitBuildDeterminism()
   splitConfig.mode                     = AABBSubdivisionMode::kBalanced;
   splitConfig.balancedMaxM             = 4;
   splitConfig.balancedMinCostReduction = -1.;
-  splitConfig.minSafetyCostReduction   = -1.;
   BVHManager::SetAABBSubdivisionConfig(splitConfig);
   BVHManager::SetBuildThreadCount(1);
   auto *worldPlaced = world.Place();
@@ -417,8 +420,8 @@ void TestSplitBuildDeterminism()
   auto const parallelSnapshot = SnapshotBVH(*parallelBVH);
   auto const parallelStats    = BVHManager::GetBuildStatistics();
 
-  VECGEOM_ASSERT(executor.parallelForCalls == 3);
-  VECGEOM_ASSERT(executor.jobCounts.size() == 3);
+  VECGEOM_ASSERT(executor.parallelForCalls == 2 + kManagerConstructionPasses);
+  VECGEOM_ASSERT(executor.jobCounts.size() == 2 + kManagerConstructionPasses);
   VECGEOM_ASSERT(executor.jobCounts[0] == world.GetDaughters().size());
   VECGEOM_ASSERT(executor.jobCounts[1] == world.GetDaughters().size());
   VECGEOM_ASSERT(executor.jobCounts[2] == 1);
@@ -453,8 +456,9 @@ void TestPostBuildCostGate()
   GeoManager::Instance().CloseGeometry();
 
   AABBSubdividerConfig config;
-  config.mode         = AABBSubdivisionMode::kBalanced;
-  config.balancedMaxM = 4;
+  config.mode                     = AABBSubdivisionMode::kBalanced;
+  config.balancedMaxM             = 4;
+  config.balancedMinCostReduction = 1.;
   BVHManager::SetAABBSubdivisionConfig(config);
   BVHManager::Init();
 
@@ -462,42 +466,22 @@ void TestPostBuildCostGate()
   VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 1);
   VECGEOM_ASSERT(stats.costRejectedLogicalVolumes == 1);
   VECGEOM_ASSERT(stats.distanceCostRejectedLogicalVolumes == 1);
-  VECGEOM_ASSERT(stats.originalSafetyBVHLogicalVolumes == 0);
   VECGEOM_ASSERT(stats.costRejectedSplits == world.GetDaughters().size());
   VECGEOM_ASSERT(stats.acceptedSplits == 0);
   VECGEOM_ASSERT(stats.finalBoxes == stats.originalBoxes);
   VECGEOM_ASSERT(BVHManager::GetBVH(world.id())->GetRootNChild() == static_cast<int>(world.GetDaughters().size()));
 
   config.balancedMinCostReduction = -1.;
-  config.minSafetyCostReduction   = 1.;
   BVHManager::SetAABBSubdivisionConfig(config);
   BVHManager::Init();
   stats = BVHManager::GetBuildStatistics();
-  VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 1);
+  VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 0);
   VECGEOM_ASSERT(stats.costRejectedLogicalVolumes == 0);
   VECGEOM_ASSERT(stats.distanceCostRejectedLogicalVolumes == 0);
-  VECGEOM_ASSERT(stats.originalSafetyBVHLogicalVolumes == 1);
   VECGEOM_ASSERT(stats.acceptedSplits == world.GetDaughters().size());
   VECGEOM_ASSERT(stats.finalBoxes > stats.originalBoxes);
-  auto const *originalSafetyBVH = BVHManager::GetBVH(world.id());
-  VECGEOM_ASSERT(originalSafetyBVH->GetRootNChild() > static_cast<int>(world.GetDaughters().size()));
-  VECGEOM_ASSERT(originalSafetyBVH->UsesOriginalSafetyHierarchy());
-  VECGEOM_ASSERT(originalSafetyBVH->GetDaughterAABBs() != nullptr);
-  auto const originalSafetyBytes = originalSafetyBVH->GetAllocatedSize();
-
-  config.minSafetyCostReduction = -1.;
-  BVHManager::SetAABBSubdivisionConfig(config);
-  BVHManager::Init();
-  stats = BVHManager::GetBuildStatistics();
-  VECGEOM_ASSERT(stats.costEvaluatedLogicalVolumes == 1);
-  VECGEOM_ASSERT(stats.costRejectedLogicalVolumes == 0);
-  VECGEOM_ASSERT(stats.originalSafetyBVHLogicalVolumes == 0);
-  VECGEOM_ASSERT(stats.acceptedSplits == world.GetDaughters().size());
   auto const *splitSafetyBVH = BVHManager::GetBVH(world.id());
   VECGEOM_ASSERT(splitSafetyBVH->GetRootNChild() > static_cast<int>(world.GetDaughters().size()));
-  VECGEOM_ASSERT(!splitSafetyBVH->UsesOriginalSafetyHierarchy());
-  VECGEOM_ASSERT(splitSafetyBVH->GetDaughterAABBs() == nullptr);
-  VECGEOM_ASSERT(splitSafetyBVH->GetAllocatedSize() < originalSafetyBytes);
 
   BVHManager::SetAABBSubdivisionConfig(AABBSubdividerConfig{});
   BVHManager::SetBuildThreadCount(BVHManager::kCPUCount);
@@ -533,7 +517,6 @@ void TestFastMotherPolicy()
   AABBSubdividerConfig config;
   config.mode                              = AABBSubdivisionMode::kFast;
   config.fastMinCostReduction              = -1.;
-  config.minSafetyCostReduction            = -1.;
   config.fastMaxDaughtersPerMother         = 3;
   config.fastMinCandidateFractionPerMother = 0.;
   BVHManager::SetAABBSubdivisionConfig(config);

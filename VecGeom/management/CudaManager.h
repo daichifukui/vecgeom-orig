@@ -15,6 +15,7 @@
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
+#include <cstddef>
 #include <list>
 #include <map>
 #include <set>
@@ -116,6 +117,13 @@ public:
    * \return Pointer to top volume on the GPU.
    */
   DevicePtr<const vecgeom::cuda::VPlacedVolume> Synchronize();
+
+  /**
+   * @brief Allocate device storage owned by this manager.
+   * @param bytes Number of bytes to allocate; must be positive.
+   * @return Non-owning view of storage released by `CleanGpu()`.
+   */
+  DevicePtr<char> AllocateDeviceBuffer(std::size_t bytes);
 
   /**
    * @brief Synchronizes the navigation table on the coprocessor

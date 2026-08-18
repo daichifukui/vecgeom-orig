@@ -2,8 +2,7 @@
 #define VECGEOM_SURFDATA_H_
 
 #include "VecGeom/surfaces/Model.h"
-#include "VecGeom/base/BVH.h"
-#include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
 
 namespace vgbrep {
 
@@ -100,9 +99,9 @@ struct SurfData {
   int *fShellEnteringSurfaceLvolIdList{nullptr}; ///< Id of the logical volume each entering surface belongs to
   int *fShellDaughterPvolIdList{nullptr};        ///< Global PV Ids of the daughter PVs of each Volume
   int *fShellDaughterPvolTransList{nullptr};     ///< Transformations of the daughter PVs of each Volume
-  vecgeom::BVH<Real_b> *fBVH{
+  vecgeom::IndexedBVH<Real_b> *fBVH{
       nullptr}; ///< BVH per volume shell, built from the AABBs of its entering and exiting surfaces
-  vecgeom::BVH<Real_b> *fBVHSolids{nullptr}; ///< BVH per volume shell, built from the AABBs of the daughter volumes
+  vecgeom::IndexedBVH<Real_b> *fBVHSolids{nullptr}; ///< BVH per shell, built from daughter-volume AABBs
 
   SurfData() = default;
 
@@ -175,6 +174,8 @@ struct SurfData {
     fShellDaughterPvolIdList = nullptr;
     delete[] fBVH;
     fBVH = nullptr;
+    delete[] fBVHSolids;
+    fBVHSolids = nullptr;
   }
 
   VECCORE_ATT_HOST_DEVICE

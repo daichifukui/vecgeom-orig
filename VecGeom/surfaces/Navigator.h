@@ -10,7 +10,6 @@
 #include "VecGeom/base/Algorithms.h"
 
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
-#include "VecGeom/base/BVH.h"
 
 #include <iomanip>
 

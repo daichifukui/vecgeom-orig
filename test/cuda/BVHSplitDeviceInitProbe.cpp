@@ -30,7 +30,6 @@ int main()
   config.mode                     = AABBSubdivisionMode::kBalanced;
   config.balancedMaxM             = 4;
   config.balancedMinCostReduction = -1.;
-  config.minSafetyCostReduction   = -1.;
   BVHManager::SetAABBSubdivisionConfig(config);
   BVHManager::SetBuildThreadCount(1);
 
@@ -42,12 +41,10 @@ int main()
 
   auto const *hostBVH  = BVHManager::GetBVH(world.id());
   int const nDaughters = world.GetDaughters().size();
-  if (!hostBVH || hostBVH->GetRootNChild() <= nDaughters || !hostBVH->GetBoxToDaughter() ||
-      hostBVH->GetDaughterAABBs()) {
+  if (!hostBVH || hostBVH->GetRootNChild() <= nDaughters || !hostBVH->HasDaughterMap()) {
     std::cerr << "host split BVH was not constructed\n";
     return EXIT_FAILURE;
   }
-
   // An identity mapping would return boxId here. Selecting the first box past
   // the daughter count therefore detects a missing device mapping unambiguously.
   int const boxId      = nDaughters;
@@ -69,9 +66,21 @@ int main()
     std::cerr << "failed to initialize split BVHs on the device\n";
     return EXIT_FAILURE;
   }
-
+  if (!BVHManager::GetDeviceBVH()) {
+    std::cerr << "failed to initialize IndexedBVHs on the device\n";
+    return EXIT_FAILURE;
+  }
   if (!ValidateSplitBVHOnDevice(world.id(), boxId, nDaughters, daughterId)) {
-    std::cerr << "device split BVH mapping or optional original-box storage differs from the host\n";
+    std::cerr << "device split BVH state differs from the host\n";
+    return EXIT_FAILURE;
+  }
+
+  // CleanGpu owns the packed arena. Re-upload and reconstruct it to exercise
+  // cleanup registration rather than relying on process-exit CUDA cleanup.
+  cudaManager.CleanGpu();
+  if (!cudaManager.Synchronize() || !BVHManager::DeviceInit() ||
+      !ValidateSplitBVHOnDevice(world.id(), boxId, nDaughters, daughterId)) {
+    std::cerr << "device split BVH cleanup/reinitialization failed\n";
     return EXIT_FAILURE;
   }
   BVHManager::SetAABBSubdivisionConfig(AABBSubdividerConfig{});

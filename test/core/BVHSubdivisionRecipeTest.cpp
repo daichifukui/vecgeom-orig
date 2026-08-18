@@ -74,30 +74,36 @@ struct BVHSnapshot {
   std::vector<Vector3D<Precision>> nodeMax;
 };
 
-int NodeCount(int depth) { return (2 << depth) - 1; }
-
 template <typename Real_t>
-BVHSnapshot Snapshot(BVH<Real_t> const &bvh)
+BVHSnapshot Snapshot(IndexedBVH<Real_t> const &bvh)
 {
   BVHSnapshot snapshot;
-  snapshot.depth          = bvh.GetDepth();
   snapshot.primitiveCount = bvh.GetRootNChild();
   snapshot.daughterCount  = bvh.GetRootNDaughter();
-  int const nodeCount     = NodeCount(snapshot.depth);
-
   snapshot.primitiveIds.assign(bvh.GetPrimId(), bvh.GetPrimId() + snapshot.primitiveCount);
-  snapshot.offsets.assign(bvh.GetOffset(), bvh.GetOffset() + nodeCount);
-  snapshot.childCounts.assign(bvh.GetNChild(), bvh.GetNChild() + nodeCount);
   if (bvh.GetBoxToDaughter())
     snapshot.boxToDaughter.assign(bvh.GetBoxToDaughter(), bvh.GetBoxToDaughter() + snapshot.primitiveCount);
+
+  std::vector<std::pair<int, int>> pending{{0, 0}};
+  while (!pending.empty()) {
+    auto const [nodeId, depth] = pending.back();
+    pending.pop_back();
+    snapshot.depth   = std::max(snapshot.depth, depth);
+    auto const &node = bvh.GetNodes()[nodeId];
+    snapshot.offsets.push_back(node.first);
+    snapshot.childCounts.push_back(node.count);
+    auto const bounds = node.Bounds();
+    snapshot.nodeMin.emplace_back(bounds.Min());
+    snapshot.nodeMax.emplace_back(bounds.Max());
+    if (!node.IsLeaf()) {
+      pending.emplace_back(node.first + 1, depth + 1);
+      pending.emplace_back(node.first, depth + 1);
+    }
+  }
 
   for (int boxId = 0; boxId < snapshot.primitiveCount; ++boxId) {
     snapshot.boxMin.emplace_back(bvh.GetAABBs()[boxId].Min());
     snapshot.boxMax.emplace_back(bvh.GetAABBs()[boxId].Max());
-  }
-  for (int nodeId = 0; nodeId < nodeCount; ++nodeId) {
-    snapshot.nodeMin.emplace_back(bvh.GetNodes()[nodeId].Min());
-    snapshot.nodeMax.emplace_back(bvh.GetNodes()[nodeId].Max());
   }
   return snapshot;
 }
@@ -124,7 +130,6 @@ AABBSubdividerConfig BalancedConfig()
   config.balancedMaxM               = 4;
   config.balancedMinCostReduction   = -1.;
   config.navigationMinCostReduction = -1.;
-  config.minSafetyCostReduction     = -1.;
   return config;
 }
 
@@ -327,8 +332,7 @@ int main()
     // same boxes with live subdivision off by rebuilding each selected slab
     // once, without evaluating candidates or alternative split scenarios.
     AABBSubdividerConfig offConfig;
-    offConfig.fastMinCostReduction   = 1.;
-    offConfig.minSafetyCostReduction = -1.;
+    offConfig.fastMinCostReduction = 1.;
     BVHManager::SetAABBSubdivisionConfig(offConfig);
     SetRecipeEnvironment(recipePath.string().c_str());
     BVHManager::Init();
@@ -367,25 +371,6 @@ int main()
     persistedStats = BVHManager::GetBuildStatistics();
     VECGEOM_ASSERT(persistedStats.recipeEntriesUsed == 1);
     AssertEqual(liveSnapshot, Snapshot(*BVHManager::GetBVH(geometry.world.id())));
-
-    // A recipe persists the expensive split selection, not the Safety
-    // hierarchy policy. Re-evaluate that cheap post-build gate and retain the
-    // split boxes for Distance while selecting original AABBs for Safety.
-    auto safetyFallbackConfig                   = config;
-    safetyFallbackConfig.minSafetyCostReduction = 1.;
-    BVHManager::SetAABBSubdivisionConfig(safetyFallbackConfig);
-    VECGEOM_ASSERT(BVHManager::ReadAABBSubdivisionRecipe(recipePath.string(), &error));
-    BVHManager::Init();
-    auto const safetyFallbackStats = BVHManager::GetBuildStatistics();
-    VECGEOM_ASSERT(safetyFallbackStats.recipeEntriesUsed == 1);
-    VECGEOM_ASSERT(safetyFallbackStats.costEvaluatedLogicalVolumes == 1);
-    VECGEOM_ASSERT(safetyFallbackStats.distanceCostRejectedLogicalVolumes == 0);
-    VECGEOM_ASSERT(safetyFallbackStats.originalSafetyBVHLogicalVolumes == 1);
-    VECGEOM_ASSERT(safetyFallbackStats.acceptedSplits == liveStats.acceptedSplits);
-    VECGEOM_ASSERT(safetyFallbackStats.finalBoxes == liveStats.finalBoxes);
-    VECGEOM_ASSERT(BVHManager::GetBVH(geometry.world.id())->UsesOriginalSafetyHierarchy());
-    AssertEqual(liveSnapshot, Snapshot(*BVHManager::GetBVH(geometry.world.id())));
-    BVHManager::SetAABBSubdivisionConfig(config);
 
     // Changing the live heuristic does not invalidate fixed decisions. It only
     // controls fallback for missing or stale mother entries.

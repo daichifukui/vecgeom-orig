@@ -9,7 +9,7 @@
 // inside the volume and finds, for each ray, the distance to the nearest
 // daughter (DistanceToIn). The same query is answered several ways and compared:
 //
-//   - plain      : one bounding box per daughter (standard VecGeom ABBox/BVH).
+//   - plain      : one bounding box per daughter.
 //   - auto-M     : each daughter split into a SAH-driven number of tight slab
 //                  boxes (AABBSubdivider::SubdivideAuto). More than one BVH leaf
 //                  can refer to the same daughter, so the leaves hug rotated /
@@ -31,8 +31,7 @@
 //
 // Usage
 // -----
-//   BVHBenchmark -tgeofile geom.root -vol <volname> [-npoints N] [-bvh_depth D]
-//                [-fixedM M]
+//   BVHBenchmark -tgeofile geom.root -vol <volname> [-npoints N] [-fixedM M]
 //
 // Initial version June 2026; sandro.wenzel@cern.ch
 
@@ -47,7 +46,7 @@
 #include <string>
 #include <vector>
 #include "VecGeom/base/SOA3D.h"
-#include "VecGeom/base/BVH.h"
+#include "VecGeom/base/IndexedBVH.h"
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/volumes/utilities/AABBSubdivider.h"
 
@@ -58,25 +57,78 @@ namespace {
 // One row of the final comparison table.
 struct Result {
   std::string name;
-  size_t nboxes    = 0;  // BVH leaves (== ndaughters for the plain layout)
+  size_t nboxes    = 0;  // Primitive boxes (== ndaughters for the plain layout)
   size_t intersect = 0;  // leaf-box intersection tests
   double checksum  = 0.; // sum of nearest-hit distances
   double build     = 0.; // BVH build time [s]
   double query     = 0.; // fastest query pass over all rays [s]
 };
 
+template <typename LeafFunction>
+void VisitRayBoxes(IndexedBVH<float> const &bvh, Vector3D<double> const &point, Vector3D<double> const &direction,
+                   double step, LeafFunction &&visit)
+{
+  unsigned int stack[IndexedBVH<float>::kTraversalStackSize];
+  int stackSize = 0;
+  const Vector3D<float> bvhPoint(point);
+  const Vector3D<float> inverseDirection(1.f / NonZero(direction[0]), 1.f / NonZero(direction[1]),
+                                         1.f / NonZero(direction[2]));
+  const unsigned int octant = (inverseDirection[0] < 0.f ? 1u : 0u) | (inverseDirection[1] < 0.f ? 2u : 0u) |
+                              (inverseDirection[2] < 0.f ? 4u : 0u);
+  float bvhStep             = static_cast<float>(step);
+  float approach;
+  if (!bvh.IntersectNode(0, bvhPoint, inverseDirection, octant, bvhStep, approach)) return;
+
+  auto const *nodes  = bvh.GetNodes();
+  auto const *primId = bvh.GetPrimId();
+  unsigned int top   = 0;
+  for (;;) {
+    while (!nodes[top].IsLeaf()) {
+      const unsigned int childL = nodes[top].first;
+      const unsigned int childR = childL + 1;
+      float approachL, approachR;
+      const bool hitL = bvh.IntersectNode(childL, bvhPoint, inverseDirection, octant, bvhStep, approachL);
+      const bool hitR = bvh.IntersectNode(childR, bvhPoint, inverseDirection, octant, bvhStep, approachR);
+      if (hitL) {
+        unsigned int near = childL;
+        if (hitR) {
+          unsigned int far = childR;
+          if (approachR < approachL) {
+            near = childR;
+            far  = childL;
+          }
+          stack[stackSize++] = far;
+        }
+        top = near;
+      } else if (hitR) {
+        top = childR;
+      } else {
+        goto pop;
+      }
+    }
+
+    for (int i = 0; i < nodes[top].count; ++i) {
+      const int boxId = primId[nodes[top].first + i];
+      if (bvh.IntersectBox(boxId, bvhPoint, inverseDirection, bvhStep, approach)) visit(boxId, bvhStep);
+    }
+
+  pop:
+    if (stackSize == 0) return;
+    top = stack[--stackSize];
+  }
+}
+
 // Run the nearest-daughter query for every ray against a subdivided BVH.
 //
 // The whole ray loop is repeated `nrep` times and the fastest pass is reported,
 // which suppresses one-off noise (counts and checksum are identical each pass).
 //
-// `boxid_to_primid` maps each BVH leaf back to its daughter index (identity for
-// the plain layout). When a daughter owns several leaves we skip re-evaluating
+// IndexedBVH maps each primitive box back to its daughter index (identity for
+// the plain layout). When a daughter owns several boxes we skip re-evaluating
 // it on consecutive leaf hits; this is deliberately consecutive-only, matching
 // how a real navigator early-outs, and does not affect the result.
-Result BenchmarkBVH(std::string name, LogicalVolume const &volume, BVH<float> const &bvh,
-                    std::vector<unsigned int> const &boxid_to_primid, size_t nboxes, SOA3D<double> const &points,
-                    SOA3D<double> const &directions, int nrep)
+Result BenchmarkBVH(std::string name, LogicalVolume const &volume, IndexedBVH<float> const &bvh, size_t nboxes,
+                    SOA3D<double> const &points, SOA3D<double> const &directions, int nrep)
 {
   auto const &daughters = volume.GetDaughters();
   Result r;
@@ -94,19 +146,17 @@ Result BenchmarkBVH(std::string name, LogicalVolume const &volume, BVH<float> co
       const Vector3D<double> ray_dir   = directions[i];
       double hit_distance              = kInfinityDbl;
       int last_primid                  = -1;
-      auto hook                        = [&](BVHIntersectContext<float> &ctx) {
+      VisitRayBoxes(bvh, ray_point, ray_dir, kInfinityDbl, [&](int boxId, float &bvhStep) {
         ++r.intersect;
-        const int primid = boxid_to_primid[ctx.primID];
-        if (primid == last_primid) return false; // same daughter as previous leaf
+        const int primid = bvh.GetDaughterId(boxId);
+        if (primid == last_primid) return; // same daughter as previous leaf
         last_primid     = primid;
         const auto dist = daughters[primid]->DistanceToIn(ray_point, ray_dir);
         if (dist < hit_distance) {
           hit_distance = dist;
-          ctx.step_max = dist; // shrink the search so the BVH can prune
+          bvhStep      = static_cast<float>(dist);
         }
-        return false;
-      };
-      bvh.Intersect(ray_point, ray_dir, kInfinityDbl, hook);
+      });
       if (hit_distance < kInfinityDbl) r.checksum += hit_distance;
     }
     timer.Stop();
@@ -118,21 +168,21 @@ Result BenchmarkBVH(std::string name, LogicalVolume const &volume, BVH<float> co
 // Build a BVH from per-daughter slab boxes. `slab_provider(daughter)` returns
 // the tight boxes for one daughter; the strategies differ only in this provider.
 template <typename SlabProvider>
-BVH<float> BuildSubdividedBVH(LogicalVolume const &volume, SlabProvider &&slab_provider,
-                              std::vector<Vector3D<double>> &boxes, std::vector<unsigned int> &boxid_to_primid,
-                              int bvh_depth)
+IndexedBVH<float> BuildSubdividedBVH(LogicalVolume const &volume, SlabProvider &&slab_provider,
+                                     std::vector<Vector3D<double>> &boxes, std::vector<int> &boxid_to_primid)
 {
   auto const &daughters = volume.GetDaughters();
   boxes.clear();
   boxid_to_primid.clear();
   for (size_t di = 0; di < daughters.size(); ++di) {
     for (auto const &aabb : slab_provider(daughters[di])) {
-      boxid_to_primid.push_back((unsigned int)di);
+      boxid_to_primid.push_back(static_cast<int>(di));
       boxes.push_back(aabb.min);
       boxes.push_back(aabb.max);
     }
   }
-  return BVH<float>(0, &boxes[0], boxes.size() / 2, bvh_depth);
+  return IndexedBVH<float>(0, boxes.data(), static_cast<int>(boxid_to_primid.size()), boxid_to_primid.data(),
+                           static_cast<int>(daughters.size()));
 }
 
 } // namespace
@@ -142,15 +192,12 @@ int main(int argc, char *argv[])
   OPTION_INT(npoints, 10240);
   OPTION_STRING(tgeofile, "");
   OPTION_STRING(vol, "");
-  // Fixed BVH tree depth; 0 = pick automatically from the number of boxes
-  // (~<=4 boxes per leaf). Larger depth = thinner leaves (fewer boxes each).
-  OPTION_INT(bvh_depth, 0);
   OPTION_INT(fixedM, 3);
   OPTION_INT(nrep, 1);
 
   if (tgeofile.empty() || vol.empty()) {
     std::cerr << "Usage: " << argv[0] << " -tgeofile geometry.root -vol volumename"
-              << " [-npoints N] [-bvh_depth D] [-fixedM M] [-nrep N]\n";
+              << " [-npoints N] [-fixedM M] [-nrep N]\n";
     return 1;
   }
   if (nrep < 1) nrep = 1;
@@ -207,16 +254,16 @@ int main(int argc, char *argv[])
 
   // Reusable scratch buffers owned for the lifetime of each BVH that uses them.
   std::vector<Vector3D<double>> boxes;
-  std::vector<unsigned int> boxid_to_primid;
+  std::vector<int> boxid_to_primid;
 
   // Build the BVH for one subdivision strategy (timed), benchmark it, and record
   // the row. The strategies differ only in the per-daughter slab provider.
   auto run = [&](std::string name, auto &&slab_provider) {
     Stopwatch build_timer;
     build_timer.Start();
-    auto bvh = BuildSubdividedBVH(*volume, slab_provider, boxes, boxid_to_primid, bvh_depth);
+    auto bvh = BuildSubdividedBVH(*volume, slab_provider, boxes, boxid_to_primid);
     build_timer.Stop();
-    auto r  = BenchmarkBVH(std::move(name), *volume, bvh, boxid_to_primid, boxes.size() / 2, points, directions, nrep);
+    auto r  = BenchmarkBVH(std::move(name), *volume, bvh, boxes.size() / 2, points, directions, nrep);
     r.build = build_timer.Elapsed();
     results.push_back(r);
   };

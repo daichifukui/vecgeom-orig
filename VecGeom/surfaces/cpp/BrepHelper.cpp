@@ -1336,9 +1336,9 @@ bool BrepHelper<Real_t>::CreateCommonSurfacesScenes()
 
   // Allocate space for the BVHs
   using Real_b    = typename SurfData<Real_t>::Real_b;
-  fSurfData->fBVH = new vecgeom::BVH<Real_b>[fCPUdata.fShells.size()];
+  fSurfData->fBVH = new vecgeom::IndexedBVH<Real_b>[fCPUdata.fShells.size()];
   fSurfData->fBVHSolids =
-      new vecgeom::BVH<Real_b>[fCPUdata.fShells.size()]; // Auxiliary BVH for location, built from solid AABBs
+      new vecgeom::IndexedBVH<Real_b>[fCPUdata.fShells.size()]; // Auxiliary hierarchy built from solid AABBs
 
   for (auto logical_volume : lvols) {
     // Get the index allocated for this shell's BVH
@@ -1350,17 +1350,13 @@ bool BrepHelper<Real_t>::CreateCommonSurfacesScenes()
     surfBoxes = vecgeom::ABBoxManager<Real_b>::Instance().GetSurfaceABBoxes(logical_volume->id(), nSurfBoxes, fCPUdata);
     solidBoxes = vecgeom::ABBoxManager<Real_b>::Instance().GetABBoxes(logical_volume, nSolidBoxes);
 
-    // Note: we construct the BVH directly in the surface data and do not copy it from the CPU data. Still, we use the
-    // CPUdata to get the indices and data needed for initialization. Destroy the empty BVH object
-    fSurfData->fBVH[bvh_index].Clear();
-    // Construct the correct BVH from the logical volume
-    // bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVH[bvh_index], *fSurfData);
-    bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVH[bvh_index], fCPUdata, surfBoxes, nSurfBoxes);
+    // Build directly into the surface-data slot; IndexedBVH move assignment transfers array ownership.
+    bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVH[bvh_index], surfBoxes, nSurfBoxes);
     // Construct the solids BVH
     if (logical_volume->GetDaughters().size() > 0) {
       // For solids, we can only construct a BVH if there are daughter volumes
       // Otherwise the instance remains uninitialized
-      bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVHSolids[bvh_index], fCPUdata, solidBoxes, nSolidBoxes);
+      bvh::InitBVH<Real_t>(logical_volume->id(), fSurfData->fBVHSolids[bvh_index], solidBoxes, nSolidBoxes);
     }
   }
 

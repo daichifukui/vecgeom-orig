@@ -15,15 +15,8 @@
 #include <vector>
 
 #include "VecGeom/base/Stopwatch.h"
-#include "VecGeom/management/ABBoxManager.h"
-// Both BVH types expose the subset used here -- ctor(rootId, AABB*, n), Intersect<bool>(),
-// PointQuery<bool>() -- so the switch is a pure type alias. Keep in sync with the matching
-// kCheckFacetBB switch in kernel/TessellatedImplementation.h.
-#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
 #include "VecGeom/base/IndexedBVH.h"
-#else
-#include "VecGeom/base/BVH.h"
-#endif
+#include "VecGeom/management/ABBoxManager.h"
 
 namespace vecgeom {
 
@@ -32,12 +25,8 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v_1t(class, TessellatedStruct, size_t, typ
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-/// Facet bounding-volume hierarchy type used by the tessellated solid; selected at build time.
-#ifdef VECGEOM_TESSELLATED_INDEXED_BVH
+/// Compact explicit-index hierarchy shared by tessellated solids and the faceted extruded helper.
 using FacetBVH_t = IndexedBVH<float>;
-#else
-using FacetBVH_t = BVH<float>;
-#endif
 
 /** Templated class holding the data structures for the tessellated solid.
 
