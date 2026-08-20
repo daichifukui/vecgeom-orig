@@ -7,6 +7,7 @@
 #include "VecGeom/volumes/SpecializedPolyhedron.h"
 #include "VecGeom/volumes/utilities/GenerationUtilities.h"
 #include "VecGeom/management/VolumeFactory.h"
+#include "VecGeom/management/Logger.h"
 #include "VecGeom/base/Assert.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/utilities/BoundingEnvelope.h"
@@ -21,6 +22,34 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using Polyhedron::EInnerRadii;
 using Polyhedron::EPhiCutout;
+
+namespace {
+
+/// Remove zero-height sections at either end of a legacy Z-plane definition.
+VECCORE_ATT_HOST_DEVICE
+void RemoveTerminalZPlanes(int &zPlaneCount, Precision const *&zPlanes, Precision const *&rMin, Precision const *&rMax)
+{
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+  const int inputCount = zPlaneCount;
+#endif
+  while (zPlaneCount > 1 && zPlanes[0] == zPlanes[1]) {
+    --zPlaneCount;
+    ++zPlanes;
+    ++rMin;
+    ++rMax;
+  }
+  while (zPlaneCount > 1 && zPlanes[zPlaneCount - 2] == zPlanes[zPlaneCount - 1])
+    --zPlaneCount;
+
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+  if (zPlaneCount != inputCount) {
+    VECGEOM_LOG(warning) << "Polyhedron input contains invalid zero-height terminal sections; removing "
+                         << inputCount - zPlaneCount << " redundant Z-plane entries";
+  }
+#endif
+}
+
+} // namespace
 
 #ifndef VECCORE_CUDA
 namespace {
@@ -100,7 +129,9 @@ UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, c
                                        const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
                                        Precision const rMax[])
 {
-  fPoly = new PolyhedronStruct<Precision>(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
+  int materialZPlaneCount = zPlaneCount;
+  RemoveTerminalZPlanes(materialZPlaneCount, zPlanes, rMin, rMax);
+  fPoly = new PolyhedronStruct<Precision>(phiStart, phiDelta, sideCount, materialZPlaneCount, zPlanes, rMin, rMax);
   DetectConvexity();
   ComputeBBox();
 }
@@ -110,12 +141,13 @@ UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, c
                                        const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
                                        Precision const rMax[], size_t const buffer_size, void const *buffer)
 {
-
   fAllocated = (buffer == nullptr);
   fBuffer    = fAllocated ? new char[buffer_size] : buffer;
   AlignedAllocator a((void *)fBuffer, buffer_size);
+  int materialZPlaneCount = zPlaneCount;
+  RemoveTerminalZPlanes(materialZPlaneCount, zPlanes, rMin, rMax);
   fPoly = a.aligned_alloc<PolyhedronStruct<Precision>>(1, kAlignmentBoundary, phiStart, phiDelta, sideCount,
-                                                       zPlaneCount, zPlanes, rMin, rMax, a);
+                                                       materialZPlaneCount, zPlanes, rMin, rMax, a);
   DetectConvexity();
   ComputeBBox();
 }
