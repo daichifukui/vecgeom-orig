@@ -142,6 +142,37 @@ bool TestPolyhedra()
   auto const &pgon_struct = MyPGon4->GetUnplacedVolume()->GetStruct();
   VECGEOM_ASSERT(pgon_struct.fSameZ[1] && pgon_struct.fSameZ[4] && pgon_struct.fSameZ[7] && pgon_struct.fSameZ[9]);
 
+  // VECGEOM-656: discard terminal repeated-z sections, which have no material.
+  constexpr int steppedNz          = 8;
+  Precision steppedZ[steppedNz]    = {-500., -500., -500. / 3., -500. / 3., 500. / 3., 500. / 3., 500., 500.};
+  Precision steppedRmin[steppedNz] = {0., 0., 0., 0., 0., 0., 0., 0.};
+  Precision steppedRmax[steppedNz] = {160., 190., 240., 270., 240., 270., 160., 190.};
+  Polyhedra_t steppedTerminal("VECGEOM-656 terminal step", 25. * vecgeom::kDegToRad, 270. * vecgeom::kDegToRad, 12,
+                              steppedNz, steppedZ, steppedRmin, steppedRmax);
+  auto const &steppedStruct = steppedTerminal.GetUnplacedVolume()->GetStruct();
+  Precision expectedZ[]     = {-500., -500. / 3., -500. / 3., 500. / 3., 500. / 3., 500.};
+  Precision expectedRmax[]  = {190., 240., 270., 240., 270., 160.};
+  VECGEOM_ASSERT(steppedStruct.fZPlanes.size() == 6);
+  VECGEOM_ASSERT(steppedStruct.fZSegments.size() == 5);
+  for (int i = 0; i < steppedStruct.fZPlanes.size(); ++i) {
+    VECGEOM_ASSERT(ApproxEqual<Precision>(steppedStruct.fZPlanes[i], expectedZ[i]));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(steppedStruct.fRMin[i], 0.));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(steppedStruct.fRMax[i], expectedRmax[i]));
+  }
+  VECGEOM_ASSERT(steppedStruct.fZPlanes[0] < steppedStruct.fZPlanes[1]);
+  VECGEOM_ASSERT(steppedStruct.fZPlanes[4] < steppedStruct.fZPlanes[5]);
+  VECGEOM_ASSERT(steppedStruct.fSameZ[1] && steppedStruct.fSameZ[3]);
+  VECGEOM_ASSERT(
+      ApproxEqual<Precision>(steppedTerminal.SafetyToIn(Vec_t(-400., 0., 700.)), Precision(310.20870241940463)));
+
+  auto bufferSize = vecgeom::AlignedAllocator::aligned_sizeof<vecgeom::PolyhedronStruct<Precision>>(
+      1, vecgeom::kAlignmentBoundary, 25. * vecgeom::kDegToRad, 270. * vecgeom::kDegToRad, 12, steppedNz, steppedZ,
+      steppedRmin, steppedRmax);
+  vecgeom::UnplacedPolyhedron alignedPolyhedron(25. * vecgeom::kDegToRad, 270. * vecgeom::kDegToRad, 12, steppedNz,
+                                                steppedZ, steppedRmin, steppedRmax, bufferSize, nullptr);
+  VECGEOM_ASSERT(alignedPolyhedron.GetZPlanes().size() == 6);
+  VECGEOM_ASSERT(alignedPolyhedron.GetZSegmentCount() == 5);
+
   // Check Cubic volume
   // Precision vol;
   // vol = MyPGon->Capacity();
