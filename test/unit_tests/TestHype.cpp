@@ -53,6 +53,8 @@ bool TestHype()
 
   Hype_t b1("Solid VecGeomHype #1", fRmin, fRmax, kPi / 4, kPi / 3, 50);
   Hype_t b2("Solid VecGeomHype #2", 10, 20, kPi / 4, kPi / 4, 50);
+  Hype_t b3("VECGEOM-657", 10, 20, 0., 2 * kPi, 10);
+  VECGEOM_ASSERT(b3.GetTIn2() == 0.);
 
   // Check name
   std::cout << "Name : " << b1.GetName() << std::endl;
