@@ -66,8 +66,8 @@ struct HypeStruct {
     fTIn2  = fTIn * fTIn;   // squared value of fTIn
     fTOut2 = fTOut * fTOut; // squared value of fTOut
 
-    fTIn2Inv  = 1. / fTIn2;
-    fTOut2Inv = 1. / fTOut2;
+    fTIn2Inv  = 1. / NonZero(fTIn2);
+    fTOut2Inv = 1. / NonZero(fTOut2);
 
     fRmin2 = fRmin * fRmin;
     fRmax2 = fRmax * fRmax;
