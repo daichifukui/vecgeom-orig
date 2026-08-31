@@ -226,21 +226,17 @@ struct TorusImplementation2 {
   using UnplacedStruct_t = TorusStruct2<Precision>;
   using UnplacedVolume_t = UnplacedTorus2;
 
-  /// @brief Return the squared radial cross-section distance after propagation.
+  /// @brief Return the squared radial cross-section distance at a candidate point.
   /// @details The torus is assumed to be scaled so `rtor == 1`. The result is
   /// compared with scaled `rmin^2` and `rmax^2` to decide whether a phi-plane
   /// intersection lies in the torus annulus.
-  /// @param point Scaled starting point.
-  /// @param dir Direction of propagation.
-  /// @param dist Candidate distance along @p dir.
+  /// @param point Scaled candidate point on a phi plane.
   /// @return Squared distance to the center of the scaled torus tube.
   template <class Real_v>
-  VECCORE_ATT_HOST_DEVICE static Real_v DistSqrToTorusR(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-                                                        Real_v dist)
+  VECCORE_ATT_HOST_DEVICE static Real_v DistSqrToTorusR(Vector3D<Real_v> const &point)
   {
-    Vector3D<Real_v> p = point + dir * dist;
-    Real_v rxy         = p.Perp();
-    return (rxy - 1.) * (rxy - 1.) + p.z() * p.z();
+    Real_v rxy = point.Perp();
+    return (rxy - 1.) * (rxy - 1.) + point.z() * point.z();
   }
 
   /// @brief Compute distance from an interior point to the torus boundary.
@@ -988,17 +984,24 @@ struct TorusImplementation2 {
       wedge.DistanceToIn<Real_v>(localPoint, localDirection, d1, d2);
 
       // check phi intersections if bounding tube intersection is due to phi in which case we are done
+      // A phi face owns only the radial half-plane along its edge direction.
       if (d1 != kInfLength && !(skipZeroPhiBoundary && Abs(d1) <= kTolerance)) {
-        Real_v daxis = DistSqrToTorusR(localPoint, localDirection, d1);
+        Vector3D<Real_v> hit = localPoint + localDirection * d1;
+        Real_v daxis         = DistSqrToTorusR(hit);
         if (daxis >= rmin2Scaled && daxis < rmax2Scaled && d1 > -kTolerance) {
-          distance = d1;
+          auto along1  = wedge.GetAlong1();
+          Real_v along = hit.x() * along1.x() + hit.y() * along1.y();
+          if (along >= Real_v(0.)) distance = d1;
         }
       }
 
       if (d2 != kInfLength && !(skipZeroPhiBoundary && Abs(d2) <= kTolerance)) {
-        Real_v daxis = DistSqrToTorusR(localPoint, localDirection, d2);
+        Vector3D<Real_v> hit = localPoint + localDirection * d2;
+        Real_v daxis         = DistSqrToTorusR(hit);
         if (daxis >= rmin2Scaled && daxis < rmax2Scaled && d2 > -kTolerance) {
-          distance = Min(distance, d2);
+          auto along2  = wedge.GetAlong2();
+          Real_v along = hit.x() * along2.x() + hit.y() * along2.y();
+          if (along >= Real_v(0.)) distance = Min(distance, d2);
         }
       }
     }

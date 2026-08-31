@@ -334,6 +334,18 @@ bool testTorus()
   Dist = t6.DistanceToIn(p1t6, vt6);
   // std::cout<<"t6.DistanceToIn(p1t6,vt6) = "<<Dist<<std::endl;
 
+  // VECGEOM-658: infinite phi planes must not create entries on the
+  // backward extensions of the bounded start- and end-phi faces.
+  Vec_t endPhiExtensionDirection(0.606406, -0.367790, 0.704984);
+  endPhiExtensionDirection = endPhiExtensionDirection.Unit();
+  Vec_t startPhiExtensionDirection(-0.0153124832578788, 0.709058001007306, 0.704984);
+  startPhiExtensionDirection = startPhiExtensionDirection.Unit();
+  Dist = t6.DistanceToIn(Vec_t(-197.611659710618, -346.210594786802, -483.409), startPhiExtensionDirection);
+  VECGEOM_ASSERT(Dist == vecgeom::kInfLength);
+
+  Dist = t6.DistanceToIn(Vec_t(-398.633, 1.96858, -483.409), endPhiExtensionDirection);
+  VECGEOM_ASSERT(Dist == vecgeom::kInfLength);
+
   // Bug 810
 
   Vec_t pTmp(0., 0., 0.);
