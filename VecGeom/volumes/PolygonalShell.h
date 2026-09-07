@@ -55,10 +55,9 @@ public:
     const auto kS = fPolygon.fVertices.size();
     Precision area(0.);
     for (size_t i = 0; i < kS; ++i) {
-      // vertex length x (fUpperZ - fLowerZ)
-      area += fPolygon.fLengthSqr[i];
+      area += Sqrt(fPolygon.fLengthSqr[i]);
     }
-    return Sqrt(area) * (fUpperZ - fLowerZ);
+    return area * (fUpperZ - fLowerZ);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -365,11 +364,15 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToInConvex(Vect
   for (size_t i = 0; i < S; ++i) { // side/rectangle index
 
     const Precision proj = -(fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y());
-    // normals pointing inwards
-    const bool moving_away = proj > -kTolerance;
     // the distance to the plane (specialized for fNormalsZ == 0)
     const Precision pdist   = -(fPolygon.fA[i] * point.x() + fPolygon.fB[i] * point.y() + fPolygon.fD[i]);
     const bool side_correct = pdist > -kTolerance;
+    // A parallel plane rejects an outside start but does not constrain the interval from an inside start.
+    if (proj == 0.) {
+      if (side_correct) return kInfLength;
+      continue;
+    }
+    const bool moving_away = proj > 0;
     if (side_correct) {
       if (moving_away) return kInfLength;
       const Precision dist = -pdist / NonZero(proj);

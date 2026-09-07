@@ -226,6 +226,7 @@ set(TEST_EXECUTABLES_CORE
   unit_tests/TestVecGeomPolycone.cpp
   unit_tests/TestNavStateIndex.cpp
   core/TestSExtru.cpp
+  unit_tests/TestExtruded.cpp
   core/TestExtrudedMesh.cpp
   core/TestTessellatedMesh.cpp
   # to be enabled when running cleanly
