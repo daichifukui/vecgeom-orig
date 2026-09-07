@@ -186,6 +186,34 @@ bool testTorus()
   Dist = t2.SafetyToOut(Vec_t(0, 20, 0));
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0));
 
+  // Radial tolerance-band points are navigation boundaries and must have zero safety.
+  const Precision radialToleranceOffset = 25. * vecgeom::kTolerance;
+  const Vec_t outerToleranceOutside(40. + radialToleranceOffset, 0., 0.);
+  const Vec_t outerToleranceInside(40. - radialToleranceOffset, 0., 0.);
+  const Vec_t innerToleranceInside(35. + radialToleranceOffset, 0., 0.);
+  const Vec_t innerToleranceOutside(35. - radialToleranceOffset, 0., 0.);
+  VECGEOM_ASSERT(hollowTangent.Inside(outerToleranceOutside) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(hollowTangent.SafetyToIn(outerToleranceOutside) == 0.);
+  VECGEOM_ASSERT(hollowTangent.Inside(outerToleranceInside) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(hollowTangent.DistanceToOut(outerToleranceInside, vx) == 0.);
+  VECGEOM_ASSERT(hollowTangent.SafetyToOut(outerToleranceInside) == 0.);
+  VECGEOM_ASSERT(hollowTangent.Inside(innerToleranceInside) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(hollowTangent.DistanceToOut(innerToleranceInside, vmx) == 0.);
+  VECGEOM_ASSERT(hollowTangent.SafetyToOut(innerToleranceInside) == 0.);
+  VECGEOM_ASSERT(hollowTangent.Inside(innerToleranceOutside) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(hollowTangent.DistanceToIn(innerToleranceOutside, vx) == 0.);
+  VECGEOM_ASSERT(hollowTangent.SafetyToIn(innerToleranceOutside) == 0.);
+
+  const Precision torusRadialTolerance = 100. * vecgeom::kTolerance;
+  const Precision endpointRmin         = 10000. * torusRadialTolerance;
+  const Precision endpointRmax         = 2. * endpointRmin;
+  const Precision endpointRtor         = 4. * endpointRmin;
+  Torus_t endpointTorus("Tolerance endpoint torus", endpointRmin, endpointRmax, endpointRtor, 0., vecgeom::kTwoPi);
+  const Precision innerUpperRadius = std::sqrt(torusRadialTolerance * endpointRmin + endpointRmin * endpointRmin);
+  const Vec_t innerUpperEndpoint(endpointRtor, 0., innerUpperRadius);
+  VECGEOM_ASSERT(endpointTorus.Inside(innerUpperEndpoint) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(endpointTorus.SafetyToOut(innerUpperEndpoint) == 0.);
+
   // DistanceToOut(P,V)
   Dist = t1.DistanceToOut(ponrmax, vx);
   // std::cout << "t1.DistanceToOut(p,vx...) = " << Dist << " norm=" << normal << std::endl;

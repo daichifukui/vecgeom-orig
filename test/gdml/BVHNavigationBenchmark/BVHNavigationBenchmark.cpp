@@ -111,6 +111,7 @@ struct Options {
   bool verbose                              = false;
   bool printChecksums                       = false;
   bool gpuScan                              = false;
+  bool safetyBoundaryCheck                  = false;
   TransportMode transportMode               = TransportMode::Navigation;
   StepLimitModel stepModel                  = StepLimitModel::Uniform;
   bool bvhAABBSplitModeSet                  = false;
@@ -240,6 +241,29 @@ struct CheckStats {
   double maxStepDelta            = 0.;
   double maxSafetyDelta          = 0.;
   double maxNormalDelta          = 0.;
+};
+
+struct SafetyBoundaryCheckStats {
+  int tracks                    = 0;
+  int steps                     = 0;
+  int safetyChecks              = 0;
+  int boundaryInputSteps        = 0;
+  int physicsSteps              = 0;
+  int boundarySteps             = 0;
+  int violations                = 0;
+  int distanceFailures          = 0;
+  int firstViolationTrack       = -1;
+  int firstViolationStep        = -1;
+  int firstDistanceFailureTrack = -1;
+  int firstDistanceFailureStep  = -1;
+  double firstSafety            = 0.;
+  double firstBoundary          = 0.;
+  double maxSafetyExcess        = 0.;
+  bool replayTrackFound         = false;
+  bool replayStepFound          = false;
+  Vector3D<Precision> firstPoint{0., 0., 0.};
+  Vector3D<Precision> firstDirection{0., 0., 1.};
+  std::string firstPath;
 };
 
 struct CallBenchStats {
@@ -387,6 +411,7 @@ struct TimingSummary {
   double referenceWrite        = 0.;
   double navigatorCheck        = 0.;
   double hostCallPrepare       = 0.;
+  double safetyBoundaryCheck   = 0.;
   double cpuSafetyValidation   = 0.;
   double cpuDistanceValidation = 0.;
   double cpuSafetyCalls        = 0.;
@@ -564,8 +589,8 @@ void PrintTimingSummary(TimingSummary const &timings)
 {
   auto const hostPrepare =
       timings.referenceRead + timings.referenceWrite + timings.hostCallPrepare + timings.gpuReplayPrepare;
-  auto const cpuEffective =
-      timings.referenceGenerate + timings.navigatorCheck + timings.cpuSafetyCalls + timings.cpuDistanceCalls;
+  auto const cpuEffective      = timings.referenceGenerate + timings.navigatorCheck + timings.safetyBoundaryCheck +
+                                 timings.cpuSafetyCalls + timings.cpuDistanceCalls;
   auto const cpuValidation     = timings.cpuSafetyValidation + timings.cpuDistanceValidation;
   auto const gpuSetup          = timings.gpuLimits + timings.gpuGeometryTransfer + timings.gpuDeviceBvhInit;
   auto const gpuTransfer       = timings.gpuGeometryTransfer + timings.gpuInputTransfer;
@@ -577,8 +602,8 @@ void PrintTimingSummary(TimingSummary const &timings)
             << " navigator_init_s=" << timings.navigatorInit << " bvh_recipe_read_s=" << timings.bvhRecipeRead
             << " bvh_recipe_write_s=" << timings.bvhRecipeWrite << " bvh_initialization_s=" << bvhInitialization
             << " host_prepare_s=" << hostPrepare << " cpu_effective_s=" << cpuEffective
-            << " cpu_validation_s=" << cpuValidation << " gpu_setup_s=" << gpuSetup
-            << " gpu_geometry_transfer_s=" << timings.gpuGeometryTransfer
+            << " safety_boundary_check_s=" << timings.safetyBoundaryCheck << " cpu_validation_s=" << cpuValidation
+            << " gpu_setup_s=" << gpuSetup << " gpu_geometry_transfer_s=" << timings.gpuGeometryTransfer
             << " gpu_input_transfer_s=" << timings.gpuInputTransfer << " gpu_transfer_s=" << gpuTransfer
             << " gpu_device_bvh_init_s=" << timings.gpuDeviceBvhInit << " gpu_validation_s=" << timings.gpuValidation
             << " gpu_effective_s=" << timings.gpuEffective << " gpu_cleanup_s=" << timings.gpuCleanup
@@ -597,7 +622,8 @@ void Usage(char const *prog)
       << "  -stepMax X          Maximum finite step limit [auto: 5% of world diagonal]\n"
       << "  -stepModel NAME     Transport step-limit model: uniform or exponential [uniform]\n"
       << "  -transportMode NAME Transport workflow: navigation or physics [navigation]\n"
-      << "  -stepMean X         Exponential mean [auto: 0.2% physics, 1% navigation]\n"
+      << "  -stepMean X         Exponential mean [auto: 0.02% safety check, 0.2% physics, 1% navigation]\n"
+      << "  -safetyBoundaryCheck 0|1 Validate that Safety never exceeds the next-boundary distance [0]\n"
       << "  -physicsBoundaryInterval N Force a boundary after N consecutive free flights; 0 disables [10]\n"
       << "  -safetyMean X       Mean of exponential Safety limits [auto: transport mean or 1% of stepMax]\n"
       << "  -mmunit X           GDML length scale passed to VGDML [0.1]\n"
@@ -640,8 +666,8 @@ void Usage(char const *prog)
       << "  -normalTol X        Normal component tolerance [1e-7]\n"
       << "  -printChecksums 0|1 Print one checksum line per track [0]\n"
       << "  -gpuScan 0|1        Scan GPU replay one track/prefix at a time for crash isolation [0]\n"
-      << "  -debugTrack N       Replay and print a single track from the reference\n"
-      << "  -debugStep N        With -debugTrack, replay only one stored step input\n"
+      << "  -debugTrack N       Replay and print one reference or Safety-boundary track\n"
+      << "  -debugStep N        With -debugTrack, replay only one step input\n"
       << "  -verbose 0|1        Print mismatch details [0]\n";
 }
 
@@ -800,6 +826,9 @@ bool ParseOptions(int argc, char **argv, Options &opt)
     } else if (arg == "-stepMean") {
       auto value = requireValue("-stepMean");
       if (!value || !ParseValue(value, opt.stepMean)) return false;
+    } else if (arg == "-safetyBoundaryCheck") {
+      auto value = requireValue("-safetyBoundaryCheck");
+      if (!value || !ParseBool(value, opt.safetyBoundaryCheck)) return false;
     } else if (arg == "-safetyMean") {
       auto value = requireValue("-safetyMean");
       if (!value || !ParseValue(value, opt.safetyMean)) return false;
@@ -983,6 +1012,7 @@ bool ParseOptions(int argc, char **argv, Options &opt)
     std::cerr << "-repeat must be positive\n";
     return false;
   }
+  if (opt.safetyBoundaryCheck) opt.stepModel = StepLimitModel::Exponential;
   if (opt.transportMode == TransportMode::Physics) opt.stepModel = StepLimitModel::Exponential;
 #ifndef VECGEOM_CUDA_INTERFACE
   if (opt.onGpu) {
@@ -1005,6 +1035,14 @@ bool ParseOptions(int argc, char **argv, Options &opt)
   }
   if (opt.debugStep >= 0 && opt.debugTrack < 0) {
     std::cerr << "-debugStep requires -debugTrack\n";
+    return false;
+  }
+  if (opt.safetyBoundaryCheck && opt.debugTrack >= opt.nTracks) {
+    std::cerr << "-debugTrack must be smaller than -ntracks for a Safety-boundary replay\n";
+    return false;
+  }
+  if (opt.safetyBoundaryCheck && opt.debugStep >= opt.maxSteps) {
+    std::cerr << "-debugStep must be smaller than -maxSteps for a Safety-boundary replay\n";
     return false;
   }
   return true;
@@ -1503,6 +1541,52 @@ void PrintBVHSafetyProbe(NavigationState const &state, Vector3D<Precision> const
   }
 }
 
+void PrintSafetyBoundaryReplayStep(int trackId, int stepId, NavigationState const &state,
+                                   NavigationState const &boundaryState, NavigationState const &relocatedState,
+                                   Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
+                                   bool safetyCalled, Precision safety, Precision boundaryDistance, bool detailed)
+{
+  std::cout << "safety_boundary_replay track=" << trackId << " step=" << stepId
+            << " input_boundary=" << (state.IsOnBoundary() ? 1 : 0) << " safety_called=" << (safetyCalled ? 1 : 0);
+  if (safetyCalled) std::cout << " safety=" << std::setprecision(17) << safety;
+  std::cout << " boundary_distance=" << std::setprecision(17) << boundaryDistance << " point=" << FormatVec(point)
+            << " direction=" << FormatVec(direction) << " input_path=" << StatePath(state)
+            << " boundary_path=" << StatePath(boundaryState) << " relocated_path=" << StatePath(relocatedState) << "\n";
+  if (!detailed) return;
+
+  PrintStateDetails("safety_boundary_input", state);
+  PrintStateDetails("safety_boundary_boundary", boundaryState);
+  PrintStateDetails("safety_boundary_relocated", relocatedState);
+
+  if (state.IsOutside() || state.Top() == nullptr || boundaryState.IsOutside() || boundaryState.Top() == nullptr ||
+      boundaryState.GetCurrentLevel() != state.GetCurrentLevel() + 1 ||
+      boundaryState.At(state.GetCurrentLevel() - 1) != state.Top())
+    return;
+
+  Transformation3D matrix;
+  state.TopMatrix(matrix);
+  auto const localPoint = matrix.Transform(point);
+  auto const localDir   = matrix.TransformDirection(direction);
+  auto const *candidate = boundaryState.Top();
+  Vector3D<Precision> candidateLocalPoint;
+  auto const contains          = candidate->Contains(localPoint, candidateLocalPoint);
+  auto const candidateLocalDir = candidate->GetTransformation()->TransformDirection(localDir);
+  auto const *unplaced         = candidate->GetUnplacedVolume();
+  std::cout << "safety_boundary_candidate placed_id=" << candidate->id() << " child=" << candidate->GetChildId()
+            << " placed=" << candidate->GetLabel() << " logical_id=" << candidate->GetLogicalVolume()->id()
+            << " logical=" << candidate->GetLogicalVolume()->GetLabel() << " placed_type=" << typeid(*candidate).name()
+            << " unplaced_type=" << typeid(*unplaced).name() << " mother_local_point=" << FormatVec(localPoint)
+            << " mother_local_direction=" << FormatVec(localDir)
+            << " placed_inside=" << static_cast<int>(candidate->Inside(localPoint)) << " contains=" << contains
+            << " placed_safety_to_in=" << candidate->SafetyToIn(localPoint)
+            << " placed_distance_to_in=" << candidate->DistanceToIn(localPoint, localDir, vecgeom::kInfLength)
+            << " candidate_local_point=" << FormatVec(candidateLocalPoint)
+            << " candidate_local_direction=" << FormatVec(candidateLocalDir)
+            << " unplaced_inside=" << static_cast<int>(unplaced->Inside(candidateLocalPoint))
+            << " unplaced_safety_to_in=" << unplaced->SafetyToIn(candidateLocalPoint) << " unplaced_distance_to_in="
+            << unplaced->DistanceToIn(candidateLocalPoint, candidateLocalDir, vecgeom::kInfLength) << "\n";
+}
+
 double StepChecksum(StepRecord const &step)
 {
   // Keep this aligned with the default full-reference contract: lower safety is
@@ -1718,6 +1802,158 @@ double WorldDiagonal(VPlacedVolume const *world)
   Vector3D<Precision> lower, upper;
   world->GetUnplacedVolume()->Extent(lower, upper);
   return (upper - lower).Mag();
+}
+
+double EffectiveSafetyBoundaryStepMean(Options const &opt, double stepMin, double stepMax)
+{
+  if (opt.stepMean > 0.) return opt.stepMean;
+  // Dense free flights probe Safety from many nearby points before the next
+  // boundary crossing. This is ten times shorter than physics mode.
+  return std::max(0.0002 * (stepMax - stepMin), 100. * vecgeom::kTolerance);
+}
+
+template <typename Navigator>
+SafetyBoundaryCheckStats RunSafetyBoundaryCheck(VPlacedVolume const *world, Options const &opt, double &stepMean)
+{
+  SafetyBoundaryCheckStats stats;
+  Vector3D<Precision> lower, upper;
+  world->GetUnplacedVolume()->Extent(lower, upper);
+
+  ReferenceData sampling;
+  sampling.seed    = opt.seed;
+  sampling.stepMin = std::min(opt.stepMin, opt.stepMax >= 0. ? opt.stepMax : std::max(WorldDiagonal(world) * 0.05, 1.));
+  sampling.stepMax = opt.stepMax >= 0. ? opt.stepMax : std::max(WorldDiagonal(world) * 0.05, 1.);
+  sampling.stepMean  = EffectiveSafetyBoundaryStepMean(opt, sampling.stepMin, sampling.stepMax);
+  sampling.stepModel = StepLimitModel::Exponential;
+  stepMean           = sampling.stepMean;
+
+  std::mt19937_64 rng(opt.seed);
+  std::uniform_real_distribution<double> unit(0., 1.);
+  auto const maxTrials = std::max(1000, opt.nTracks * 200);
+
+  int trials = 0;
+  while (stats.tracks < opt.nTracks && trials++ < maxTrials) {
+    Vector3D<Precision> const localPoint(lower[0] + unit(rng) * (upper[0] - lower[0]),
+                                         lower[1] + unit(rng) * (upper[1] - lower[1]),
+                                         lower[2] + unit(rng) * (upper[2] - lower[2]));
+    Vector3D<Precision> currentPoint = world->GetTransformation()->InverseTransform(localPoint);
+
+    NavigationState state;
+    if (!Locate<Navigator>(world, currentPoint, state)) continue;
+
+    int const trackId = stats.tracks++;
+    auto direction    = world->GetTransformation()->InverseTransformDirection(RandomUnit(rng));
+    direction.Normalize();
+
+    // Recreate the accepted-track sampling stream, but propagate only the
+    // requested replay track.
+    if (opt.debugTrack >= 0 && trackId != opt.debugTrack) continue;
+    if (opt.debugTrack >= 0) stats.replayTrackFound = true;
+
+    for (int stepId = 0; stepId < opt.maxSteps && !state.IsOutside(); ++stepId) {
+      ++stats.steps;
+      bool const replayThisStep = trackId == opt.debugTrack && (opt.debugStep < 0 || stepId == opt.debugStep);
+
+      if (state.IsOnBoundary()) {
+        // The first step after relocation must not query Safety.
+        double const physicsStep = DeterministicStepLimit(sampling, trackId, stepId);
+        NavigationState boundaryState;
+        NavigationState relocatedState;
+        auto const step = NavigatorAdapter<Navigator>::ComputeStepAndStates(currentPoint, direction, physicsStep, state,
+                                                                            boundaryState, relocatedState);
+        ++stats.boundaryInputSteps;
+        if (replayThisStep) {
+          stats.replayStepFound = true;
+          PrintSafetyBoundaryReplayStep(trackId, stepId, state, boundaryState, relocatedState, currentPoint, direction,
+                                        false, 0., step, opt.debugStep >= 0);
+        }
+        currentPoint += step * direction;
+        state = relocatedState;
+        if (boundaryState.IsOnBoundary()) {
+          ++stats.boundarySteps;
+        } else {
+          ++stats.physicsSteps;
+          direction = DeterministicScatteredDirection(sampling, trackId, stepId);
+        }
+        if (replayThisStep && opt.debugStep >= 0) break;
+        continue;
+      }
+
+      auto const safety = NavigatorAdapter<Navigator>::ComputeSafety(currentPoint, state, vecgeom::kInfLength);
+      NavigationState boundaryState;
+      NavigationState relocatedState;
+      auto const boundaryDistance = NavigatorAdapter<Navigator>::ComputeStepAndStates(
+          currentPoint, direction, vecgeom::kInfLength, state, boundaryState, relocatedState);
+      ++stats.safetyChecks;
+      if (replayThisStep) {
+        stats.replayStepFound = true;
+        PrintSafetyBoundaryReplayStep(trackId, stepId, state, boundaryState, relocatedState, currentPoint, direction,
+                                      true, safety, boundaryDistance, opt.debugStep >= 0);
+        if constexpr (std::is_same_v<Navigator, BVHNavigator>) {
+          if (opt.debugStep >= 0) PrintBVHSafetyProbe(state, currentPoint, vecgeom::kInfLength);
+        }
+      }
+
+      if (!boundaryState.IsOnBoundary() || !std::isfinite(boundaryDistance) || boundaryDistance < 0.) {
+        ++stats.distanceFailures;
+        if (stats.firstDistanceFailureTrack < 0) {
+          stats.firstDistanceFailureTrack = trackId;
+          stats.firstDistanceFailureStep  = stepId;
+        }
+        if (replayThisStep) std::cout.flush();
+        std::cerr << "Safety boundary check could not find a finite boundary for track " << trackId << " step "
+                  << stepId << " point " << FormatVec(currentPoint) << " path " << StatePath(state) << "\n";
+        break;
+      }
+
+      if (!SafetyWithinBoundaryDistance(safety, boundaryDistance, true, opt.absTol, opt.relTol)) {
+        ++stats.violations;
+        auto const excess = EffectiveSafety(safety) - std::max(0., static_cast<double>(boundaryDistance));
+        if (std::isfinite(excess)) stats.maxSafetyExcess = std::max(stats.maxSafetyExcess, excess);
+        if (stats.firstViolationTrack < 0) {
+          stats.firstViolationTrack = trackId;
+          stats.firstViolationStep  = stepId;
+          stats.firstSafety         = safety;
+          stats.firstBoundary       = boundaryDistance;
+          stats.firstPoint          = currentPoint;
+          stats.firstDirection      = direction;
+          stats.firstPath           = StatePath(state);
+        }
+        if (replayThisStep) std::cout.flush();
+        // The state cannot be propagated reliably after Safety has crossed the
+        // independently computed boundary. Continue with a fresh track.
+        break;
+      }
+
+      // Sample physics only after validating Safety and the linear boundary
+      // distance from the same point, direction, and navigation state.
+      double const physicsStep = DeterministicStepLimit(sampling, trackId, stepId);
+      if (physicsStep < safety) {
+        currentPoint += physicsStep * direction;
+        direction = DeterministicScatteredDirection(sampling, trackId, stepId);
+        ++stats.physicsSteps;
+      } else {
+        currentPoint += boundaryDistance * direction;
+        state = relocatedState;
+        ++stats.boundarySteps;
+      }
+      if (replayThisStep && opt.debugStep >= 0) break;
+    }
+    if (opt.debugTrack >= 0) break;
+  }
+
+  if (opt.debugTrack >= 0 && !stats.replayTrackFound) {
+    ++stats.distanceFailures;
+    std::cerr << "Safety boundary replay could not generate track " << opt.debugTrack << " after " << trials
+              << " trials\n";
+  } else if (opt.debugStep >= 0 && !stats.replayStepFound) {
+    ++stats.distanceFailures;
+    std::cerr << "Safety boundary replay track " << opt.debugTrack << " did not reach step " << opt.debugStep << "\n";
+  } else if (opt.debugTrack < 0 && stats.tracks != opt.nTracks) {
+    ++stats.distanceFailures;
+    std::cerr << "Safety boundary check generated only " << stats.tracks << " tracks after " << trials << " trials\n";
+  }
+  return stats;
 }
 
 template <typename Navigator>
@@ -2419,19 +2655,30 @@ void PrintStepRecord(char const *prefix, StepRecord const &step)
 std::string ReplayCommand(Options const &opt, int trackId, int stepId, bool onGpu = false)
 {
   std::ostringstream out;
-  out << opt.programName;
-  std::string const refFile = !opt.refIn.empty() ? opt.refIn : opt.refOut;
-  if (!refFile.empty()) {
-    out << " -refin " << refFile;
-  } else {
-    out << " -ntracks " << opt.nTracks << " -maxSteps " << opt.maxSteps << " -seed " << opt.seed;
+  out << std::setprecision(17) << opt.programName;
+  if (opt.safetyBoundaryCheck) {
+    out << " -ntracks " << std::max(trackId + 1, 1) << " -maxSteps " << std::max(stepId + 1, 1) << " -seed " << opt.seed
+        << " -safetyBoundaryCheck 1";
     if (opt.stepMin != 0.) out << " -stepMin " << opt.stepMin;
     if (opt.stepMax >= 0.) out << " -stepMax " << opt.stepMax;
-    if (opt.transportMode != TransportMode::Navigation)
-      out << " -transportMode " << TransportModeName(opt.transportMode);
-    if (opt.stepModel != StepLimitModel::Uniform) out << " -stepModel " << StepLimitModelName(opt.stepModel);
     if (opt.stepMean > 0.) out << " -stepMean " << opt.stepMean;
-    out << " -benchCalls 0 -compare 0";
+    out << " -mmunit " << opt.mmUnit << " -absTol " << opt.absTol << " -relTol " << opt.relTol;
+    if (opt.validate) out << " -validate 1";
+    out << " -ongpu 0";
+  } else {
+    std::string const refFile = !opt.refIn.empty() ? opt.refIn : opt.refOut;
+    if (!refFile.empty()) {
+      out << " -refin " << refFile;
+    } else {
+      out << " -ntracks " << opt.nTracks << " -maxSteps " << opt.maxSteps << " -seed " << opt.seed;
+      if (opt.stepMin != 0.) out << " -stepMin " << opt.stepMin;
+      if (opt.stepMax >= 0.) out << " -stepMax " << opt.stepMax;
+      if (opt.transportMode != TransportMode::Navigation)
+        out << " -transportMode " << TransportModeName(opt.transportMode);
+      if (opt.stepModel != StepLimitModel::Uniform) out << " -stepModel " << StepLimitModelName(opt.stepModel);
+      if (opt.stepMean > 0.) out << " -stepMean " << opt.stepMean;
+      out << " -benchCalls 0 -compare 0";
+    }
   }
   out << " -navigator " << NavigatorName(opt.navigator);
   if (opt.bvhAABBSplitModeSet) out << " -bvhAABBSplit " << vecgeom::AABBSubdivisionModeName(opt.bvhAABBSplitMode);
@@ -3980,6 +4227,50 @@ void InitSelectedNavigator(Options const &opt, VPlacedVolume const *world)
   }
 }
 
+SafetyBoundaryCheckStats RunSelectedSafetyBoundaryCheck(VPlacedVolume const *world, Options const &opt,
+                                                        double &stepMean)
+{
+  switch (opt.navigator) {
+  case NavigatorKind::IndexedBVH:
+    return RunSafetyBoundaryCheck<BVHNavigator>(world, opt, stepMean);
+  case NavigatorKind::Loop:
+    return RunSafetyBoundaryCheck<LoopNavigator>(world, opt, stepMean);
+  case NavigatorKind::NewSimple:
+    return RunSafetyBoundaryCheck<NewSimpleNavigator_t>(world, opt, stepMean);
+  case NavigatorKind::SimpleABBox:
+    return RunSafetyBoundaryCheck<SimpleABBoxNavigator_t>(world, opt, stepMean);
+  case NavigatorKind::Hybrid:
+    return RunSafetyBoundaryCheck<HybridNavigator_t>(world, opt, stepMean);
+  }
+  return {};
+}
+
+void PrintSafetyBoundaryCheck(Options const &opt, SafetyBoundaryCheckStats const &stats, double stepMean,
+                              double elapsed)
+{
+  std::cout << "safety_boundary_check backend=cpu navigator=" << NavigatorName(opt.navigator)
+            << " tracks=" << stats.tracks << " steps=" << stats.steps << " safety_checks=" << stats.safetyChecks
+            << " boundary_input_steps=" << stats.boundaryInputSteps << " physics_steps=" << stats.physicsSteps
+            << " boundary_steps=" << stats.boundarySteps << " violations=" << stats.violations
+            << " distance_failures=" << stats.distanceFailures << " max_safety_excess=" << stats.maxSafetyExcess
+            << " step_model=exponential step_mean=" << stepMean;
+  if (opt.debugTrack >= 0) {
+    std::cout << " replay_track=" << opt.debugTrack << " replay_step=" << opt.debugStep
+              << " replay_track_found=" << (stats.replayTrackFound ? 1 : 0)
+              << " replay_step_found=" << (stats.replayStepFound ? 1 : 0);
+  }
+  std::cout << " elapsed_s=" << elapsed << "\n";
+  if (stats.firstViolationTrack >= 0) {
+    std::cerr << "Safety crosses boundary at track " << stats.firstViolationTrack << " step "
+              << stats.firstViolationStep << ": safety=" << std::setprecision(17) << stats.firstSafety
+              << " boundary_distance=" << stats.firstBoundary << " point=" << FormatVec(stats.firstPoint)
+              << " direction=" << FormatVec(stats.firstDirection) << " path=" << stats.firstPath << "\n";
+    PrintReplayHint(opt, stats.firstViolationTrack, stats.firstViolationStep, "safety_boundary");
+  } else if (stats.firstDistanceFailureTrack >= 0) {
+    PrintReplayHint(opt, stats.firstDistanceFailureTrack, stats.firstDistanceFailureStep, "safety_boundary_distance");
+  }
+}
+
 bool GenerateSelectedReference(VPlacedVolume const *world, Options const &opt, ReferenceData &reference)
 {
   switch (opt.navigator) {
@@ -4125,6 +4416,7 @@ void PrintNavigatorConfig(Options const &opt, ReferenceData const *reference = n
             << " bvh_hardware_concurrency=" << std::thread::hardware_concurrency()
             << " requested_transport_mode=" << TransportModeName(opt.transportMode)
             << " requested_step_model=" << StepLimitModelName(opt.stepModel) << " requested_step_mean=" << opt.stepMean
+            << " requested_safety_boundary_check=" << (opt.safetyBoundaryCheck ? 1 : 0)
             << " requested_physics_boundary_interval=" << opt.physicsBoundaryInterval
             << " bvh_recipe_input=" << (std::strcmp(recipeSource, "none") == 0 ? 0 : 1)
             << " bvh_recipe_source=" << recipeSource << " bvh_recipe_output=" << (opt.bvhAABBRecipeOut.empty() ? 0 : 1);
@@ -4234,13 +4526,14 @@ void PrintBVHDeviceBuildStatistics()
 #endif
 
 void PrintBenchmarkResult(int navigatorCheckErrors, int safetyErrors, int distanceErrors, int traversalErrors,
-                          int gpuErrors)
+                          int gpuErrors, int safetyBoundaryErrors = 0)
 {
-  int const totalErrors = navigatorCheckErrors + safetyErrors + distanceErrors + traversalErrors + gpuErrors;
+  int const totalErrors =
+      navigatorCheckErrors + safetyErrors + distanceErrors + traversalErrors + gpuErrors + safetyBoundaryErrors;
   std::cout << "benchmark_result" << " total_errors=" << totalErrors
             << " navigator_check_errors=" << navigatorCheckErrors << " safety_errors=" << safetyErrors
             << " distance_errors=" << distanceErrors << " traversal_errors=" << traversalErrors
-            << " gpu_errors=" << gpuErrors << "\n";
+            << " gpu_errors=" << gpuErrors << " safety_boundary_errors=" << safetyBoundaryErrors << "\n";
 }
 
 } // namespace
@@ -4337,6 +4630,20 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
       }
     }
+  }
+
+  if (opt.safetyBoundaryCheck) {
+    timer.Start();
+    double stepMean                  = 0.;
+    auto const stats                 = RunSelectedSafetyBoundaryCheck(world, opt, stepMean);
+    auto const safetyBoundaryElapsed = timer.Stop();
+    timings.safetyBoundaryCheck      = safetyBoundaryElapsed;
+    PrintSafetyBoundaryCheck(opt, stats, stepMean, safetyBoundaryElapsed);
+    timings.totalElapsed = totalTimer.Stop();
+    PrintTimingSummary(timings);
+    int const errors = stats.violations + stats.distanceFailures;
+    PrintBenchmarkResult(0, 0, 0, 0, 0, errors);
+    return errors == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
   ReferenceData reference;

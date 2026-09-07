@@ -95,3 +95,33 @@ add_test(NAME BVHNavigationBenchmark-trackML-physics
           -ongpu 0
           -refout ${CMAKE_CURRENT_BINARY_DIR}/BVHNavigationBenchmark-trackML-physics.ref
           ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/trackML.gdml)
+
+add_test(NAME BVHNavigationBenchmark-trackML-safety-boundary
+  COMMAND BVHNavigationBenchmark
+          -ntracks 32
+          -maxSteps 64
+          -seed 12345
+          -safetyBoundaryCheck 1
+          -stepMean 0.035
+          -repeat 1
+          -ongpu 0
+          ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/trackML.gdml)
+set_tests_properties(BVHNavigationBenchmark-trackML-safety-boundary PROPERTIES
+  PASS_REGULAR_EXPRESSION
+    "safety_boundary_check.*safety_checks=[1-9][0-9]*.*boundary_input_steps=[1-9][0-9]*.*physics_steps=[1-9][0-9]*.*boundary_steps=[1-9][0-9]*.*violations=0")
+
+add_test(NAME BVHNavigationBenchmark-trackML-safety-boundary-replay
+  COMMAND BVHNavigationBenchmark
+          -ntracks 4
+          -maxSteps 3
+          -seed 12345
+          -safetyBoundaryCheck 1
+          -stepMean 0.035
+          -debugTrack 3
+          -debugStep 2
+          -repeat 1
+          -ongpu 0
+          ${CMAKE_CURRENT_SOURCE_DIR}/gdmls/trackML.gdml)
+set_tests_properties(BVHNavigationBenchmark-trackML-safety-boundary-replay PROPERTIES
+  PASS_REGULAR_EXPRESSION
+    "safety_boundary_check.*violations=0.*distance_failures=0.*replay_track=3.*replay_step=2.*replay_track_found=1.*replay_step_found=1")
