@@ -86,8 +86,12 @@ TEST_F(VGDMLBuilderClosure, MultiUnionIsClosed)
   auto const &structure = multiunion->GetStruct();
   EXPECT_GT(structure.fVolumes.size(), 0);
   EXPECT_NE(structure.fNavHelper, nullptr);
+  EXPECT_NE(structure.fNeighbourOffsets, nullptr);
   EXPECT_NE(structure.fNeighbours, nullptr);
-  EXPECT_NE(structure.fNneighbours, nullptr);
+  for (size_t i = 0; i < multiunion->GetNumberOfSolids(); ++i) {
+    auto const *component = multiunion->GetNode(i);
+    EXPECT_EQ(component, GeoManager::Instance().GetPlacedVolume(component->id()));
+  }
 }
 
 TEST_F(VGDMLBuilderClosure, BooleanFirstOperandTransformIsApplied)

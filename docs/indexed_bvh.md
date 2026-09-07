@@ -16,7 +16,8 @@ the remaining traversal without storing an intermediate candidate list.
 `BVHNavigator` owns daughter-volume ray, containment, approach, and Safety
 traversal. `BVHSurfNavigator` uses the same ray and Safety traversal with surface
 primitive operations. Tessellated navigation owns the corresponding facet
-traversal.
+traversal. `MultiUnion` owns component-volume traversals for containment, ray
+entry, and Safety queries.
 
 ## Current integrations
 
@@ -24,6 +25,7 @@ VecGeom uses `IndexedBVH` for:
 
 - daughter-volume navigation through `BVHNavigator` and `BVHManager`;
 - facet acceleration in tessellated and general extruded solids;
+- component-solid acceleration in `MultiUnion`;
 - B-rep surface and daughter-solid acceleration through `BVHSurfNavigator`.
 
 Applications normally use these integrations rather than constructing the
@@ -80,6 +82,12 @@ The data and query results are shared. The hot paths differ:
 
 Input bounds are rounded outward when stored in a narrower BVH scalar type.
 Squared AABB Safety is biased downward before conversion to geometry precision.
+
+`MultiUnion` builds its float `IndexedBVH` on the host and copies a packed,
+non-owning view to CUDA together with its component pointers. Its overlapping
+component graph remains a compact CSR array so `DistanceToOut` and
+`SafetyToOut` use identical host/device relocation semantics without SIMD-only
+storage.
 
 ## Validation and comparison
 

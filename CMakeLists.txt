@@ -778,8 +778,6 @@ if(VECGEOM_ENABLE_CUDA)
     MarchingCubes
     NavigationSpecializer
     ResultComparator
-    UnplacedMultiUnion
-    PlacedMultiUnion
     SolidMesh)
 
   foreach(SRC_FILE ${VECGEOM_COMMON_SRCS})
