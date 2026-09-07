@@ -746,8 +746,9 @@ struct ConeImplementation {
     Real_v rsq      = point.Perp2();
     inside &= rsq < MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
 
+    Real_v innerRad(0.);
     if (checkRminTreatment<coneTypeT>(cone)) {
-      Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
+      innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       inside &= rsq > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
     }
     Real_v safetyPhi(-kInfLength);
@@ -771,10 +772,17 @@ struct ConeImplementation {
     // Reuse the squared radius already computed for the inside test; the conical safety helper needs rho only here.
     Real_v rho                  = Sqrt(rsq);
     Real_v safeDistOuterSurface = -SafeDistanceToConicalSurface<Real_v, false>(cone, point, rho);
+    // Reuse the classifier's squared band exactly, including its endpoints.
+    if (rsq >= MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance) &&
+        rsq <= MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance))
+      safeDistOuterSurface = Real_v(0.);
 
     Real_v safeDistInnerSurface(-kInfLength);
     if (checkRminTreatment<coneTypeT>(cone)) {
       safeDistInnerSurface = -SafeDistanceToConicalSurface<Real_v, true>(cone, point, rho);
+      if (rsq >= MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance) &&
+          rsq <= MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance))
+        safeDistInnerSurface = Real_v(0.);
     }
 
     safety = Max(safeZ, Max(safeDistOuterSurface, safeDistInnerSurface));
@@ -805,8 +813,9 @@ struct ConeImplementation {
     Real_v outerRad = GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
     outside |= rsq > MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
 
+    Real_v innerRad(0.);
     if (checkRminTreatment<coneTypeT>(cone)) {
-      Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
+      innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       outside |= rsq < MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
     }
 
@@ -831,9 +840,16 @@ struct ConeImplementation {
     Real_v safeZ  = fDz - Abs(point.z());
 
     Real_v safeDistOuterSurface = SafeDistanceToConicalSurface<Real_v, false>(cone, point);
+    // Reuse the classifier's squared band exactly, including its endpoints.
+    if (rsq >= MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance) &&
+        rsq <= MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance))
+      safeDistOuterSurface = Real_v(0.);
     Real_v safeDistInnerSurface(kInfLength);
     if (checkRminTreatment<coneTypeT>(cone)) {
       safeDistInnerSurface = SafeDistanceToConicalSurface<Real_v, true>(cone, point);
+      if (rsq >= MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance) &&
+          rsq <= MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance))
+        safeDistInnerSurface = Real_v(0.);
     }
 
     safety = Min(safeZ, Min(safeDistOuterSurface, safeDistInnerSurface));

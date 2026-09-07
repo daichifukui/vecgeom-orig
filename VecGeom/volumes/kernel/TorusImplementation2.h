@@ -821,11 +821,19 @@ struct TorusImplementation2 {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(UnplacedStruct_t const &torus,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
-    Real_v rxy = Sqrt(point[0] * point[0] + point[1] * point[1]);
-    Real_v rad = Sqrt((rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2]);
-    safety     = torus.rmax() - rad;
+    Real_v rxy                     = Sqrt(point[0] * point[0] + point[1] * point[1]);
+    Real_v rad2                    = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
+    Real_v rad                     = Sqrt(rad2);
+    safety                         = torus.rmax() - rad;
+    VECGEOM_CONST Real_v radialTol = Real_v(100. * vecgeom::kTolerance);
+    // Reuse the classifier's squared bands exactly, including their endpoints.
+    if (rad2 >= (-radialTol * torus.rmax() + torus.rmax2()) && rad2 <= (radialTol * torus.rmax() + torus.rmax2()))
+      safety = Real_v(0.);
     if (torus.rmin()) {
-      safety = Min(rad - torus.rmin(), torus.rmax() - rad);
+      Real_v safetyInner = rad - torus.rmin();
+      if (rad2 >= (-radialTol * torus.rmin() + torus.rmin2()) && rad2 <= (radialTol * torus.rmin() + torus.rmin2()))
+        safetyInner = Real_v(0.);
+      safety = Min(safetyInner, safety);
     }
 
     bool hasphi = (torus.dphi() < kTwoPi);
@@ -1039,11 +1047,19 @@ struct TorusImplementation2 {
     Vector3D<Real_v> localPoint = point;
 
     // implementation taken from TGeoTorus
-    Real_v rxy = Sqrt(localPoint[0] * localPoint[0] + localPoint[1] * localPoint[1]);
-    Real_v rad = Sqrt((rxy - torus.rtor()) * (rxy - torus.rtor()) + localPoint[2] * localPoint[2]);
-    safety     = rad - torus.rmax();
+    Real_v rxy                     = Sqrt(localPoint[0] * localPoint[0] + localPoint[1] * localPoint[1]);
+    Real_v rad2                    = (rxy - torus.rtor()) * (rxy - torus.rtor()) + localPoint[2] * localPoint[2];
+    Real_v rad                     = Sqrt(rad2);
+    safety                         = rad - torus.rmax();
+    VECGEOM_CONST Real_v radialTol = Real_v(100. * vecgeom::kTolerance);
+    // Reuse the classifier's squared bands exactly, including their endpoints.
+    if (rad2 >= (-radialTol * torus.rmax() + torus.rmax2()) && rad2 <= (radialTol * torus.rmax() + torus.rmax2()))
+      safety = Real_v(0.);
     if (torus.rmin()) {
-      safety = Max(torus.rmin() - rad, rad - torus.rmax());
+      Real_v safetyInner = torus.rmin() - rad;
+      if (rad2 >= (-radialTol * torus.rmin() + torus.rmin2()) && rad2 <= (radialTol * torus.rmin() + torus.rmin2()))
+        safetyInner = Real_v(0.);
+      safety = Max(safetyInner, safety);
     }
 
     bool hasphi = (torus.dphi() < kTwoPi);

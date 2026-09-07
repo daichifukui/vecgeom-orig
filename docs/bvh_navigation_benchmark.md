@@ -23,7 +23,9 @@ Use this benchmark for:
 Two transport workflows are available. The default `navigation` workflow calls
 Safety and distance for every iteration, preserving the original broad
 navigation workload. The `physics` workflow uses limited Safety to avoid
-distance calls for free flights that cannot reach a boundary.
+distance calls for free flights that cannot reach a boundary. An independent
+`-safetyBoundaryCheck 1` regression validates that Safety never exceeds the
+linear distance to the next boundary during propagation.
 
 The default regression workflow uses `-navigator indexed_bvh` on both sides. Other
 navigators can intentionally be checked against the same persisted BVH
@@ -214,6 +216,44 @@ forced calls use `kInfLength`, matching transport. The full transport counters
 report the decisions made by the navigator under test, while these independent
 call sets remain fixed for comparable A/B timings.
 
+## Safety Boundary Regression
+
+Use the dedicated host regression option to check the conservative Safety
+contract during propagation without generating or replaying a reference:
+
+```bash
+<build-dir>/test/gdml/BVHNavigationBenchmark \
+  -safetyBoundaryCheck 1 \
+  -ntracks 100000 \
+  -maxSteps 256 \
+  geometry.gdml
+```
+
+For every input state not marked on-boundary, the regression first computes
+unlimited Safety and the unlimited linear distance to the next boundary from
+the same point, direction, and navigation state. It fails when Safety exceeds
+that distance outside `-absTol` and `-relTol`.
+
+Only after this comparison does it draw a deterministic exponential physics
+step. A physics step shorter than Safety advances without changing the
+navigation state and selects a new direction. Otherwise the track advances to
+the already computed boundary and relocates. The first step after relocation
+does not call Safety; it uses the sampled physics step as the navigation limit.
+The regression resumes Safety comparisons once the input state is no longer
+on-boundary.
+
+The automatic physics-step mean is 0.02 percent of the generated step range,
+ten times smaller than physics mode, so the regression samples Safety densely
+inside volumes. Use `-stepMean` to override it. The
+`safety_boundary_check` output record reports the number of Safety comparisons,
+physics steps, boundary-input steps, boundary crossings, violations, and the
+largest observed Safety excess. A violation also prints its track, step, point,
+direction, navigation path, Safety, and boundary distance, followed by a
+copy-paste `REPLAY:` command. That command regenerates the same accepted-track
+sampling stream but propagates only the failing track. Its `-debugTrack` and
+`-debugStep` selection prints the exact input, boundary, and relocated states,
+plus the implicated daughter when the boundary enters one.
+
 ## Persisted Split Recipes
 
 The benchmark can export accepted daughter split decisions from a live BVH
@@ -340,7 +380,8 @@ and Distance fields; no comparison-only hierarchy is built in either process.
 | `-stepMax X` | maximum finite step limit; default is 5 percent of the world diagonal |
 | `-stepModel uniform\|exponential` | generated transport step-limit distribution; default `uniform` |
 | `-transportMode navigation\|physics` | transport workflow; physics forces exponential free flights |
-| `-stepMean X` | exponential transport mean; default is 0.2 percent of the step range in physics mode and 1 percent otherwise |
+| `-stepMean X` | exponential transport mean; default is 0.02 percent for the Safety boundary check, 0.2 percent in physics mode, and 1 percent otherwise |
+| `-safetyBoundaryCheck 0\|1` | run the direct Safety-versus-next-boundary regression; default `0` |
 | `-physicsBoundaryInterval N` | force an unlimited distance call on the Nth consecutive iteration without a boundary; default `10`, `0` disables |
 | `-safetyMean X` | mean free path for generated exponential Safety limits; default is the exponential transport mean or 1 percent of `stepMax` |
 | `-mmunit X` | GDML length scale passed to VGDML; default `0.1` |
@@ -364,8 +405,8 @@ and Distance fields; no comparison-only hierarchy is built in either process.
 | `-relTol X` | relative tolerance for distance-like values; default `1e-9` |
 | `-normalTol X` | tolerance for normal components and normal-direction dot product; default `1e-7` |
 | `-printChecksums 0\|1` | print one checksum line per track; default `0` |
-| `-debugTrack N` | replay and print one stored track |
-| `-debugStep N` | with `-debugTrack`, replay only one stored step input |
+| `-debugTrack N` | replay and print one reference or Safety-boundary track |
+| `-debugStep N` | with `-debugTrack`, replay only one reference or Safety-boundary step input |
 | `-gpuScan 0\|1` | scan GPU replay one track or prefix at a time to isolate crashes; default `0` |
 | `-verbose 0\|1` | print mismatch details; default `0` |
 
@@ -386,6 +427,9 @@ The benchmark prints machine-readable, one-line records. Important records are:
 | `timing_phase name=reference_read` | reference file read time |
 | `timing_phase name=reference_write` | reference file write time |
 | `navigator_check` | CPU replay comparison against the reference |
+| `safety_boundary_check` | direct Safety-versus-next-boundary propagation regression summary |
+| `safety_boundary_replay` | selected Safety-boundary step, values, and navigation paths |
+| `safety_boundary_candidate` | placed/unplaced diagnostics for the daughter entered by a selected Safety-boundary step |
 | `<navigator>_safety_calls` | CPU limited-Safety timing, workload counters, checksum, and first mismatch coordinates |
 | `<navigator>_distance_calls` | CPU independent distance/next-volume timing, checksum, and first mismatch coordinates |
 | `bvh_traversal_stats` | untimed BVH node, primitive-box, solid-candidate, and duplicate-candidate counters |
@@ -520,6 +564,14 @@ The debug output prints the stored point, direction, limit, input path,
 boundary state, safety, step, relocated state, and normal information. It also
 prints follow-up probes for boundary cases so zero-step boundary ties can be
 distinguished from real navigation divergence.
+
+Safety-boundary failures print a self-contained replay command without a
+reference file. The command reduces `-ntracks` to the failing track plus one and
+`-maxSteps` to the failing step plus one, preserving the seed and step-model
+parameters. Sampling all preceding accepted tracks preserves the random stream;
+only the selected track is propagated. The selected step is reported as
+`safety_boundary_replay`, with detailed input, boundary, relocated, and daughter
+candidate diagnostics.
 
 For BVH replay, `bvh_safety_probe` also identifies the daughter with the lowest
 primitive Safety, the closest slab box mapped to that daughter, and the lowest

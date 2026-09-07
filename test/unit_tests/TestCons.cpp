@@ -439,6 +439,33 @@ bool TestCons()
   // safety
 
   Precision dist;
+  // Radial tolerance-band points are navigation boundaries, while z keeps the tighter global tolerance.
+  Vec_t const outerToleranceOutside(100. + 0.5 * vecgeom::kConeTolerance, 0., 0.);
+  Vec_t const outerToleranceInside(100. - 0.5 * vecgeom::kConeTolerance, 0., 0.);
+  VECGEOM_ASSERT(c1.Inside(outerToleranceOutside) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(c1.Contains(outerToleranceOutside));
+  VECGEOM_ASSERT(c1.DistanceToIn(outerToleranceOutside, vmx) == 0.);
+  VECGEOM_ASSERT(c1.SafetyToIn(outerToleranceOutside) == 0.);
+  VECGEOM_ASSERT(c1.Inside(outerToleranceInside) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(c1.DistanceToOut(outerToleranceInside, vx) == 0.);
+  VECGEOM_ASSERT(c1.SafetyToOut(outerToleranceInside) == 0.);
+  Precision const toleranceRadius = 10000. * vecgeom::kConeTolerance;
+  Cone_t toleranceCone("Tolerance endpoint tube", 0., toleranceRadius, 0., toleranceRadius, 1., 0., vecgeom::kTwoPi);
+  Precision const lowerOuterRadius = toleranceRadius - vecgeom::kConeTolerance;
+  Vec_t const lowerOuterEndpoint(lowerOuterRadius, 0., 0.);
+  VECGEOM_ASSERT(toleranceCone.Inside(lowerOuterEndpoint) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(toleranceCone.DistanceToOut(lowerOuterEndpoint, vx) == 0.);
+  VECGEOM_ASSERT(toleranceCone.SafetyToOut(lowerOuterEndpoint) == 0.);
+
+  if constexpr (vecgeom::kConeTolerance > vecgeom::kTolerance) {
+    Vec_t const zToleranceOutside(75., 0., 50. + 0.5 * vecgeom::kConeTolerance);
+    Vec_t const zToleranceInside(75., 0., 50. - 0.5 * vecgeom::kConeTolerance);
+    VECGEOM_ASSERT(c1.Inside(zToleranceOutside) == vecgeom::EInside::kOutside);
+    VECGEOM_ASSERT(c1.SafetyToIn(zToleranceOutside) > 0.);
+    VECGEOM_ASSERT(c1.Inside(zToleranceInside) == vecgeom::EInside::kInside);
+    VECGEOM_ASSERT(c1.SafetyToOut(zToleranceInside) > 0.);
+  }
+
   dist = c4.SafetyToOut(ponphi1);
   if (OutRange(dist, 0))
     std::cout << "c4.S2O() mismatch: Line " << __LINE__ << ", p=" << ponphi1 << ", dist=" << dist << "\n";
