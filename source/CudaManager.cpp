@@ -13,6 +13,7 @@
 #include "VecGeom/management/NavIndexTable.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/PlacedBooleanVolume.h"
+#include "VecGeom/volumes/PlacedMultiUnion.h"
 #include "VecGeom/volumes/PlacedScaledShape.h"
 
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -514,6 +515,12 @@ void CudaManager::ScanGeometry(VPlacedVolume const *const volume)
 
   if (auto v = dynamic_cast<PlacedScaledShape const *>(volume)) {
     ScanGeometry(v->GetUnplacedVolume()->fScaled.fPlaced);
+  }
+
+  if (auto v = dynamic_cast<PlacedMultiUnion const *>(volume)) {
+    auto const *multiUnion = v->GetUnplacedVolume();
+    for (size_t i = 0; i < multiUnion->GetNumberOfSolids(); ++i)
+      ScanGeometry(multiUnion->GetNode(i));
   }
 
   for (Daughter_t *i = volume->GetDaughters().begin(); i != volume->GetDaughters().end(); ++i) {

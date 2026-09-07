@@ -12,6 +12,7 @@
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/management/ABBoxManager.h"
 #include "VecGeom/volumes/UnplacedBooleanVolume.h"
+#include "VecGeom/volumes/UnplacedMultiUnion.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoVisitor.h"
@@ -186,6 +187,15 @@ void GeoManager::CompactifyMemory()
     if ((svol = const_cast<UnplacedScaledShape *>(
              dynamic_cast<UnplacedScaledShape const *>(v.second->GetUnplacedVolume())))) {
       svol->SetPlaced(ConvertOldToNew(svol->GetPlaced()));
+    }
+
+    // MultiUnion components are not logical-volume daughters, so repair their
+    // internal placed-volume pointers explicitly after compactification.
+    UnplacedMultiUnion *multiUnion;
+    if ((multiUnion = const_cast<UnplacedMultiUnion *>(
+             dynamic_cast<UnplacedMultiUnion const *>(v.second->GetUnplacedVolume())))) {
+      for (size_t i = 0; i < multiUnion->GetNumberOfSolids(); ++i)
+        multiUnion->SetNode(i, ConvertOldToNew(multiUnion->GetNode(i)));
     }
   }
   // cleanup conversion map ... automatically done
