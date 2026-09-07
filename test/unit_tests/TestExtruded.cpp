@@ -1,0 +1,469 @@
+//
+// File:    TestExtruded.cpp
+// Purpose: Unit tests for extruded solids
+//
+
+// Ensure assertions are compiled in.
+#undef NDEBUG
+
+#include "VecGeom/base/Assert.h"
+#include "VecGeom/base/RNG.h"
+#include "VecGeom/management/GeoManager.h"
+#include "VecGeom/volumes/Extruded.h"
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeomTest/ApproxEqual.h"
+
+#include <cmath>
+#include <iostream>
+#include <memory>
+#include <sstream>
+#include <string>
+
+namespace {
+
+using vecgeom::kInfLength;
+using vecgeom::LogicalVolume;
+using vecgeom::PlacedExtruded;
+using vecgeom::Precision;
+using vecgeom::Transformation3D;
+using vecgeom::UnplacedExtruded;
+using vecgeom::Vector3D;
+using vecgeom::VPlacedVolume;
+using vecgeom::XtruSection;
+using vecgeom::XtruVertex2;
+using vecgeom::test::ApproxEqual;
+
+using Vec_t       = Vector3D<Precision>;
+namespace EInside = vecgeom::EInside;
+
+constexpr Precision kInvSqrt2 = Precision(0.70710678118654752440);
+
+const XtruVertex2 kDiamondVertices[] = {{100., 0.}, {0., 100.}, {-100., 0.}, {0., -100.}};
+const XtruSection kDiamondSections[] = {{{0., 0., -100.}, 1.}, {{0., 0., 100.}, 1.}};
+
+void CheckNoHit(Precision distance) { VECGEOM_ASSERT(distance >= kInfLength); }
+
+void CheckNormal(UnplacedExtruded const &solid, Vec_t const &point, Vec_t const &expected)
+{
+  Vec_t normal;
+  VECGEOM_ASSERT(solid.Normal(point, normal));
+  VECGEOM_ASSERT(ApproxEqual(normal, expected));
+  VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+}
+
+void CheckSampledSurface(UnplacedExtruded const &solid, unsigned long seed)
+{
+  vecgeom::RNG::SeedStream(seed);
+  for (int i = 0; i < 256; ++i) {
+    const Vec_t point = solid.SamplePointOnSurface();
+    VECGEOM_ASSERT(solid.Inside(point) == EInside::kSurface);
+
+    Vec_t normal;
+    VECGEOM_ASSERT(solid.Normal(point, normal));
+    VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+    VECGEOM_ASSERT(solid.SafetyToIn(point) <= vecgeom::kTolerance);
+    VECGEOM_ASSERT(solid.SafetyToOut(point) <= vecgeom::kTolerance);
+  }
+}
+
+void TestConstructionAndProperties()
+{
+  UnplacedExtruded solid(4, kDiamondVertices, 2, kDiamondSections);
+
+  VECGEOM_ASSERT(solid.GetType() == vecgeom::ESolidType::extruded);
+  VECGEOM_ASSERT(solid.GetEntityType() == "Extruded");
+  VECGEOM_ASSERT(solid.memory_size() == sizeof(UnplacedExtruded));
+  VECGEOM_ASSERT(solid.GetNVertices() == 4);
+  VECGEOM_ASSERT(solid.GetNSections() == 2);
+  VECGEOM_ASSERT(solid.GetStruct().GetNSegments() == 1);
+  VECGEOM_ASSERT(solid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(solid.GetStruct().IsConvexPolygon());
+  VECGEOM_ASSERT(solid.IsConvex());
+
+  const int canonicalVertex[] = {0, 3, 2, 1};
+  for (int i = 0; i < 4; ++i) {
+    Precision x, y;
+    solid.GetVertex(i, x, y);
+    VECGEOM_ASSERT(ApproxEqual(x, kDiamondVertices[canonicalVertex[i]].x));
+    VECGEOM_ASSERT(ApproxEqual(y, kDiamondVertices[canonicalVertex[i]].y));
+  }
+  for (int i = 0; i < 2; ++i) {
+    const auto section = solid.GetSection(i);
+    VECGEOM_ASSERT(ApproxEqual(section.fOrigin, kDiamondSections[i].fOrigin));
+    VECGEOM_ASSERT(ApproxEqual(section.fScale, kDiamondSections[i].fScale));
+  }
+
+  // Exercise both the first calculation and the cached result.
+  VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(4000000.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(4000000.)));
+  const Precision expectedArea = Precision(40000.) + Precision(80000.) * std::sqrt(Precision(2.));
+  VECGEOM_ASSERT(ApproxEqual(solid.SurfaceArea(), expectedArea));
+  VECGEOM_ASSERT(ApproxEqual(solid.SurfaceArea(), expectedArea));
+
+  Vec_t minExtent, maxExtent, minBBox, maxBBox;
+  solid.Extent(minExtent, maxExtent);
+  solid.GetBBox(minBBox, maxBBox);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-100., -100., -100.)));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(100., 100., 100.)));
+  VECGEOM_ASSERT(ApproxEqual(minExtent, minBBox));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, maxBBox));
+
+  std::ostringstream printed;
+  solid.Print(printed);
+  VECGEOM_ASSERT(printed.str().find("UnplacedExtruded") != std::string::npos);
+  std::ostringstream streamed;
+  solid.StreamInfo(streamed);
+  VECGEOM_ASSERT(streamed.str().find("Solid type: Extruded") != std::string::npos);
+
+  const Precision x[] = {100., 0., -100., 0.};
+  const Precision y[] = {0., 100., 0., -100.};
+  UnplacedExtruded coordinateSolid(4, x, y, -100., 100.);
+  VECGEOM_ASSERT(coordinateSolid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(coordinateSolid.IsConvex());
+  VECGEOM_ASSERT(ApproxEqual(coordinateSolid.Capacity(), solid.Capacity()));
+  VECGEOM_ASSERT(coordinateSolid.Inside(Vec_t(0., 0., 0.)) == EInside::kInside);
+
+  UnplacedExtruded initialized;
+  initialized.Initialize(4, kDiamondVertices, 2, kDiamondSections);
+  VECGEOM_ASSERT(initialized.GetNVertices() == 4);
+  VECGEOM_ASSERT(initialized.GetNSections() == 2);
+  initialized.Extent(minExtent, maxExtent);
+  initialized.GetBBox(minBBox, maxBBox);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, minBBox));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, maxBBox));
+
+  std::unique_ptr<UnplacedExtruded> factorySolid(
+      vecgeom::GeoManager::MakeInstance<UnplacedExtruded>(4, kDiamondVertices, 2, kDiamondSections));
+  VECGEOM_ASSERT(factorySolid != nullptr);
+  VECGEOM_ASSERT(factorySolid->Contains(Vec_t(0., 0., 0.)));
+  VECGEOM_ASSERT(ApproxEqual(factorySolid->DistanceToIn(Vec_t(0., 0., 101.), Vec_t(0., 0., -1.)), Precision(1.)));
+}
+
+void TestRightPrismNavigation()
+{
+  UnplacedExtruded solid(4, kDiamondVertices, 2, kDiamondSections);
+  const Vec_t center(0., 0., 0.);
+  const Vec_t top(0., 0., 100.);
+  const Vec_t bottom(0., 0., -100.);
+  const Vec_t side(50., 50., 0.);
+  const Vec_t sideNormal(kInvSqrt2, kInvSqrt2, 0.);
+
+  VECGEOM_ASSERT(solid.Contains(center));
+  VECGEOM_ASSERT(solid.Contains(top));
+  VECGEOM_ASSERT(!solid.Contains(Vec_t(51., 51., 0.)));
+  VECGEOM_ASSERT(!solid.Contains(Vec_t(0., 0., 101.)));
+
+  VECGEOM_ASSERT(solid.Inside(center) == EInside::kInside);
+  VECGEOM_ASSERT(solid.Inside(top) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(bottom) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(side) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(100., 0., 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(50., 50., 100.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(51., 51., 0.)) == EInside::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 101.)) == EInside::kOutside);
+
+  CheckNormal(solid, top, Vec_t(0., 0., 1.));
+  CheckNormal(solid, bottom, Vec_t(0., 0., -1.));
+  CheckNormal(solid, side, sideNormal);
+  CheckNormal(solid, Vec_t(-50., 50., 0.), Vec_t(-kInvSqrt2, kInvSqrt2, 0.));
+  CheckNormal(solid, Vec_t(-50., -50., 0.), Vec_t(-kInvSqrt2, -kInvSqrt2, 0.));
+  CheckNormal(solid, Vec_t(50., -50., 0.), Vec_t(kInvSqrt2, -kInvSqrt2, 0.));
+  Vec_t normal;
+  VECGEOM_ASSERT(!solid.Normal(center, normal));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToOut(center), Precision(100.) * kInvSqrt2));
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToOut(Vec_t(0., 0., 99.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToIn(Vec_t(0., 0., 101.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToIn(side + sideNormal), Precision(1.)));
+  VECGEOM_ASSERT(solid.SafetyToIn(center) < 0.);
+  VECGEOM_ASSERT(solid.SafetyToOut(Vec_t(0., 0., 101.)) < 0.);
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToIn(top), Precision(0.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToOut(top), Precision(0.)));
+
+  // Normal incidence through both caps, including signed-zero direction components.
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 101.), Vec_t(0., 0., -1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 101.), Vec_t(-0., -0., -1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., -101.), Vec_t(0., -0., 1.)), Precision(1.)));
+
+  // Normal incidence through all four lateral faces.
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(side + sideNormal, -sideNormal), Precision(1.)));
+  VECGEOM_ASSERT(
+      ApproxEqual(solid.DistanceToIn(Vec_t(-50. - kInvSqrt2, 50. + kInvSqrt2, 0.), Vec_t(kInvSqrt2, -kInvSqrt2, 0.)),
+                  Precision(1.)));
+  VECGEOM_ASSERT(
+      ApproxEqual(solid.DistanceToIn(Vec_t(-50. - kInvSqrt2, -50. - kInvSqrt2, 0.), Vec_t(kInvSqrt2, kInvSqrt2, 0.)),
+                  Precision(1.)));
+  VECGEOM_ASSERT(
+      ApproxEqual(solid.DistanceToIn(Vec_t(50. + kInvSqrt2, -50. - kInvSqrt2, 0.), Vec_t(-kInvSqrt2, kInvSqrt2, 0.)),
+                  Precision(1.)));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(101., 0., 0.), Vec_t(-1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 101.), Vec_t(0.6, 0., -0.8)), Precision(1.25)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(0., 0., 101.), Vec_t(0., 0., 1.)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(101., 0., 101.), Vec_t(-0., -0., -1.)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(101., 0., 0.), Vec_t(0., 0., 1.)));
+  CheckNoHit(solid.DistanceToIn(side + sideNormal, sideNormal));
+  VECGEOM_ASSERT(solid.DistanceToIn(center, Vec_t(0., 0., 1.)) < 0.);
+
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(top, Vec_t(0., 0., -1.)), Precision(0.)));
+  CheckNoHit(solid.DistanceToIn(top, Vec_t(0., 0., 1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(side, -sideNormal), Precision(0.)));
+  CheckNoHit(solid.DistanceToIn(side, sideNormal));
+
+  // A non-zero component remains a valid interval constraint even below the geometry tolerance.
+  const Precision shallowComponent = Precision(0.5) * vecgeom::kTolerance;
+  const Precision tangentComponent = std::sqrt(Precision(1.) - shallowComponent * shallowComponent);
+  const Precision shallowX[]       = {-1., 1., 1., -1.};
+  const Precision shallowY[]       = {-1.e10, -1.e10, 1.e10, 1.e10};
+  UnplacedExtruded shallowSolid(4, shallowX, shallowY, -1., 1.);
+  const Vec_t shallowDirection(-shallowComponent, tangentComponent, 0.);
+  VECGEOM_ASSERT(
+      ApproxEqual(shallowSolid.DistanceToIn(Vec_t(2., 0., 0.), shallowDirection), Precision(1.) / shallowComponent));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(center, Vec_t(0., 0., 1.)), Precision(100.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(center, Vec_t(0., 0., -1.)), Precision(100.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(center, Vec_t(1., 0., 0.)), Precision(100.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(center, Vec_t(-1., 0., 0.)), Precision(100.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(center, sideNormal), Precision(100.) * kInvSqrt2));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(side, -sideNormal), Precision(100.) * std::sqrt(Precision(2.))));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(top, Vec_t(0., 0., 1.)), Precision(0.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(top, Vec_t(0., 0., -1.)), Precision(200.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(side, sideNormal), Precision(0.)));
+  VECGEOM_ASSERT(solid.DistanceToOut(Vec_t(0., 0., 101.), Vec_t(0., 0., -1.)) < 0.);
+
+  CheckSampledSurface(solid, 66001);
+}
+
+void TestScaledOffsetExtrusion()
+{
+  const XtruVertex2 vertices[] = {{-2., -1.}, {2., -1.}, {2., 1.}, {-2., 1.}};
+  const XtruSection sections[] = {{{-1., 0., -3.}, 1.}, {{1., 0., 3.}, 2.}};
+  UnplacedExtruded solid(4, vertices, 2, sections);
+
+  VECGEOM_ASSERT(!solid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(solid.GetStruct().fUseTslSections);
+  VECGEOM_ASSERT(solid.GetStruct().IsConvexPolygon());
+  VECGEOM_ASSERT(solid.IsConvex());
+  VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(112.)));
+  const Precision expectedArea =
+      Precision(58.) + Precision(12.) * std::sqrt(Precision(37.)) + Precision(6.) * std::sqrt(Precision(13.));
+  VECGEOM_ASSERT(ApproxEqual(solid.SurfaceArea(), expectedArea));
+
+  Vec_t minExtent, maxExtent;
+  solid.Extent(minExtent, maxExtent);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-3., -2., -3.)));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(5., 2., 3.)));
+
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 0.)) == EInside::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(3., 0., 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 1.5, 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 3.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(3.1, 0., 0.)) == EInside::kOutside);
+
+  const Vec_t rightNormal = Vec_t(3., 0., -2.).Normalized();
+  CheckNormal(solid, Vec_t(3., 0., 0.), rightNormal);
+  CheckNormal(solid, Vec_t(-3., 0., 0.), Vec_t(-1., 0., 0.));
+  CheckNormal(solid, Vec_t(0., 1.5, 0.), Vec_t(0., 6., -1.).Normalized());
+  CheckNormal(solid, Vec_t(0., -1.5, 0.), Vec_t(0., -6., -1.).Normalized());
+  CheckNormal(solid, Vec_t(0., 0., 3.), Vec_t(0., 0., 1.));
+  CheckNormal(solid, Vec_t(0., 0., -3.), Vec_t(0., 0., -1.));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToOut(Vec_t(0., 0., 0.)), Precision(9.) / std::sqrt(Precision(37.))));
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToIn(Vec_t(3., 0., 0.) + rightNormal), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 4.), Vec_t(0., 0., -1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., -4.), Vec_t(0., 0., 1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(3., 0., 0.) + rightNormal, -rightNormal), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(0., 0., 0.), Vec_t(1., 0., 0.)), Precision(3.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(0., 0., 0.), Vec_t(-1., 0., 0.)), Precision(3.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(0., 0., 0.), Vec_t(0., 1., 0.)), Precision(1.5)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(0., 0., 0.), Vec_t(0., 0., 1.)), Precision(3.)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(6., 0., 0.), Vec_t(0., 1., 0.)));
+
+  CheckSampledSurface(solid, 66002);
+}
+
+void TestMultiSectionExtrusion()
+{
+  const XtruVertex2 vertices[] = {{-2., -2.}, {2., -2.}, {2., 2.}, {-2., 2.}};
+  const XtruSection sections[] = {
+      {{0., 0., -4.}, 1.},
+      {{1., 0., 0.}, 0.5},
+      {{0., 0., 4.}, 1.},
+  };
+  UnplacedExtruded solid(4, vertices, 3, sections);
+
+  VECGEOM_ASSERT(!solid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(solid.GetStruct().fUseTslSections);
+  VECGEOM_ASSERT(solid.GetStruct().IsConvexPolygon());
+  VECGEOM_ASSERT(!solid.IsConvex());
+  VECGEOM_ASSERT(solid.GetNSections() == 3);
+  VECGEOM_ASSERT(solid.GetStruct().GetNSegments() == 2);
+  VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(224.) / Precision(3.)));
+  const Precision expectedArea =
+      Precision(56.) + Precision(12.) * (std::sqrt(Precision(17.)) + std::sqrt(Precision(5.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.SurfaceArea(), expectedArea));
+
+  Vec_t minExtent, maxExtent;
+  solid.Extent(minExtent, maxExtent);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-2., -2., -4.)));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(2., 2., 4.)));
+
+  const Vec_t seamPoint(1., 0., 0.);
+  VECGEOM_ASSERT(solid.Inside(seamPoint) == EInside::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(2., 0., 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(-0.1, 0., 0.)) == EInside::kOutside);
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToOut(seamPoint), Precision(2.) / std::sqrt(Precision(5.))));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(seamPoint, Vec_t(1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(seamPoint, Vec_t(-1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(seamPoint, Vec_t(0., 1., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(seamPoint, Vec_t(0., 0., 1.)), Precision(4.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(seamPoint, Vec_t(0., 0., -1.)), Precision(4.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(1., 0., 5.), Vec_t(0., 0., -1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(1., 0., -5.), Vec_t(0., 0., 1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(3., 0., 0.), Vec_t(-1., 0., 0.)), Precision(1.)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(-3., 0., 5.), Vec_t(0., 0., -1.)));
+
+  CheckSampledSurface(solid, 66003);
+}
+
+void TestConcaveRightExtrusion()
+{
+  const XtruVertex2 vertices[] = {
+      {-4., -4.}, {4., -4.}, {4., -1.}, {1., -1.}, {1., 4.}, {-4., 4.},
+  };
+  const XtruSection sections[] = {{{0., 0., -5.}, 1.}, {{0., 0., 5.}, 1.}};
+  UnplacedExtruded solid(6, vertices, 2, sections);
+
+  VECGEOM_ASSERT(solid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(!solid.GetStruct().IsConvexPolygon());
+  VECGEOM_ASSERT(!solid.IsConvex());
+  VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(490.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.SurfaceArea(), Precision(418.)));
+
+  Vec_t minExtent, maxExtent;
+  solid.Extent(minExtent, maxExtent);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-4., -4., -5.)));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(4., 4., 5.)));
+
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 0.)) == EInside::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(2., -2., 0.)) == EInside::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(2., 2., 0.)) == EInside::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(1., 2., 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(2., -1., 0.)) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 5.)) == EInside::kSurface);
+
+  CheckNormal(solid, Vec_t(1., 2., 0.), Vec_t(1., 0., 0.));
+  CheckNormal(solid, Vec_t(2., -1., 0.), Vec_t(0., 1., 0.));
+  CheckNormal(solid, Vec_t(-4., 0., 0.), Vec_t(-1., 0., 0.));
+  CheckNormal(solid, Vec_t(0., 0., 5.), Vec_t(0., 0., 1.));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToOut(Vec_t(0., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.SafetyToIn(Vec_t(2., 2., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(0., 0., 0.), Vec_t(1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(2., -2., 0.), Vec_t(0., 1., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(2., -2., 0.), Vec_t(1., 0., 0.)), Precision(2.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(2., 2., 0.), Vec_t(-1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(2., 2., 0.), Vec_t(0., -1., 0.)), Precision(3.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(5., 0., 0.), Vec_t(-1., 0., 0.)), Precision(4.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(5., -2., 0.), Vec_t(-1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 6.), Vec_t(0., 0., -1.)), Precision(1.)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(2., 2., 6.), Vec_t(0., 0., -1.)));
+  VECGEOM_ASSERT(solid.DistanceToIn(Vec_t(0., 0., 0.), Vec_t(1., 0., 0.)) < 0.);
+  VECGEOM_ASSERT(solid.DistanceToOut(Vec_t(2., 2., 0.), Vec_t(-1., 0., 0.)) < 0.);
+
+  CheckSampledSurface(solid, 66004);
+}
+
+void TestConcaveScaledExtrusion()
+{
+  const XtruVertex2 vertices[] = {
+      {-4., -4.}, {4., -4.}, {4., -1.}, {1., -1.}, {1., 4.}, {-4., 4.},
+  };
+  const XtruSection sections[] = {{{0., 0., -5.}, 1.}, {{0., 0., 5.}, 2.}};
+  UnplacedExtruded solid(6, vertices, 2, sections);
+
+  VECGEOM_ASSERT(!solid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(!solid.GetStruct().fUseTslSections);
+  VECGEOM_ASSERT(!solid.GetStruct().IsConvexPolygon());
+  VECGEOM_ASSERT(!solid.IsConvex());
+  VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(3430.) / Precision(3.)));
+  const Precision expectedArea =
+      Precision(245.) + Precision(72.) * std::sqrt(Precision(29.)) + Precision(12.) * std::sqrt(Precision(101.));
+  VECGEOM_ASSERT(ApproxEqual(solid.SurfaceArea(), expectedArea));
+
+  Vec_t minExtent, maxExtent;
+  solid.Extent(minExtent, maxExtent);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-8., -8., -5.)));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(8., 8., 5.)));
+
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 0.)) == EInside::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(2.5, 2.5, 0.)) == EInside::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(1.5, 2., 0.)) == EInside::kSurface);
+  CheckNormal(solid, Vec_t(1.5, 2., 0.), Vec_t(1., 0., -0.1).Normalized());
+  CheckNormal(solid, Vec_t(0., 0., 5.), Vec_t(0., 0., 1.));
+
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(Vec_t(0., 0., 0.), Vec_t(1., 0., 0.)), Precision(1.5)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(2.5, 2.5, 0.), Vec_t(-1., 0., 0.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 6.), Vec_t(0., 0., -1.)), Precision(1.)));
+  CheckNoHit(solid.DistanceToIn(Vec_t(4., 4., 6.), Vec_t(0., 0., -1.)));
+
+  CheckSampledSurface(solid, 66005);
+}
+
+void TestPlacedExtrusion()
+{
+  UnplacedExtruded solid(4, kDiamondVertices, 2, kDiamondSections);
+  LogicalVolume logical("diamond logical", &solid);
+  Transformation3D transform(10., -20., 30.);
+  std::unique_ptr<VPlacedVolume> placed(logical.Place("translated diamond", &transform));
+
+  VECGEOM_ASSERT(placed != nullptr);
+  VECGEOM_ASSERT(std::string(placed->GetName()) == "translated diamond");
+  VECGEOM_ASSERT(dynamic_cast<PlacedExtruded *>(placed.get()) != nullptr);
+
+  const Vec_t worldCenter(10., -20., 30.);
+  Vec_t localPoint;
+  VECGEOM_ASSERT(placed->Contains(worldCenter, localPoint));
+  VECGEOM_ASSERT(ApproxEqual(localPoint, Vec_t(0., 0., 0.)));
+  VECGEOM_ASSERT(placed->Inside(worldCenter) == EInside::kInside);
+  VECGEOM_ASSERT(placed->Inside(Vec_t(10., -20., 130.)) == EInside::kSurface);
+  VECGEOM_ASSERT(ApproxEqual(placed->DistanceToIn(Vec_t(10., -20., 131.), Vec_t(0., 0., -1.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(placed->SafetyToIn(Vec_t(10., -20., 131.)), Precision(1.)));
+  VECGEOM_ASSERT(ApproxEqual(placed->PlacedDistanceToOut(worldCenter, Vec_t(0., 0., 1.)), Precision(100.)));
+  VECGEOM_ASSERT(ApproxEqual(placed->DistanceToOut(Vec_t(0., 0., 0.), Vec_t(0., 0., 1.)), Precision(100.)));
+
+  Vec_t normal;
+  VECGEOM_ASSERT(placed->Normal(Vec_t(10., -20., 130.), normal));
+  VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., 0., 1.)));
+  VECGEOM_ASSERT(ApproxEqual(placed->Capacity(), solid.Capacity()));
+  VECGEOM_ASSERT(ApproxEqual(placed->SurfaceArea(), solid.SurfaceArea()));
+
+  Vec_t minExtent, maxExtent;
+  placed->Extent(minExtent, maxExtent);
+  VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-90., -120., -70.)));
+  VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(110., 80., 130.)));
+
+  auto const *typedPlaced = dynamic_cast<PlacedExtruded const *>(placed.get());
+  VECGEOM_ASSERT(typedPlaced != nullptr);
+  std::unique_ptr<VPlacedVolume const> unspecialized(typedPlaced->ConvertToUnspecialized());
+  VECGEOM_ASSERT(unspecialized->Contains(worldCenter));
+  VECGEOM_ASSERT(ApproxEqual(unspecialized->DistanceToIn(Vec_t(10., -20., 131.), Vec_t(0., 0., -1.)), Precision(1.)));
+}
+
+} // namespace
+
+int main()
+{
+  TestConstructionAndProperties();
+  TestRightPrismNavigation();
+  TestScaledOffsetExtrusion();
+  TestMultiSectionExtrusion();
+  TestConcaveRightExtrusion();
+  TestConcaveScaledExtrusion();
+  TestPlacedExtrusion();
+
+  std::cout << "VecGeom Extruded passed\n";
+  return 0;
+}

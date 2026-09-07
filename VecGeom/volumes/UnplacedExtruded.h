@@ -93,6 +93,7 @@ public:
   {
     fXtru.Initialize(nvertices, vertices, nsections, sections);
     fGlobalConvexity = (nsections == 2) && fXtru.IsConvexPolygon();
+    ComputeBBox();
   }
 
   /** @brief GetThe number of sections */
