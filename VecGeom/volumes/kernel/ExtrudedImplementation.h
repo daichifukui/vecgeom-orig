@@ -74,8 +74,16 @@ private:
       const Real_v candidate =
           extruded.fTslSections[zIndex]->template DistanceToIn<false>(point, direction, invdirz, stepMax);
       if (candidate < Real_v(-kTolerance)) {
-        distance = -Real_v(1.);
-        return;
+        // A tolerated surface offset divided by a shallow inward projection
+        // can place the section interval just behind the ray origin. Classify
+        // only this ambiguous path so ordinary outside queries stay unchanged.
+        Inside_t inside;
+        InsideSectionsWithRuntimeFallback<Real_v>(extruded, point, inside);
+        if (inside != kOutside) {
+          distance = inside == kSurface ? Real_v(0.) : -Real_v(1.);
+          return;
+        }
+        continue;
       }
       if (candidate >= Real_v(-kTolerance) && candidate < stepMax && candidate < InfinityLength<Real_v>()) {
         distance = Max(candidate, Real_v(0.));
@@ -110,21 +118,17 @@ private:
     int zIndex           = FindRaySection(extruded, point.z(), direction.z());
     const int step       = direction.z() >= Real_v(0.) ? 1 : -1;
 
-    bool startingSection = true;
     for (; zIndex >= 0 && zIndex < nseg; zIndex += step) {
       // Internal z planes connect adjacent sections; only side exits from the
       // current segment or the final global cap can leave the full extruded.
       const Real_v sideDistance = extruded.fTslSections[zIndex]->DistanceToOutRange(point, direction, invdirz);
-      if (sideDistance < Real_v(-kTolerance)) {
-        if (startingSection) {
-          distance = -Real_v(1.);
-          return;
-        }
-      } else if (sideDistance < InfinityLength<Real_v>()) {
+      if (sideDistance < InfinityLength<Real_v>()) {
+        // The start is required to be inside or on surface (checked by the
+        // public wrong-side guard when enabled). A tolerated spatial offset
+        // can yield a larger backward ray parameter at shallow incidence.
         distance = Max(sideDistance, Real_v(0.));
         return;
       }
-      startingSection = false;
       if (direction.z() == Real_v(0.)) {
         distance = InfinityLength<Real_v>();
         return;

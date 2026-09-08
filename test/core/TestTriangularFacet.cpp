@@ -110,6 +110,44 @@ void test_suite()
     double d = tri.Distance(p, dir, -kHalfTolerance);
     VECGEOM_ASSERT(ApproxEqual(d, 0.0)); // we are on the surface / edge : should be zero
   }
+
+  {
+    // A rounded barycentric coordinate on the shared edge of two oblique
+    // facets must not make both facets miss the crossing.
+    TT first(Vec3{-6.5, 5.5, -4.}, Vec3{-1.5, -1.5, 1.}, Vec3{-1.5, 1.5, 1.});
+    TT second(Vec3{2.5, 5.5, -4.}, Vec3{-6.5, 5.5, -4.}, Vec3{-1.5, 1.5, 1.});
+    Vec3 origin{-5.2291791417394258, 4.4770072084809671, -2.7892150914758003};
+    Vec3 direction{-0.41641716521148325, 0.45985583038065631, 0.78430182951600302};
+    const double distance = std::min(first.Distance(origin, direction), second.Distance(origin, direction));
+    VECGEOM_ASSERT(ApproxEqual(distance, 0.05));
+
+    // A point beyond the polygon edge by much more than floating-point
+    // roundoff remains a miss.
+    TT cap(Vec3{-6.5, -3.5, -4.}, Vec3{-6.5, 5.5, -4.}, Vec3{2.5, 5.5, -4.});
+    origin    = Vec3{-6.4999999901083001, 4.3014818024157062, -3.9999999869367033};
+    direction = Vec3{-0.60526934526649179, -0.39946640535403538, -0.68853148851319645};
+    VECGEOM_ASSERT(cap.Distance(origin, direction, -kHalfTolerance) == kInfLength);
+    VECGEOM_ASSERT(cap.Distance<false>(origin, direction, -kHalfTolerance) == kInfLength);
+  }
+
+  {
+    // A multilayer seam entry whose device barycentric coordinate rounds
+    // below -8 epsilon. The ray enters material beyond the lower facet edge.
+    TT seam(Vec3{1.5, 1.5, 1.}, Vec3{-1.5, 1.5, 1.}, Vec3{-2.0999999999999996, 2.0999999999999996, 1.5});
+    const Vec3 origin{-3.7424700073910446, 5.3965270136389378, -3.8706587670486718};
+    const Vec3 direction{0.34209232744074686, -0.58700491193562898, 0.73375613991953581};
+    VECGEOM_ASSERT(ApproxEqual(seam.Distance(origin, direction), 6.6379802526528646));
+  }
+
+  {
+    // A numerical edge overlap is accepted for distances but not for parity.
+    const double eps = kEpsilonT<double>;
+    const Vec3 direction{0., 0., -1.};
+    for (const Vec3 origin : {Vec3{-eps, 0.5, 1.}, Vec3{-eps, -eps, 1.}, Vec3{0.5, 0.5 + eps, 1.}}) {
+      VECGEOM_ASSERT(ApproxEqual(tri1.Distance(origin, direction), 1.));
+      VECGEOM_ASSERT(tri1.Distance<false>(origin, direction) == kInfLength);
+    }
+  }
 }
 
 int main()

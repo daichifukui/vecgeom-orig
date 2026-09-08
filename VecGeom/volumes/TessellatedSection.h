@@ -170,7 +170,9 @@ private:
                                    Vector3D<HostReal_v> const &direction, T &dtoin, T &dtoout)
   {
     const HostReal_v projdir = NonZero(direction.Dot(batch.fNormals));
-    const HostBool_v moving  = projdir > HostReal_v(0.);
+    // Ignore roundoff-sized projections: dividing a tolerated plane offset by
+    // one can manufacture a large backward distance for a tangential ray.
+    const HostBool_v moving  = projdir > HostReal_v(kTolerance);
     const HostReal_v pdist   = DistPlanes(batch, point);
     const HostBool_v outside = pdist > HostReal_v(kTolerance);
     if (!vecCore::MaskEmpty(batch.fActive && outside && moving)) return false;
@@ -651,8 +653,10 @@ public:
     // Track the ray interval through all lateral halfspaces of the convex
     // section. Entering bounds raise dtoin, exiting bounds lower dtoout.
     for (size_t i = 0; i < fFacets.size(); ++i) {
-      const T projdir    = NonZero(direction.Dot(fFacets[i].fNormal));
-      const bool moving  = projdir > 0.;
+      const T projdir = NonZero(direction.Dot(fFacets[i].fNormal));
+      // Ignore roundoff-sized projections for the same reason as the packed
+      // facet path above.
+      const bool moving  = projdir > kTolerance;
       const T projdist   = fFacets[i].DistPlane(point);
       const bool outside = projdist > kTolerance;
       if (outside && moving) return InfinityLength<T>();

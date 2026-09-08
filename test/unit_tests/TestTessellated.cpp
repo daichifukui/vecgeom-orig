@@ -37,6 +37,35 @@ vecgeom::SimpleTessellated *CreateTrdLikeTessellated(const char *name, double x1
   return stsl;
 }
 
+void TestSurfaceBandClassification()
+{
+  using Vec_t = vecgeom::Vector3D<vecgeom::Precision>;
+  for (const Precision scale : {Precision(0.01), Precision(1.), Precision(1000.)}) {
+    const Precision x = 2. * scale, y = 3. * scale, z = 4. * scale;
+    auto *solid          = CreateTrdLikeTessellated("Surface band", x, x, y, y, z);
+    const auto *unplaced = static_cast<const vecgeom::UnplacedTessellated *>(solid->GetUnplacedVolume());
+    auto &runtime        = const_cast<vecgeom::TessellatedRuntimeStruct<Precision> &>(unplaced->GetStruct());
+    // For a shallow test ray, a point in the spatial surface band can have its
+    // plane intersection farther behind the origin than the ray-distance cut.
+    for (const Vec_t direction : {Vec_t(-0.1, 0.3, 1.), Vec_t(0.1, 0.3, 1.), Vec_t(-1.e-20, 0.3, 1.),
+                                  Vec_t(1.e-20, 0.3, 1.), Vec_t(0., 0., 1.)}) {
+      // Near-zero components must only loosen the box-approach rejection.
+      runtime.fTestDir = direction.Normalized();
+      for (const Precision offset : {Precision(-0.2), Precision(0.), Precision(0.2)}) {
+        const Precision delta = offset * kTolerance;
+        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta, 0., 0.)) == EInside::kSurface);
+        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta, y + delta, 0.)) == EInside::kSurface);
+        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta, y + delta, z + delta)) == EInside::kSurface);
+      }
+      // Proximity to an infinite facet plane alone must not classify a point
+      // beyond the finite face as surface.
+      VECGEOM_ASSERT(solid->Inside(Vec_t(x, y + 10. * kTolerance, 0.)) == EInside::kOutside);
+      VECGEOM_ASSERT(solid->Inside(Vec_t(x - 10. * kTolerance, 0., 0.)) == EInside::kInside);
+    }
+    delete solid;
+  }
+}
+
 void TestShiftedSafetyToIn()
 {
   using Vec_t = vecgeom::Vector3D<vecgeom::Precision>;
@@ -59,6 +88,17 @@ void TestShiftedSafetyToIn()
     const Precision distance = solid.DistanceToIn(point, Vec_t(1., 0., 0.));
     VECGEOM_ASSERT(safety > 0.);
     VECGEOM_ASSERT(safety <= distance);
+
+    // Coordinate narrowing must not remove a translated finite-face band.
+    auto &runtime = const_cast<vecgeom::TessellatedRuntimeStruct<Precision> &>(tsl->GetStruct());
+    for (const Vec_t direction : {Vec_t(0.1, 0.3, 1.), Vec_t(-1.e-20, 0.3, 1.), Vec_t(0., 0., 1.)}) {
+      runtime.fTestDir = direction.Normalized();
+      for (const Precision delta : {Precision(-0.2 * kTolerance), Precision(0.), Precision(0.2 * kTolerance)}) {
+        VECGEOM_ASSERT(solid.Inside(Vec_t(hi + delta, 0., 0.)) == EInside::kSurface);
+        VECGEOM_ASSERT(solid.Inside(Vec_t(hi + delta, 1. + delta, 0.)) == EInside::kSurface);
+        VECGEOM_ASSERT(solid.Inside(Vec_t(hi + delta, 1. + delta, 1. + delta)) == EInside::kSurface);
+      }
+    }
   }
 }
 
@@ -405,6 +445,7 @@ int main(int argc, char *argv[])
 {
   TestTessellated<vecgeom::SimpleTessellated>();
   TestShiftedSafetyToIn();
+  TestSurfaceBandClassification();
   std::cout << "VecGeom Tessellated passed\n";
 
   return 0;
