@@ -402,20 +402,20 @@ GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D
     // Reject points on the wrong side or going in the wrong direction.
     //  - side_ok   : start is consistent with inside/outside state (tolerant)
     //  - facing_ok : direction crosses the plane in the correct sense
-    const bool facing_ok = in ^ (dn /* * graze_limit */ < -kToleranceDist<Real_v>);
-    const bool side_ok   = (in && safety < kToleranceDist<Real_v>) || (!in && safety > -kToleranceDist<Real_v>);
+    // An exit must face outward: an inward near-parallel ray can have a large
+    // backward root even from strictly inside, which must not be clamped to zero.
+    const bool facing_ok = in ? dn > Real_v(0.) : dn < -kToleranceDist<Real_v>;
+    const bool side_ok   = (in && safety < Real_v(kTolerance)) || (!in && safety > Real_v(-kTolerance));
     if (!facing_ok || !side_ok) return big;
 
-    // Distance to plane; can be negative when starting inside (handled by window)
-    // We check the window before touching the patch bounds to avoid UV work
-    // for steps that cannot be taken anyway.
-    Real_v snext = -safety / NonZero(dn);
+    // Clamp tolerated backward crossings before the window check, so a surface
+    // start is not discarded merely because its plane root lies behind it.
+    Real_v snext = Max(-safety / NonZero(dn), Real_v(0.));
     // window culls before UV work
     if ((snext < lmin - kToleranceDist<Real_v>) || (snext >= lmax)) return big;
 
     // Validate the hit point lies within the finite bilinear bounds of the face
-    // Clamp tiny negative distances to zero to avoid stepping backwards
-    return InSurfLimits<Real_v>(unplaced, point + snext * dir, i) ? Max(snext, Real_v(0.)) : big;
+    return InSurfLimits<Real_v>(unplaced, point + snext * dir, i) ? snext : big;
   } else {
     // ---------------------------
     // Twisted bilinear intersection
@@ -472,13 +472,24 @@ GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D
 #endif
 
     constexpr Real_v tolerance = kToleranceArb4<Real_v>;
-    Real_v dist[2];
-    auto nroots = QuadraticSolver(a, b, c, dist);
+    Real_v dist[2]             = {-InfinityLength<Real_v>(), -InfinityLength<Real_v>()};
+    auto nroots                = QuadraticSolver(a, b, c, dist);
+
+    // The solver counts roots using the tighter generic tolerance but preserves
+    // both. Recover a discarded root within the twisted-surface band only for
+    // a non-grazing crossing of this finite face in the requested sense.
+    const Real_v discardedRoot = nroots < 2 ? dist[1 - nroots] : -InfinityLength<Real_v>();
+    if (discardedRoot > -tolerance && InSurfLimits<Real_v>(unplaced, point, i)) {
+      const auto grad         = unplaced.fSurf[i].EvaluateGradient(point);
+      const Real_v projection = dir.Dot(grad);
+      const bool nonGrazing   = projection * projection > kToleranceSquared * grad.Mag2();
+      if (nonGrazing && (in ^ (projection < Real_v(0.)))) return Real_v(0.);
+    }
 
     // Prevent grazing rays when starting outside: two roots at ~0 within tolerance
     if (!in && nroots == 2 && Abs(dist[0]) < tolerance && Abs(dist[1]) < tolerance) return big;
 
-    for (auto k = 0; k < nroots; ++k) {
+    for (auto k = 2 - nroots; k < 2; ++k) {
       const Real_v troot = dist[k];
 
       // step window culls before UV/normal work

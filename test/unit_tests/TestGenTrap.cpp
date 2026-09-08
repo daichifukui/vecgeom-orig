@@ -20,6 +20,18 @@ bool TestGenTrap()
 {
   using Vec_t = vecgeom::Vector3D<vecgeom::Precision>;
   using namespace vecgeom;
+
+  // The twisted-face solver must preserve backward roots even when only the
+  // forward root is counted, and leave initialized output alone for no roots.
+  Precision roots[2] = {-kInfLength, -kInfLength};
+  VECGEOM_ASSERT(QuadraticSolver(Precision(1.), Precision(1.), Precision(-2.), roots) == 1);
+  VECGEOM_ASSERT(roots[0] == Precision(-2.) && roots[1] == Precision(1.));
+  VECGEOM_ASSERT(QuadraticSolver(Precision(1.), Precision(3.), Precision(2.), roots) == 0);
+  VECGEOM_ASSERT(roots[0] == Precision(-2.) && roots[1] == Precision(-1.));
+  roots[0] = roots[1] = -kInfLength;
+  VECGEOM_ASSERT(QuadraticSolver(Precision(1.), Precision(0.), Precision(1.), roots) == 0);
+  VECGEOM_ASSERT(roots[0] == -kInfLength && roots[1] == -kInfLength);
+
   // Planar
   Precision verticesx1[8] = {-3, -3, 3, 3, -2, -2, 2, 2};
   Precision verticesy1[8] = {-3, 3, 3, -3, -2, 2, 2, -2};
@@ -114,6 +126,78 @@ bool TestGenTrap()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 5.));
   Dist = trap1.DistanceToOut(pbig, Vec_t(0., -1., 0.));
   VECGEOM_ASSERT(Dist < 0.);
+
+  // A numerically tangent ray on a planar lateral must reach the cap,
+  // rather than selecting a crossing behind the start point.
+  const Vec_t planarSurface(2.1040804228580199, -2.5202331318722297, -0.20233131872229571);
+  const Vec_t planarTangent(-0.55579022073045681, 0.082719688327710497, 0.82719688327710506);
+  const Precision planarCapDistance = (5. - planarSurface.z()) / planarTangent.z();
+  Dist                              = trap1.DistanceToOut(planarSurface, planarTangent);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, planarCapDistance));
+
+  // An inside entry query tangent to a lateral must retain the wrong-side result.
+  const Vec_t planarInside(-0.42567816636429079, -0.96656729380353257, -0.14641340116614998);
+  const Vec_t planarEntryTangent(-0.086151990442447549, -0.50036116322966739, 0.8615199016124111);
+  VECGEOM_ASSERT(trap1.DistanceToIn(planarInside, planarEntryTangent) < 0.);
+
+  // Keep planar faces on the per-face path by twisting the other two laterals.
+  // A nearly parallel inward direction must not turn a backward plane root
+  // into a zero exit, either from the interior or from the planar surface.
+  Precision mixedX[8] = {-3., -3., 3., 3., -3., -3., 3., 2.};
+  Precision mixedY[8] = {-3., 3., 3., -3., -3., 3., 3., -2.};
+  SimpleGenTrap mixedTrap("mixed_trap", mixedX, mixedY, 5.);
+  VECGEOM_ASSERT(mixedTrap.Inside(pzero) == kInside);
+  for (Precision dy : {-2.e-9, -7.e-10, -3.e-10, -1.e-13, 0., 1.e-13, 3.e-10, 7.e-10, 2.e-9}) {
+    const Vec_t nearTangent = Vec_t(-1., dy, 0.).Unit();
+    const Precision toXMin  = -3. / nearTangent.x();
+    VECGEOM_ASSERT(ApproxEqual<Precision>(mixedTrap.DistanceToOut(pzero, nearTangent), toXMin));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(mixedTrap.DistanceToOut(Vec_t(0., 2.9, 0.), nearTangent), toXMin));
+    // Even an arbitrarily shallow outward tilt exits immediately from y = 3.
+    const Precision fromSurface = dy > 0. ? 0. : toXMin;
+    VECGEOM_ASSERT(ApproxEqual<Precision>(mixedTrap.DistanceToOut(Vec_t(0., 3., 0.), nearTangent), fromSurface));
+  }
+
+  // The crossing sense must also hold for non-axis-aligned planes, sheared
+  // generators, different sizes, and coordinates far from the local origin.
+  for (Precision scale : {0.01, 1., 1000.}) {
+    for (Precision angle : {0.17, 0.73, 1.4}) {
+      const Precision c = std::cos(angle), s = std::sin(angle);
+      Precision x[8], y[8];
+      for (int i = 0; i < 8; ++i) {
+        const Precision z = i < 4 ? -5. : 5.;
+        x[i]              = scale * (c * mixedX[i] - s * mixedY[i] + 0.3 * z) + 1000.;
+        y[i]              = scale * (s * mixedX[i] + c * mixedY[i] - 0.21 * z) - 1000.;
+      }
+      SimpleGenTrap transformedTrap("transformed_mixed_trap", x, y, 5. * scale);
+      const Vec_t start(1000., -1000., 0.);
+      VECGEOM_ASSERT(transformedTrap.Inside(start) == kInside);
+      for (Precision dz : {-0.1, 0., 0.1}) {
+        for (Precision dy : {-7.e-10, -1.e-13, 1.e-13, 7.e-10}) {
+          const Vec_t ray(-c - s * dy + 0.3 * dz, -s + c * dy - 0.21 * dz, dz);
+          const Precision expected = 3. * scale * ray.Mag();
+          VECGEOM_ASSERT(ApproxEqual<Precision>(transformedTrap.DistanceToOut(start, ray.Unit()), expected));
+        }
+      }
+    }
+  }
+
+  // Large-coordinate partial twists expose cancellation in the implicit
+  // surface equation. Preserve the planar/twisted surface bands on shallow rays.
+  Precision verticesx4[8] = {0.896627857949204, -0.948748880854048, -1.63491584809173, 1.46457499100965,
+                             -5.65714565287452, -7.50463942638245,  -23.6312418315791, -20.5248321431158};
+  Precision verticesy4[8] = {613.710713143274, 613.710713143274, 2000.80727630046, 2000.80727630046,
+                             616.052231799555, 616.052231799555, 2008.45977950464, 2008.45977950464};
+  SimpleGenTrap emecTrap("emec_trap", verticesx4, verticesy4, 7.08333333333333);
+  const Vec_t planarFacePoint(-13.619223253651096, 2005.1383006754106, 0.93445862415556036);
+  const Vec_t shallowPlanarOut(-0.316539091264368744, 0.450832436250688529, 0.834597578552560004);
+  VECGEOM_ASSERT(emecTrap.DistanceToOut(planarFacePoint, shallowPlanarOut) == 0.);
+  const Vec_t twistedFacePoint(-8.1360738215997266, 861.42041252059084, 6.8670846834876471);
+  const Vec_t shallowTwistedIn(0.48660233305330353, 0.44262430134928438, -0.75319446182386396);
+  VECGEOM_ASSERT(Abs(emecTrap.DistanceToIn(twistedFacePoint, shallowTwistedIn)) < kToleranceArb4<Precision>);
+  const Vec_t otherTwistedFacePoint(-17.365461266498642, 1628.1641876132583, 5.5948444766663776);
+  const Vec_t shallowTwistedOut(0.66242373024926748, 0.52547883807656715, -0.53391646569135387);
+  VECGEOM_ASSERT(Abs(emecTrap.DistanceToOut(otherTwistedFacePoint, shallowTwistedOut)) < kToleranceArb4<Precision>);
+
   for (int i = 0; i < 8; i++) {
     // Shoot to every vertex of the twisted trapezoid
     direction.Set(verticesx2[i], verticesy2[i], (i < 4) ? -5 : 5);

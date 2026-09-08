@@ -383,7 +383,11 @@ set(SHAPE_CONTRACT_SOLID_CASES
   polyhedron_phi_section
 
   # GenTrap
+  gentrap_planar
   gentrap_twisted
+  gentrap_emec
+  gentrap_partial_heavy_twist
+  gentrap_mixed_planar_twisted
 
   # SExtru
   sextru_circular
@@ -451,6 +455,9 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   extruded_multilayer
   generic_polycone_irregular
   generic_polycone_zigzag_profile
+  gentrap_planar
+  gentrap_emec
+  gentrap_mixed_planar_twisted
   hype
   orb
   paraboloid

@@ -129,6 +129,7 @@ private:
   {
     const HostReal_v proj       = NonZero(direction.Dot(batch.fNormals));
     const HostBool_v movingAway = proj > HostReal_v(-kTolerance);
+    const HostBool_v movingOut  = proj > HostReal_v(kTolerance);
     const HostReal_v pdist      = DistPlanes(batch, point);
     const HostBool_v outside    = pdist > HostReal_v(-kTolerance);
 
@@ -136,7 +137,7 @@ private:
 
     // Entry/exit interval bounds are reduced across packed side facets.
     const HostBool_v fromOutside = batch.fActive && outside && !movingAway;
-    const HostBool_v fromInside  = batch.fActive && !outside && movingAway;
+    const HostBool_v fromInside  = batch.fActive && !outside && movingOut;
     const HostReal_v dist        = -pdist / proj;
 
     HostReal_v dmin = -InfinityLength<HostReal_v>();
@@ -157,7 +158,7 @@ private:
     if (!vecCore::MaskFull(valid)) return false;
 
     const HostReal_v proj      = direction.Dot(batch.fNormals);
-    const HostBool_v candidate = batch.fActive && proj > HostReal_v(0.);
+    const HostBool_v candidate = batch.fActive && proj > HostReal_v(kTolerance);
     HostReal_v dist            = InfinityLength<HostReal_v>();
     vecCore__MaskedAssignFunc(dist, candidate, -saf / NonZero(proj));
     distance = Min(distance, vecCore::ReduceMin(dist));
@@ -543,11 +544,13 @@ public:
     // the smallest upper bound. If any side plane inverts the interval, the ray
     // misses the section.
     for (size_t i = 0; i < fFacets.size(); ++i) {
-      const T proj         = NonZero(direction.Dot(fFacets[i].fNormal));
-      const bool movingOut = proj > -kTolerance;
+      const T proj          = NonZero(direction.Dot(fFacets[i].fNormal));
+      const bool movingAway = proj > -kTolerance;
+      // A tangent can reject an outside entry but cannot bound an inside exit.
+      const bool movingOut = proj > kTolerance;
       const T pdist        = fFacets[i].DistPlane(point);
       const bool outside   = pdist > -kTolerance;
-      if (outside && movingOut) return InfinityLength<T>();
+      if (outside && movingAway) return InfinityLength<T>();
 
       const T dist = -pdist / proj;
       if (outside) {
@@ -596,7 +599,7 @@ public:
       const T saf = fFacets[i].DistPlane(point);
       if (saf >= kTolerance) return -kTolerance;
       const T proj = direction.Dot(fFacets[i].fNormal);
-      if (proj > 0) {
+      if (proj > kTolerance) {
         dist = -saf / NonZero(proj);
         if (dist < distance) distance = dist;
       }
