@@ -172,6 +172,18 @@ bool TestBox()
   valid = b1.Normal(pzero + Dist * vx, normal);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20) && ApproxEqual(normal, vx));
 
+  vecgeom::SurfaceHitView<Precision> hitInfo;
+  hitInfo.fNormal = &normal;
+  Dist            = b1.DistanceToOut(pzero, vx, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20));
+  VECGEOM_ASSERT(hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(ApproxEqual(normal, vx));
+
+  hitInfo.fNormal = nullptr;
+  Dist            = b1.DistanceToOut(pzero, vmz, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 40));
+  VECGEOM_ASSERT(hitInfo.fLeftBehind);
+
   Dist  = b1.DistanceToOut(pzero, vmx);
   valid = b1.Normal(pzero + Dist * vmx, normal);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20) && ApproxEqual(normal, vmx));
@@ -441,6 +453,7 @@ bool Test_VECGEOM_431()
   Vec_t vx(1, 0, 0), vy(0, 1, 0), vz(0, 0, 1);
   Vec_t normal;
   Precision Dist;
+  vecgeom::SurfaceHitView<Precision> hitInfo;
 
   //=== add a couple test cases related to VECGEOM-431
   Box_t bx("Test Box #x", 1, 200, 200);
@@ -590,6 +603,25 @@ bool Test_VECGEOM_431()
   valid = cube.Normal(testp + Dist * vz, normal);
   VECGEOM_ASSERT(valid);
   VECGEOM_ASSERT(ApproxEqual(normal, vx.Normalized()));
+
+  // A small negative distance from an accepted surface-band start still has
+  // valid exit information. A point classified outside must not set it.
+  VECGEOM_ASSERT(cube.Inside(testp) == vecgeom::EnumInside::kSurface);
+  normal          = Vec_t(2., 3., 4.);
+  hitInfo.fNormal = &normal;
+  Dist            = cube.DistanceToOut(testp, vx, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(Dist < 0. && ApproxEqual<Precision>(Dist, 0.));
+  VECGEOM_ASSERT(hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(ApproxEqual(normal, vx));
+
+  testp = Vec_t(10, 0, 0) + 6.e-10 * vx;
+  VECGEOM_ASSERT(cube.Inside(testp) == vecgeom::EnumInside::kOutside);
+  normal          = Vec_t(2., 3., 4.);
+  hitInfo.fNormal = &normal;
+  Dist            = cube.DistanceToOut(testp, vx, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(Dist < 0. && ApproxEqual<Precision>(Dist, 0.));
+  VECGEOM_ASSERT(!hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(normal == Vec_t(2., 3., 4.));
 
   return true;
 }

@@ -115,13 +115,28 @@ public:
   virtual Precision DistanceToOut(Vector3D<Precision> const &pos, Vector3D<Precision> const &dir,
                                   Precision step_max = kInfLength) const = 0;
 
-  // Keep the three-argument virtual above as the source-compatible override contract.
+  /**
+   * @brief Return the exit distance and optionally describe its outward normal.
+   * @details Calling this method with an outside point might result in undefined behavior.
+   * TODO: Clarify the return value when @p step_max is non-default.
+   * @param pos Point inside or on the solid, in the solid's local frame.
+   * @param dir Normalized direction in the solid's local frame.
+   * @param step_max Optional distance limit.
+   * @param[out] hit_info Optional exit-normal destination and supporting-plane flag.
+   * @return Distance to leave the solid.
+   */
   VECCORE_ATT_HOST_DEVICE
   virtual Precision DistanceToOut(Vector3D<Precision> const &pos, Vector3D<Precision> const &dir, Precision step_max,
                                   SurfaceHitView<Precision> *hit_info) const
   {
     if (hit_info) hit_info->Clear();
-    return DistanceToOut(pos, dir, step_max);
+    Precision distance = DistanceToOut(pos, dir, step_max);
+    if (hit_info && distance >= Precision(0.) && distance < Precision(kInfLength)) {
+      bool const leftBehind = IsConvex();
+      hit_info->SetLeftBehind(leftBehind);
+      if (leftBehind && hit_info->WantsNormal()) Normal(pos + distance * dir, *hit_info->fNormal);
+    }
+    return distance;
   }
 
   // ---------------- SafetyToOut functions -----------------------------------------------------
@@ -147,15 +162,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                  const Precision step_max = kInfLength) const = 0;
-
-  // Keep the three-argument virtual above as the source-compatible override contract.
-  VECCORE_ATT_HOST_DEVICE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
-                                 const Precision step_max, SurfaceHitView<Precision> *hit_info) const
-  {
-    if (hit_info) hit_info->Clear();
-    return DistanceToIn(position, direction, step_max);
-  }
 
   // ---------------- SafetyToIn functions -------------------------------------------------------
 

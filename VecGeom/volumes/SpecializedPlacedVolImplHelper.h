@@ -4,7 +4,6 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/volumes/SurfaceHitDispatch.h"
-
 #include <algorithm>
 #include "VecGeom/base/Assert.h"
 
@@ -118,37 +117,8 @@ public:
     VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to DistanceToIn ");
     Precision output(kInfLength);
     Transformation3D const *tr = this->GetTransformation();
-    SurfaceHitDispatch::DistanceToIn<Specialization>(*this->GetUnplacedStruct(), tr->Transform(point),
-                                                     tr->TransformDirection(direction), stepMax, output,
-                                                     static_cast<SurfaceHitView<Precision> *>(nullptr));
-#ifdef VECGEOM_DISTANCE_DEBUG
-    DistanceComparator::CompareDistanceToIn(this, output, point, direction, stepMax);
-#endif
-    return output;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
-                                 const Precision stepMax, SurfaceHitView<Precision> *hit_info) const override
-  {
-    VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to DistanceToIn ");
-    Precision output(kInfLength);
-    Transformation3D const *tr         = this->GetTransformation();
-    Vector3D<Precision> localPoint     = tr->Transform(point);
-    Vector3D<Precision> localDirection = tr->TransformDirection(direction);
-    Vector3D<Precision> localNormal;
-    SurfaceHitView<Precision> localHitInfo;
-    SurfaceHitView<Precision> *kernelHitInfo = nullptr;
-    if (hit_info) {
-      localHitInfo.fNormal = hit_info->WantsNormal() ? &localNormal : nullptr;
-      kernelHitInfo        = &localHitInfo;
-    }
-    SurfaceHitDispatch::DistanceToIn<Specialization>(*this->GetUnplacedStruct(), localPoint, localDirection, stepMax,
-                                                     output, kernelHitInfo);
-    if (hit_info) {
-      hit_info->fSurface = localHitInfo.fSurface;
-      if (hit_info->WantsNormal()) hit_info->SetNormal(tr->InverseTransformDirection(localNormal));
-    }
+    Specialization::DistanceToIn(*this->GetUnplacedStruct(), tr->Transform(point), tr->TransformDirection(direction),
+                                 stepMax, output);
 #ifdef VECGEOM_DISTANCE_DEBUG
     DistanceComparator::CompareDistanceToIn(this, output, point, direction, stepMax);
 #endif
@@ -162,13 +132,12 @@ public:
     VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to PlacedDistanceToOut ");
     Transformation3D const *tr = this->GetTransformation();
     Precision output(-1.);
-    SurfaceHitDispatch::DistanceToOut<Specialization>(*this->GetUnplacedStruct(), tr->Transform(point),
-                                                      tr->TransformDirection(direction), stepMax, output,
-                                                      static_cast<SurfaceHitView<Precision> *>(nullptr));
+    Specialization::DistanceToOut(*this->GetUnplacedStruct(), tr->Transform(point), tr->TransformDirection(direction),
+                                  stepMax, output);
 
 #ifdef VECGEOM_DISTANCE_DEBUG
-    DistanceComparator::CompareDistanceToOut(this, output, this->GetTransformation()->Transform(point),
-                                             this->GetTransformation()->TransformDirection(direction), stepMax);
+    DistanceComparator::CompareDistanceToOut(this, output, tr->Transform(point), tr->TransformDirection(direction),
+                                             stepMax);
 #endif
     return output;
   }
@@ -178,22 +147,26 @@ public:
                                         const Precision stepMax, SurfaceHitView<Precision> *hit_info) const override
   {
     VECGEOM_ASSERT(direction.IsNormalized() && " direction not normalized in call to PlacedDistanceToOut ");
+    if (!hit_info) return PlacedDistanceToOut(point, direction, stepMax);
+
+    hit_info->Clear();
     Transformation3D const *tr         = this->GetTransformation();
     Vector3D<Precision> localPoint     = tr->Transform(point);
     Vector3D<Precision> localDirection = tr->TransformDirection(direction);
     Vector3D<Precision> localNormal;
     SurfaceHitView<Precision> localHitInfo;
-    SurfaceHitView<Precision> *kernelHitInfo = nullptr;
-    if (hit_info) {
-      localHitInfo.fNormal = hit_info->WantsNormal() ? &localNormal : nullptr;
-      kernelHitInfo        = &localHitInfo;
+    localHitInfo.fNormal = hit_info->WantsNormal() ? &localNormal : nullptr;
+    Precision output     = -1.;
+    if constexpr (SurfaceHitDispatch::HasDistanceToOutWithHit<Specialization, typename Specialization::UnplacedStruct_t,
+                                                              Precision>::value) {
+      Specialization::DistanceToOut(*this->GetUnplacedStruct(), localPoint, localDirection, stepMax, output,
+                                    &localHitInfo);
+    } else {
+      output = this->GetUnplacedVolume()->DistanceToOut(localPoint, localDirection, stepMax, &localHitInfo);
     }
-    Precision output(-1.);
-    SurfaceHitDispatch::DistanceToOut<Specialization>(*this->GetUnplacedStruct(), localPoint, localDirection, stepMax,
-                                                      output, kernelHitInfo);
-    if (hit_info) {
-      hit_info->fSurface = localHitInfo.fSurface;
-      if (hit_info->WantsNormal()) hit_info->SetNormal(tr->InverseTransformDirection(localNormal));
+    hit_info->SetLeftBehind(localHitInfo.fLeftBehind);
+    if (localHitInfo.fLeftBehind && hit_info->WantsNormal()) {
+      hit_info->SetNormal(tr->InverseTransformDirection(localNormal));
     }
 
 #ifdef VECGEOM_DISTANCE_DEBUG

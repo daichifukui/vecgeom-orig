@@ -290,15 +290,6 @@ public:
   virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                  const Precision step_max = kInfLength) const = 0;
 
-  // Keep the three-argument virtual above as the source-compatible override contract.
-  VECCORE_ATT_HOST_DEVICE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
-                                 const Precision step_max, SurfaceHitView<Precision> *hit_info) const
-  {
-    if (hit_info) hit_info->Clear();
-    return DistanceToIn(position, direction, step_max);
-  }
-
   /**
    * Like similar function in VUnplacedVolume. Here position and direction are supposed to be
    * in the frame of the placed volume!
@@ -307,32 +298,56 @@ public:
   virtual Precision DistanceToOut(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                   Precision const step_max = kInfLength) const = 0;
 
-  // Keep the three-argument virtual above as the source-compatible override contract.
+  /**
+   * @brief Return the local-frame exit distance and optionally describe its outward normal.
+   * @param position Point inside or on the solid, in the solid's local frame.
+   * @param direction Normalized direction in the solid's local frame.
+   * @param step_max Optional distance limit.
+   * @param[out] hit_info Optional local-frame normal destination and supporting-plane flag.
+   * @return Distance to leave the solid.
+   */
   VECCORE_ATT_HOST_DEVICE
   virtual Precision DistanceToOut(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                   Precision const step_max, SurfaceHitView<Precision> *hit_info) const
   {
-    if (hit_info) hit_info->Clear();
-    return DistanceToOut(position, direction, step_max);
+    if (!hit_info) return DistanceToOut(position, direction, step_max);
+    return GetUnplacedVolume()->DistanceToOut(position, direction, step_max, hit_info);
   }
 
-  /** A "placed" version of the DistanceToOut function; here
-   * the point and direction are first of all transformed into the reference frame of the
-   * shape. So given a position and direction in the reference frame in which the placed volume
-   * is positioned, we transform everything into the coordinate system of the placed volume and
-   * calculate DistanceToOut from there.
+  /**
+   * Return the exit distance after transforming from the containing frame to the solid's local frame.
    */
   VECCORE_ATT_HOST_DEVICE
   virtual Precision PlacedDistanceToOut(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                         Precision const step_max = kInfLength) const = 0;
 
-  // Keep the three-argument virtual above as the source-compatible override contract.
+  /**
+   * @brief Return the placed-volume exit distance and optionally describe its outward normal.
+   * @param position Point in the frame containing the placed volume.
+   * @param direction Normalized direction in the frame containing the placed volume.
+   * @param step_max Optional distance limit.
+   * @param[out] hit_info Optional normal destination in the containing frame and supporting-plane flag.
+   * @return Distance to leave the placed volume.
+   */
   VECCORE_ATT_HOST_DEVICE
   virtual Precision PlacedDistanceToOut(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                         Precision const step_max, SurfaceHitView<Precision> *hit_info) const
   {
-    if (hit_info) hit_info->Clear();
-    return PlacedDistanceToOut(position, direction, step_max);
+    if (!hit_info) return PlacedDistanceToOut(position, direction, step_max);
+
+    hit_info->Clear();
+    Transformation3D const *tr         = GetTransformation();
+    Vector3D<Precision> localPoint     = tr->Transform(position);
+    Vector3D<Precision> localDirection = tr->TransformDirection(direction);
+    Vector3D<Precision> localNormal;
+    SurfaceHitView<Precision> localHitInfo;
+    localHitInfo.fNormal = hit_info->WantsNormal() ? &localNormal : nullptr;
+    Precision distance   = GetUnplacedVolume()->DistanceToOut(localPoint, localDirection, step_max, &localHitInfo);
+    hit_info->SetLeftBehind(localHitInfo.fLeftBehind);
+    if (localHitInfo.fLeftBehind && hit_info->WantsNormal()) {
+      hit_info->SetNormal(tr->InverseTransformDirection(localNormal));
+    }
+    return distance;
   }
 
   /**

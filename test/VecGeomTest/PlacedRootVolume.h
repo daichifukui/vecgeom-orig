@@ -59,10 +59,6 @@ public:
                                  const Precision step_max) const override;
 
   VECGEOM_FORCE_INLINE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
-                                 const Precision step_max, SurfaceHitView<Precision> *hit_info) const override;
-
-  VECGEOM_FORCE_INLINE
   virtual Precision DistanceToOut(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                                   Precision const stepMax) const override;
 
@@ -154,14 +150,6 @@ Precision PlacedRootVolume::DistanceToIn(Vector3D<Precision> const &position, Ve
   Vector3D<double> positionLocal  = GetTransformation()->Transform(position);
   Vector3D<double> directionLocal = GetTransformation()->TransformDirection(direction);
   return GetRootShape()->DistFromOutside(&positionLocal[0], &directionLocal[0], 3);
-}
-
-VECGEOM_FORCE_INLINE
-Precision PlacedRootVolume::DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
-                                         const Precision stepMax, SurfaceHitView<Precision> *hit_info) const
-{
-  if (hit_info) hit_info->Clear();
-  return DistanceToIn(position, direction, stepMax);
 }
 
 VECGEOM_FORCE_INLINE

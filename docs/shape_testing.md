@@ -140,7 +140,9 @@ exact zero just to prove a surface classification.
 
 ### 7. Manual Edge Cases (`manual_edge_cases`)
 
-This family has no contract catalog of its own. It reuses one of the sampled helper families on a curated point/direction (or outside point plus paired inside target) declared in `TestCaseManualEdgeCases.h`.
+This family normally reuses one of the sampled helper families on a curated point/direction (or outside point plus paired inside target) declared in `TestCaseManualEdgeCases.h`. The `exit_normal` method is a focused contract replay for the optional `DistanceToOut(..., SurfaceHitView *)` result.
+
+An `exit_normal` case records the expected hit point, the incident surfaces, and whether a supporting exit plane is required, forbidden, or optional. It checks that the ordinary, flag-only, and normal-enabled queries return the same distance. When `leftBehind` is true, the normal must be unit length, point along the exiting half-space, and match a supporting incident surface. When it is false, caller-owned normal storage must remain untouched. Its `topology` describes the boundary hit (`surface`, `edge`, or `vertex`), rather than the ray origin.
 
 Use this family when:
 
@@ -276,7 +278,7 @@ Manual cases are already explicit reproductions. Use:
   -manual_case_name box_inside_exit_positive_x
 ```
 
-For manual cases, use `-manual_case_name`, `-manual_method`, and `-manual_topology` instead of `-replay_index`.
+For manual cases, use `-manual_case_name`, `-manual_method`, and `-manual_topology` instead of `-replay_index`. For example, all curated three-surface exit-normal hits can be selected with `-manual_method exit_normal -manual_topology vertex`.
 
 ## CLI Summary
 
@@ -293,7 +295,7 @@ For manual cases, use `-manual_case_name`, `-manual_method`, and `-manual_topolo
 | `-grazing_tolerance <value>` | tilt grazing rays in the `surface` family |
 | `-manual_case_name <name|all>` | select one curated manual case |
 | `-manual_method <...|all>` | filter manual cases by helper family |
-| `-manual_topology <inside|surface|edge|outside|all>` | filter manual cases by topology |
+| `-manual_topology <inside|surface|edge|vertex|outside|all>` | filter manual cases by ray-origin or exit-hit topology |
 | `-list_cases` | print configured solid cases |
 | `-list_families` | print configured shape families |
 | `-list_test_families` | print configured helper families |
@@ -331,10 +333,11 @@ ctest --output-on-failure -R 'ShapeContractTest:'
 2. Add a `ManualEdgeCase` entry in `TestCaseManualEdgeCases.h`, grouped with the same shape family.
 3. Set:
    - `target_family_name` to the helper family you want to reproduce,
-   - `topology` to `inside`, `surface`, `edge`, or `outside`,
+   - `topology` to `inside`, `surface`, `edge`, or `outside` for ordinary helper replays,
    - `point`,
    - either `direction`, or `target_point` with `uses_target_point = true` for outside-to-inside style reproductions.
 4. For `surface` manual cases, set `grazing_tolerance` if you want the case to use a near-grazing direction instead of exact grazing.
+   For `exit_normal`, use `MakeExitNormalCase`; supply the hit topology (`surface`, `edge`, or `vertex`), incident-surface names, expected hit point, validity expectation, and every acceptable supporting normal.
 5. Run:
 
 ```bash

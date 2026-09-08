@@ -16,12 +16,14 @@
 #include <cstdint>
 #include <functional>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "VecGeom/volumes/utilities/AABBSubdivider.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeomTest/ApproxEqual.h"
 #include "VecGeomTest/ShapeCheckResult.h"
@@ -899,6 +901,34 @@ struct ShapeDistanceToOutRayReplay {
   bool Passed() const { return failures.empty(); }
 };
 
+struct ShapeExitNormalRayReplay {
+  Vec_t point;
+  Vec_t direction;
+  Vec_t expected_hit_point;
+  Precision expected_distance         = kInfLength;
+  Precision distance_without_hit_info = kInfLength;
+  Precision distance_with_flag        = kInfLength;
+  Precision distance_with_normal      = kInfLength;
+  Vec_t hit_point;
+  bool flag_only_left_behind = false;
+  bool normal_left_behind    = false;
+  Vec_t normal;
+  Precision normal_magnitude                        = 0.;
+  Precision normal_dot_direction                    = 0.;
+  Precision surface_start_distance_without_hit_info = kInfLength;
+  Precision surface_start_distance_with_flag        = kInfLength;
+  Precision surface_start_distance_with_normal      = kInfLength;
+  Vec_t surface_start_hit_point;
+  bool surface_start_flag_only_left_behind = false;
+  bool surface_start_normal_left_behind    = false;
+  Vec_t surface_start_normal;
+  Precision surface_start_normal_magnitude     = 0.;
+  Precision surface_start_normal_dot_direction = 0.;
+  std::vector<std::string> failures;
+
+  bool Passed() const { return failures.empty(); }
+};
+
 struct ShapeDistanceToInRayReplay {
   ShapeCheckContext context;
   Vec_t point;
@@ -1163,6 +1193,43 @@ inline std::string DescribeShapeDistanceToOutRayReplay(const ShapeDistanceToOutR
     out << "\n  debug_hint: " << DescribeShapeContractDebugHint(failure.context);
     out << "\n  message: " << failure.message;
     out << "\n  observed_distance: " << failure.distance;
+  }
+  return out.str();
+}
+
+inline std::string DescribeShapeExitNormalRayReplay(const ShapeExitNormalRayReplay &replay)
+{
+  std::ostringstream out;
+  out << "point=" << FormatVec(replay.point) << "\n";
+  out << "direction=" << FormatVec(replay.direction) << "\n";
+  out << "expected_hit_point=" << FormatVec(replay.expected_hit_point) << "\n";
+  out << "expected_distance=" << replay.expected_distance << "\n";
+  out << "DistanceToOut(no hit info)=" << replay.distance_without_hit_info << "\n";
+  out << "DistanceToOut(flag only)=" << replay.distance_with_flag << "\n";
+  out << "DistanceToOut(normal)=" << replay.distance_with_normal << "\n";
+  out << "hit_point=" << FormatVec(replay.hit_point) << "\n";
+  out << "flag_only_left_behind=" << (replay.flag_only_left_behind ? "true" : "false") << "\n";
+  out << "normal_left_behind=" << (replay.normal_left_behind ? "true" : "false") << "\n";
+  out << "normal=" << FormatVec(replay.normal) << "\n";
+  out << "normal_magnitude=" << replay.normal_magnitude << "\n";
+  out << "dot(direction, normal)=" << replay.normal_dot_direction << "\n";
+  out << "surface-start DistanceToOut(no hit info)=" << replay.surface_start_distance_without_hit_info << "\n";
+  out << "surface-start DistanceToOut(flag only)=" << replay.surface_start_distance_with_flag << "\n";
+  out << "surface-start DistanceToOut(normal)=" << replay.surface_start_distance_with_normal << "\n";
+  out << "surface_start_hit_point=" << FormatVec(replay.surface_start_hit_point) << "\n";
+  out << "surface_start_flag_only_left_behind=" << (replay.surface_start_flag_only_left_behind ? "true" : "false")
+      << "\n";
+  out << "surface_start_normal_left_behind=" << (replay.surface_start_normal_left_behind ? "true" : "false") << "\n";
+  out << "surface_start_normal=" << FormatVec(replay.surface_start_normal) << "\n";
+  out << "surface_start_normal_magnitude=" << replay.surface_start_normal_magnitude << "\n";
+  out << "dot(direction, surface_start_normal)=" << replay.surface_start_normal_dot_direction << "\n";
+  if (replay.failures.empty()) {
+    out << "failing_contracts=none";
+    return out.str();
+  }
+  out << "failing_contracts:";
+  for (auto const &failure : replay.failures) {
+    out << "\n- " << failure;
   }
   return out.str();
 }
@@ -3771,6 +3838,141 @@ ShapeDistanceToOutRayReplay ReplayShapeDistanceToOutSample(ImplT const *volume, 
   case ShapeSampleCategory::kOutside:
   case ShapeSampleCategory::kUnknown:
     break;
+  }
+
+  return replay;
+}
+
+template <typename ImplT>
+ShapeExitNormalRayReplay ReplayShapeExitNormalSample(ImplT const *volume, const Vec_t &point, const Vec_t &direction,
+                                                     const Vec_t &expected_hit_point, Precision expected_distance,
+                                                     ExitNormalValidity validity,
+                                                     const std::array<Vec_t, 3> &acceptable_normals,
+                                                     int acceptable_normal_count, Precision solid_tolerance)
+{
+  ShapeExitNormalRayReplay replay;
+  replay.point              = point;
+  replay.direction          = direction;
+  replay.expected_hit_point = expected_hit_point;
+  replay.expected_distance  = expected_distance;
+
+  const Vec_t sentinel(1234567., -7654321., 3141592.);
+  replay.normal = sentinel;
+
+  if (volume->Inside(point) != vecgeom::EnumInside::kInside)
+    replay.failures.emplace_back("the curated exit-normal ray does not start strictly inside the solid");
+  if (volume->Inside(expected_hit_point) != vecgeom::EnumInside::kSurface)
+    replay.failures.emplace_back("the curated hit point is not classified on the solid boundary");
+
+  replay.distance_without_hit_info = volume->DistanceToOut(point, direction);
+
+  SurfaceHitView<Precision> flag_hit;
+  replay.distance_with_flag    = volume->DistanceToOut(point, direction, kInfLength, &flag_hit);
+  replay.flag_only_left_behind = flag_hit.fLeftBehind;
+
+  SurfaceHitView<Precision> normal_hit;
+  normal_hit.fNormal          = &replay.normal;
+  replay.distance_with_normal = volume->DistanceToOut(point, direction, kInfLength, &normal_hit);
+  replay.normal_left_behind   = normal_hit.fLeftBehind;
+  replay.hit_point            = point + replay.distance_with_normal * direction;
+
+  const Precision distance_tolerance =
+      std::max(solid_tolerance, static_cast<Precision>(64.) * std::numeric_limits<Precision>::epsilon() *
+                                    std::max(static_cast<Precision>(1.), expected_distance));
+  auto distance_matches = [&](Precision distance) {
+    return std::abs(distance - expected_distance) <= distance_tolerance;
+  };
+  if (!distance_matches(replay.distance_without_hit_info))
+    replay.failures.emplace_back("ordinary DistanceToOut did not reach the curated hit point");
+  if (!distance_matches(replay.distance_with_flag))
+    replay.failures.emplace_back("flag-only DistanceToOut changed the distance result");
+  if (!distance_matches(replay.distance_with_normal))
+    replay.failures.emplace_back("normal-enabled DistanceToOut changed the distance result");
+  if ((replay.hit_point - expected_hit_point).Mag() > static_cast<Precision>(4.) * distance_tolerance)
+    replay.failures.emplace_back("normal-enabled DistanceToOut did not land on the curated topology");
+  if (replay.flag_only_left_behind != replay.normal_left_behind)
+    replay.failures.emplace_back("leftBehind depends on whether normal storage was supplied");
+
+  if (validity == ExitNormalValidity::kRequired && !replay.normal_left_behind)
+    replay.failures.emplace_back("a supporting exit normal was required but leftBehind is false");
+  if (validity == ExitNormalValidity::kForbidden && replay.normal_left_behind)
+    replay.failures.emplace_back("leftBehind is true for a boundary without a global supporting plane");
+
+  if (replay.normal_left_behind) {
+    replay.normal_magnitude     = replay.normal.Mag();
+    replay.normal_dot_direction = replay.normal.Dot(direction);
+    if (replay.normal == sentinel) replay.failures.emplace_back("leftBehind is true but normal storage was untouched");
+    if (!ApproxEqual(replay.normal_magnitude, static_cast<Precision>(1.)))
+      replay.failures.emplace_back("the supplied exit normal is not unit length");
+    if (replay.normal_dot_direction < -solid_tolerance)
+      replay.failures.emplace_back("the supplied exit normal points against the exiting ray");
+
+    bool accepted = false;
+    for (int i = 0; i < acceptable_normal_count; ++i) {
+      accepted |= ApproxEqual(replay.normal, acceptable_normals[i]);
+    }
+    if (!accepted) replay.failures.emplace_back("the supplied normal is not a supporting incident-surface normal");
+  } else if (!(replay.normal == sentinel)) {
+    replay.failures.emplace_back("normal storage was modified while leftBehind is false");
+  }
+
+  // Repeat the query from the exact curated boundary point. This exercises
+  // surface, edge, and vertex starts independently of the inside-to-boundary
+  // distance that selected the topology above.
+  replay.surface_start_normal                    = sentinel;
+  replay.surface_start_distance_without_hit_info = volume->DistanceToOut(expected_hit_point, direction);
+
+  SurfaceHitView<Precision> surface_flag_hit;
+  replay.surface_start_distance_with_flag =
+      volume->DistanceToOut(expected_hit_point, direction, kInfLength, &surface_flag_hit);
+  replay.surface_start_flag_only_left_behind = surface_flag_hit.fLeftBehind;
+
+  SurfaceHitView<Precision> surface_normal_hit;
+  surface_normal_hit.fNormal = &replay.surface_start_normal;
+  replay.surface_start_distance_with_normal =
+      volume->DistanceToOut(expected_hit_point, direction, kInfLength, &surface_normal_hit);
+  replay.surface_start_normal_left_behind = surface_normal_hit.fLeftBehind;
+  replay.surface_start_hit_point          = expected_hit_point + replay.surface_start_distance_with_normal * direction;
+
+  const Precision surface_distance_tolerance =
+      std::max(solid_tolerance, static_cast<Precision>(64.) * std::numeric_limits<Precision>::epsilon());
+  if (std::abs(replay.surface_start_distance_without_hit_info) > surface_distance_tolerance)
+    replay.failures.emplace_back("ordinary DistanceToOut from the curated boundary was not tolerance-limited");
+  if (std::abs(replay.surface_start_distance_with_flag - replay.surface_start_distance_without_hit_info) >
+      surface_distance_tolerance)
+    replay.failures.emplace_back("flag-only DistanceToOut changed the surface-start distance result");
+  if (std::abs(replay.surface_start_distance_with_normal - replay.surface_start_distance_without_hit_info) >
+      surface_distance_tolerance)
+    replay.failures.emplace_back("normal-enabled DistanceToOut changed the surface-start distance result");
+  if ((replay.surface_start_hit_point - expected_hit_point).Mag() >
+      static_cast<Precision>(4.) * surface_distance_tolerance)
+    replay.failures.emplace_back("normal-enabled surface-start DistanceToOut moved away from the curated topology");
+  if (replay.surface_start_flag_only_left_behind != replay.surface_start_normal_left_behind)
+    replay.failures.emplace_back("surface-start leftBehind depends on whether normal storage was supplied");
+
+  if (validity == ExitNormalValidity::kRequired && !replay.surface_start_normal_left_behind)
+    replay.failures.emplace_back("a supporting surface-start normal was required but leftBehind is false");
+  if (validity == ExitNormalValidity::kForbidden && replay.surface_start_normal_left_behind)
+    replay.failures.emplace_back("surface-start leftBehind is true for a boundary without a global supporting plane");
+
+  if (replay.surface_start_normal_left_behind) {
+    replay.surface_start_normal_magnitude     = replay.surface_start_normal.Mag();
+    replay.surface_start_normal_dot_direction = replay.surface_start_normal.Dot(direction);
+    if (replay.surface_start_normal == sentinel)
+      replay.failures.emplace_back("surface-start leftBehind is true but normal storage was untouched");
+    if (!ApproxEqual(replay.surface_start_normal_magnitude, static_cast<Precision>(1.)))
+      replay.failures.emplace_back("the supplied surface-start exit normal is not unit length");
+    if (replay.surface_start_normal_dot_direction < -solid_tolerance)
+      replay.failures.emplace_back("the supplied surface-start exit normal points against the exiting ray");
+
+    bool accepted = false;
+    for (int i = 0; i < acceptable_normal_count; ++i) {
+      accepted |= ApproxEqual(replay.surface_start_normal, acceptable_normals[i]);
+    }
+    if (!accepted)
+      replay.failures.emplace_back("the supplied surface-start normal is not a supporting incident-surface normal");
+  } else if (!(replay.surface_start_normal == sentinel)) {
+    replay.failures.emplace_back("surface-start normal storage was modified while leftBehind is false");
   }
 
   return replay;

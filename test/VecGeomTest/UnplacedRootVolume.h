@@ -50,13 +50,6 @@ public:
     return GetRootShape()->DistFromOutside(&Vector3D<double>(position)[0], &Vector3D<double>(direction)[0], 3);
   }
 
-  Precision DistanceToIn(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
-                         const Precision stepMax, SurfaceHitView<Precision> *hit_info) const override
-  {
-    if (hit_info) hit_info->Clear();
-    return DistanceToIn(position, direction, stepMax);
-  }
-
   Precision DistanceToOut(Vector3D<Precision> const &position, Vector3D<Precision> const &direction,
                           const Precision /*stepMax*/) const override
   {
