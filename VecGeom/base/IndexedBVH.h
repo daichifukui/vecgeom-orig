@@ -496,13 +496,19 @@ public:
     std::iota(fPrimId, fPrimId + nChild, 0);
 
     // Per-primitive AABBs indexed by primitive id. Corners are rounded outward when narrowing the input,
-    // so a lower-precision hierarchy remains conservative with respect to its source geometry.
+    // then expanded by one stored ULP to cover nearby query-point narrowing,
+    // including when the source bounds are exactly representable.
     fAABBs = new AABB<Real_t>[nChild];
     for (int i = 0; i < nChild; ++i) {
       Vector3D<Real_t> lo(RoundOutward<true>(ptrAABB[2 * i].x()), RoundOutward<true>(ptrAABB[2 * i].y()),
                           RoundOutward<true>(ptrAABB[2 * i].z()));
       Vector3D<Real_t> hi(RoundOutward<false>(ptrAABB[2 * i + 1].x()), RoundOutward<false>(ptrAABB[2 * i + 1].y()),
                           RoundOutward<false>(ptrAABB[2 * i + 1].z()));
+      const auto inf = std::numeric_limits<Real_t>::infinity();
+      for (int axis = 0; axis < 3; ++axis) {
+        lo[axis] = std::nextafter(lo[axis], -inf);
+        hi[axis] = std::nextafter(hi[axis], inf);
+      }
       fAABBs[i] = AABB<Real_t>(lo, hi);
     }
 

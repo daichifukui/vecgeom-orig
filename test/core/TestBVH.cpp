@@ -388,6 +388,30 @@ void TestApproachStepLimit()
   VECGEOM_ASSERT(approach > 9.f && approach < 10.f);
 }
 
+void TestPrimitiveBoundsCoverNarrowedRay()
+{
+  // The source ray hits near an edge of a planar box. Its y coordinate
+  // narrows onto the upper bound while z remains above the plane, turning
+  // a real crossing into a miss unless primitive bounds have a stored-ULP margin.
+  Vector3D<double> const corners[2] = {{-1., -1., -4.}, {1., 5.5, -4.}};
+  Vector3D<double> const point(0., 5.5 - 1.2e-7, -4. + 1.4e-7);
+  Vector3D<double> const direction(0., 0.01, -0.625);
+  Vector3D<double> const inverseDirection(1. / NonZero(direction.x()), 1. / NonZero(direction.y()),
+                                          1. / NonZero(direction.z()));
+  double exactApproach;
+  VECGEOM_ASSERT(
+      AABB<double>(corners[0], corners[1]).IntersectInvDirApproach(point, inverseDirection, 1., exactApproach));
+
+  IndexedBVH<float> structure(0, corners, 1);
+  Vector3D<float> const pointf(point);
+  Vector3D<float> const inverseDirectionf(inverseDirection);
+  float approach;
+  VECGEOM_ASSERT(structure.IntersectNode(0, pointf, inverseDirectionf, 4u, 1.f, approach));
+  VECGEOM_ASSERT(structure.IntersectBox(0, pointf, inverseDirectionf, 1.f, approach));
+  // The margin must not admit a clearly separated ray going away from the box.
+  VECGEOM_ASSERT(!structure.IntersectBox(0, {0.f, 6.f, -3.f}, inverseDirectionf, 1.f, approach));
+}
+
 void TestPriorityQueue()
 {
   vecgeom::PriorityQueue<int, float> pq;
@@ -425,6 +449,7 @@ int main()
   TestPriorityQueue();
   TestSafetyContracts();
   TestApproachStepLimit();
+  TestPrimitiveBoundsCoverNarrowedRay();
   TestSafetyTraversalOrder();
   TestIndexedEqualSAHKeys();
   TestIndexedMaximumDepthTraversal();
