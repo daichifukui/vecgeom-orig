@@ -223,8 +223,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToLineSegmentSquared
 /// @brief Solver for quadratic equations
 /// @tparam Real_t Floating point type
 /// @param a, b, c Quadratic equation coefficients
-/// @param roots Equation roots
-/// @param numroots Number of roots grater than -kTolerance
+/// @param[out] roots Both sorted real roots if the discriminant is non-negative; otherwise unchanged.
+/// @return Number of roots greater than -kToleranceStrict, occupying the trailing entries of roots.
 template <typename Real_t>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE int QuadraticSolver(Real_t a, Real_t b, Real_t c, Real_t roots[2])
 {
@@ -238,7 +238,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE int QuadraticSolver(Real_t a, Real_
   int numroots = int(r1 > -vecgeom::kToleranceStrict<Real_t>) + int(r2 > -vecgeom::kToleranceStrict<Real_t>);
   roots[0]     = Min(r1, r2);
   roots[1]     = Max(r1, r2);
-  if (numroots == 1) roots[0] = roots[1];
   return numroots;
 }
 

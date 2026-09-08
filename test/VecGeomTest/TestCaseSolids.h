@@ -266,9 +266,21 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
        false, false, kPlanarTolerance},
 
       // GenTrap
+      {"gentrap_planar", &MakeGenTrapPlanarTestSolid, "GenTrapImplementation",
+       MakeFastContractSampling(10000, 93, 71, 4., 25.), MakeMediumContractSampling(100000, 93, 71, 4., 25.), {},
+       false, false, kPlanarTolerance},
       {"gentrap_twisted", &MakeGenTrapTwistedTestSolid, "GenTrapImplementation",
        MakeFastContractSampling(10000, 67, 45, 4., 25.), MakeMediumContractSampling(100000, 67, 45, 4., 25.), {},
        false, false, kArb4Tolerance},
+      {"gentrap_emec", &MakeGenTrapEMECTestSolid, "GenTrapImplementation",
+       MakeFastContractSampling(10000, 94, 72, 4., 25.), MakeMediumContractSampling(100000, 94, 72, 4., 25.), {}, false,
+       false, kArb4Tolerance},
+      {"gentrap_partial_heavy_twist", &MakeGenTrapPartialHeavyTwistTestSolid, "GenTrapImplementation",
+       MakeFastContractSampling(10000, 95, 73, 4., 25.), MakeMediumContractSampling(100000, 95, 73, 4., 25.), {}, false,
+       false, kArb4Tolerance},
+      {"gentrap_mixed_planar_twisted", &MakeGenTrapMixedPlanarTwistedTestSolid, "GenTrapImplementation",
+       MakeFastContractSampling(10000, 101, 79, 4., 25.), MakeMediumContractSampling(100000, 101, 79, 4., 25.), {}, false,
+       false, kArb4Tolerance},
 
       // SExtru
       {"sextru_circular", &MakeSExtruCircularTestSolid, "SExtruImplementation",
