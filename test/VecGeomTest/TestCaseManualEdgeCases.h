@@ -27,9 +27,13 @@
 #define VECGEOM_TEST_VECGEOMTEST_TESTCASEMANUALEDGECASES_HH
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
+#include "VecGeom/base/Assert.h"
 #include "VecGeomTest/ShapeCheckResult.h"
 
 namespace vecgeom {
@@ -50,7 +54,59 @@ struct ManualEdgeCase {
   Precision grazing_tolerance = 0.;
   const char *description     = "";
   Precision step_max          = vecgeom::kInfLength;
+
+  // Optional DistanceToOut exit-normal contract. The ordinary `topology`
+  // classifies the ray origin; this label classifies the boundary reached by
+  // the ray, which can independently be a smooth surface, edge, or vertex.
+  const char *hit_topology      = "";
+  const char *incident_surfaces = "";
+  Vec_t expected_hit_point;
+  Precision expected_distance             = vecgeom::kInfLength;
+  ExitNormalValidity exit_normal_validity = ExitNormalValidity::kNotChecked;
+  std::array<Vec_t, 3> acceptable_exit_normals{};
+  int acceptable_exit_normal_count = 0;
 };
+
+inline ManualEdgeCase MakeExitNormalCase(const char *name, const char *solid_case_name, const char *hit_topology,
+                                         const char *incident_surfaces, const Vec_t &point, const Vec_t &hit_point,
+                                         ExitNormalValidity validity, std::initializer_list<Vec_t> acceptable_normals,
+                                         const char *description)
+{
+  ManualEdgeCase manual_case;
+  manual_case.name                 = name;
+  manual_case.solid_case_name      = solid_case_name;
+  manual_case.target_family_name   = "exit_normal";
+  manual_case.topology             = ShapeSampleCategory::kInside;
+  manual_case.point                = point;
+  const Vec_t delta                = hit_point - point;
+  manual_case.expected_distance    = delta.Mag();
+  manual_case.direction            = delta.Unit();
+  manual_case.description          = description;
+  manual_case.hit_topology         = hit_topology;
+  manual_case.incident_surfaces    = incident_surfaces;
+  manual_case.expected_hit_point   = hit_point;
+  manual_case.exit_normal_validity = validity;
+  for (auto const &normal : acceptable_normals) {
+    VECGEOM_ASSERT(manual_case.acceptable_exit_normal_count <
+                   static_cast<int>(manual_case.acceptable_exit_normals.size()));
+    manual_case.acceptable_exit_normals[manual_case.acceptable_exit_normal_count++] = normal.Unit();
+  }
+  return manual_case;
+}
+
+inline Vec_t ConeTopologyPoint(Precision radius, Precision phi, Precision z)
+{
+  return Vec_t(radius * std::cos(phi), radius * std::sin(phi), z);
+}
+
+inline Vec_t ConeOuterNormal(Precision phi, Precision slope)
+{
+  return Vec_t(std::cos(phi), std::sin(phi), -slope).Unit();
+}
+
+inline Vec_t ConePhiStartNormal(Precision phi) { return Vec_t(std::sin(phi), -std::cos(phi), 0.); }
+
+inline Vec_t ConePhiEndNormal(Precision phi) { return Vec_t(-std::sin(phi), std::cos(phi), 0.); }
 
 /**
  * @brief Return the effective ray direction for one manual edge case.
@@ -72,6 +128,22 @@ inline Vec_t EffectiveManualEdgeCaseDirection(const ManualEdgeCase &manual_case)
  */
 inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
 {
+  const Vec_t boxInterior(0., 0., 0.);
+  const Vec_t boxPositiveX(1., 0., 0.);
+  const Vec_t boxNegativeX(-1., 0., 0.);
+  const Vec_t boxPositiveY(0., 1., 0.);
+  const Vec_t boxNegativeY(0., -1., 0.);
+  const Vec_t boxPositiveZ(0., 0., 1.);
+  const Vec_t boxNegativeZ(0., 0., -1.);
+  const Precision conePhiStart = 0.35;
+  const Precision conePhiEnd   = 0.36;
+  const Precision conePhiMid   = 0.355;
+  const Vec_t coneInterior     = ConeTopologyPoint(3.5, conePhiMid, 0.);
+  const Vec_t lowerNormal(0., 0., -1.);
+  const Vec_t upperNormal(0., 0., 1.);
+  const Vec_t phiStartNormal = ConePhiStartNormal(conePhiStart);
+  const Vec_t phiEndNormal   = ConePhiEndNormal(conePhiEnd);
+
   static const std::vector<ManualEdgeCase> cases = {
       // Box
       {"box_surface_grazing_positive_x", "box", "surface", ShapeSampleCategory::kSurface, Vec_t(10., 0., 0.),
@@ -90,6 +162,89 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
       {"box_outside_hit_consistency_positive_x", "box", "hit_consistency", ShapeSampleCategory::kOutside,
        Vec_t(12., 0., 0.), Vec_t(0., 0., 0.), true, Vec_t(0., 0., 0.), 0.,
        "Outside -> inside propagated hit-consistency ray for the box."},
+
+      // Box DistanceToOut exit-normal contract. These rays cover all six
+      // faces, all twelve edges, and all eight vertices.
+      MakeExitNormalCase("box_exit_normal_positive_x_surface", "box", "surface", "xmax", boxInterior,
+                         Vec_t(10., 0., 0.), ExitNormalValidity::kRequired, {boxPositiveX},
+                         "Exit through the interior of the +X face."),
+      MakeExitNormalCase("box_exit_normal_negative_x_surface", "box", "surface", "xmin", boxInterior,
+                         Vec_t(-10., 0., 0.), ExitNormalValidity::kRequired, {boxNegativeX},
+                         "Exit through the interior of the -X face."),
+      MakeExitNormalCase("box_exit_normal_positive_y_surface", "box", "surface", "ymax", boxInterior,
+                         Vec_t(0., 15., 0.), ExitNormalValidity::kRequired, {boxPositiveY},
+                         "Exit through the interior of the +Y face."),
+      MakeExitNormalCase("box_exit_normal_negative_y_surface", "box", "surface", "ymin", boxInterior,
+                         Vec_t(0., -15., 0.), ExitNormalValidity::kRequired, {boxNegativeY},
+                         "Exit through the interior of the -Y face."),
+      MakeExitNormalCase("box_exit_normal_positive_z_surface", "box", "surface", "zmax", boxInterior,
+                         Vec_t(0., 0., 20.), ExitNormalValidity::kRequired, {boxPositiveZ},
+                         "Exit through the interior of the +Z face."),
+      MakeExitNormalCase("box_exit_normal_negative_z_surface", "box", "surface", "zmin", boxInterior,
+                         Vec_t(0., 0., -20.), ExitNormalValidity::kRequired, {boxNegativeZ},
+                         "Exit through the interior of the -Z face."),
+
+      MakeExitNormalCase("box_exit_normal_positive_x_positive_y_edge", "box", "edge", "xmax+ymax", boxInterior,
+                         Vec_t(10., 15., 0.), ExitNormalValidity::kRequired, {boxPositiveX, boxPositiveY},
+                         "Exit on the +X/+Y edge."),
+      MakeExitNormalCase("box_exit_normal_positive_x_negative_y_edge", "box", "edge", "xmax+ymin", boxInterior,
+                         Vec_t(10., -15., 0.), ExitNormalValidity::kRequired, {boxPositiveX, boxNegativeY},
+                         "Exit on the +X/-Y edge."),
+      MakeExitNormalCase("box_exit_normal_negative_x_positive_y_edge", "box", "edge", "xmin+ymax", boxInterior,
+                         Vec_t(-10., 15., 0.), ExitNormalValidity::kRequired, {boxNegativeX, boxPositiveY},
+                         "Exit on the -X/+Y edge."),
+      MakeExitNormalCase("box_exit_normal_negative_x_negative_y_edge", "box", "edge", "xmin+ymin", boxInterior,
+                         Vec_t(-10., -15., 0.), ExitNormalValidity::kRequired, {boxNegativeX, boxNegativeY},
+                         "Exit on the -X/-Y edge."),
+      MakeExitNormalCase("box_exit_normal_positive_x_positive_z_edge", "box", "edge", "xmax+zmax", boxInterior,
+                         Vec_t(10., 0., 20.), ExitNormalValidity::kRequired, {boxPositiveX, boxPositiveZ},
+                         "Exit on the +X/+Z edge."),
+      MakeExitNormalCase("box_exit_normal_positive_x_negative_z_edge", "box", "edge", "xmax+zmin", boxInterior,
+                         Vec_t(10., 0., -20.), ExitNormalValidity::kRequired, {boxPositiveX, boxNegativeZ},
+                         "Exit on the +X/-Z edge."),
+      MakeExitNormalCase("box_exit_normal_negative_x_positive_z_edge", "box", "edge", "xmin+zmax", boxInterior,
+                         Vec_t(-10., 0., 20.), ExitNormalValidity::kRequired, {boxNegativeX, boxPositiveZ},
+                         "Exit on the -X/+Z edge."),
+      MakeExitNormalCase("box_exit_normal_negative_x_negative_z_edge", "box", "edge", "xmin+zmin", boxInterior,
+                         Vec_t(-10., 0., -20.), ExitNormalValidity::kRequired, {boxNegativeX, boxNegativeZ},
+                         "Exit on the -X/-Z edge."),
+      MakeExitNormalCase("box_exit_normal_positive_y_positive_z_edge", "box", "edge", "ymax+zmax", boxInterior,
+                         Vec_t(0., 15., 20.), ExitNormalValidity::kRequired, {boxPositiveY, boxPositiveZ},
+                         "Exit on the +Y/+Z edge."),
+      MakeExitNormalCase("box_exit_normal_positive_y_negative_z_edge", "box", "edge", "ymax+zmin", boxInterior,
+                         Vec_t(0., 15., -20.), ExitNormalValidity::kRequired, {boxPositiveY, boxNegativeZ},
+                         "Exit on the +Y/-Z edge."),
+      MakeExitNormalCase("box_exit_normal_negative_y_positive_z_edge", "box", "edge", "ymin+zmax", boxInterior,
+                         Vec_t(0., -15., 20.), ExitNormalValidity::kRequired, {boxNegativeY, boxPositiveZ},
+                         "Exit on the -Y/+Z edge."),
+      MakeExitNormalCase("box_exit_normal_negative_y_negative_z_edge", "box", "edge", "ymin+zmin", boxInterior,
+                         Vec_t(0., -15., -20.), ExitNormalValidity::kRequired, {boxNegativeY, boxNegativeZ},
+                         "Exit on the -Y/-Z edge."),
+
+      MakeExitNormalCase("box_exit_normal_positive_x_positive_y_positive_z_vertex", "box", "vertex", "xmax+ymax+zmax",
+                         boxInterior, Vec_t(10., 15., 20.), ExitNormalValidity::kRequired,
+                         {boxPositiveX, boxPositiveY, boxPositiveZ}, "Exit on the +X/+Y/+Z vertex."),
+      MakeExitNormalCase("box_exit_normal_positive_x_positive_y_negative_z_vertex", "box", "vertex", "xmax+ymax+zmin",
+                         boxInterior, Vec_t(10., 15., -20.), ExitNormalValidity::kRequired,
+                         {boxPositiveX, boxPositiveY, boxNegativeZ}, "Exit on the +X/+Y/-Z vertex."),
+      MakeExitNormalCase("box_exit_normal_positive_x_negative_y_positive_z_vertex", "box", "vertex", "xmax+ymin+zmax",
+                         boxInterior, Vec_t(10., -15., 20.), ExitNormalValidity::kRequired,
+                         {boxPositiveX, boxNegativeY, boxPositiveZ}, "Exit on the +X/-Y/+Z vertex."),
+      MakeExitNormalCase("box_exit_normal_positive_x_negative_y_negative_z_vertex", "box", "vertex", "xmax+ymin+zmin",
+                         boxInterior, Vec_t(10., -15., -20.), ExitNormalValidity::kRequired,
+                         {boxPositiveX, boxNegativeY, boxNegativeZ}, "Exit on the +X/-Y/-Z vertex."),
+      MakeExitNormalCase("box_exit_normal_negative_x_positive_y_positive_z_vertex", "box", "vertex", "xmin+ymax+zmax",
+                         boxInterior, Vec_t(-10., 15., 20.), ExitNormalValidity::kRequired,
+                         {boxNegativeX, boxPositiveY, boxPositiveZ}, "Exit on the -X/+Y/+Z vertex."),
+      MakeExitNormalCase("box_exit_normal_negative_x_positive_y_negative_z_vertex", "box", "vertex", "xmin+ymax+zmin",
+                         boxInterior, Vec_t(-10., 15., -20.), ExitNormalValidity::kRequired,
+                         {boxNegativeX, boxPositiveY, boxNegativeZ}, "Exit on the -X/+Y/-Z vertex."),
+      MakeExitNormalCase("box_exit_normal_negative_x_negative_y_positive_z_vertex", "box", "vertex", "xmin+ymin+zmax",
+                         boxInterior, Vec_t(-10., -15., 20.), ExitNormalValidity::kRequired,
+                         {boxNegativeX, boxNegativeY, boxPositiveZ}, "Exit on the -X/-Y/+Z vertex."),
+      MakeExitNormalCase("box_exit_normal_negative_x_negative_y_negative_z_vertex", "box", "vertex", "xmin+ymin+zmin",
+                         boxInterior, Vec_t(-10., -15., -20.), ExitNormalValidity::kRequired,
+                         {boxNegativeX, boxNegativeY, boxNegativeZ}, "Exit on the -X/-Y/-Z vertex."),
       // Tessellated
       {"tessellated_orb_inside_finite_step_exit", "tessellated_orb", "finite_distance_to_out",
        ShapeSampleCategory::kInside, Vec_t(0., 0., 0.), Vec_t(1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
@@ -355,6 +510,110 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(0.46997756897067333, 0.5375170920854937, 0.70014031478009531), false, Vec_t(0., 0., 0.), 0.,
        "Smooth cut-plane surface replay whose grazing direction previously drove the embedded infinite-z tube path "
        "through invalid z-plane arithmetic."},
+
+      // Cone DistanceToOut exit-normal contract. These rays explicitly cover
+      // all six boundary surfaces, every pairwise edge class, and all eight
+      // three-surface vertices of a hollow phi-section cone.
+      MakeExitNormalCase("cone_exit_normal_lower_cap_surface", "cone_narrow_phi", "surface", "zmin", coneInterior,
+                         ConeTopologyPoint(2.25, conePhiMid, -10.), ExitNormalValidity::kRequired, {lowerNormal},
+                         "Exit through the interior of the lower annular cap."),
+      MakeExitNormalCase("cone_exit_normal_upper_cap_surface", "cone_narrow_phi", "surface", "zmax", coneInterior,
+                         ConeTopologyPoint(5., conePhiMid, 10.), ExitNormalValidity::kRequired, {upperNormal},
+                         "Exit through the interior of the upper annular cap."),
+      MakeExitNormalCase("cone_exit_normal_outer_surface", "cone_narrow_phi", "surface", "outer", coneInterior,
+                         ConeTopologyPoint(5.5, conePhiMid, 0.), ExitNormalValidity::kRequired,
+                         {ConeOuterNormal(conePhiMid, 0.15)}, "Exit through the smooth outer conical surface."),
+      MakeExitNormalCase("cone_exit_normal_inner_surface", "cone_narrow_phi", "surface", "inner", coneInterior,
+                         ConeTopologyPoint(1.75, conePhiMid, 0.), ExitNormalValidity::kForbidden, {},
+                         "Exit through the non-supporting inner conical surface."),
+      MakeExitNormalCase("cone_exit_normal_start_phi_surface", "cone_narrow_phi", "surface", "phi_start", coneInterior,
+                         ConeTopologyPoint(3.5, conePhiStart, 0.), ExitNormalValidity::kRequired, {phiStartNormal},
+                         "Exit through the supporting start-phi plane."),
+      MakeExitNormalCase("cone_exit_normal_end_phi_surface", "cone_narrow_phi", "surface", "phi_end", coneInterior,
+                         ConeTopologyPoint(3.5, conePhiEnd, 0.), ExitNormalValidity::kRequired, {phiEndNormal},
+                         "Exit through the supporting end-phi plane."),
+
+      MakeExitNormalCase("cone_exit_normal_lower_outer_edge", "cone_narrow_phi", "edge", "zmin+outer", coneInterior,
+                         ConeTopologyPoint(4., conePhiMid, -10.), ExitNormalValidity::kRequired,
+                         {lowerNormal, ConeOuterNormal(conePhiMid, 0.15)}, "Exit on the lower-cap/outer-cone edge."),
+      MakeExitNormalCase("cone_exit_normal_upper_outer_edge", "cone_narrow_phi", "edge", "zmax+outer", coneInterior,
+                         ConeTopologyPoint(7., conePhiMid, 10.), ExitNormalValidity::kRequired,
+                         {upperNormal, ConeOuterNormal(conePhiMid, 0.15)}, "Exit on the upper-cap/outer-cone edge."),
+      MakeExitNormalCase("cone_exit_normal_lower_inner_edge", "cone_narrow_phi", "edge", "zmin+inner", coneInterior,
+                         ConeTopologyPoint(0.5, conePhiMid, -10.), ExitNormalValidity::kOptional, {lowerNormal},
+                         "Exit on the lower-cap/inner-cone edge."),
+      MakeExitNormalCase("cone_exit_normal_upper_inner_edge", "cone_narrow_phi", "edge", "zmax+inner", coneInterior,
+                         ConeTopologyPoint(3., conePhiMid, 10.), ExitNormalValidity::kOptional, {upperNormal},
+                         "Exit on the upper-cap/inner-cone edge."),
+      MakeExitNormalCase("cone_exit_normal_lower_start_phi_edge", "cone_narrow_phi", "edge", "zmin+phi_start",
+                         coneInterior, ConeTopologyPoint(2.25, conePhiStart, -10.), ExitNormalValidity::kRequired,
+                         {lowerNormal, phiStartNormal}, "Exit on the lower-cap/start-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_lower_end_phi_edge", "cone_narrow_phi", "edge", "zmin+phi_end", coneInterior,
+                         ConeTopologyPoint(2.25, conePhiEnd, -10.), ExitNormalValidity::kRequired,
+                         {lowerNormal, phiEndNormal}, "Exit on the lower-cap/end-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_upper_start_phi_edge", "cone_narrow_phi", "edge", "zmax+phi_start",
+                         coneInterior, ConeTopologyPoint(5., conePhiStart, 10.), ExitNormalValidity::kRequired,
+                         {upperNormal, phiStartNormal}, "Exit on the upper-cap/start-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_upper_end_phi_edge", "cone_narrow_phi", "edge", "zmax+phi_end", coneInterior,
+                         ConeTopologyPoint(5., conePhiEnd, 10.), ExitNormalValidity::kRequired,
+                         {upperNormal, phiEndNormal}, "Exit on the upper-cap/end-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_outer_start_phi_edge", "cone_narrow_phi", "edge", "outer+phi_start",
+                         coneInterior, ConeTopologyPoint(5.5, conePhiStart, 0.), ExitNormalValidity::kRequired,
+                         {ConeOuterNormal(conePhiStart, 0.15), phiStartNormal},
+                         "Exit on the outer-cone/start-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_outer_end_phi_edge", "cone_narrow_phi", "edge", "outer+phi_end",
+                         coneInterior, ConeTopologyPoint(5.5, conePhiEnd, 0.), ExitNormalValidity::kRequired,
+                         {ConeOuterNormal(conePhiEnd, 0.15), phiEndNormal}, "Exit on the outer-cone/end-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_inner_start_phi_edge", "cone_narrow_phi", "edge", "inner+phi_start",
+                         coneInterior, ConeTopologyPoint(1.75, conePhiStart, 0.), ExitNormalValidity::kOptional,
+                         {phiStartNormal}, "Exit on the inner-cone/start-phi edge."),
+      MakeExitNormalCase("cone_exit_normal_inner_end_phi_edge", "cone_narrow_phi", "edge", "inner+phi_end",
+                         coneInterior, ConeTopologyPoint(1.75, conePhiEnd, 0.), ExitNormalValidity::kOptional,
+                         {phiEndNormal}, "Exit on the inner-cone/end-phi edge."),
+
+      MakeExitNormalCase("cone_exit_normal_lower_outer_start_vertex", "cone_narrow_phi", "vertex",
+                         "zmin+outer+phi_start", coneInterior, ConeTopologyPoint(4., conePhiStart, -10.),
+                         ExitNormalValidity::kRequired,
+                         {lowerNormal, ConeOuterNormal(conePhiStart, 0.15), phiStartNormal},
+                         "Exit on the lower/outer/start-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_lower_outer_end_vertex", "cone_narrow_phi", "vertex", "zmin+outer+phi_end",
+                         coneInterior, ConeTopologyPoint(4., conePhiEnd, -10.), ExitNormalValidity::kRequired,
+                         {lowerNormal, ConeOuterNormal(conePhiEnd, 0.15), phiEndNormal},
+                         "Exit on the lower/outer/end-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_upper_outer_start_vertex", "cone_narrow_phi", "vertex",
+                         "zmax+outer+phi_start", coneInterior, ConeTopologyPoint(7., conePhiStart, 10.),
+                         ExitNormalValidity::kRequired,
+                         {upperNormal, ConeOuterNormal(conePhiStart, 0.15), phiStartNormal},
+                         "Exit on the upper/outer/start-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_upper_outer_end_vertex", "cone_narrow_phi", "vertex", "zmax+outer+phi_end",
+                         coneInterior, ConeTopologyPoint(7., conePhiEnd, 10.), ExitNormalValidity::kRequired,
+                         {upperNormal, ConeOuterNormal(conePhiEnd, 0.15), phiEndNormal},
+                         "Exit on the upper/outer/end-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_lower_inner_start_vertex", "cone_narrow_phi", "vertex",
+                         "zmin+inner+phi_start", coneInterior, ConeTopologyPoint(0.5, conePhiStart, -10.),
+                         ExitNormalValidity::kOptional, {lowerNormal, phiStartNormal},
+                         "Exit on the lower/inner/start-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_lower_inner_end_vertex", "cone_narrow_phi", "vertex", "zmin+inner+phi_end",
+                         coneInterior, ConeTopologyPoint(0.5, conePhiEnd, -10.), ExitNormalValidity::kOptional,
+                         {lowerNormal, phiEndNormal}, "Exit on the lower/inner/end-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_upper_inner_start_vertex", "cone_narrow_phi", "vertex",
+                         "zmax+inner+phi_start", coneInterior, ConeTopologyPoint(3., conePhiStart, 10.),
+                         ExitNormalValidity::kOptional, {upperNormal, phiStartNormal},
+                         "Exit on the upper/inner/start-phi vertex."),
+      MakeExitNormalCase("cone_exit_normal_upper_inner_end_vertex", "cone_narrow_phi", "vertex", "zmax+inner+phi_end",
+                         coneInterior, ConeTopologyPoint(3., conePhiEnd, 10.), ExitNormalValidity::kOptional,
+                         {upperNormal, phiEndNormal}, "Exit on the upper/inner/end-phi vertex."),
+
+      MakeExitNormalCase("cone_exit_normal_wide_start_phi_surface", "cone_section", "surface", "phi_start",
+                         ConeTopologyPoint(3., vecgeom::kPi / 9. + 0.2, 0.),
+                         ConeTopologyPoint(3., vecgeom::kPi / 9., 0.), ExitNormalValidity::kForbidden, {},
+                         "A wide phi section has no supporting plane at its start-phi boundary."),
+      MakeExitNormalCase("cone_exit_normal_wide_end_phi_surface", "cone_section", "surface", "phi_end",
+                         ConeTopologyPoint(3., vecgeom::kPi / 9. + 1.3 * vecgeom::kPi - 0.2, 0.),
+                         ConeTopologyPoint(3., vecgeom::kPi / 9. + 1.3 * vecgeom::kPi, 0.),
+                         ExitNormalValidity::kForbidden, {},
+                         "A wide phi section has no supporting plane at its end-phi boundary."),
+
       {"cone_thin_shell_surface_entering_outer_lower_ring", "cone_thin_shell", "contracts",
        ShapeSampleCategory::kSurface, Vec_t(-43.093354838211269, -25.356710388709519, -200.0),
        Vec_t(0.90448163727274844, 0.15468343036337337, -0.39747453277842609), false, Vec_t(0., 0., 0.), 0.,

@@ -13,6 +13,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/BoxStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -136,25 +137,30 @@ struct BoxImplementation {
     }
   }
 
-  /// @brief Compute distance from an interior point to leave the box.
+  /// @brief Compute distance from an interior point to leave the box and optionally its face normal.
   /// @details The nearest forward slab crossing is selected after skipping axes
   /// whose direction is effectively parallel for the current half-length scale.
-  /// Points already outside the tolerated box return `-1`.
+  /// Points already outside the tolerated box return `-1`. A requested scalar
+  /// normal reuses the winning slab distances without reclassifying the hit point.
   /// @param box Box runtime data.
   /// @param point Query point, expected inside or on the surface.
   /// @param direction Normalized propagation direction.
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Exit distance, or `-1` for outside input.
+  /// @param hit_info Optional scalar exit-normal destination and supporting-plane flag.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &box,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hit_info = nullptr)
   {
+    if (hit_info) hit_info->Clear();
     distance = Real_v(-1.0);
 
     // Quick check: if the point is outside the box plus tolerance, return early
-    if ((point.Abs() - HalfSize<Real_v>(box)).Max() > Real_v(kTolerance)) return;
+    const Real_v pointDistance = (point.Abs() - HalfSize<Real_v>(box)).Max();
+    if (pointDistance > Real_v(kTolerance)) return;
 
     // Compute reciprocal direction, with fallback for zero
     const Vector3D<Real_v> invDir(Real_v(1.0) / NonZero(direction[0]), Real_v(1.0) / NonZero(direction[1]),
@@ -170,7 +176,25 @@ struct BoxImplementation {
     // auto skip = invDir.Abs() > InvdirNearParallel(box.fDimensions);
 
     // Compute final distance using min of unskipped axes
-    distance = (tempOut * invDir).MinSkip(skip);
+    const Vector3D<Real_v> slabDistance = tempOut * invDir;
+    distance                            = slabDistance.MinSkip(skip);
+
+    // A tolerated surface start can produce a small negative slab distance.
+    // Follow Inside() for hit validity instead of rejecting by distance sign.
+    if (hit_info && pointDistance < Real_v(kHalfTolerance)) {
+      if (hit_info->WantsNormal()) {
+        Vector3D<Real_v> normal(Real_v(0.));
+        if (!skip[2] && slabDistance[2] == distance) {
+          normal[2] = signDir[2];
+        } else if (!skip[0] && slabDistance[0] == distance) {
+          normal[0] = signDir[0];
+        } else {
+          normal[1] = signDir[1];
+        }
+        hit_info->SetNormal(normal);
+      }
+      hit_info->SetLeftBehind(true);
+    }
   }
 
   /// @brief Compute the safety from an exterior point to the box.

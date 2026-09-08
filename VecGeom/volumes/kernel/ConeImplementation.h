@@ -38,121 +38,83 @@ struct ConeImplementation {
   using UnplacedVolume_t = SUnplacedCone<coneTypeT>;
   using PlacedShape_t    = SPlacedCone<UnplacedVolume_t>;
 
+  enum class ExitSurface : unsigned char { kNone, kZMin, kZMax, kInner, kOuter, kPhiStart, kPhiEnd };
+
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetZSurfaceHit(SurfaceHitView<Real_v> *hit_info,
-                                                                          SurfaceCode surface)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetZExitHit(SurfaceHitView<Real_v> *hit_info, bool upper)
   {
-    if (!hit_info) return;
-    hit_info->SetSurface(surface);
+    hit_info->SetLeftBehind(true);
     if (hit_info->WantsNormal()) {
-      const Real_v zSign = (surface & ConeSurfaceCode::kZMax) ? Real_v(1.) : Real_v(-1.);
+      const Real_v zSign = upper ? Real_v(1.) : Real_v(-1.);
       hit_info->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), zSign));
     }
   }
 
   template <typename Real_v, bool ForInnerSurface>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetConicalSurfaceHit(UnplacedStruct_t const &cone,
-                                                                                Vector3D<Real_v> const &point,
-                                                                                Vector3D<Real_v> const &direction,
-                                                                                Real_v const &distance,
-                                                                                SurfaceHitView<Real_v> *hit_info)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetConicalExitHit(UnplacedStruct_t const &cone,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &distance,
+                                                                             SurfaceHitView<Real_v> *hit_info)
   {
-    if (!hit_info) return;
-    hit_info->SetSurface(ForInnerSurface ? ConeSurfaceCode::kInner : ConeSurfaceCode::kOuter);
+    hit_info->SetLeftBehind(!ForInnerSurface);
     if (hit_info->WantsNormal()) {
-      hit_info->SetNormal(ConeUtilities::GetNormal<Real_v, ForInnerSurface>(cone, point + distance * direction));
+      if constexpr (!ForInnerSurface) {
+        hit_info->SetNormal(
+            ConeUtilities::GetNormal<Real_v, ForInnerSurface>(cone, point + distance * direction).Normalized());
+      }
     }
   }
 
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetPhiSurfaceHit(UnplacedStruct_t const &cone,
-                                                                            SurfaceCode surface,
-                                                                            SurfaceHitView<Real_v> *hit_info)
+  template <typename Real_v, bool StartSurface>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetPhiExitHit(UnplacedStruct_t const &cone,
+                                                                         SurfaceHitView<Real_v> *hit_info)
   {
-    if (!hit_info) return;
-    hit_info->SetSurface(surface);
+    bool const leftBehind = cone.fDPhi <= kPi;
+    hit_info->SetLeftBehind(leftBehind);
     if (hit_info->WantsNormal()) {
-      const Vector3D<Precision> normal =
-          (surface & ConeSurfaceCode::kPhiStart) ? cone.fPhiWedge.GetNormal1() : cone.fPhiWedge.GetNormal2();
-      hit_info->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
+      if (leftBehind) {
+        const Vector3D<Precision> normal = StartSurface ? cone.fPhiWedge.GetNormal1() : cone.fPhiWedge.GetNormal2();
+        hit_info->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
+      }
     }
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static SurfaceCode GetPhiSafetySurface(UnplacedStruct_t const &cone,
-                                                                                      Vector3D<Real_v> const &point,
-                                                                                      bool toOut)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &cone,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v const &distance, ExitSurface surface,
+                                                                      SurfaceHitView<Real_v> *hit_info)
   {
-    const Vector3D<Precision> normal1 = cone.fPhiWedge.GetNormal1();
-    const Vector3D<Precision> normal2 = cone.fPhiWedge.GetNormal2();
-    const Real_v dist1                = point.x() * normal1.x() + point.y() * normal1.y();
-    const Real_v dist2                = point.x() * normal2.x() + point.y() * normal2.y();
-    if (toOut) {
-      const bool startIsCloser = (cone.fDPhi < kPi) ? (dist1 <= dist2) : (dist1 >= dist2);
-      return startIsCloser ? ConeSurfaceCode::kPhiStart : ConeSurfaceCode::kPhiEnd;
+    switch (surface) {
+    case ExitSurface::kZMin:
+      SetZExitHit(hit_info, false);
+      break;
+    case ExitSurface::kZMax:
+      SetZExitHit(hit_info, true);
+      break;
+    case ExitSurface::kInner:
+      SetConicalExitHit<Real_v, true>(cone, point, direction, distance, hit_info);
+      break;
+    case ExitSurface::kOuter:
+      SetConicalExitHit<Real_v, false>(cone, point, direction, distance, hit_info);
+      break;
+    case ExitSurface::kPhiStart:
+      SetPhiExitHit<Real_v, true>(cone, hit_info);
+      break;
+    case ExitSurface::kPhiEnd:
+      SetPhiExitHit<Real_v, false>(cone, hit_info);
+      break;
+    case ExitSurface::kNone:
+      break;
     }
-    const bool startIsCloser = (cone.fDPhi < kPi) ? (-dist1 >= -dist2) : (-dist1 <= -dist2);
-    return startIsCloser ? ConeSurfaceCode::kPhiStart : ConeSurfaceCode::kPhiEnd;
-  }
-
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void AddSurfaceHit(SurfaceHitView<Real_v> *hit_info,
-                                                                         SurfaceCode surface)
-  {
-    if (hit_info) hit_info->SetSurface(hit_info->fSurface | surface);
   }
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsFiniteHitDistance(Real_v const &distance)
   {
     return distance >= Real_v(0.) && distance < Real_v(kInfLength);
-  }
-
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void AddCoincidentEdgeSurfaceHits(
-      UnplacedStruct_t const &cone, Vector3D<Real_v> const &hitPoint, SurfaceHitView<Real_v> *hit_info)
-  {
-    using namespace ConeTypes;
-    if (!hit_info) return;
-
-    // Surface mode reports edge/corner topology by OR-ing surfaces incident to
-    // the selected hit point. This is cheaper than solving every alternative
-    // distance only to detect rare tied candidates.
-    const SurfaceCode primary = hit_info->fSurface;
-    const bool onZ            = Abs(Abs(hitPoint.z()) - Real_v(cone.fDz)) < Real_v(kConeTolerance);
-    if (onZ) {
-      AddSurfaceHit(hit_info, hitPoint.z() >= Real_v(0.) ? ConeSurfaceCode::kZMax : ConeSurfaceCode::kZMin);
-    }
-
-    constexpr bool canHavePhi = NeedsPhiTreatment<coneTypeT>::value != kNo;
-    const bool hasPhi         = canHavePhi && checkPhiTreatment<coneTypeT>(cone);
-    if (!onZ && !hasPhi) return;
-
-    if (!ConeSurfaceCode::IsConicalHit(primary)) {
-      if (Abs(SafeDistanceToConicalSurface<Real_v, false>(cone, hitPoint)) < Real_v(cone.fOuterTolerance)) {
-        AddSurfaceHit(hit_info, ConeSurfaceCode::kOuter);
-      }
-      if (checkRminTreatment<coneTypeT>(cone) &&
-          Abs(SafeDistanceToConicalSurface<Real_v, true>(cone, hitPoint)) < Real_v(cone.fInnerTolerance)) {
-        AddSurfaceHit(hit_info, ConeSurfaceCode::kInner);
-      }
-    }
-
-    if constexpr (canHavePhi) {
-      if (hasPhi && !ConeSurfaceCode::IsPhiHit(primary)) {
-        const Real_v startCheck = (-hitPoint.x() * cone.fAlongPhi1y) + (hitPoint.y() * cone.fAlongPhi1x);
-        const bool onStartPhi = ((hitPoint.x() * cone.fAlongPhi1x) + (hitPoint.y() * cone.fAlongPhi1y) >= Real_v(0.)) &&
-                                (Abs(startCheck) < Real_v(kConeTolerance));
-        if (onStartPhi) AddSurfaceHit(hit_info, ConeSurfaceCode::kPhiStart);
-
-        if (SectorType<coneTypeT>::value != kOnePi) {
-          const Real_v endCheck = (-cone.fAlongPhi2x * hitPoint.y()) + (cone.fAlongPhi2y * hitPoint.x());
-          const bool onEndPhi = ((hitPoint.x() * cone.fAlongPhi2x) + (hitPoint.y() * cone.fAlongPhi2y) >= Real_v(0.)) &&
-                                (Abs(endCheck) < Real_v(kConeTolerance));
-          if (onEndPhi) AddSurfaceHit(hit_info, ConeSurfaceCode::kPhiEnd);
-        }
-      }
-    }
   }
 
   /* Check whether a point already known to lie on a z plane is also on the matching ring edge. */
@@ -268,16 +230,14 @@ struct ConeImplementation {
     ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::Inside(cone, point, inside);
   }
 
-  template <typename Real_v, bool RecordHitInfo>
+  template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInImpl(
       UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-      Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hit_info,
-      evolution::Wedge const *externalWedge)
+      Real_v const & /*stepMax*/, Real_v &distance, evolution::Wedge const *externalWedge)
   {
     using namespace ConeUtilities;
     using namespace ConeTypes;
     const Real_v zero(0.);
-    if constexpr (RecordHitInfo) hit_info->Clear();
 
     // Reject rays that are already outside and moving away before doing any
     // intersection work.
@@ -326,11 +286,6 @@ struct ConeImplementation {
 
     if (IsOnDegenerateClosingRing(cone, point) && IsEnteringDegenerateClosingRing(cone, point, dir)) {
       distance = zero;
-      if constexpr (RecordHitInfo) {
-        // Degenerate closing-ring zero hits still need the incident surface metadata.
-        SetZSurfaceHit(hit_info, point.z() >= zero ? ConeSurfaceCode::kZMax : ConeSurfaceCode::kZMin);
-        AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
-      }
       return;
     }
 
@@ -364,10 +319,6 @@ struct ConeImplementation {
       if (okz && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, distToZ)) okz = false;
       if (okz) {
         distance = distToZ;
-        if constexpr (RecordHitInfo) {
-          SetZSurfaceHit(hit_info, point.z() >= zero ? ConeSurfaceCode::kZMax : ConeSurfaceCode::kZMin);
-          AddCoincidentEdgeSurfaceHits(cone, point + distance * dir, hit_info);
-        }
         return;
       }
     }
@@ -381,10 +332,6 @@ struct ConeImplementation {
     }
     if (ok_outerCone && dist_rOuter < distance) {
       distance = dist_rOuter;
-      if constexpr (RecordHitInfo) {
-        SetConicalSurfaceHit<Real_v, false>(cone, point, dir, distance, hit_info);
-        AddCoincidentEdgeSurfaceHits(cone, point + distance * dir, hit_info);
-      }
       return;
     }
 
@@ -396,10 +343,7 @@ struct ConeImplementation {
       if (ok_innerCone && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, dist_rInner)) {
         ok_innerCone = false;
       }
-      if (ok_innerCone && dist_rInner < distance) {
-        distance = dist_rInner;
-        if constexpr (RecordHitInfo) SetConicalSurfaceHit<Real_v, true>(cone, point, dir, distance, hit_info);
-      }
+      if (ok_innerCone && dist_rInner < distance) distance = dist_rInner;
     }
 
     if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
@@ -419,10 +363,6 @@ struct ConeImplementation {
           }
           if (!ignoreStartPhiRoot) {
             distance = dist_phi;
-            if constexpr (RecordHitInfo) {
-              SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiStart, hit_info);
-              AddCoincidentEdgeSurfaceHits(cone, point + distance * dir, hit_info);
-            }
             return;
           }
         }
@@ -437,10 +377,7 @@ struct ConeImplementation {
               if (IsOnPhiBoundaryRay(point, cone.fAlongPhi2x, cone.fAlongPhi2y))
                 ignoreEndPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
             }
-            if (!ignoreEndPhiRoot) {
-              distance = dist_phi;
-              if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiEnd, hit_info);
-            }
+            if (!ignoreEndPhiRoot) distance = dist_phi;
           }
         }
       }
@@ -469,9 +406,6 @@ struct ConeImplementation {
         if (!rejectZeroPhiRoot) distance = dist_phi;
       }
     }
-    if constexpr (RecordHitInfo) {
-      if (IsFiniteHitDistance(distance)) AddCoincidentEdgeSurfaceHits(cone, point + distance * dir, hit_info);
-    }
   }
 
   template <typename Real_v>
@@ -480,7 +414,7 @@ struct ConeImplementation {
                                                                         Vector3D<Real_v> const &dir,
                                                                         Real_v const &stepMax, Real_v &distance)
   {
-    DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr, nullptr);
+    DistanceToInImpl(cone, point, dir, stepMax, distance, nullptr);
   }
 
   template <typename Real_v>
@@ -490,24 +424,18 @@ struct ConeImplementation {
                                                                         Real_v const &stepMax, Real_v &distance,
                                                                         evolution::Wedge const *externalWedge)
   {
-    DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr, externalWedge);
+    DistanceToInImpl(cone, point, dir, stepMax, distance, externalWedge);
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &cone,
-                                                                        Vector3D<Real_v> const &point,
-                                                                        Vector3D<Real_v> const &dir,
-                                                                        Real_v const &stepMax, Real_v &distance,
-                                                                        SurfaceHitView<Real_v> *hit_info)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsIncidentOnZSurface(UnplacedStruct_t const &cone,
+                                                                                Vector3D<Real_v> const &point)
   {
-    if (hit_info)
-      DistanceToInImpl<Real_v, true>(cone, point, dir, stepMax, distance, hit_info, nullptr);
-    else
-      DistanceToInImpl<Real_v, false>(cone, point, dir, stepMax, distance, nullptr, nullptr);
+    return Abs(Abs(point.z()) - Real_v(cone.fDz)) < Real_v(kConeTolerance);
   }
 
-  template <typename Real_v, bool RecordHitInfo>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+  template <typename Real_v, bool RecordHitInfo, bool RecordZHit>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool DistanceToOutImpl(
       UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
       Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hit_info)
   {
@@ -516,6 +444,8 @@ struct ConeImplementation {
 
     const Real_v zero(0.0);
     if constexpr (RecordHitInfo) hit_info->Clear();
+    bool hitZSurface = false;
+    [[maybe_unused]] ExitSurface hitSurface{ExitSurface::kNone};
 
     // Delay the z division until a z-plane candidate is still plausible.
     Real_v distz = Abs(point.z()) - cone.fDz;
@@ -528,7 +458,7 @@ struct ConeImplementation {
     Real_v rsq      = point.Perp2();
     Real_v outerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
     outside |= rsq > MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
-    if (outside) return;
+    if (outside) return hitZSurface;
 
     // rejection of points on surface and exiting
     const bool onDegenerateClosingRing = IsOnDegenerateClosingRing(cone, point);
@@ -537,39 +467,34 @@ struct ConeImplementation {
     if (onDegenerateClosingRing && !enteringDegenerateClosingRing) {
       distance = zero;
       if constexpr (RecordHitInfo) {
-        // Degenerate closing-ring zero hits still need the incident surface metadata.
-        SetZSurfaceHit(hit_info, point.z() >= zero ? ConeSurfaceCode::kZMax : ConeSurfaceCode::kZMin);
-        AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
+        SetZExitHit(hit_info, point.z() >= zero);
       }
-      return;
+      if constexpr (RecordZHit) hitZSurface = true;
+      return hitZSurface;
     }
 
     bool onSurfaceAndExiting = (rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance)) &&
                                (direction.Dot(GetNormal<Real_v, false>(cone, point)) > -kHalfTolerance);
     if (!onDegenerateClosingRing && onSurfaceAndExiting) {
       distance = zero;
-      if constexpr (RecordHitInfo) {
-        SetConicalSurfaceHit<Real_v, false>(cone, point, direction, distance, hit_info);
-        AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
-      }
-      return;
+      if constexpr (RecordHitInfo) SetConicalExitHit<Real_v, false>(cone, point, direction, distance, hit_info);
+      if constexpr (RecordZHit) hitZSurface = IsIncidentOnZSurface(cone, point);
+      return hitZSurface;
     }
 
     bool skipRmin = false;
     if (checkRminTreatment<coneTypeT>(cone)) {
       Real_v innerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
-      if (rsq < MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance)) return;
+      if (rsq < MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance)) return hitZSurface;
 
       // rejection of points on surface and exiting
       bool onInnerSurface = rsq < MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
       onSurfaceAndExiting = onInnerSurface && (direction.Dot(GetNormal<Real_v, true>(cone, point)) >= kHalfTolerance);
       if (!onDegenerateClosingRing && onSurfaceAndExiting) {
         distance = zero;
-        if constexpr (RecordHitInfo) {
-          SetConicalSurfaceHit<Real_v, true>(cone, point, direction, distance, hit_info);
-          AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
-        }
-        return;
+        if constexpr (RecordHitInfo) SetConicalExitHit<Real_v, true>(cone, point, direction, distance, hit_info);
+        if constexpr (RecordZHit) hitZSurface = IsIncidentOnZSurface(cone, point);
+        return hitZSurface;
       }
       skipRmin = onInnerSurface;
     }
@@ -580,7 +505,7 @@ struct ConeImplementation {
         bool completelyOutsidePhi(false);
         ClassifyPointInCyclicalSector<Real_v, coneTypeT>(cone, point.x(), point.y(), completelyInsidePhi,
                                                          completelyOutsidePhi);
-        if (completelyOutsidePhi) return;
+        if (completelyOutsidePhi) return hitZSurface;
       }
     }
 
@@ -616,11 +541,9 @@ struct ConeImplementation {
     bool isOnZPlaneAndMovingOutside = !enteringThroughZEdge && (leavingTopZ || leavingBottomZ);
     if (isOnZPlaneAndMovingOutside) {
       distance = distz;
-      if constexpr (RecordHitInfo) {
-        SetZSurfaceHit(hit_info, leavingTopZ ? ConeSurfaceCode::kZMax : ConeSurfaceCode::kZMin);
-        AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
-      }
-      return;
+      if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
+      if constexpr (RecordZHit) hitZSurface = true;
+      return hitZSurface;
     }
 
     // Check the z-plane candidate first; it can terminate the query before the
@@ -631,11 +554,13 @@ struct ConeImplementation {
     Real_v dirZInv = Real_v(1.) / NonZero(direction.z());
     if (isGoingUp && !enteringThroughTopZEdge) {
       distance = (fDz - point.z()) * dirZInv;
-      if constexpr (RecordHitInfo) SetZSurfaceHit(hit_info, ConeSurfaceCode::kZMax);
+      if constexpr (RecordHitInfo) hitSurface = ExitSurface::kZMax;
+      if constexpr (RecordZHit) hitZSurface = true;
     }
     if (isGoingDown && !enteringThroughBottomZEdge) {
       distance = (-fDz - point.z()) * dirZInv;
-      if constexpr (RecordHitInfo) SetZSurfaceHit(hit_info, ConeSurfaceCode::kZMin);
+      if constexpr (RecordHitInfo) hitSurface = ExitSurface::kZMin;
+      if constexpr (RecordZHit) hitZSurface = true;
     }
 
     Real_v dist_rOuter(kInfLength);
@@ -644,7 +569,8 @@ struct ConeImplementation {
                                                                                       dist_rOuter);
     if (ok_outerCone && dist_rOuter < distance) {
       distance = dist_rOuter;
-      if constexpr (RecordHitInfo) SetConicalSurfaceHit<Real_v, false>(cone, point, direction, distance, hit_info);
+      if constexpr (RecordHitInfo) hitSurface = ExitSurface::kOuter;
+      if constexpr (RecordZHit) hitZSurface = false;
     }
 
     Real_v dist_rInner(kInfLength);
@@ -654,7 +580,8 @@ struct ConeImplementation {
                                                                                        dist_rInner);
       if (ok_innerCone && dist_rInner < distance) {
         distance = dist_rInner;
-        if constexpr (RecordHitInfo) SetConicalSurfaceHit<Real_v, true>(cone, point, direction, distance, hit_info);
+        if constexpr (RecordHitInfo) hitSurface = ExitSurface::kInner;
+        if constexpr (RecordZHit) hitZSurface = false;
       }
     }
 
@@ -670,10 +597,13 @@ struct ConeImplementation {
         if (leavingPhiSurface) {
           distance = zero;
           if constexpr (RecordHitInfo) {
-            SetPhiSurfaceHit(cone, isOnStartPhi ? ConeSurfaceCode::kPhiStart : ConeSurfaceCode::kPhiEnd, hit_info);
-            AddCoincidentEdgeSurfaceHits(cone, point, hit_info);
+            if (isOnStartPhi)
+              SetPhiExitHit<Real_v, true>(cone, hit_info);
+            else
+              SetPhiExitHit<Real_v, false>(cone, hit_info);
           }
-          return;
+          if constexpr (RecordZHit) hitZSurface = IsIncidentOnZSurface(cone, point);
+          return hitZSurface;
         }
 
         Real_v dist_phi(kInfLength);
@@ -684,7 +614,8 @@ struct ConeImplementation {
             dist_phi, ok_phi);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
-          if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiStart, hit_info);
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiStart;
+          if constexpr (RecordZHit) hitZSurface = false;
         }
 
         if (SectorType<coneTypeT>::value != kOnePi) {
@@ -693,15 +624,21 @@ struct ConeImplementation {
               dist_phi, ok_phi);
           if (ok_phi && dist_phi < distance) {
             distance = dist_phi;
-            if constexpr (RecordHitInfo) SetPhiSurfaceHit(cone, ConeSurfaceCode::kPhiEnd, hit_info);
+            if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
+            if constexpr (RecordZHit) hitZSurface = false;
           }
         }
       }
     }
     if (distance < zero && Abs(distance) < kTolerance) distance = zero;
     if constexpr (RecordHitInfo) {
-      if (IsFiniteHitDistance(distance)) AddCoincidentEdgeSurfaceHits(cone, point + distance * direction, hit_info);
+      if (IsFiniteHitDistance(distance)) SetExitHit(cone, point, direction, distance, hitSurface, hit_info);
     }
+    if constexpr (RecordZHit) {
+      if (IsFiniteHitDistance(distance) && !hitZSurface)
+        hitZSurface = IsIncidentOnZSurface(cone, point + distance * direction);
+    }
+    return hitZSurface;
   }
 
   template <typename Real_v>
@@ -710,7 +647,28 @@ struct ConeImplementation {
                                                                          Vector3D<Real_v> const &direction,
                                                                          Real_v const &stepMax, Real_v &distance)
   {
-    DistanceToOutImpl<Real_v, false>(cone, point, direction, stepMax, distance, nullptr);
+    DistanceToOutImpl<Real_v, false, false>(cone, point, direction, stepMax, distance, nullptr);
+  }
+
+  /**
+   * @brief Compute an exit distance and report whether the hit is incident on a z cap.
+   * @details This is a narrow internal protocol for section-based composites such as Polycone. It deliberately
+   * avoids producing general surface topology when only z-section hand-off is needed.
+   * @param cone Cone section data.
+   * @param point Query point in the cone frame.
+   * @param direction Normalized query direction in the cone frame.
+   * @param stepMax Caller-provided distance limit.
+   * @param distance Output exit distance.
+   * @return True when the finite exit is incident on either cone z cap.
+   */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool DistanceToOutWithZHit(UnplacedStruct_t const &cone,
+                                                                                 Vector3D<Real_v> const &point,
+                                                                                 Vector3D<Real_v> const &direction,
+                                                                                 Real_v const &stepMax,
+                                                                                 Real_v &distance)
+  {
+    return DistanceToOutImpl<Real_v, false, true>(cone, point, direction, stepMax, distance, nullptr);
   }
 
   template <typename Real_v>
@@ -721,9 +679,9 @@ struct ConeImplementation {
                                                                          SurfaceHitView<Real_v> *hit_info)
   {
     if (hit_info)
-      DistanceToOutImpl<Real_v, true>(cone, point, direction, stepMax, distance, hit_info);
+      DistanceToOutImpl<Real_v, true, false>(cone, point, direction, stepMax, distance, hit_info);
     else
-      DistanceToOutImpl<Real_v, false>(cone, point, direction, stepMax, distance, nullptr);
+      DistanceToOutImpl<Real_v, false, false>(cone, point, direction, stepMax, distance, nullptr);
   }
 
   template <typename Real_v>

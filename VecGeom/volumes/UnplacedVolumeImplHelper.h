@@ -49,9 +49,7 @@ public:
   {
     VECGEOM_ASSERT(d.IsNormalized() && " direction not normalized in call to  DistanceToOut ");
     Precision output = kInfLength;
-    SurfaceHitDispatch::DistanceToOut<Implementation>(((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct(), p, d,
-                                                      step_max, output,
-                                                      static_cast<SurfaceHitView<Precision> *>(nullptr));
+    Implementation::DistanceToOut(((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct(), p, d, step_max, output);
 
 // detect -inf responses which are often an indication for a real bug
 #ifndef VECCORE_CUDA
@@ -66,9 +64,21 @@ public:
                                   SurfaceHitView<Precision> *hit_info) const override
   {
     VECGEOM_ASSERT(d.IsNormalized() && " direction not normalized in call to  DistanceToOut ");
-    Precision output = kInfLength;
-    SurfaceHitDispatch::DistanceToOut<Implementation>(((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct(), p, d,
-                                                      step_max, output, hit_info);
+    if (!hit_info) return DistanceToOut(p, d, step_max);
+
+    Precision output  = kInfLength;
+    auto const &shape = ((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct();
+    if constexpr (SurfaceHitDispatch::HasDistanceToOutWithHit<Implementation, UnplacedStruct_t, Precision>::value) {
+      Implementation::DistanceToOut(shape, p, d, step_max, output, hit_info);
+    } else {
+      hit_info->Clear();
+      Implementation::DistanceToOut(shape, p, d, step_max, output);
+      if (output >= Precision(0.) && output < Precision(kInfLength)) {
+        bool const leftBehind = this->IsConvex();
+        hit_info->SetLeftBehind(leftBehind);
+        if (leftBehind && hit_info->WantsNormal()) this->Normal(p + output * d, *hit_info->fNormal);
+      }
+    }
 
 // detect -inf responses which are often an indication for a real bug
 #ifndef VECCORE_CUDA
@@ -101,20 +111,7 @@ public:
   {
     VECGEOM_ASSERT(d.IsNormalized() && " direction not normalized in call to  DistanceToOut ");
     Precision output(kInfLength);
-    SurfaceHitDispatch::DistanceToIn<Implementation>(((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct(), p, d,
-                                                     step_max, output,
-                                                     static_cast<SurfaceHitView<Precision> *>(nullptr));
-    return output;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &p, Vector3D<Precision> const &d, const Precision step_max,
-                                 SurfaceHitView<Precision> *hit_info) const override
-  {
-    VECGEOM_ASSERT(d.IsNormalized() && " direction not normalized in call to  DistanceToOut ");
-    Precision output(kInfLength);
-    SurfaceHitDispatch::DistanceToIn<Implementation>(((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct(), p, d,
-                                                     step_max, output, hit_info);
+    Implementation::DistanceToIn(((UnplacedVolume_t *)this)->UnplacedVolume_t::GetStruct(), p, d, step_max, output);
     return output;
   }
 

@@ -170,14 +170,6 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &p, Vector3D<Precision> const &d, const Precision step_max,
-                                 SurfaceHitView<Precision> *hit_info) const override
-  {
-    if (hit_info) hit_info->Clear();
-    return DistanceToIn(p, d, step_max);
-  }
-
-  VECCORE_ATT_HOST_DEVICE
   bool Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const override { return false; }
 
   Vector3D<Precision> SamplePointOnSurface() const override;

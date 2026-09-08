@@ -443,6 +443,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   cuttube_section_inner
   cone_fullphi
   cone_narrow_phi
+  cone_section
   cone_thin_shell
   ellipsoid
   extruded_convex_multilayer

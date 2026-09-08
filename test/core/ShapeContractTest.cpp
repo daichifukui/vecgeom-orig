@@ -314,6 +314,8 @@ bool IsManualSurfaceExitMethod(const std::string &method) { return method == "su
 
 bool IsManualFiniteDistanceToOutMethod(const std::string &method) { return method == "finite_distance_to_out"; }
 
+bool IsManualExitNormalMethod(const std::string &method) { return method == "exit_normal"; }
+
 vecgeom::test::ShapeSurfaceCheckOptions SurfaceCheckOptionsForCase(const std::string &)
 {
   vecgeom::test::ShapeSurfaceCheckOptions options;
@@ -342,8 +344,8 @@ void PrintUsage(const char *argv0)
             << "             [-manual_case_name <name|all>] "
                "[-manual_method "
                "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|clipped_extent|"
-               "grazing_entry|grazing_miss|surface_exit|finite_distance_to_out|all>]\n"
-            << "             [-manual_topology <inside|surface|edge|outside|all>]\n"
+               "grazing_entry|grazing_miss|surface_exit|finite_distance_to_out|exit_normal|all>]\n"
+            << "             [-manual_topology <inside|surface|edge|vertex|outside|all>]\n"
             << "             [-grazing_tolerance <value>]\n"
             << "             [-list_cases] [-list_families] [-list_test_families] [-list_manual_cases] [-help]\n\n";
   std::cout << "Behavior:\n";
@@ -611,19 +613,26 @@ void ValidateManualMethodSelection(const std::string &manual_method)
   if (IsManualGrazingMissMethod(manual_method)) return;
   if (IsManualSurfaceExitMethod(manual_method)) return;
   if (IsManualFiniteDistanceToOutMethod(manual_method)) return;
+  if (IsManualExitNormalMethod(manual_method)) return;
   const auto parsed = ParseTestFamilySelection(manual_method);
   VECGEOM_VALIDATE(parsed != ShapeContractTestFamily::kManualEdgeCases && parsed != ShapeContractTestFamily::kAll,
                    << "Use -manual_method contracts, normals, surface, distance_to_out, distance_to_in, safeties, "
                    << "hit_consistency, clipped_extent, grazing_entry, grazing_miss, surface_exit, "
-                   << "finite_distance_to_out, or all.");
+                   << "finite_distance_to_out, exit_normal, or all.");
 }
 
 void ValidateManualTopologySelection(const std::string &manual_topology)
 {
   VECGEOM_VALIDATE(manual_topology == "all" || manual_topology == "inside" || manual_topology == "surface" ||
-                       manual_topology == "edge" || manual_topology == "outside",
+                       manual_topology == "edge" || manual_topology == "vertex" || manual_topology == "outside",
                    << "Unknown manual topology '" << manual_topology
-                   << "'. Use -manual_topology inside, surface, edge, outside, or all.");
+                   << "'. Use -manual_topology inside, surface, edge, vertex, outside, or all.");
+}
+
+const char *ManualEdgeCaseTopologyLabel(const vecgeom::test::ManualEdgeCase &manual_case)
+{
+  return manual_case.hit_topology[0] != '\0' ? manual_case.hit_topology
+                                             : vecgeom::test::ShapeSampleCategoryLabel(manual_case.topology);
 }
 
 bool UsesManualSelection(const ShapeContractOptions &options)
@@ -660,8 +669,7 @@ bool MatchesManualCaseFilters(const vecgeom::test::ManualEdgeCase &manual_case, 
   if (!MatchesManualCaseSolidSelection(manual_case, options)) return false;
   if (options.manual_case_name != "all" && options.manual_case_name != manual_case.name) return false;
   if (options.manual_method != "all" && options.manual_method != manual_case.target_family_name) return false;
-  if (options.manual_topology != "all" &&
-      options.manual_topology != vecgeom::test::ShapeSampleCategoryLabel(manual_case.topology)) {
+  if (options.manual_topology != "all" && options.manual_topology != ManualEdgeCaseTopologyLabel(manual_case)) {
     return false;
   }
   return true;
@@ -682,7 +690,7 @@ std::string DescribeManualEdgeCase(const vecgeom::test::ManualEdgeCase &manual_c
 {
   std::ostringstream out;
   out << manual_case.name << " solid=" << manual_case.solid_case_name << " method=" << manual_case.target_family_name
-      << " topology=" << vecgeom::test::ShapeSampleCategoryLabel(manual_case.topology)
+      << " topology=" << ManualEdgeCaseTopologyLabel(manual_case)
       << " point=" << vecgeom::test::FormatVec(manual_case.point);
   if (manual_case.uses_target_point) {
     out << " target_point=" << vecgeom::test::FormatVec(manual_case.target_point)
@@ -695,6 +703,10 @@ std::string DescribeManualEdgeCase(const vecgeom::test::ManualEdgeCase &manual_c
   }
   if (IsManualFiniteDistanceToOutMethod(manual_case.target_family_name)) {
     out << " step_max=" << manual_case.step_max;
+  }
+  if (IsManualExitNormalMethod(manual_case.target_family_name)) {
+    out << " hit_point=" << vecgeom::test::FormatVec(manual_case.expected_hit_point)
+        << " incident_surfaces=" << manual_case.incident_surfaces;
   }
   out << " description=\"" << manual_case.description << "\"";
   return out.str();
@@ -1809,6 +1821,24 @@ void ValidateManualEdgeCase(const vecgeom::test::ManualEdgeCase &manual_case, co
     if (verbose_on_success)
       std::cout << DescribeManualEdgeCase(manual_case) << "\n"
                 << DescribeManualFiniteDistanceToOutReplay(replay) << std::endl;
+    return;
+  }
+
+  if (IsManualExitNormalMethod(manual_case.target_family_name)) {
+    auto replay = vecgeom::test::ReplayShapeExitNormalSample(
+        shape.get(), manual_case.point, manual_case.direction, manual_case.expected_hit_point,
+        manual_case.expected_distance, manual_case.exit_normal_validity, manual_case.acceptable_exit_normals,
+        manual_case.acceptable_exit_normal_count, solid_tolerance);
+    if (!ManualReplayPassed(replay)) {
+      VECGEOM_VALIDATE(false, << "Manual edge case '" << manual_case.name << "' for solid '"
+                              << manual_case.solid_case_name << "' failed.\n"
+                              << DescribeManualEdgeCase(manual_case) << "\n"
+                              << vecgeom::test::DescribeShapeExitNormalRayReplay(replay)
+                              << MakeManualEdgeCaseDebugHint(executable_path, tier, manual_case, grazing_tolerance));
+    }
+    if (verbose_on_success)
+      std::cout << DescribeManualEdgeCase(manual_case) << "\n"
+                << vecgeom::test::DescribeShapeExitNormalRayReplay(replay) << std::endl;
     return;
   }
 

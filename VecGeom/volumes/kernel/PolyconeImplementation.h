@@ -853,12 +853,14 @@ struct PolyconeImplementation {
       pn.z() -= section.fShift;
       istep++;
 
-      SurfaceHitView<Real_v> hit_info;
-      // Surface tags let non-z section exits terminate immediately instead of
-      // advancing to a neighboring section just to discover the point is
-      // outside. For z-parallel rays there is no section hand-off to optimize.
-      SectionImpl_t::template DistanceToOut<Real_v>(section.fSolid, pn, dir, stepMax, dist,
-                                                    increment != 0 ? &hit_info : nullptr);
+      bool hitZSurface = false;
+      // A section-local z-hit flag is sufficient to decide hand-off; general
+      // surface topology would add work that the polycone never consumes.
+      if (increment != 0) {
+        hitZSurface = SectionImpl_t::template DistanceToOutWithZHit<Real_v>(section.fSolid, pn, dir, stepMax, dist);
+      } else {
+        SectionImpl_t::template DistanceToOut<Real_v>(section.fSolid, pn, dir, stepMax, dist);
+      }
       if (dist == -1) {
         wrongSideStart = (istep == 1);
         break;
@@ -869,8 +871,7 @@ struct PolyconeImplementation {
         break;
       }
 
-      if (increment != 0 && dist < kInfLength && hit_info.fSurface != kNoSurfaceCode &&
-          !ConeSurfaceCode::IsZHit(hit_info.fSurface)) {
+      if (increment != 0 && dist < kInfLength && !hitZSurface) {
         totalDistance += dist;
         break;
       }
@@ -880,7 +881,7 @@ struct PolyconeImplementation {
 
       const int nextIndex = index + increment;
       if (nextIndex < 0 || nextIndex >= polycone.GetNSections()) break;
-      if (hit_info.fSurface == kNoSurfaceCode || !ConeSurfaceCode::IsZHit(hit_info.fSurface)) break;
+      if (!hitZSurface) break;
 
       const Vector3D<Real_v> hitPoint = point + totalDistance * dir;
       const bool nextOwnsHit =

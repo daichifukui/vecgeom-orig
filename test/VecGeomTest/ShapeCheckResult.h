@@ -17,6 +17,8 @@ using Vec_t     = vecgeom::Vector3D<Precision>;
 
 enum class ShapeSampleCategory { kUnknown = 0, kInside, kSurface, kEdge, kOutside };
 
+enum class ExitNormalValidity { kNotChecked, kRequired, kForbidden, kOptional };
+
 inline const char *ShapeSampleCategoryLabel(ShapeSampleCategory category)
 {
   switch (category) {
