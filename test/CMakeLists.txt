@@ -395,6 +395,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
 
   # Extruded
   extruded_multilayer
+  extruded_convex_multilayer
 
   # Tessellated
   tessellated_orb

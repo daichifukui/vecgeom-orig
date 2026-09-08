@@ -51,21 +51,29 @@ struct TriangularTile {
 
   TriangularTile() = default;
 
-  VECCORE_ATT_HOST_DEVICE
-  T Distance(Vector3D<T> const &origin, Vector3D<T> const &dir, T rayEPS = 1e-8) const
+  /// @brief Ray-triangle intersection with an optional barycentric roundoff allowance.
+  /// @tparam TolerateSharedEdges Allow a small edge overlap; disable it for parity counts.
+  /// @param origin Ray origin.
+  /// @param dir Ray direction (unit length for a distance in length units).
+  /// @param rayEPS Lower, exclusive bound on the accepted ray parameter.
+  /// @return Ray parameter at the intersection, or infinity for a miss.
+  template <bool TolerateSharedEdges = true>
+  VECCORE_ATT_HOST_DEVICE T Distance(Vector3D<T> const &origin, Vector3D<T> const &dir, T rayEPS = 1e-8) const
   {
     // Moeller-Trumbore ray-triangle intersection
     using Vertex_t = Vector3D<T>;
     // Keep shallow but real facet crossings out of the "parallel" bucket.
-    constexpr T EPS   = kToleranceDist<T>;
-    const auto &v0    = fVertices[0];
-    const auto &v1    = fVertices[1];
-    const auto &v2    = fVertices[2];
-    const T INF       = InfinityLength<T>();
-    const Vertex_t e1 = v1 - v0; //
-    const Vertex_t e2 = v2 - v0;
-    auto p            = dir.Cross(e2);
-    auto det          = e1.Dot(p);
+    constexpr T EPS = kToleranceDist<T>;
+    // Leave room for scalar and device roundoff at shared section edges.
+    constexpr T BARY_TOL = TolerateSharedEdges ? T(16.) * kEpsilonT<T> : T(0.);
+    const auto &v0       = fVertices[0];
+    const auto &v1       = fVertices[1];
+    const auto &v2       = fVertices[2];
+    const T INF          = InfinityLength<T>();
+    const Vertex_t e1    = v1 - v0; //
+    const Vertex_t e2    = v2 - v0;
+    auto p               = dir.Cross(e2);
+    auto det             = e1.Dot(p);
     if (Abs(det) <= EPS) {
       return INF;
     }
@@ -73,12 +81,12 @@ struct TriangularTile {
     const auto tvec = origin - v0;
     auto invDet     = 1.0 / det;
     auto u          = tvec.Dot(p) * invDet;
-    if (u < T(0.0) || u > T(1.0)) {
+    if (u < -BARY_TOL || u > T(1.0) + BARY_TOL) {
       return INF;
     }
     auto q = tvec.Cross(e1);
     auto v = dir.Dot(q) * invDet;
-    if (v < T(0.0) || u + v > T(1.0)) {
+    if (v < -BARY_TOL || u + v > T(1.0) + BARY_TOL) {
       return INF;
     }
     auto t = e2.Dot(q) * invDet;
