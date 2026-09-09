@@ -20,6 +20,9 @@
 #include "VecGeom/volumes/UnplacedAssembly.h"
 #include "VecGeom/volumes/UnplacedMultiUnion.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
+#include "VecGeom/volumes/UnplacedSExtruVolume.h"
+#include "VecGeom/volumes/UnplacedExtruded.h"
+#include "VecGeom/volumes/UnplacedPolycone.h"
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
@@ -27,6 +30,7 @@
 #endif
 
 #include <cmath>
+#include <array>
 #include <map>
 #include <vector>
 
@@ -35,6 +39,66 @@ namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifndef VECCORE_CUDA
+namespace {
+// Baseline Inside scores indexed by ESolidType. Keep already-bounded and
+// unmeasured shapes at one; size-dependent refinements are applied below.
+constexpr auto kInsideScores = [] {
+  std::array<std::uint16_t, static_cast<size_t>(ESolidType::nosolid) + 1> scores{};
+  for (auto &score : scores)
+    score = 1;
+  scores[static_cast<size_t>(ESolidType::polycone)] = 2;
+  return scores;
+}();
+} // namespace
+
+void BooleanStruct::UpdateScores()
+{
+  // Coarse Inside effort in box units, not facet count or distance-query cost.
+  // Convex extrusion classification scans planes; concave classification also
+  // evaluates edge safety and polygon containment. Neither starts with an XY bound.
+  const auto polygonCost = [](PlanarPolygon const &polygon) -> std::uint16_t {
+    const size_t vertices = polygon.GetNVertices();
+    const size_t cost     = polygon.IsConvex() ? vertices / 8 + (vertices % 8 != 0) : vertices;
+    return static_cast<std::uint16_t>(Min(size_t(65535), Max(size_t(1), cost)));
+  };
+  const auto operandScore = [&](VPlacedVolume const *placed) -> std::uint16_t {
+    auto const *volume        = placed->GetUnplacedVolume();
+    const auto type           = volume->GetType();
+    const auto index          = static_cast<size_t>(type);
+    const std::uint16_t score = index < kInsideScores.size() ? kInsideScores[index] : 1;
+    if (type == ESolidType::boolean) {
+      auto const *child = BooleanHelper::GetBooleanStruct(volume);
+      if (child) {
+        const unsigned sum = unsigned(child->fLeftScore) + child->fRightScore;
+        return static_cast<std::uint16_t>(Min(sum, 65535u));
+      }
+      return score;
+    }
+    switch (type) {
+    case ESolidType::sextruded:
+      return polygonCost(static_cast<UnplacedSExtruVolume const *>(volume)->GetStruct().GetPolygon());
+    case ESolidType::extruded: {
+      auto const &extruded = static_cast<UnplacedExtruded const *>(volume)->GetStruct();
+      // General extrusions delegate to tessellated helpers with their own bounds.
+      return extruded.fIsSxtru ? polygonCost(extruded.fSxtruHelper.GetPolygon()) : score;
+    }
+    case ESolidType::polycone: {
+      // Section lookup is logarithmic; classification inspects only nearby sections.
+      const auto sections = static_cast<UnplacedPolycone const *>(volume)->GetNSections();
+      std::uint16_t cost  = score;
+      for (int remaining = sections - 1; remaining > 0; remaining >>= 1)
+        ++cost;
+      return cost;
+    }
+    default:
+      // Keep cheap leaves and shapes with their own bounding volume/BVH at one.
+      return score;
+    }
+  };
+  fLeftScore  = operandScore(fLeftVolume);
+  fRightScore = operandScore(fRightVolume);
+}
+
 VECCORE_ATT_HOST_DEVICE
 BooleanStruct const *BooleanHelper::GetBooleanStruct(VUnplacedVolume const *unplaced)
 {
@@ -434,6 +498,7 @@ UnplacedMultiUnion *BooleanHelper::Flatten(VUnplacedVolume const *unplaced, size
     transform = (trbase) ? *trbase : Transformation3D();
     transform.MultiplyFromRight(*bstruct->fRightVolume->GetTransformation());
     Flatten(bstruct->fRightVolume->GetUnplacedVolume(), min_unions, &transform, munion);
+    bstruct->UpdateScores();
 
     if (creator) {
       munion->Close();
@@ -459,6 +524,7 @@ UnplacedMultiUnion *BooleanHelper::Flatten(VUnplacedVolume const *unplaced, size
     auto pvol             = lvol->Place(bstruct->fRightVolume->GetTransformation());
     bstruct->fRightVolume = pvol;
   }
+  bstruct->UpdateScores();
   if (munion) munion->AddNode(unplaced, *trbase);
   return nullptr;
 }
@@ -769,7 +835,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kUnion>::CopyToGpu(
   DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
   DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
-  return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr);
+  return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore,
+                                                      fBoolean.fRightScore);
 }
 template <>
 DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kUnion>::CopyToGpu() const
@@ -791,7 +858,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kIntersection>::CopyToGpu
   DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
   DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
-  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr);
+  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr,
+                                                             fBoolean.fLeftScore, fBoolean.fRightScore);
 }
 
 template <>
@@ -814,7 +882,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kSubtraction>::CopyToGpu(
   DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
   DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
-  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr);
+  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr,
+                                                            fBoolean.fLeftScore, fBoolean.fRightScore);
 }
 
 template <>
@@ -834,13 +903,21 @@ namespace cxx {
 template size_t DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::SizeOf();
 template void DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::Construct(BooleanOperation op,
                                                                         DevicePtr<cuda::VPlacedVolume> left,
-                                                                        DevicePtr<cuda::VPlacedVolume> right) const;
+                                                                        DevicePtr<cuda::VPlacedVolume> right,
+                                                                        std::uint16_t leftScore,
+                                                                        std::uint16_t rightScore) const;
 template size_t DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right) const;
+template void DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::Construct(BooleanOperation op,
+                                                                               DevicePtr<cuda::VPlacedVolume> left,
+                                                                               DevicePtr<cuda::VPlacedVolume> right,
+                                                                               std::uint16_t leftScore,
+                                                                               std::uint16_t rightScore) const;
 template size_t DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right) const;
+template void DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::Construct(BooleanOperation op,
+                                                                              DevicePtr<cuda::VPlacedVolume> left,
+                                                                              DevicePtr<cuda::VPlacedVolume> right,
+                                                                              std::uint16_t leftScore,
+                                                                              std::uint16_t rightScore) const;
 
 } // namespace cxx
 

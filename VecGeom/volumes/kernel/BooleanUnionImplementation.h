@@ -45,6 +45,7 @@ struct BooleanImplementation<kUnion> {
    * @details A point strictly inside either constituent is inside the union.
    * Surface points are classified as surface, except for touching constituents
    * with opposite normals, where the local contact is interior to the union.
+   * Cached operand scores gate conservative bounds screening before classification.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStruct const &unplaced,
@@ -56,13 +57,13 @@ struct BooleanImplementation<kUnion> {
     VPlacedVolume const *const fPtrSolidA = unplaced.fLeftVolume;
     VPlacedVolume const *const fPtrSolidB = unplaced.fRightVolume;
 
-    const auto positionA = fPtrSolidA->Inside(point);
+    const auto positionA = BooleanHelper::InsideOperand(fPtrSolidA, unplaced.fLeftScore, point);
     if (positionA == EInside::kInside) {
       inside = EInside::kInside;
       return;
     }
 
-    const auto positionB = fPtrSolidB->Inside(point);
+    const auto positionB = BooleanHelper::InsideOperand(fPtrSolidB, unplaced.fRightScore, point);
     if (positionB == EInside::kInside) {
       inside = EInside::kInside;
       return;
@@ -113,7 +114,8 @@ struct BooleanImplementation<kUnion> {
    * @details The ray may pass from one constituent into the other before
    * leaving the union. The algorithm advances through connected constituents
    * with small pushes across boundaries, then subtracts the final push so the
-   * returned distance corresponds to the physical boundary.
+   * returned distance corresponds to the physical boundary. Cached operand scores
+   * gate bounds screening for initial and handoff classifications.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
@@ -130,12 +132,12 @@ struct BooleanImplementation<kUnion> {
     // connectivity check sees it.
     Real_v pushdist(kTolerance);
     // size_t push          = 0;
-    const auto positionA = ptrSolidA->Inside(point);
+    const auto positionA = BooleanHelper::InsideOperand(ptrSolidA, unplaced.fLeftScore, point);
     Vector3D<Real_v> nextp(point);
     bool connectingstep(false);
 
     // reusable kernel as lambda
-    auto kernel = [&](VPlacedVolume const *A, VPlacedVolume const *B) {
+    auto kernel = [&](VPlacedVolume const *A, VPlacedVolume const *B, std::uint16_t scoreA, std::uint16_t scoreB) {
       do {
         connectingstep    = false;
         const auto disTmp = A->PlacedDistanceToOut(nextp, dir);
@@ -146,7 +148,7 @@ struct BooleanImplementation<kUnion> {
         nextp = point + dist * dir;
         // B could be overlapping with A -- and/or connecting A to another part of A
         // if (B->Contains(nextp)) {
-        if (B->Inside(nextp) != vecgeom::kOutside) {
+        if (BooleanHelper::InsideOperand(B, scoreB, nextp) != vecgeom::kOutside) {
           const auto disTmp = B->PlacedDistanceToOut(nextp, dir);
           dist += (disTmp >= 0. && disTmp < kInfLength) ? disTmp : 0;
           dist += pushdist;
@@ -154,20 +156,22 @@ struct BooleanImplementation<kUnion> {
           nextp          = point + dist * dir;
           connectingstep = true;
         }
-      } while (connectingstep && (A->Inside(nextp) != kOutside));
+      } while (connectingstep && (BooleanHelper::InsideOperand(A, scoreA, nextp) != kOutside));
     };
 
     if (positionA != kOutside) { // initially in A
-      kernel(ptrSolidA, ptrSolidB);
+      kernel(ptrSolidA, ptrSolidB, unplaced.fLeftScore, unplaced.fRightScore);
     }
     // if( positionB != kOutside )
     else {
-      kernel(ptrSolidB, ptrSolidA);
+      kernel(ptrSolidB, ptrSolidA, unplaced.fRightScore, unplaced.fLeftScore);
     }
     // At the end we need to subtract just one push distance, since intermediate distances
     // from pushed points are smaller than the real distance with the push value
     distance = dist - pushdist;
-    if (distance < kTolerance && positionA == kOutside && ptrSolidB->Inside(point) == kOutside) distance = -kTolerance;
+    if (distance < kTolerance && positionA == kOutside &&
+        BooleanHelper::InsideOperand(ptrSolidB, unplaced.fRightScore, point) == kOutside)
+      distance = -kTolerance;
     return;
   }
 
