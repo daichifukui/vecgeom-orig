@@ -44,7 +44,8 @@ struct BooleanImplementation<kIntersection> {
    * @details A point outside either constituent is outside the intersection.
    * It is strictly inside only if both constituents classify it as inside; any
    * inside/surface combination that is not outside is on the intersection
-   * surface.
+   * surface. Cached operand scores gate conservative bounds screening before
+   * classification.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStruct const &unplaced,
@@ -56,14 +57,14 @@ struct BooleanImplementation<kIntersection> {
     VPlacedVolume const *const fPtrSolidA = unplaced.fLeftVolume;
     VPlacedVolume const *const fPtrSolidB = unplaced.fRightVolume;
 
-    const auto positionA = fPtrSolidA->Inside(point);
+    const auto positionA = BooleanHelper::InsideOperand(fPtrSolidA, unplaced.fLeftScore, point);
 
     if (positionA == EInside::kOutside) {
       inside = EInside::kOutside;
       return;
     }
 
-    const auto positionB = fPtrSolidB->Inside(point);
+    const auto positionB = BooleanHelper::InsideOperand(fPtrSolidB, unplaced.fRightScore, point);
     if (positionA == EInside::kInside && positionB == EInside::kInside) {
       inside = EInside::kInside;
       return;
@@ -86,7 +87,8 @@ struct BooleanImplementation<kIntersection> {
    * entries until the ray is inside both constituents. A strict-inside guard is
    * kept before the walk because DistanceToIn is a wrong-side query for points
    * already inside the intersection, while surface cases are left to the legacy
-   * boundary precheck so entering surface rays still return zero.
+   * boundary precheck so entering surface rays still return zero. Cached operand
+   * scores gate bounds screening for the initial classifications.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStruct const &unplaced,
@@ -100,8 +102,8 @@ struct BooleanImplementation<kIntersection> {
     Real_v d2    = 0.;
     Real_v snext = 0.0;
 
-    const auto insideLeftState  = unplaced.fLeftVolume->Inside(point);
-    const auto insideRightState = unplaced.fRightVolume->Inside(point);
+    const auto insideLeftState  = BooleanHelper::InsideOperand(unplaced.fLeftVolume, unplaced.fLeftScore, point);
+    const auto insideRightState = BooleanHelper::InsideOperand(unplaced.fRightVolume, unplaced.fRightScore, point);
     // For DistanceToIn, constituent surface starts must be re-entered through
     // the normal walking path; otherwise outside approach points on one
     // constituent and inside the other return a false zero for the intersection.

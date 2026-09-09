@@ -20,6 +20,36 @@ class PlacedBooleanVolume;
 template <BooleanOperation Op>
 class UnplacedBooleanVolume;
 
+namespace BooleanHelper {
+/**
+ * @brief Classify a costly operand after a conservative cached-bounds check.
+ * @param volume Constituent placed in the Boolean-local frame.
+ * @param score Cached Inside cost estimate; bounds screening starts at eight.
+ * @param point Query point in the Boolean-local frame.
+ * @return kOutside for a definite bounds exclusion, otherwise the constituent Inside result.
+ * @details Unset or degenerate bounds fall back to constituent classification.
+ */
+// Bounds screening can skip costly operand classification, but adds work to cheap leaves.
+// Only a definite exclusion may replace classification, including internal union faces.
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_t InsideOperand(VPlacedVolume const *volume, std::uint16_t score,
+                                                                    Vector3D<Real_v> const &point)
+{
+  if (score >= 8) {
+    Vector3D<Precision> lower, upper;
+    volume->GetUnplacedVolume()->GetBBox(lower, upper);
+    const auto localPoint = volume->GetTransformation()->Transform(point);
+    const Real_v outside  = Max((lower - localPoint).Max(), (localPoint - upper).Max());
+    // Unset or degenerate cached bounds cannot exclude the point.
+    if (lower.x() < upper.x() && lower.y() < upper.y() && lower.z() < upper.z() &&
+        outside > kRelTolerance<Real_v>(localPoint, kToleranceCone<Real_v>))
+      return kOutside;
+  }
+  return volume->Inside(point);
+}
+
+} // namespace BooleanHelper
+
 template <BooleanOperation boolOp>
 struct BooleanImplementation {
   using PlacedShape_t    = PlacedBooleanVolume<boolOp>;
@@ -156,10 +186,11 @@ struct BooleanImplementation<kSubtraction> {
   /**
    * @brief Compute the distance from outside to enter `left - right`.
    * @details The ray alternates between entering the left constituent and
-   * exiting the subtracted right constituent. The upfront wrong-side guard is
-   * required because a point strictly inside the subtraction result is already
-   * in the solid, and the walking algorithm can otherwise clamp the left
-   * constituent's negative entry distance into a false zero hit.
+   * exiting the subtracted right constituent. The initial wrong-side check
+   * screens complex constituents against their cached bounds before classifying
+   * them. Construction-time cost estimates gate the check independently for each
+   * operand; cheap leaves dispatch directly to Inside. Inside starts on internal
+   * union faces still require classification when bounds cannot exclude them.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStruct const &unplaced,
@@ -177,14 +208,15 @@ struct BooleanImplementation<kSubtraction> {
     // boundary entries.
     Real_v lastBoundaryDistance(0.);
     bool hasPushedBoundary      = false;
-    const auto insideLeftState  = unplaced.fLeftVolume->Inside(p);
-    const auto insideRightState = unplaced.fRightVolume->Inside(p);
-    if (insideLeftState == kInside && insideRightState == kOutside) {
-      // A point already inside the subtraction result is on the wrong side for
-      // DistanceToIn; do not let the walking algorithm turn A's negative entry
-      // distance into a zero hit.
-      distance = Real_v(-1.);
-      return;
+    const auto insideRightState = BooleanHelper::InsideOperand(unplaced.fRightVolume, unplaced.fRightScore, p);
+    if (insideRightState == kOutside) {
+      if (BooleanHelper::InsideOperand(unplaced.fLeftVolume, unplaced.fLeftScore, p) == kInside) {
+        // A point already inside the subtraction result is on the wrong side for
+        // DistanceToIn; do not let the walking algorithm turn A's negative entry
+        // distance into a zero hit.
+        distance = Real_v(-1.);
+        return;
+      }
     }
     // check if inside '-'
     auto insideRight = insideRightState != kOutside;

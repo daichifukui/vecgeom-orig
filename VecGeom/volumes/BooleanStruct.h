@@ -1,6 +1,7 @@
 #ifndef VECGEOM_VOLUMES_BOOLEANSTRUCT_H_
 #define VECGEOM_VOLUMES_BOOLEANSTRUCT_H_
 #include "VecGeom/base/Global.h"
+#include <cstdint>
 
 namespace vecgeom {
 
@@ -20,6 +21,8 @@ struct BooleanStruct {
   VPlacedVolume const *fLeftVolume;
   VPlacedVolume const *fRightVolume;
   BooleanOperation const fOp;
+  std::uint16_t fLeftScore       = 1; ///< Cached left Inside cost in approximate box units, saturated at 65535.
+  std::uint16_t fRightScore      = 1; ///< Cached right Inside cost in approximate box units, saturated at 65535.
   mutable Precision fCapacity    = -1;
   mutable Precision fSurfaceArea = -1;
 
@@ -27,7 +30,17 @@ struct BooleanStruct {
   BooleanStruct(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right)
       : fLeftVolume(left), fRightVolume(right), fOp(op)
   {
+#ifndef VECCORE_CUDA
+    UpdateScores();
+#endif
   }
+
+#ifndef VECCORE_CUDA
+  /// @brief Refresh operand costs from immediate children after construction or a subtree rewrite.
+  /// @details Children must already be updated. Adds cached child costs without traversing the Boolean tree.
+  /// Leaves with existing bounds checks retain unit cost; polygon scans and polycone lookup get coarse weights.
+  void UpdateScores();
+#endif
 }; // End struct
 
 } // namespace VECGEOM_IMPL_NAMESPACE

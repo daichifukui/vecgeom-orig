@@ -66,7 +66,12 @@ public:
 
   // the constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedBooleanVolume(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right)
+  UnplacedBooleanVolume(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right
+#ifdef VECCORE_CUDA
+                        ,
+                        std::uint16_t leftScore = 1, std::uint16_t rightScore = 1
+#endif
+                        )
       : fBoolean(op, left, right)
   {
     fGlobalConvexity = false;
@@ -76,6 +81,10 @@ public:
       throw std::runtime_error("Trying to make boolean out of assembly which is not supported\n");
     }
 #else
+    // Copy host costs without inspecting device children during construction.
+    // Direct device construction defaults to unscreened classification.
+    fBoolean.fLeftScore  = leftScore;
+    fBoolean.fRightScore = rightScore;
     VUnplacedVolume::ComputeBBox();
 #endif
   }

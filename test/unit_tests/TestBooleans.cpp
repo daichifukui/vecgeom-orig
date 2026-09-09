@@ -9,15 +9,314 @@
 #include "VecGeom/volumes/Tube.h"
 #include "VecGeom/volumes/Box.h"
 #include "VecGeom/volumes/Torus2.h"
+#include "VecGeom/volumes/SExtru.h"
+#include "VecGeom/volumes/Polycone.h"
+#include "VecGeom/volumes/Extruded.h"
 #include "ApproxEqual.h"
 #include <cmath>
+#include <memory>
+#include <vector>
 
 using namespace vecgeom;
 
 using Vec3D_t = vecgeom::Vector3D<vecgeom::Precision>;
 
+namespace {
+unsigned baseInsideCalls = 0;
+
+class InsideCountingBox : public SimpleBox {
+public:
+  using SimpleBox::SimpleBox;
+  EnumInside Inside(Vec3D_t const &point) const override
+  {
+    ++baseInsideCalls;
+    return SimpleBox::Inside(point);
+  }
+};
+
+void TestDeepSubtractionEntry()
+{
+  UnplacedBox base(10., 10., 10.), cutter(0.2, 0.2, 20.);
+  LogicalVolume baseLogical("entry_base", &base), cutterLogical("entry_cutter", &cutter);
+  InsideCountingBox placedBase(&baseLogical, &Transformation3D::kIdentity);
+  std::vector<std::unique_ptr<Transformation3D>> transforms;
+  std::vector<std::unique_ptr<VUnplacedVolume>> solids;
+  std::vector<std::unique_ptr<LogicalVolume>> logicals;
+  std::vector<std::unique_ptr<VPlacedVolume>> placements;
+  VPlacedVolume const *last = &placedBase;
+  unsigned shallowCalls     = 0;
+  // The ALICE support disks exposed repeated classification of this left spine.
+  for (unsigned i = 0; i < 116; ++i) {
+    transforms.emplace_back(new Transformation3D(-8. + 16. * i / 115., 5., 0.));
+    placements.emplace_back(cutterLogical.Place(transforms.back().get()));
+    solids.emplace_back(new UnplacedBooleanVolume<kSubtraction>(kSubtraction, last, placements.back().get()));
+    logicals.emplace_back(new LogicalVolume(solids.back().get()));
+    placements.emplace_back(logicals.back()->Place());
+    last             = placements.back().get();
+    auto const &data = static_cast<UnplacedBooleanVolume<kSubtraction> const *>(solids.back().get())->GetStruct();
+    VECGEOM_ASSERT(data.fLeftScore == i + 1 && data.fRightScore == 1);
+    if (i == 31) {
+      baseInsideCalls = 0;
+      VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+      shallowCalls = baseInsideCalls;
+    }
+  }
+  baseInsideCalls = 0;
+  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(baseInsideCalls == shallowCalls &&
+                 "Outside-entry classification work must stop growing with subtree depth");
+  for (Precision limit : {Precision(0.), Precision(1.), Precision(kInfLength)}) {
+    VECGEOM_ASSERT(last->DistanceToIn(Vec3D_t(0., 0., 0.), Vec3D_t(1., 0., 0.), limit) == -1.);
+  }
+  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-10., 0., 0.), Vec3D_t(1., 0., 0.)), 0.));
+  VECGEOM_ASSERT(last->DistanceToIn(Vec3D_t(-10., 0., 0.), Vec3D_t(-1., 0., 0.)) == kInfLength);
+}
+
+class InsideCountingUnion : public GenericUnionVolume {
+public:
+  using GenericUnionVolume::GenericUnionVolume;
+  mutable unsigned calls = 0;
+  EnumInside Inside(Vec3D_t const &point) const override
+  {
+    ++calls;
+    return GenericUnionVolume::Inside(point);
+  }
+};
+
+void TestDeepRightSubtractionEntry()
+{
+  UnplacedBox base(10., 10., 10.), cutter(0.2, 0.2, 20.);
+  LogicalVolume baseLogical(&base), cutterLogical(&cutter);
+  std::unique_ptr<VPlacedVolume> placedBase(baseLogical.Place());
+  std::vector<std::unique_ptr<Transformation3D>> transforms;
+  std::vector<std::unique_ptr<VUnplacedVolume>> solids;
+  std::vector<std::unique_ptr<LogicalVolume>> logicals;
+  std::vector<std::unique_ptr<VPlacedVolume>> placements;
+  VPlacedVolume const *last = nullptr;
+  for (unsigned i = 0; i < 32; ++i) {
+    transforms.emplace_back(new Transformation3D(-8. + 16. * i / 31., 0., 0.));
+    placements.emplace_back(cutterLogical.Place(transforms.back().get()));
+    auto *leaf = placements.back().get();
+    if (!last) {
+      last = leaf;
+      continue;
+    }
+    solids.emplace_back(new UnplacedBooleanVolume<kUnion>(kUnion, last, leaf));
+    logicals.emplace_back(new LogicalVolume(solids.back().get()));
+    placements.emplace_back(logicals.back()->Place());
+    last = placements.back().get();
+  }
+  Transformation3D rightTransform(0., 5., 0., 0., 0., 30.);
+  InsideCountingUnion right(logicals.back().get(), &rightTransform);
+  UnplacedBooleanVolume<kSubtraction> result(kSubtraction, placedBase.get(), &right);
+  VECGEOM_ASSERT(result.GetStruct().fLeftScore == 1 && result.GetStruct().fRightScore == 32);
+  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.), 5.) == kInfLength);
+  VECGEOM_ASSERT(right.calls == 0 && "Outside the cutter bounds, its classification must be skipped");
+
+  const auto point     = rightTransform.InverseTransform(Vec3D_t(-8., 0., 0.));
+  const auto direction = rightTransform.InverseTransformDirection(Vec3D_t(0., 1., 0.));
+  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(point, direction), 0.2));
+  VECGEOM_ASSERT(right.calls > 0 && "A point inside the cutter bounds still requires classification");
+
+  Vec3D_t lower, upper;
+  solids.back()->GetBBox(lower, upper);
+  solids.back()->SetBBox(Vec3D_t(0.), Vec3D_t(0.));
+  right.calls = 0;
+  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(right.calls > 0 && "Unset bounds must fall back to classification");
+  solids.back()->SetBBox(lower, upper);
+
+  // Flattening the cutter replaces the recursive union by a single accelerated leaf.
+  result.Flatten();
+  VECGEOM_ASSERT(result.GetStruct().fLeftScore == 1 && result.GetStruct().fRightScore == 1);
+  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+}
+
+void TestBooleanScoreSaturation()
+{
+  UnplacedBox box(1., 1., 1.);
+  LogicalVolume logical(&box);
+  std::unique_ptr<VPlacedVolume> leaf(logical.Place());
+  std::vector<std::unique_ptr<VUnplacedVolume>> solids;
+  std::vector<std::unique_ptr<LogicalVolume>> logicals;
+  std::vector<std::unique_ptr<VPlacedVolume>> placements;
+  VPlacedVolume const *last = leaf.get();
+  // Shared balanced subtrees count occurrences, with saturation instead of overflow.
+  for (unsigned i = 0; i < 18; ++i) {
+    auto *node = new UnplacedBooleanVolume<kUnion>(kUnion, last, last);
+    solids.emplace_back(node);
+    const unsigned expected = Min(1u << i, 65535u);
+    VECGEOM_ASSERT(node->GetStruct().fLeftScore == expected);
+    VECGEOM_ASSERT(node->GetStruct().fRightScore == expected);
+    logicals.emplace_back(new LogicalVolume(node));
+    placements.emplace_back(logicals.back()->Place());
+    last = placements.back().get();
+  }
+}
+
+void TestRightNestedSubtractionEntry()
+{
+  std::vector<std::unique_ptr<VUnplacedVolume>> solids;
+  std::vector<std::unique_ptr<LogicalVolume>> logicals;
+  std::vector<std::unique_ptr<VPlacedVolume>> placements;
+  VPlacedVolume const *last = nullptr;
+  // Nested boxes produce alternating material shells: A - (B - (C - ...)).
+  for (unsigned i = 1; i <= 9; ++i) {
+    solids.emplace_back(new UnplacedBox(i, i, i));
+    logicals.emplace_back(new LogicalVolume(solids.back().get()));
+    placements.emplace_back(logicals.back()->Place());
+    if (last) {
+      solids.emplace_back(new UnplacedBooleanVolume<kSubtraction>(kSubtraction, placements.back().get(), last));
+      logicals.emplace_back(new LogicalVolume(solids.back().get()));
+      placements.emplace_back(logicals.back()->Place());
+    }
+    last = placements.back().get();
+  }
+  const auto *data = BooleanHelper::GetBooleanStruct(last->GetUnplacedVolume());
+  VECGEOM_ASSERT(data->fLeftScore == 1 && data->fRightScore == 8);
+  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 11.));
+  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-7.5, 0., 0.), Vec3D_t(1., 0., 0.)), 0.5));
+  VECGEOM_ASSERT(last->DistanceToIn(Vec3D_t(-6.5, 0., 0.), Vec3D_t(1., 0., 0.)) == -1.);
+}
+
+class InsideCountingSExtru : public SimpleSExtru {
+public:
+  using SimpleSExtru::SimpleSExtru;
+  mutable unsigned calls = 0;
+  EnumInside Inside(Vec3D_t const &point) const override
+  {
+    ++calls;
+    return SimpleSExtru::Inside(point);
+  }
+};
+
+void TestBooleanLeafScores()
+{
+  Precision x[64], y[64];
+  for (unsigned i = 0; i < 64; ++i) {
+    const Precision radius = i % 2 ? 3. : 6.;
+    x[i]                   = radius * Sin(i * kTwoPi / 64);
+    y[i]                   = radius * Cos(i * kTwoPi / 64);
+  }
+  UnplacedSExtruVolume polygon(64, x, y, -5., 5.);
+  LogicalVolume polygonLogical(&polygon);
+  InsideCountingSExtru leaf(&polygonLogical, &Transformation3D::kIdentity);
+  UnplacedBox box(15., 15., 15.);
+  LogicalVolume boxLogical(&box);
+  Transformation3D distant(50., 50., 0.);
+  std::unique_ptr<VPlacedVolume> farBox(boxLogical.Place(&distant)), host(boxLogical.Place());
+  UnplacedBooleanVolume<kSubtraction> left(kSubtraction, &leaf, farBox.get());
+  UnplacedBooleanVolume<kSubtraction> right(kSubtraction, host.get(), &leaf);
+  VECGEOM_ASSERT(left.GetStruct().fLeftScore == 64 && right.GetStruct().fRightScore == 64);
+  const Vec3D_t point(-20., 1., 0.), direction(1., 0., 0.);
+  const auto reference = polygon.DistanceToIn(point, direction);
+  VECGEOM_ASSERT(reference > 0. && reference < kInfLength);
+  VECGEOM_ASSERT(ApproxEqual(left.DistanceToIn(point, direction), reference));
+  VECGEOM_ASSERT(ApproxEqual(right.DistanceToIn(point, direction), 5.));
+  VECGEOM_ASSERT(leaf.calls == 0 && "High-score leaves must be screened on either operand");
+  VECGEOM_ASSERT(left.DistanceToIn(Vec3D_t(0.), direction) == -1.);
+  VECGEOM_ASSERT(leaf.calls > 0 && "Bounds-contained points still require the leaf classifier");
+  const auto surface = point + reference * direction;
+  VECGEOM_ASSERT(ApproxEqual(left.DistanceToIn(surface, direction), 0.));
+
+  // Exercise either operand order, including union exits that start in the
+  // cheap constituent and must reject the expensive one at a handoff.
+  UnplacedBooleanVolume<kUnion> united(kUnion, &leaf, host.get());
+  UnplacedBooleanVolume<kUnion> reverseUnion(kUnion, host.get(), &leaf);
+  UnplacedBooleanVolume<kIntersection> common(kIntersection, &leaf, host.get());
+  UnplacedBooleanVolume<kIntersection> reverseCommon(kIntersection, host.get(), &leaf);
+  const Vec3D_t inHost(10., 0., 0.), outside(20., 0., 0.);
+  leaf.calls = 0;
+  VECGEOM_ASSERT(united.Inside(point) == kOutside);
+  VECGEOM_ASSERT(reverseUnion.Inside(point) == kOutside);
+  VECGEOM_ASSERT(common.Inside(inHost) == kOutside);
+  VECGEOM_ASSERT(reverseCommon.Inside(inHost) == kOutside);
+  VECGEOM_ASSERT(united.Inside(inHost) == kInside);
+  VECGEOM_ASSERT(ApproxEqual(common.DistanceToIn(point, direction), reference));
+  VECGEOM_ASSERT(ApproxEqual(reverseCommon.DistanceToIn(point, direction), reference));
+  VECGEOM_ASSERT(ApproxEqual(united.DistanceToOut(inHost, direction), 5.));
+  VECGEOM_ASSERT(ApproxEqual(reverseUnion.DistanceToOut(inHost, direction), 5.));
+  VECGEOM_ASSERT(united.DistanceToOut(outside, direction) < 0.);
+  VECGEOM_ASSERT(reverseUnion.DistanceToOut(outside, direction) < 0.);
+  VECGEOM_ASSERT(leaf.calls == 0 && "Union/intersection bounds exclusions must skip operand classification");
+
+  leaf.calls = 0;
+  VECGEOM_ASSERT(united.Inside(Vec3D_t(0.)) == kInside);
+  VECGEOM_ASSERT(common.Inside(surface) == kSurface);
+  VECGEOM_ASSERT(reverseCommon.Inside(surface) == kSurface);
+  VECGEOM_ASSERT(common.DistanceToIn(Vec3D_t(0.), direction) == -1.);
+  VECGEOM_ASSERT(reverseCommon.DistanceToIn(Vec3D_t(0.), direction) == -1.);
+  VECGEOM_ASSERT(leaf.calls > 0 && "Bounds-contained and surface points retain operand classification");
+
+  Vec3D_t lower, upper;
+  polygon.GetBBox(lower, upper);
+  polygon.SetBBox(Vec3D_t(0.), Vec3D_t(0.));
+  leaf.calls = 0;
+  VECGEOM_ASSERT(united.Inside(point) == kOutside);
+  VECGEOM_ASSERT(common.Inside(inHost) == kOutside);
+  VECGEOM_ASSERT(leaf.calls == 2 && "Unset bounds retain the original union/intersection classifiers");
+  polygon.SetBBox(lower, upper);
+
+  // Scores propagate through Boolean parents independently of their leaf count.
+  LogicalVolume leftLogical(&left);
+  std::unique_ptr<VPlacedVolume> placedLeft(leftLogical.Place());
+  BooleanStruct parent(kUnion, placedLeft.get(), host.get());
+  VECGEOM_ASSERT(parent.fLeftScore == 65 && parent.fRightScore == 1);
+
+  for (unsigned i = 0; i < 64; ++i) {
+    x[i] = 6. * Sin(i * kTwoPi / 64);
+    y[i] = 6. * Cos(i * kTwoPi / 64);
+  }
+  UnplacedSExtruVolume convex(64, x, y, -5., 5.);
+  LogicalVolume convexLogical(&convex);
+  std::unique_ptr<VPlacedVolume> convexPlaced(convexLogical.Place());
+  BooleanStruct convexScore(kSubtraction, convexPlaced.get(), host.get());
+  VECGEOM_ASSERT(convexScore.fLeftScore == 8);
+
+  Precision z[65], inner[65], outer[65];
+  for (unsigned i = 0; i < 65; ++i) {
+    z[i]     = -6. + 12. * i / 64.;
+    inner[i] = 1.;
+    outer[i] = i % 2 ? 6. : 4.;
+  }
+  GenericUnplacedPolycone polycone(0., kTwoPi, 65, z, inner, outer);
+  LogicalVolume polyconeLogical(&polycone);
+  std::unique_ptr<VPlacedVolume> polyconePlaced(polyconeLogical.Place());
+  BooleanStruct polyconeScore(kSubtraction, polyconePlaced.get(), host.get());
+  VECGEOM_ASSERT(polyconeScore.fLeftScore == 8);
+
+  XtruVertex2 vertices[64];
+  for (unsigned i = 0; i < 64; ++i) {
+    vertices[i].x = x[i];
+    vertices[i].y = y[i];
+  }
+  XtruSection sections[3];
+  for (unsigned i = 0; i < 3; ++i) {
+    sections[i].fOrigin.Set(0., 0., -5. + 5. * i);
+    sections[i].fScale = i == 1 ? 0.8 : 1.;
+  }
+  UnplacedExtruded general(64, vertices, 3, sections);
+  LogicalVolume generalLogical(&general);
+  std::unique_ptr<VPlacedVolume> generalPlaced(generalLogical.Place());
+  BooleanStruct generalScore(kSubtraction, generalPlaced.get(), host.get());
+  VECGEOM_ASSERT(!general.GetStruct().fIsSxtru && generalScore.fLeftScore == 1);
+  sections[1] = sections[2];
+  UnplacedExtruded simple(64, vertices, 2, sections);
+  LogicalVolume simpleLogical(&simple);
+  std::unique_ptr<VPlacedVolume> simplePlaced(simpleLogical.Place());
+  BooleanStruct simpleScore(kSubtraction, simplePlaced.get(), host.get());
+  VECGEOM_ASSERT(simple.GetStruct().fIsSxtru && simpleScore.fLeftScore == 8);
+}
+} // namespace
+
 int TestBooleans()
 {
+  TestDeepSubtractionEntry();
+  TestDeepRightSubtractionEntry();
+  TestBooleanScoreSaturation();
+  TestRightNestedSubtractionEntry();
+  TestBooleanLeafScores();
   double L = 10.; // global scale
 
   // make a combination of union and subtraction
@@ -106,6 +405,17 @@ int TestBooleans()
     // The shared face is internal to the union; the surface/surface normal
     // comparison must use VPlacedVolume::Normal with the Boolean-local point.
     VECGEOM_ASSERT(placedTouchingUnion->Inside(Vec3D_t(1., 0., 0.)) == EInside::kInside);
+
+    // A tangent ray along this internal union face has no constituent entry,
+    // yet the subtraction must still recognize an already-inside start.
+    UnplacedBox distantCutter(0.1, 0.1, 0.1);
+    LogicalVolume distantLogical("distant_cutter", &distantCutter);
+    Transformation3D distantTransform(20., 20., 0.);
+    auto *placedDistant = distantLogical.Place(&distantTransform);
+    UnplacedBooleanVolume<kSubtraction> cutUnion(kSubtraction, placedTouchingUnion, placedDistant);
+    const Vec3D_t seamPoint(1., 0., 0.), tangent(0., 0., 1.);
+    VECGEOM_ASSERT(cutUnion.Inside(seamPoint) == EInside::kInside);
+    VECGEOM_ASSERT(cutUnion.DistanceToIn(seamPoint, tangent) == -1.);
   }
   {
     UnplacedBox leftBox(0.6, 1., 1.);
