@@ -362,6 +362,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
 
   # Hype
   hype
+  hype_inner_apex
 
   # Orb
   orb
@@ -460,6 +461,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   gentrap_emec
   gentrap_mixed_planar_twisted
   hype
+  hype_inner_apex
   orb
   paraboloid
   polycone_cms_like

@@ -45,6 +45,7 @@ struct HypeStruct {
   Precision fCubicVolume, fSurfaceArea;
   Precision zToleranceLevel;
   Precision innerRadToleranceLevel, outerRadToleranceLevel;
+  Precision fEndInnerNormalInv; // Inverse length of the inner (r, z) normal at an endcap.
 
   VECCORE_ATT_HOST_DEVICE
   HypeStruct() : fRmin(0.), fRmax(0.), fStIn(0.), fStOut(0.), fDz(0.) {}
@@ -81,6 +82,9 @@ struct HypeStruct {
     zToleranceLevel        = kTolerance * fDz;
     innerRadToleranceLevel = kTolerance * fEndInnerRadius; // GetEndInnerRadius();
     outerRadToleranceLevel = kTolerance * fEndOuterRadius; // GetEndOuterRadius();
+
+    const Precision innerNz = fDz * fTIn2;
+    fEndInnerNormalInv      = 1. / NonZero(Sqrt(fEndInnerRadius2 + innerNz * innerNz));
     CalcCapacity();
     CalcSurfaceArea();
     // DetectConvexity();
@@ -123,7 +127,8 @@ struct HypeStruct {
     else {
       Precision p = fT * Sqrt(fT * fT);
       Precision q = p * fDz * Sqrt(fR * fR + (Pow(fT, 2.) + Pow(fT, 4.)) * Pow(fDz, 2.));
-      Precision r = fR * fR * std::asinh(p * fDz / fR);
+      // The zero-radius cone has a vanishing r^2 asinh term.
+      Precision r = fR * fR * std::asinh(p * fDz / NonZero(fR));
       ar          = ((q + r) / (2 * p)) * 4 * kPi;
     }
     return ar;
