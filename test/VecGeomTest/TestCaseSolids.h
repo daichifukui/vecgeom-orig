@@ -224,6 +224,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"hype", &MakeHypeTestSolid, "HypeImplementation<vecgeom::cxx::HypeTypes::UniversalHype>",
        MakeFastContractSampling(10000, 62, 40, 4., 25.), MakeMediumContractSampling(100000, 62, 40, 4., 25.), {},
        false, false, kSecondOrderTolerance},
+      {"hype_inner_apex", &MakeHypeInnerApexTestSolid, "HypeImplementation<vecgeom::cxx::HypeTypes::UniversalHype>",
+       MakeFastContractSampling(10000, 63, 41, 4., 25.), MakeMediumContractSampling(100000, 63, 41, 4., 25.), {},
+       false, false, kSecondOrderTolerance},
 
       // Orb
       {"orb", &MakeOrbTestSolid, "OrbImplementation", MakeFastContractSampling(10000, 27, 5, 4., 25.),
@@ -427,7 +430,7 @@ inline std::string GetTestCaseFamilyName(const std::string &case_name)
   if (starts_with("generic_polycone")) return "generic_polycone";
   if (case_name == "paraboloid") return "paraboloid";
   if (starts_with("cuttube")) return "cuttube";
-  if (case_name == "hype") return "hype";
+  if (starts_with("hype")) return "hype";
   if (case_name == "orb") return "orb";
   if (starts_with("sphere")) return "sphere";
   if (starts_with("torus2")) return "torus2";

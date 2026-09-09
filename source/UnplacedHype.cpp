@@ -134,11 +134,16 @@ Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
   t        = std::log(t + std::sqrt(t * t + 1)); // sqr(t*t)
   aOne     = std::fabs(2. * alpha * (std::sinh(2. * t) / 4. + t / 2.));
 
-  rBar2In = fHype.fRmin2;
-  alpha   = 2. * kPi * rBar2In * std::cos(fHype.fStIn) / fHype.fTIn;
-  t       = fHype.fDz * fHype.fTIn / (fHype.fRmin * std::cos(fHype.fStIn));
-  t       = std::log(t + std::sqrt(t * t + 1)); // sqr(t*t)
-  aTwo    = std::fabs(2. * alpha * (std::sinh(2. * t) / 4. + t / 2.));
+  if (fHype.fRmin == 0.) {
+    // The inner surface degenerates to two cones meeting at the origin.
+    aTwo = 2. * kPi * fHype.fDz2 * fHype.fTIn / std::cos(fHype.fStIn);
+  } else {
+    rBar2In = fHype.fRmin2;
+    alpha   = 2. * kPi * rBar2In * std::cos(fHype.fStIn) / fHype.fTIn;
+    t       = fHype.fDz * fHype.fTIn / (fHype.fRmin * std::cos(fHype.fStIn));
+    t       = std::log(t + std::sqrt(t * t + 1)); // sqr(t*t)
+    aTwo    = std::fabs(2. * alpha * (std::sinh(2. * t) / 4. + t / 2.));
+  }
 
   aThree = kPi * ((fHype.fRmax2 + (fHype.fDz * fHype.fTOut) * (fHype.fDz * fHype.fTOut) -
                    (fHype.fRmin2 + (fHype.fDz * fHype.fTIn) * (fHype.fDz * fHype.fTIn))));
@@ -167,6 +172,13 @@ Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
                                  RNG::Instance().uniform(-fHype.fDz, fHype.fDz)); // RandFlat::shoot
     }
   } else if (chose >= aOne && chose < aOne + aTwo) {
+    if (fHype.fRmin == 0.) {
+      // Cone area grows quadratically with |z|; sample both nappes uniformly in area.
+      Precision absZ = fHype.fDz * std::sqrt(RNG::Instance().uniform());
+      zRand          = RNG::Instance().uniform() < .5 ? -absZ : absZ;
+      Precision rad  = absZ * fHype.fTIn;
+      return Vector3D<Precision>(rad * cosphi, rad * sinphi, zRand);
+    }
     if (fHype.fStIn != 0.) {
       sinhu = RNG::Instance().uniform(-1. * fHype.fDz * fHype.fTIn / fHype.fRmin, fHype.fDz * fHype.fTIn / fHype.fRmin);
       zRand = fHype.fRmin * sinhu / fHype.fTIn;

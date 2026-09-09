@@ -276,8 +276,15 @@ struct HypeImplementation {
         return;
       }
       if (r < hype.fEndInnerRadius) {
-        Real_v dr = r - hype.fEndInnerRadius;
-        safety    = Sqrt(dr * dr + sigz * sigz);
+        Real_v dr      = r - hype.fEndInnerRadius;
+        Real_v innerNz = hype.fDz * hype.fTIn2;
+        // The rim is nearest when the displacement lies in its outward normal
+        // cone. Otherwise the endcap tangent to the convex inner r(z) profile
+        // gives a lower bound without another square root or division.
+        if (sigz * hype.fEndInnerRadius < -dr * innerNz)
+          safety = (sigz * innerNz - dr * hype.fEndInnerRadius) * hype.fEndInnerNormalInv;
+        else
+          safety = Sqrt(dr * dr + sigz * sigz);
         return;
       }
     }

@@ -215,6 +215,8 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideOuterSurface(UnplacedStruct_t c
 }
 
 /// @brief Test whether an inner-surface point moves out of material.
+/// @details At the exact zero-radius apex, the quadratic term decides the
+/// crossing sense because the surface gradient vanishes.
 /// @tparam Real_v Floating-point scalar type.
 /// @param hype Hype runtime data.
 /// @param point Local point on the inner hyperbolic surface.
@@ -227,7 +229,12 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideInnerSurface(UnplacedStruct_t c
 {
 
   Real_v motion = point.x() * direction.x() + point.y() * direction.y() - point.z() * hype.fTIn2 * direction.z();
-  return motion < -Real_v(kTolerance);
+  if (motion < -Real_v(kTolerance)) return true;
+  if (hype.fRmin != 0. || point.Mag2() != Real_v(0.)) return false;
+
+  // Material is outside the inner cone; negative curvature enters its hole.
+  Real_v curvature = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
+  return curvature < Real_v(0.);
 }
 
 /// @brief Test whether a point on the outer surface has an exiting direction.

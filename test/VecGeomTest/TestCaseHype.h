@@ -13,6 +13,12 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeHypeTestSolid()
       new vecgeom::SimpleHype("test-hype", 5., 20., vecgeom::kPi / 6., vecgeom::kPi / 3., 50.));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeHypeInnerApexTestSolid()
+{
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimpleHype("test-hype-inner-apex", 0., 20., vecgeom::kPi / 6., vecgeom::kPi / 3., 50.));
+}
+
 } // namespace test
 } // namespace vecgeom
 

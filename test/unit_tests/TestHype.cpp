@@ -56,6 +56,51 @@ bool TestHype()
   Hype_t b3("VECGEOM-657", 10, 20, 0., 2 * kPi, 10);
   VECGEOM_ASSERT(b3.GetTIn2() == 0.);
 
+  // At a zero-radius inner apex the gradient vanishes in every direction.
+  // Check both hollow-cone exits and rays that continue through material.
+  for (Precision scale : {0.01, 1., 100.}) {
+    Hype_t apex("inner-apex", 0., 20. * scale, kPi / 6., kPi / 3., 50. * scale);
+    VECGEOM_ASSERT(std::isfinite(apex.SurfaceArea()));
+    auto data = apex.GetUnplacedVolume()->GetStruct();
+    VECGEOM_ASSERT(ApproxEqual(data.Area(false), 2. * kPi * data.fDz2 * data.fTIn / std::cos(data.fStIn)));
+    VECGEOM_ASSERT(apex.Inside(pzero) == vecgeom::EInside::kSurface);
+    for (Precision sign : {-1., 1.}) {
+      for (Vec_t direction : {Vec_t(0., 0., sign), Vec_t(.25, 0., sign).Unit(), Vec_t(0., -.25, sign).Unit()}) {
+        VECGEOM_ASSERT(apex.Inside(5. * scale * direction) == vecgeom::EInside::kOutside);
+        VECGEOM_ASSERT(apex.DistanceToOut(pzero, direction) == 0.);
+        VECGEOM_ASSERT(apex.DistanceToIn(pzero, direction) == kInfLength);
+      }
+      Vec_t intoMaterial = Vec_t(.9, 0., sign).Unit();
+      VECGEOM_ASSERT(apex.Inside(5. * scale * intoMaterial) == vecgeom::EInside::kInside);
+      VECGEOM_ASSERT(ApproxEqual(apex.DistanceToOut(pzero, intoMaterial), 50. * scale / std::abs(intoMaterial.z())));
+      VECGEOM_ASSERT(apex.DistanceToIn(pzero, intoMaterial) == 0.);
+    }
+    VECGEOM_ASSERT(ApproxEqual(apex.DistanceToOut(pzero, vx), 20. * scale));
+    VECGEOM_ASSERT(ApproxEqual(apex.DistanceToOut(pzero, vmy), 20. * scale));
+    Vec_t aboveHole(0., 15. * scale, 50.2 * scale);
+    Vec_t towardInnerWall(0., std::cos(kPi / 6.), -std::sin(kPi / 6.));
+    VECGEOM_ASSERT(ApproxEqual(apex.SafetyToIn(aboveHole), apex.DistanceToIn(aboveHole, towardInnerWall)));
+    // Exercise both sides of the endcap-rim normal cone, including its limit.
+    const Precision gap = data.fEndInnerRadius - 15. * scale;
+    for (Precision factor : {.5, .999, 1., 1.001, 2.}) {
+      const Precision offset = factor * gap * data.fTIn;
+      const Precision expected =
+          factor >= 1. ? std::sqrt(gap * gap + offset * offset) : (gap + offset * data.fTIn) * std::cos(data.fStIn);
+      for (Precision sign : {-1., 1.})
+        VECGEOM_ASSERT(ApproxEqual(apex.SafetyToIn(Vec_t(0., 15. * scale, sign * (data.fDz + offset))), expected));
+    }
+    for (int i = 0; i < 1000; ++i) {
+      Vec_t sample = apex.GetUnplacedVolume()->SamplePointOnSurface();
+      VECGEOM_ASSERT(std::isfinite(sample.Mag2()));
+      VECGEOM_ASSERT(apex.Inside(sample) == vecgeom::EInside::kSurface);
+    }
+  }
+
+  Vec_t aboveHole(0., 15., 50.2), towardInnerWall(0., std::cos(kPi / 6.), -std::sin(kPi / 6.));
+  VECGEOM_ASSERT(b1.SafetyToIn(aboveHole) <= b1.DistanceToIn(aboveHole, towardInnerWall));
+  Hype_t cylinder("inner-cylinder", 5., 20., 0., 0., 50.);
+  VECGEOM_ASSERT(ApproxEqual(cylinder.SafetyToIn(Vec_t(0., 2., 50.2)), std::sqrt(3. * 3. + .2 * .2)));
+
   // Check name
   std::cout << "Name : " << b1.GetName() << std::endl;
   // VECGEOM_ASSERT(b1.GetName()=="Solid VecGeomHype #1");
