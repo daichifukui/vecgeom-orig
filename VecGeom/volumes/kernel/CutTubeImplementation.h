@@ -11,6 +11,7 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/CutTubeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "TubeImplementation.h"
 
 namespace vecgeom {
@@ -52,11 +53,31 @@ struct CutTubeImplementation {
                                                                               Vector3D<Real_v> const &direction,
                                                                               Real_v const &stepMax, Real_v &distance);
 
+  /**
+   * @brief Compute the exit distance and optionally return a supporting normal.
+   * @param unplaced Cut-tube geometry.
+   * @param point Starting point in the solid frame.
+   * @param direction Normalized query direction.
+   * @param stepMax Caller-provided distance limit; existing distance behavior is retained.
+   * @param[out] distance Exit distance, or the existing wrong-side result.
+   * @param[out] hit_info Optional supporting-plane flag and caller-owned normal storage.
+   * @details Only the winning cut plane or tube boundary fills the output. A
+   * non-supporting exit clears the flag without changing normal storage.
+   */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance);
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hit_info = nullptr);
+
+  /// Shared kernel whose ordinary instantiation omits all exit-hit bookkeeping.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &unplaced,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hit_info);
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(UnplacedStruct_t const &unplaced,
@@ -214,11 +235,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
 }
 
 //______________________________________________________________________________
-template <typename Real_v>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::DistanceToOut(
+template <typename Real_v, bool RecordHitInfo>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::DistanceToOutImpl(
     UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
-    Real_v const &stepMax, Real_v &distance)
+    Real_v const &stepMax, Real_v &distance, SurfaceHitView<Real_v> *hit_info)
 {
+  if constexpr (RecordHitInfo) hit_info->Clear();
+
   auto const &cutplanes = unplaced.GetCutPlanes();
   auto const &plane0    = cutplanes.GetCutPlane(0);
   auto const &plane1    = cutplanes.GetCutPlane(1);
@@ -227,9 +250,11 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   const Real_v ndd0     = direction.Dot(Vector3D<Real_v>(plane0.GetNormal()));
   const Real_v ndd1     = direction.Dot(Vector3D<Real_v>(plane1.GetNormal()));
 
-  Real_v dist0 = InfinityLength<Real_v>();
+  [[maybe_unused]] bool outsideCutPlanes = false;
+  Real_v dist0                           = InfinityLength<Real_v>();
   if (pdist0 > Real_v(kTolerance)) {
     dist0 = -InfinityLength<Real_v>();
+    if constexpr (RecordHitInfo) outsideCutPlanes = true;
   } else if (ndd0 > Real_v(0.) && pdist0 < Real_v(kTolerance)) {
     dist0 = -pdist0 / NonZero(ndd0);
   }
@@ -237,22 +262,59 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   Real_v dist1 = InfinityLength<Real_v>();
   if (pdist1 > Real_v(kTolerance)) {
     dist1 = -InfinityLength<Real_v>();
+    if constexpr (RecordHitInfo) outsideCutPlanes = true;
   } else if (ndd1 > Real_v(0.) && pdist1 < Real_v(kTolerance)) {
     dist1 = -pdist1 / NonZero(ndd1);
   }
 
-  distance = Min(dist0, dist1);
+  [[maybe_unused]] int cutPlaneIndex = dist0 <= dist1 ? 0 : 1;
+  distance                           = Min(dist0, dist1);
   if (distance < Real_v(0.)) {
     if ((Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) && ndd0 > -kToleranceDist<Real_v>) ||
         (Abs(pdist1) < Real_v(kTolerance) && pdist0 < Real_v(kTolerance) && ndd1 > -kToleranceDist<Real_v>)) {
       distance = Real_v(0.);
+      if constexpr (RecordHitInfo) {
+        // Preserve the ordinary short-circuit test; identify the cap only on request.
+        cutPlaneIndex =
+            Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) && ndd0 > -kToleranceDist<Real_v> ? 0 : 1;
+      }
     }
   }
 
   Real_v dtube = InfinityLength<Real_v>();
-  TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut<Real_v>(unplaced.GetTubeStruct(), point, direction,
-                                                                      stepMax, dtube);
-  if (dtube < distance) distance = dtube;
+  if constexpr (RecordHitInfo) {
+    using TubeImpl                             = TubeImplementation<TubeTypes::UniversalTube>;
+    typename TubeImpl::ExitSurface tubeSurface = TubeImpl::ExitSurface::kNone;
+    TubeImpl::template DistanceToOutImpl<Real_v, true>(unplaced.GetTubeStruct(), point, direction, stepMax, dtube,
+                                                       nullptr, &tubeSurface);
+    if (dtube < distance) {
+      distance = dtube;
+      TubeImpl::SetExitHit(unplaced.GetTubeStruct(), point, direction, dtube, tubeSurface, hit_info);
+      return;
+    }
+
+    // Use the existing plane rejection, not the sign of a tolerated crossing.
+    if (!outsideCutPlanes) {
+      hit_info->SetLeftBehind(true);
+      if (hit_info->WantsNormal()) hit_info->SetNormal(Vector3D<Real_v>(cutplanes.GetNormal(cutPlaneIndex)));
+    }
+  } else {
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut<Real_v>(unplaced.GetTubeStruct(), point, direction,
+                                                                        stepMax, dtube);
+    if (dtube < distance) distance = dtube;
+  }
+}
+
+//______________________________________________________________________________
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::DistanceToOut(
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+    Real_v const &stepMax, Real_v &distance, SurfaceHitView<Real_v> *hit_info)
+{
+  if (hit_info)
+    DistanceToOutImpl<Real_v, true>(unplaced, point, direction, stepMax, distance, hit_info);
+  else
+    DistanceToOutImpl<Real_v, false>(unplaced, point, direction, stepMax, distance, nullptr);
 }
 
 //______________________________________________________________________________

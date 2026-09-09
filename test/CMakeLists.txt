@@ -477,6 +477,8 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   torus2_hgtd_cooling_fluid
   torus2_ring_wire
   tube_fullphi
+  tube_narrow_phi
+  tube_section
   )
 
 # Register one unit test per configured solid in the selected CTest tier.

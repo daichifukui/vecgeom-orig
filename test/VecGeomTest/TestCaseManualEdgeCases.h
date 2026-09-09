@@ -108,6 +108,13 @@ inline Vec_t ConePhiStartNormal(Precision phi) { return Vec_t(std::sin(phi), -st
 
 inline Vec_t ConePhiEndNormal(Precision phi) { return Vec_t(-std::sin(phi), std::cos(phi), 0.); }
 
+inline Vec_t CutTubePlanePoint(Precision radius, Precision phi, Precision originZ, const Vec_t &normal)
+{
+  Vec_t point = ConeTopologyPoint(radius, phi, 0.);
+  point.z()   = originZ - (normal.x() * point.x() + normal.y() * point.y()) / normal.z();
+  return point;
+}
+
 /**
  * @brief Return the effective ray direction for one manual edge case.
  *
@@ -141,8 +148,30 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   const Vec_t coneInterior     = ConeTopologyPoint(3.5, conePhiMid, 0.);
   const Vec_t lowerNormal(0., 0., -1.);
   const Vec_t upperNormal(0., 0., 1.);
-  const Vec_t phiStartNormal = ConePhiStartNormal(conePhiStart);
-  const Vec_t phiEndNormal   = ConePhiEndNormal(conePhiEnd);
+  const Vec_t phiStartNormal      = ConePhiStartNormal(conePhiStart);
+  const Vec_t phiEndNormal        = ConePhiEndNormal(conePhiEnd);
+  const Precision tubePhiStart    = vecgeom::kPi / 5.;
+  const Precision tubePhiEnd      = tubePhiStart + 0.01;
+  const Precision tubePhiMid      = 0.5 * (tubePhiStart + tubePhiEnd);
+  const Vec_t tubeInterior        = ConeTopologyPoint(7.5, tubePhiMid, 0.);
+  const Vec_t tubeOuterNormal     = ConeTopologyPoint(1., tubePhiMid, 0.);
+  const Vec_t tubePhiStartNormal  = ConePhiStartNormal(tubePhiStart);
+  const Vec_t tubePhiEndNormal    = ConePhiEndNormal(tubePhiEnd);
+  const Precision cutTubePhiStart = 0.;
+  const Precision cutTubePhiEnd   = 2. * vecgeom::kPi / 3.;
+  const Precision cutTubePhiMid   = vecgeom::kPi / 3.;
+  const Vec_t cutTubeBottomNormal(std::sin(3. * vecgeom::kPi / 4.) * std::cos(vecgeom::kPi / 3.),
+                                  std::sin(3. * vecgeom::kPi / 4.) * std::sin(vecgeom::kPi / 3.),
+                                  std::cos(3. * vecgeom::kPi / 4.));
+  const Vec_t cutTubeTopNormal(std::sin(vecgeom::kPi / 4.) * std::cos(2. * vecgeom::kPi / 3.),
+                               std::sin(vecgeom::kPi / 4.) * std::sin(2. * vecgeom::kPi / 3.),
+                               std::cos(vecgeom::kPi / 4.));
+  const Vec_t cutTubeInterior         = ConeTopologyPoint(4., cutTubePhiMid, 0.);
+  const Vec_t cutTubeOuterNormal      = ConeTopologyPoint(1., cutTubePhiMid, 0.);
+  const Vec_t cutTubePhiStartNormal   = ConePhiStartNormal(cutTubePhiStart);
+  const Vec_t cutTubePhiEndNormal     = ConePhiEndNormal(cutTubePhiEnd);
+  const Vec_t cutTubeInnerStartOrigin = ConeTopologyPoint(4., cutTubePhiStart, 0.) - cutTubePhiStartNormal;
+  const Vec_t cutTubeInnerEndOrigin   = ConeTopologyPoint(4., cutTubePhiEnd, 0.) - cutTubePhiEndNormal;
 
   static const std::vector<ManualEdgeCase> cases = {
       // Box
@@ -275,6 +304,109 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
       {"tube_fullphi_outside_hit_consistency_radial", "tube_fullphi", "hit_consistency", ShapeSampleCategory::kOutside,
        Vec_t(12., 0., 0.), Vec_t(0., 0., 0.), true, Vec_t(7.5, 0., 0.), 0.,
        "Outside -> inside propagated hit-consistency ray for the full-phi tube."},
+      // Tube DistanceToOut exit-normal contract. The narrow phi section
+      // covers all six boundary surfaces, all twelve pairwise edge classes,
+      // and all eight three-surface vertices.
+      MakeExitNormalCase("tube_exit_normal_lower_cap_surface", "tube_narrow_phi", "surface", "zmin", tubeInterior,
+                         ConeTopologyPoint(7.5, tubePhiMid, -20.), ExitNormalValidity::kRequired, {lowerNormal},
+                         "Exit through the interior of the lower annular cap."),
+      MakeExitNormalCase("tube_exit_normal_upper_cap_surface", "tube_narrow_phi", "surface", "zmax", tubeInterior,
+                         ConeTopologyPoint(7.5, tubePhiMid, 20.), ExitNormalValidity::kRequired, {upperNormal},
+                         "Exit through the interior of the upper annular cap."),
+      MakeExitNormalCase("tube_exit_normal_outer_surface", "tube_narrow_phi", "surface", "outer", tubeInterior,
+                         ConeTopologyPoint(10., tubePhiMid, 0.), ExitNormalValidity::kRequired, {tubeOuterNormal},
+                         "Exit through the smooth outer cylindrical surface."),
+      MakeExitNormalCase("tube_exit_normal_inner_surface", "tube_narrow_phi", "surface", "inner", tubeInterior,
+                         ConeTopologyPoint(5., tubePhiMid, 0.), ExitNormalValidity::kForbidden, {},
+                         "Exit through the non-supporting inner cylindrical surface."),
+      MakeExitNormalCase("tube_exit_normal_start_phi_surface", "tube_narrow_phi", "surface", "phi_start", tubeInterior,
+                         ConeTopologyPoint(7.5, tubePhiStart, 0.), ExitNormalValidity::kRequired, {tubePhiStartNormal},
+                         "Exit through the supporting start-phi plane."),
+      MakeExitNormalCase("tube_exit_normal_end_phi_surface", "tube_narrow_phi", "surface", "phi_end", tubeInterior,
+                         ConeTopologyPoint(7.5, tubePhiEnd, 0.), ExitNormalValidity::kRequired, {tubePhiEndNormal},
+                         "Exit through the supporting end-phi plane."),
+
+      MakeExitNormalCase("tube_exit_normal_lower_outer_edge", "tube_narrow_phi", "edge", "zmin+outer", tubeInterior,
+                         ConeTopologyPoint(10., tubePhiMid, -20.), ExitNormalValidity::kRequired,
+                         {lowerNormal, tubeOuterNormal}, "Exit on the lower-cap/outer-cylinder edge."),
+      MakeExitNormalCase("tube_exit_normal_upper_outer_edge", "tube_narrow_phi", "edge", "zmax+outer", tubeInterior,
+                         ConeTopologyPoint(10., tubePhiMid, 20.), ExitNormalValidity::kRequired,
+                         {upperNormal, tubeOuterNormal}, "Exit on the upper-cap/outer-cylinder edge."),
+      MakeExitNormalCase("tube_exit_normal_lower_inner_edge", "tube_narrow_phi", "edge", "zmin+inner", tubeInterior,
+                         ConeTopologyPoint(5., tubePhiMid, -20.), ExitNormalValidity::kOptional, {lowerNormal},
+                         "Exit on the lower-cap/inner-cylinder edge."),
+      MakeExitNormalCase("tube_exit_normal_upper_inner_edge", "tube_narrow_phi", "edge", "zmax+inner", tubeInterior,
+                         ConeTopologyPoint(5., tubePhiMid, 20.), ExitNormalValidity::kOptional, {upperNormal},
+                         "Exit on the upper-cap/inner-cylinder edge."),
+      MakeExitNormalCase("tube_exit_normal_lower_start_phi_edge", "tube_narrow_phi", "edge", "zmin+phi_start",
+                         tubeInterior, ConeTopologyPoint(7.5, tubePhiStart, -20.), ExitNormalValidity::kRequired,
+                         {lowerNormal, tubePhiStartNormal}, "Exit on the lower-cap/start-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_lower_end_phi_edge", "tube_narrow_phi", "edge", "zmin+phi_end", tubeInterior,
+                         ConeTopologyPoint(7.5, tubePhiEnd, -20.), ExitNormalValidity::kRequired,
+                         {lowerNormal, tubePhiEndNormal}, "Exit on the lower-cap/end-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_upper_start_phi_edge", "tube_narrow_phi", "edge", "zmax+phi_start",
+                         tubeInterior, ConeTopologyPoint(7.5, tubePhiStart, 20.), ExitNormalValidity::kRequired,
+                         {upperNormal, tubePhiStartNormal}, "Exit on the upper-cap/start-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_upper_end_phi_edge", "tube_narrow_phi", "edge", "zmax+phi_end", tubeInterior,
+                         ConeTopologyPoint(7.5, tubePhiEnd, 20.), ExitNormalValidity::kRequired,
+                         {upperNormal, tubePhiEndNormal}, "Exit on the upper-cap/end-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_outer_start_phi_edge", "tube_narrow_phi", "edge", "outer+phi_start",
+                         tubeInterior, ConeTopologyPoint(10., tubePhiStart, 0.), ExitNormalValidity::kRequired,
+                         {ConeTopologyPoint(1., tubePhiStart, 0.), tubePhiStartNormal},
+                         "Exit on the outer-cylinder/start-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_outer_end_phi_edge", "tube_narrow_phi", "edge", "outer+phi_end",
+                         tubeInterior, ConeTopologyPoint(10., tubePhiEnd, 0.), ExitNormalValidity::kRequired,
+                         {ConeTopologyPoint(1., tubePhiEnd, 0.), tubePhiEndNormal},
+                         "Exit on the outer-cylinder/end-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_inner_start_phi_edge", "tube_narrow_phi", "edge", "inner+phi_start",
+                         tubeInterior, ConeTopologyPoint(5., tubePhiStart, 0.), ExitNormalValidity::kOptional,
+                         {tubePhiStartNormal}, "Exit on the inner-cylinder/start-phi edge."),
+      MakeExitNormalCase("tube_exit_normal_inner_end_phi_edge", "tube_narrow_phi", "edge", "inner+phi_end",
+                         tubeInterior, ConeTopologyPoint(5., tubePhiEnd, 0.), ExitNormalValidity::kOptional,
+                         {tubePhiEndNormal}, "Exit on the inner-cylinder/end-phi edge."),
+
+      MakeExitNormalCase("tube_exit_normal_lower_outer_start_vertex", "tube_narrow_phi", "vertex",
+                         "zmin+outer+phi_start", tubeInterior, ConeTopologyPoint(10., tubePhiStart, -20.),
+                         ExitNormalValidity::kRequired,
+                         {lowerNormal, ConeTopologyPoint(1., tubePhiStart, 0.), tubePhiStartNormal},
+                         "Exit on the lower/outer/start-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_lower_outer_end_vertex", "tube_narrow_phi", "vertex", "zmin+outer+phi_end",
+                         tubeInterior, ConeTopologyPoint(10., tubePhiEnd, -20.), ExitNormalValidity::kRequired,
+                         {lowerNormal, ConeTopologyPoint(1., tubePhiEnd, 0.), tubePhiEndNormal},
+                         "Exit on the lower/outer/end-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_upper_outer_start_vertex", "tube_narrow_phi", "vertex",
+                         "zmax+outer+phi_start", tubeInterior, ConeTopologyPoint(10., tubePhiStart, 20.),
+                         ExitNormalValidity::kRequired,
+                         {upperNormal, ConeTopologyPoint(1., tubePhiStart, 0.), tubePhiStartNormal},
+                         "Exit on the upper/outer/start-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_upper_outer_end_vertex", "tube_narrow_phi", "vertex", "zmax+outer+phi_end",
+                         tubeInterior, ConeTopologyPoint(10., tubePhiEnd, 20.), ExitNormalValidity::kRequired,
+                         {upperNormal, ConeTopologyPoint(1., tubePhiEnd, 0.), tubePhiEndNormal},
+                         "Exit on the upper/outer/end-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_lower_inner_start_vertex", "tube_narrow_phi", "vertex",
+                         "zmin+inner+phi_start", tubeInterior, ConeTopologyPoint(5., tubePhiStart, -20.),
+                         ExitNormalValidity::kOptional, {lowerNormal, tubePhiStartNormal},
+                         "Exit on the lower/inner/start-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_lower_inner_end_vertex", "tube_narrow_phi", "vertex", "zmin+inner+phi_end",
+                         tubeInterior, ConeTopologyPoint(5., tubePhiEnd, -20.), ExitNormalValidity::kOptional,
+                         {lowerNormal, tubePhiEndNormal}, "Exit on the lower/inner/end-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_upper_inner_start_vertex", "tube_narrow_phi", "vertex",
+                         "zmax+inner+phi_start", tubeInterior, ConeTopologyPoint(5., tubePhiStart, 20.),
+                         ExitNormalValidity::kOptional, {upperNormal, tubePhiStartNormal},
+                         "Exit on the upper/inner/start-phi vertex."),
+      MakeExitNormalCase("tube_exit_normal_upper_inner_end_vertex", "tube_narrow_phi", "vertex", "zmax+inner+phi_end",
+                         tubeInterior, ConeTopologyPoint(5., tubePhiEnd, 20.), ExitNormalValidity::kOptional,
+                         {upperNormal, tubePhiEndNormal}, "Exit on the upper/inner/end-phi vertex."),
+
+      MakeExitNormalCase("tube_exit_normal_wide_start_phi_surface", "tube_section", "surface", "phi_start",
+                         ConeTopologyPoint(4., vecgeom::kPi / 7. + 0.2, 0.),
+                         ConeTopologyPoint(4., vecgeom::kPi / 7., 0.), ExitNormalValidity::kForbidden, {},
+                         "A wide phi section has no supporting plane at its start-phi boundary."),
+      MakeExitNormalCase("tube_exit_normal_wide_end_phi_surface", "tube_section", "surface", "phi_end",
+                         ConeTopologyPoint(4., vecgeom::kPi / 7. + 1.5 * vecgeom::kPi - 0.2, 0.),
+                         ConeTopologyPoint(4., vecgeom::kPi / 7. + 1.5 * vecgeom::kPi, 0.),
+                         ExitNormalValidity::kForbidden, {},
+                         "A wide phi section has no supporting plane at its end-phi boundary."),
       // Orb
       {"orb_surface_grazing_positive_x", "orb", "surface_exit", ShapeSampleCategory::kSurface, Vec_t(8., 0., 0.),
        Vec_t(0., 1., 0.), false, Vec_t(0., 0., 0.), 0., "Smooth +X surface grazing exit ray on the orb."},
@@ -575,6 +707,116 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Smooth cut-plane surface replay whose grazing direction previously drove the embedded infinite-z tube path "
        "through invalid z-plane arithmetic."},
 
+      // CutTube DistanceToOut exit-normal contract. The section covers all
+      // six surfaces, all twelve pairwise edge classes, and all eight
+      // three-surface vertices.
+      MakeExitNormalCase("cuttube_exit_normal_bottom_surface", "cuttube_section_inner", "surface", "bottom",
+                         cutTubeInterior, CutTubePlanePoint(4., cutTubePhiMid, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kRequired, {cutTubeBottomNormal},
+                         "Exit through the interior of the lower cut plane."),
+      MakeExitNormalCase("cuttube_exit_normal_top_surface", "cuttube_section_inner", "surface", "top", cutTubeInterior,
+                         CutTubePlanePoint(4., cutTubePhiMid, 10., cutTubeTopNormal), ExitNormalValidity::kRequired,
+                         {cutTubeTopNormal}, "Exit through the interior of the upper cut plane."),
+      MakeExitNormalCase("cuttube_exit_normal_outer_surface", "cuttube_section_inner", "surface", "outer",
+                         cutTubeInterior, ConeTopologyPoint(5., cutTubePhiMid, 0.), ExitNormalValidity::kRequired,
+                         {cutTubeOuterNormal}, "Exit through the smooth outer cylindrical surface."),
+      MakeExitNormalCase("cuttube_exit_normal_inner_surface", "cuttube_section_inner", "surface", "inner",
+                         cutTubeInterior, ConeTopologyPoint(3., cutTubePhiMid, 0.), ExitNormalValidity::kForbidden, {},
+                         "Exit through the non-supporting inner cylindrical surface."),
+      MakeExitNormalCase("cuttube_exit_normal_start_phi_surface", "cuttube_section_inner", "surface", "phi_start",
+                         cutTubeInterior, ConeTopologyPoint(4., cutTubePhiStart, 0.), ExitNormalValidity::kRequired,
+                         {cutTubePhiStartNormal}, "Exit through the supporting start-phi plane."),
+      MakeExitNormalCase("cuttube_exit_normal_end_phi_surface", "cuttube_section_inner", "surface", "phi_end",
+                         cutTubeInterior, ConeTopologyPoint(4., cutTubePhiEnd, 0.), ExitNormalValidity::kRequired,
+                         {cutTubePhiEndNormal}, "Exit through the supporting end-phi plane."),
+
+      MakeExitNormalCase("cuttube_exit_normal_bottom_outer_edge", "cuttube_section_inner", "edge", "bottom+outer",
+                         cutTubeInterior, CutTubePlanePoint(5., cutTubePhiMid, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kRequired, {cutTubeBottomNormal, cutTubeOuterNormal},
+                         "Exit on the lower-cut/outer-cylinder edge."),
+      MakeExitNormalCase("cuttube_exit_normal_top_outer_edge", "cuttube_section_inner", "edge", "top+outer",
+                         cutTubeInterior, CutTubePlanePoint(5., cutTubePhiMid, 10., cutTubeTopNormal),
+                         ExitNormalValidity::kRequired, {cutTubeTopNormal, cutTubeOuterNormal},
+                         "Exit on the upper-cut/outer-cylinder edge."),
+      MakeExitNormalCase("cuttube_exit_normal_bottom_inner_edge", "cuttube_section_inner", "edge", "bottom+inner",
+                         cutTubeInterior, CutTubePlanePoint(3., cutTubePhiMid, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kOptional, {cutTubeBottomNormal},
+                         "Exit on the lower-cut/inner-cylinder edge."),
+      MakeExitNormalCase("cuttube_exit_normal_top_inner_edge", "cuttube_section_inner", "edge", "top+inner",
+                         cutTubeInterior, CutTubePlanePoint(3., cutTubePhiMid, 10., cutTubeTopNormal),
+                         ExitNormalValidity::kOptional, {cutTubeTopNormal},
+                         "Exit on the upper-cut/inner-cylinder edge."),
+      MakeExitNormalCase("cuttube_exit_normal_bottom_start_phi_edge", "cuttube_section_inner", "edge",
+                         "bottom+phi_start", cutTubeInterior,
+                         CutTubePlanePoint(4., cutTubePhiStart, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kRequired, {cutTubeBottomNormal, cutTubePhiStartNormal},
+                         "Exit on the lower-cut/start-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_bottom_end_phi_edge", "cuttube_section_inner", "edge", "bottom+phi_end",
+                         cutTubeInterior, CutTubePlanePoint(4., cutTubePhiEnd, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kRequired, {cutTubeBottomNormal, cutTubePhiEndNormal},
+                         "Exit on the lower-cut/end-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_top_start_phi_edge", "cuttube_section_inner", "edge", "top+phi_start",
+                         cutTubeInterior, CutTubePlanePoint(4., cutTubePhiStart, 10., cutTubeTopNormal),
+                         ExitNormalValidity::kRequired, {cutTubeTopNormal, cutTubePhiStartNormal},
+                         "Exit on the upper-cut/start-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_top_end_phi_edge", "cuttube_section_inner", "edge", "top+phi_end",
+                         cutTubeInterior, CutTubePlanePoint(4., cutTubePhiEnd, 10., cutTubeTopNormal),
+                         ExitNormalValidity::kRequired, {cutTubeTopNormal, cutTubePhiEndNormal},
+                         "Exit on the upper-cut/end-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_outer_start_phi_edge", "cuttube_section_inner", "edge", "outer+phi_start",
+                         cutTubeInterior, ConeTopologyPoint(5., cutTubePhiStart, 0.), ExitNormalValidity::kRequired,
+                         {ConeTopologyPoint(1., cutTubePhiStart, 0.), cutTubePhiStartNormal},
+                         "Exit on the outer-cylinder/start-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_outer_end_phi_edge", "cuttube_section_inner", "edge", "outer+phi_end",
+                         cutTubeInterior, ConeTopologyPoint(5., cutTubePhiEnd, 0.), ExitNormalValidity::kRequired,
+                         {ConeTopologyPoint(1., cutTubePhiEnd, 0.), cutTubePhiEndNormal},
+                         "Exit on the outer-cylinder/end-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_inner_start_phi_edge", "cuttube_section_inner", "edge", "inner+phi_start",
+                         cutTubeInnerStartOrigin, ConeTopologyPoint(3., cutTubePhiStart, 0.),
+                         ExitNormalValidity::kOptional, {cutTubePhiStartNormal},
+                         "Exit on the inner-cylinder/start-phi edge."),
+      MakeExitNormalCase("cuttube_exit_normal_inner_end_phi_edge", "cuttube_section_inner", "edge", "inner+phi_end",
+                         cutTubeInnerEndOrigin, ConeTopologyPoint(3., cutTubePhiEnd, 0.), ExitNormalValidity::kOptional,
+                         {cutTubePhiEndNormal}, "Exit on the inner-cylinder/end-phi edge."),
+
+      MakeExitNormalCase("cuttube_exit_normal_bottom_outer_start_vertex", "cuttube_section_inner", "vertex",
+                         "bottom+outer+phi_start", cutTubeInterior,
+                         CutTubePlanePoint(5., cutTubePhiStart, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kRequired,
+                         {cutTubeBottomNormal, ConeTopologyPoint(1., cutTubePhiStart, 0.), cutTubePhiStartNormal},
+                         "Exit on the lower-cut/outer/start-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_bottom_outer_end_vertex", "cuttube_section_inner", "vertex",
+                         "bottom+outer+phi_end", cutTubeInterior,
+                         CutTubePlanePoint(5., cutTubePhiEnd, -10., cutTubeBottomNormal), ExitNormalValidity::kRequired,
+                         {cutTubeBottomNormal, ConeTopologyPoint(1., cutTubePhiEnd, 0.), cutTubePhiEndNormal},
+                         "Exit on the lower-cut/outer/end-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_top_outer_start_vertex", "cuttube_section_inner", "vertex",
+                         "top+outer+phi_start", cutTubeInterior,
+                         CutTubePlanePoint(5., cutTubePhiStart, 10., cutTubeTopNormal), ExitNormalValidity::kRequired,
+                         {cutTubeTopNormal, ConeTopologyPoint(1., cutTubePhiStart, 0.), cutTubePhiStartNormal},
+                         "Exit on the upper-cut/outer/start-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_top_outer_end_vertex", "cuttube_section_inner", "vertex",
+                         "top+outer+phi_end", cutTubeInterior,
+                         CutTubePlanePoint(5., cutTubePhiEnd, 10., cutTubeTopNormal), ExitNormalValidity::kRequired,
+                         {cutTubeTopNormal, ConeTopologyPoint(1., cutTubePhiEnd, 0.), cutTubePhiEndNormal},
+                         "Exit on the upper-cut/outer/end-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_bottom_inner_start_vertex", "cuttube_section_inner", "vertex",
+                         "bottom+inner+phi_start", cutTubeInnerStartOrigin,
+                         CutTubePlanePoint(3., cutTubePhiStart, -10., cutTubeBottomNormal),
+                         ExitNormalValidity::kOptional, {cutTubeBottomNormal, cutTubePhiStartNormal},
+                         "Exit on the lower-cut/inner/start-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_bottom_inner_end_vertex", "cuttube_section_inner", "vertex",
+                         "bottom+inner+phi_end", cutTubeInnerEndOrigin,
+                         CutTubePlanePoint(3., cutTubePhiEnd, -10., cutTubeBottomNormal), ExitNormalValidity::kOptional,
+                         {cutTubeBottomNormal, cutTubePhiEndNormal}, "Exit on the lower-cut/inner/end-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_top_inner_start_vertex", "cuttube_section_inner", "vertex",
+                         "top+inner+phi_start", cutTubeInnerStartOrigin,
+                         CutTubePlanePoint(3., cutTubePhiStart, 10., cutTubeTopNormal), ExitNormalValidity::kOptional,
+                         {cutTubeTopNormal, cutTubePhiStartNormal}, "Exit on the upper-cut/inner/start-phi vertex."),
+      MakeExitNormalCase("cuttube_exit_normal_top_inner_end_vertex", "cuttube_section_inner", "vertex",
+                         "top+inner+phi_end", cutTubeInnerEndOrigin,
+                         CutTubePlanePoint(3., cutTubePhiEnd, 10., cutTubeTopNormal), ExitNormalValidity::kOptional,
+                         {cutTubeTopNormal, cutTubePhiEndNormal}, "Exit on the upper-cut/inner/end-phi vertex."),
       // Cone DistanceToOut exit-normal contract. These rays explicitly cover
       // all six boundary surfaces, every pairwise edge class, and all eight
       // three-surface vertices of a hollow phi-section cone.
