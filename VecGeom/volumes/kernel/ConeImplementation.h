@@ -101,20 +101,16 @@ struct ConeImplementation {
       SetConicalExitHit<Real_v, false>(cone, point, direction, distance, hit_info);
       break;
     case ExitSurface::kPhiStart:
-      SetPhiExitHit<Real_v, true>(cone, hit_info);
+      if constexpr (ConeTypes::NeedsPhiTreatment<coneTypeT>::value != ConeTypes::kNo)
+        SetPhiExitHit<Real_v, true>(cone, hit_info);
       break;
     case ExitSurface::kPhiEnd:
-      SetPhiExitHit<Real_v, false>(cone, hit_info);
+      if constexpr (ConeTypes::NeedsPhiTreatment<coneTypeT>::value != ConeTypes::kNo)
+        SetPhiExitHit<Real_v, false>(cone, hit_info);
       break;
     case ExitSurface::kNone:
       break;
     }
-  }
-
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsFiniteHitDistance(Real_v const &distance)
-  {
-    return distance >= Real_v(0.) && distance < Real_v(kInfLength);
   }
 
   /* Check whether a point already known to lie on a z plane is also on the matching ring edge. */
@@ -632,22 +628,36 @@ struct ConeImplementation {
     }
     if (distance < zero && Abs(distance) < kTolerance) distance = zero;
     if constexpr (RecordHitInfo) {
-      if (IsFiniteHitDistance(distance)) SetExitHit(cone, point, direction, distance, hitSurface, hit_info);
+      if (hitSurface != ExitSurface::kNone) SetExitHit(cone, point, direction, distance, hitSurface, hit_info);
     }
     if constexpr (RecordZHit) {
-      if (IsFiniteHitDistance(distance) && !hitZSurface)
-        hitZSurface = IsIncidentOnZSurface(cone, point + distance * direction);
+      if (!hitZSurface) hitZSurface = IsIncidentOnZSurface(cone, point + distance * direction);
     }
     return hitZSurface;
   }
 
+  /**
+   * @brief Compute the exit distance and optionally return a supporting normal.
+   * @param cone Cone geometry.
+   * @param point Starting point in the cone frame.
+   * @param direction Normalized query direction.
+   * @param stepMax Caller-provided limit; unused by the exit kernel.
+   * @param[out] distance Exit distance, or `-1` for a rejected outside point.
+   * @param[out] hit_info Optional supporting-plane flag and caller-owned normal storage.
+   * @details The selected boundary qualifies the output, including tolerated
+   * surface starts. Non-supporting exits leave normal storage untouched.
+   */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &cone,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hit_info = nullptr)
   {
-    DistanceToOutImpl<Real_v, false, false>(cone, point, direction, stepMax, distance, nullptr);
+    if (hit_info)
+      DistanceToOutImpl<Real_v, true, false>(cone, point, direction, stepMax, distance, hit_info);
+    else
+      DistanceToOutImpl<Real_v, false, false>(cone, point, direction, stepMax, distance, nullptr);
   }
 
   /**
@@ -659,7 +669,7 @@ struct ConeImplementation {
    * @param direction Normalized query direction in the cone frame.
    * @param stepMax Caller-provided distance limit.
    * @param distance Output exit distance.
-   * @return True when the finite exit is incident on either cone z cap.
+   * @return True when the selected exit is incident on either cone z cap.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool DistanceToOutWithZHit(UnplacedStruct_t const &cone,
@@ -669,19 +679,6 @@ struct ConeImplementation {
                                                                                  Real_v &distance)
   {
     return DistanceToOutImpl<Real_v, false, true>(cone, point, direction, stepMax, distance, nullptr);
-  }
-
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &cone,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance,
-                                                                         SurfaceHitView<Real_v> *hit_info)
-  {
-    if (hit_info)
-      DistanceToOutImpl<Real_v, true, false>(cone, point, direction, stepMax, distance, hit_info);
-    else
-      DistanceToOutImpl<Real_v, false, false>(cone, point, direction, stepMax, distance, nullptr);
   }
 
   template <typename Real_v>

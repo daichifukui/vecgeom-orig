@@ -7,6 +7,7 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/shapetypes/TubeTypes.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TubeStruct.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
 #include <cstdio>
@@ -355,6 +356,83 @@ template <typename tubeTypeT>
 struct TubeImplementation {
 
   using UnplacedStruct_t = ::vecgeom::TubeStruct<Precision>;
+
+  /// Boundary selected by the existing DistanceToOut minimization.
+  enum class ExitSurface : unsigned char { kNone, kZMin, kZMax, kInner, kOuter, kPhiStart, kPhiEnd };
+
+  /// Report a supporting upper or lower z-cap hit.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetZExitHit(SurfaceHitView<Real_v> *hit_info, bool upper)
+  {
+    hit_info->SetLeftBehind(true);
+    if (hit_info->WantsNormal()) {
+      Real_v const sign = upper ? Real_v(1.) : Real_v(-1.);
+      hit_info->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), sign));
+    }
+  }
+
+  /// Report a radial hit. Inner-cylinder exits do not define a supporting plane.
+  template <typename Real_v, bool ForInnerSurface>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetRadialExitHit(UnplacedStruct_t const &tube,
+                                                                            Vector3D<Real_v> const &point,
+                                                                            Vector3D<Real_v> const &direction,
+                                                                            Real_v const &distance,
+                                                                            SurfaceHitView<Real_v> *hit_info)
+  {
+    hit_info->SetLeftBehind(!ForInnerSurface);
+    if constexpr (!ForInnerSurface) {
+      if (hit_info->WantsNormal()) {
+        Vector3D<Real_v> const hit = point + distance * direction;
+        Real_v const invRmax       = Real_v(1.) / tube.fRmax;
+        hit_info->SetNormal(Vector3D<Real_v>(hit.x() * invRmax, hit.y() * invRmax, Real_v(0.)));
+      }
+    }
+  }
+
+  /// Report a phi-plane hit, which is supporting only for sectors no wider than pi.
+  template <typename Real_v, bool StartSurface>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetPhiExitHit(UnplacedStruct_t const &tube,
+                                                                         SurfaceHitView<Real_v> *hit_info)
+  {
+    bool const leftBehind = tube.fDphi <= kPi;
+    hit_info->SetLeftBehind(leftBehind);
+    if (leftBehind && hit_info->WantsNormal()) {
+      Vector3D<Precision> const normal = StartSurface ? tube.fPhiWedge.GetNormal1() : tube.fPhiWedge.GetNormal2();
+      hit_info->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
+    }
+  }
+
+  /// Convert the recorded winning boundary into the optional exit-hit outputs.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &tube,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v const &distance, ExitSurface surface,
+                                                                      SurfaceHitView<Real_v> *hit_info)
+  {
+    switch (surface) {
+    case ExitSurface::kZMin:
+      SetZExitHit(hit_info, false);
+      break;
+    case ExitSurface::kZMax:
+      SetZExitHit(hit_info, true);
+      break;
+    case ExitSurface::kInner:
+      SetRadialExitHit<Real_v, true>(tube, point, direction, distance, hit_info);
+      break;
+    case ExitSurface::kOuter:
+      SetRadialExitHit<Real_v, false>(tube, point, direction, distance, hit_info);
+      break;
+    case ExitSurface::kPhiStart:
+      SetPhiExitHit<Real_v, true>(tube, hit_info);
+      break;
+    case ExitSurface::kPhiEnd:
+      SetPhiExitHit<Real_v, false>(tube, hit_info);
+      break;
+    case ExitSurface::kNone:
+      break;
+    }
+  }
   using UnplacedVolume_t = SUnplacedTube<tubeTypeT>;
   using PlacedShape_t    = SPlacedTube<UnplacedVolume_t>;
 
@@ -698,30 +776,38 @@ struct TubeImplementation {
   } // end of DistanceToIn()
 
   /**
-   * @brief Compute the exit distance from a point inside the tube.
+   * @brief Implement the exit-distance query with optional winning-surface recording.
    * @details The method rejects points already outside, then evaluates the
    * candidate exits through z planes, cylindrical surfaces, and optional phi
    * planes and keeps the smallest valid distance according to the tube surface
    * conventions.
+   * @tparam RecordHitInfo Whether to retain and report the winning boundary.
    * @param tube Tube geometry to intersect.
    * @param point Starting point of the trajectory.
    * @param dir Direction of the trajectory.
    * @param stepMax Maximum step requested by the caller.
    * @param[out] distance Computed distance to the first valid exit, or `-1`
    * when the point is not inside the tube.
+   * @param hit_info Optional exit-normal output.
+   * @param hit_surface Optional winning-boundary output for composed solids that
+   * defer normal construction until the tube candidate wins.
    * @return None. The result is written to @p distance.
    */
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tube,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &dir,
-                                                                         Real_v const &stepMax, Real_v &distance)
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+      UnplacedStruct_t const &tube, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v const &stepMax,
+      Real_v &distance, SurfaceHitView<Real_v> *hit_info, ExitSurface *hit_surface = nullptr)
   {
     (void)stepMax;
     using namespace ::vecgeom::TubeTypes;
     using namespace TubeUtilities;
 
-    distance = Real_v(-1.);
+    if constexpr (RecordHitInfo) {
+      if (hit_info) hit_info->Clear();
+      if (hit_surface) *hit_surface = ExitSurface::kNone;
+    }
+    [[maybe_unused]] ExitSurface hitSurface = ExitSurface::kNone;
+    distance                                = Real_v(-1.);
 
     //=== First we check all dimensions of the tube, whether points are outside
     //--> return -1
@@ -757,7 +843,10 @@ struct TubeImplementation {
 
     Real_v invdirz = Real_v(1.) / NonZero(dir.z());
     distz          = (dir.z() < 0) ? (-tube.fZ - point.z()) * invdirz : (tube.fZ - point.z()) * invdirz;
-    if (Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) distance = distz;
+    if (Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) {
+      distance = distz;
+      if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
+    }
 
     /*
      * Find the intersection of the trajectories with the two circles.
@@ -783,14 +872,23 @@ struct TubeImplementation {
       if (isOnInnerSurface) {
         const Real_v nsq                       = Real_v(1.) - dir.z() * dir.z();
         const Real_v radialProjectionTolerance = Real_v(0.5) * kToleranceDist<Real_v> * nsq;
-        if (rdotn < -radialProjectionTolerance) distance = Real_v(0.);
+        if (rdotn < -radialProjectionTolerance) {
+          if constexpr (RecordHitInfo) {
+            // Keep an equal zero-distance cap hit selected earlier.
+            if (distance > Real_v(0.)) hitSurface = ExitSurface::kInner;
+          }
+          distance = Real_v(0.);
+        }
       } else {
         Real_v dist_rmin = kInfLength;
         bool ok_rmin     = false;
         crmin *= invnsq;
         CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(b, crmin, tube, point, dir,
                                                                                         dist_rmin, ok_rmin);
-        if (ok_rmin && dist_rmin < distance) distance = dist_rmin;
+        if (ok_rmin && dist_rmin < distance) {
+          distance = dist_rmin;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kInner;
+        }
       }
     }
 
@@ -809,6 +907,10 @@ struct TubeImplementation {
         exitsOuterSurfaceImmediately = rdotn >= -Real_v(0.5) * kToleranceDist<Real_v> * nsq;
       }
       if (exitsOuterSurfaceImmediately) {
+        if constexpr (RecordHitInfo) {
+          // Keep an equal zero-distance cap hit selected earlier.
+          if (distance > Real_v(0.)) hitSurface = ExitSurface::kOuter;
+        }
         distance = Real_v(0.);
       } else {
         Real_v dist_rmax = kInfLength;
@@ -816,7 +918,10 @@ struct TubeImplementation {
         crmax *= invnsq;
         CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, false>(b, crmax, tube, point, dir,
                                                                                        dist_rmax, ok_rmax);
-        if (ok_rmax && dist_rmax < distance) distance = dist_rmax;
+        if (ok_rmax && dist_rmax < distance) {
+          distance = dist_rmax;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kOuter;
+        }
       }
     }
 
@@ -842,32 +947,76 @@ struct TubeImplementation {
         Precision normal1Y = w.GetNormal1().y();
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(
             tube.fAlongPhi1x, tube.fAlongPhi1y, normal1X, normal1Y, tube, point, dir, dist_phi, ok_phi);
-        if (ok_phi && dist_phi < distance) distance = dist_phi;
+        if (ok_phi && dist_phi < distance) {
+          distance = dist_phi;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiStart;
+        }
 
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
             ok_phi);
-        if (ok_phi && dist_phi < distance) distance = dist_phi;
+        if (ok_phi && dist_phi < distance) {
+          distance = dist_phi;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
+        }
       } else if (SectorType<tubeTypeT>::value == kOnePi) {
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
             ok_phi);
-        if (ok_phi && dist_phi < distance) distance = dist_phi;
+        if (ok_phi && dist_phi < distance) {
+          distance = dist_phi;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
+        }
       } else {
         // angle bigger than pi or unknown
         // need to check that point falls on positive direction of phi-vectors
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, false>(
             tube.fAlongPhi1x, tube.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), tube, point, dir, dist_phi,
             ok_phi);
-        if (ok_phi && dist_phi < distance) distance = dist_phi;
+        if (ok_phi && dist_phi < distance) {
+          distance = dist_phi;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiStart;
+        }
 
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, false>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
             ok_phi);
-        if (ok_phi && dist_phi < distance) distance = dist_phi;
+        if (ok_phi && dist_phi < distance) {
+          distance = dist_phi;
+          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
+        }
       }
     }
+    if constexpr (RecordHitInfo) {
+      if (hit_surface) *hit_surface = hitSurface;
+      if (hit_info && hitSurface != ExitSurface::kNone) SetExitHit(tube, point, dir, distance, hitSurface, hit_info);
+    }
     return;
+  }
+
+  /**
+   * @brief Compute the exit distance and optionally return a supporting normal.
+   * @param tube Tube geometry.
+   * @param point Starting point in the tube frame.
+   * @param dir Normalized query direction.
+   * @param stepMax Caller-provided limit; unused by this kernel.
+   * @param[out] distance Exit distance, or `-1` for a rejected outside point.
+   * @param[out] hit_info Optional supporting-plane flag and caller-owned normal storage.
+   * @details Null output omits winning-boundary bookkeeping. Inner-cylinder
+   * exits and phi exits from sectors wider than pi leave the flag false and
+   * normal storage untouched. Tolerated negative exits can have a valid normal.
+   */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tube,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &dir,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hit_info = nullptr)
+  {
+    if (hit_info)
+      DistanceToOutImpl<Real_v, true>(tube, point, dir, stepMax, distance, hit_info);
+    else
+      DistanceToOutImpl<Real_v, false>(tube, point, dir, stepMax, distance, nullptr);
   }
 
   /**

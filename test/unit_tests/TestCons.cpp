@@ -304,6 +304,22 @@ bool TestCons()
     VECGEOM_ASSERT(hit_info.fLeftBehind);
     VECGEOM_ASSERT(!OutRange(normal.Normalized(), Vec_t(0, 0, -1)));
 
+    const Vec_t surfaceBandPoint(75., 0., 50. + kTolerance);
+    VECGEOM_ASSERT(c1.Inside(surfaceBandPoint) == vecgeom::EInside::kSurface);
+    normal = Vec_t(1., 2., 3.);
+    dist   = c1.DistanceToOut(surfaceBandPoint, vz, kInfLength, &hit_info);
+    VECGEOM_ASSERT(Abs(dist) <= kConeTolerance);
+    VECGEOM_ASSERT(hit_info.fLeftBehind);
+    VECGEOM_ASSERT(!OutRange(normal, Vec_t(0., 0., 1.)));
+
+    const Vec_t outsidePoint(75., 0., 50. + 2. * kConeTolerance);
+    VECGEOM_ASSERT(c1.Inside(outsidePoint) == vecgeom::EInside::kOutside);
+    normal = Vec_t(1., 2., 3.);
+    dist   = c1.DistanceToOut(outsidePoint, vz, kInfLength, &hit_info);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(dist, -1.));
+    VECGEOM_ASSERT(!hit_info.fLeftBehind);
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(1., 2., 3.)));
+
     hit_info.fNormal = nullptr;
     dist             = c1.DistanceToOut(Vec_t(75, 0, 0), vz, kInfLength, &hit_info);
     VECGEOM_ASSERT(ApproxEqual<Precision>(dist, 50.));

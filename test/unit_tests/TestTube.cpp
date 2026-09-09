@@ -225,6 +225,27 @@ bool TestTubs()
   Dist = t1.DistanceToOut(ponlowcircle, vz);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 100));
 
+  // A tolerated surface start can produce a small negative exit distance and
+  // still has a valid supporting normal. A rejected outside start does not.
+  vecgeom::SurfaceHitView<Precision> hitInfo;
+  Vec_t surfaceBandPoint(0., 0., 50. + 0.25 * kCarTolerance);
+  VECGEOM_ASSERT(t1.Inside(surfaceBandPoint) == vecgeom::EInside::kSurface);
+  normal          = Vec_t(2., 3., 4.);
+  hitInfo.fNormal = &normal;
+  Dist            = t1.DistanceToOut(surfaceBandPoint, vz, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(Dist < 0. && Dist == 50. - surfaceBandPoint.z());
+  VECGEOM_ASSERT(hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(ApproxEqual(normal, vz));
+
+  Vec_t outsideBandPoint(0., 0., 50. + 1.5 * kCarTolerance);
+  VECGEOM_ASSERT(t1.Inside(outsideBandPoint) == vecgeom::EInside::kOutside);
+  normal          = Vec_t(2., 3., 4.);
+  hitInfo.fNormal = &normal;
+  Dist            = t1.DistanceToOut(outsideBandPoint, vz, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, -1.));
+  VECGEOM_ASSERT(!hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(normal == Vec_t(2., 3., 4.));
+
   Dist = t2.DistanceToOut(pzero, vxy);
   //  std::cout<<"Dist=t2.DistanceToOut(pzero,vxy) = "<<Dist<<std::endl;
 
