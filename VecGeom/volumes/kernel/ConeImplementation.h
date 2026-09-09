@@ -60,8 +60,10 @@ struct ConeImplementation {
     hit_info->SetLeftBehind(!ForInnerSurface);
     if (hit_info->WantsNormal()) {
       if constexpr (!ForInnerSurface) {
-        hit_info->SetNormal(
-            ConeUtilities::GetNormal<Real_v, ForInnerSurface>(cone, point + distance * direction).Normalized());
+        // The cached secant normalizes the conical slope; only rho needs a square root.
+        const Vector3D<Real_v> hit = point + distance * direction;
+        const Real_v invRhoSec     = cone.fInvSecRMax / NonZero(hit.Perp());
+        hit_info->SetNormal(Vector3D<Real_v>(hit.x() * invRhoSec, hit.y() * invRhoSec, cone.fZNormOuter));
       }
     }
   }
@@ -505,41 +507,35 @@ struct ConeImplementation {
       }
     }
 
-    bool isGoingUp       = direction.z() > zero;
-    bool isGoingDown     = direction.z() < zero;
-    bool onUpperZSurface = !onDegenerateClosingRing && point.z() > zero && Abs(distz) < kTolerance;
-    bool onLowerZSurface = !onDegenerateClosingRing && point.z() < zero && Abs(distz) < kTolerance;
-    bool leavingTopZ     = isGoingUp && onUpperZSurface;
-    bool leavingBottomZ  = isGoingDown && onLowerZSurface;
+    bool isGoingUp   = direction.z() > zero;
+    bool isGoingDown = direction.z() < zero;
     bool enteringThroughTopZEdge(false);
     bool enteringThroughBottomZEdge(false);
-    if (leavingTopZ) {
-      bool onOuterConeBoundary = Abs(SafeDistanceToConicalSurface<Real_v, false>(cone, point)) <= cone.fOuterTolerance;
-      enteringThroughTopZEdge =
-          onOuterConeBoundary && (direction.Dot(GetNormal<Real_v, false>(cone, point)) < -kHalfTolerance);
-      if (checkRminTreatment<coneTypeT>(cone)) {
-        bool onInnerConeBoundary = Abs(SafeDistanceToConicalSurface<Real_v, true>(cone, point)) <= cone.fInnerTolerance;
-        enteringThroughTopZEdge |=
-            onInnerConeBoundary && (direction.Dot(GetNormal<Real_v, true>(cone, point)) < -kHalfTolerance);
+    // Cap-edge entry is relevant only in the existing z-surface band. Both caps
+    // use the same conical-side test, so keep it off the ordinary interior path.
+    if (Abs(distz) < kTolerance && !onDegenerateClosingRing) {
+      const bool leavingTopZ    = isGoingUp && point.z() > zero;
+      const bool leavingBottomZ = isGoingDown && point.z() < zero;
+      if (leavingTopZ || leavingBottomZ) {
+        bool onOuterConeBoundary =
+            Abs(SafeDistanceToConicalSurface<Real_v, false>(cone, point)) <= cone.fOuterTolerance;
+        bool enteringThroughZEdge =
+            onOuterConeBoundary && (direction.Dot(GetNormal<Real_v, false>(cone, point)) < -kHalfTolerance);
+        if (checkRminTreatment<coneTypeT>(cone)) {
+          bool onInnerConeBoundary =
+              Abs(SafeDistanceToConicalSurface<Real_v, true>(cone, point)) <= cone.fInnerTolerance;
+          enteringThroughZEdge |=
+              onInnerConeBoundary && (direction.Dot(GetNormal<Real_v, true>(cone, point)) < -kHalfTolerance);
+        }
+        if (!enteringThroughZEdge) {
+          distance = distz;
+          if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
+          if constexpr (RecordZHit) hitZSurface = true;
+          return hitZSurface;
+        }
+        enteringThroughTopZEdge    = leavingTopZ;
+        enteringThroughBottomZEdge = leavingBottomZ;
       }
-    }
-    if (leavingBottomZ) {
-      bool onOuterConeBoundary = Abs(SafeDistanceToConicalSurface<Real_v, false>(cone, point)) <= cone.fOuterTolerance;
-      enteringThroughBottomZEdge =
-          onOuterConeBoundary && (direction.Dot(GetNormal<Real_v, false>(cone, point)) < -kHalfTolerance);
-      if (checkRminTreatment<coneTypeT>(cone)) {
-        bool onInnerConeBoundary = Abs(SafeDistanceToConicalSurface<Real_v, true>(cone, point)) <= cone.fInnerTolerance;
-        enteringThroughBottomZEdge |=
-            onInnerConeBoundary && (direction.Dot(GetNormal<Real_v, true>(cone, point)) < -kHalfTolerance);
-      }
-    }
-    bool enteringThroughZEdge       = enteringThroughTopZEdge || enteringThroughBottomZEdge;
-    bool isOnZPlaneAndMovingOutside = !enteringThroughZEdge && (leavingTopZ || leavingBottomZ);
-    if (isOnZPlaneAndMovingOutside) {
-      distance = distz;
-      if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
-      if constexpr (RecordZHit) hitZSurface = true;
-      return hitZSurface;
     }
 
     // Check the z-plane candidate first; it can terminate the query before the

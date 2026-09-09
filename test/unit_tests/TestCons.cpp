@@ -332,6 +332,35 @@ bool TestCons()
     VECGEOM_ASSERT(!OutRange(normal, Vec_t(1, 0, 0)));
   }
 
+  // Verify cached normal factors for increasing, decreasing and cylindrical
+  // outer walls, including exact surface starts at several azimuths and scales.
+  for (Precision scale : {Precision(.001), Precision(1.), Precision(1000.)}) {
+    for (Precision upperRadius : {Precision(1.), Precision(5.), Precision(20.)}) {
+      Cone_t normalCone("normal factors", 0., 5. * scale, 0., upperRadius * scale, 2. * scale, 0., kTwoPi);
+      const Precision slope  = (upperRadius - 5.) / 4.;
+      const Precision invSec = 1. / std::sqrt(1. + slope * slope);
+      for (Precision z : {Precision(-1.), Precision(0.), Precision(1.)}) {
+        const Precision radius = (.5 * (5. + upperRadius) + slope * z) * scale;
+        for (Precision phi : {Precision(0.), Precision(.7), Precision(2.3)}) {
+          const Vec_t direction(std::cos(phi), std::sin(phi), 0.);
+          const Vec_t expected(direction.x() * invSec, direction.y() * invSec, -slope * invSec);
+          const Vec_t surface(radius * direction.x(), radius * direction.y(), z * scale);
+          for (Precision offset : {Precision(.25) * radius, Precision(0.)}) {
+            const Vec_t start = surface - offset * direction;
+            Vec_t normal;
+            vecgeom::SurfaceHitView<Precision> hit;
+            hit.fNormal              = &normal;
+            const Precision distance = normalCone.DistanceToOut(start, direction, kInfLength, &hit);
+            VECGEOM_ASSERT(Abs(distance - offset) < 1.e-10 * scale);
+            VECGEOM_ASSERT(hit.fLeftBehind);
+            VECGEOM_ASSERT(Abs(normal.Mag2() - 1.) < 1.e-12);
+            VECGEOM_ASSERT((normal - expected).Mag() < 1.e-12);
+          }
+        }
+      }
+    }
+  }
+
   if ((aux = c5.Inside(Vec_t(70, 1, 0))) != vecgeom::EInside::kInside)
     std::cout << "c5.Inside() mismatch: Line " << __LINE__ << ", p=" << Vec_t(10, 1, 0) << ", enumInside=" << aux
               << "\n";

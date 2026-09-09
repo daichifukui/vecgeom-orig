@@ -285,8 +285,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   if constexpr (RecordHitInfo) {
     using TubeImpl                             = TubeImplementation<TubeTypes::UniversalTube>;
     typename TubeImpl::ExitSurface tubeSurface = TubeImpl::ExitSurface::kNone;
-    TubeImpl::template DistanceToOutImpl<Real_v, true>(unplaced.GetTubeStruct(), point, direction, stepMax, dtube,
-                                                       nullptr, &tubeSurface);
+    TubeImpl::template DistanceToOutImpl<Real_v, true, false>(unplaced.GetTubeStruct(), point, direction, stepMax,
+                                                              dtube, nullptr, &tubeSurface);
     if (dtube < distance) {
       distance = dtube;
       TubeImpl::SetExitHit(unplaced.GetTubeStruct(), point, direction, dtube, tubeSurface, hit_info);
@@ -299,8 +299,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
       if (hit_info->WantsNormal()) hit_info->SetNormal(Vector3D<Real_v>(cutplanes.GetNormal(cutPlaneIndex)));
     }
   } else {
-    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut<Real_v>(unplaced.GetTubeStruct(), point, direction,
-                                                                        stepMax, dtube);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOutImpl<Real_v, false, false>(
+        unplaced.GetTubeStruct(), point, direction, stepMax, dtube, nullptr);
     if (dtube < distance) distance = dtube;
   }
 }

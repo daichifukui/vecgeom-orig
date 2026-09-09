@@ -793,7 +793,8 @@ struct TubeImplementation {
    * defer normal construction until the tube candidate wins.
    * @return None. The result is written to @p distance.
    */
-  template <typename Real_v, bool RecordHitInfo>
+  /// @tparam HasZPlanes False only for an infinite tube bounded by its caller's cut planes.
+  template <typename Real_v, bool RecordHitInfo, bool HasZPlanes = true>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
       UnplacedStruct_t const &tube, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v const &stepMax,
       Real_v &distance, SurfaceHitView<Real_v> *hit_info, ExitSurface *hit_surface = nullptr)
@@ -813,8 +814,10 @@ struct TubeImplementation {
     //--> return -1
 
     // For points outside z-range, return -1
-    Real_v distz = tube.fZ - Abs(point.z()); // avoid a division for now
-    if (distz < -kHalfTolerance) return;     // distance is already set to -1
+    if constexpr (HasZPlanes) {
+      const Real_v distz = tube.fZ - Abs(point.z()); // avoid a division for now
+      if (distz < -kHalfTolerance) return;           // distance is already set to -1
+    }
 
     Real_v rsq   = point.x() * point.x() + point.y() * point.y();
     Real_v rdotn = dir.x() * point.x() + dir.y() * point.y();
@@ -841,11 +844,14 @@ struct TubeImplementation {
     // smallest of possible intersections
     distance = Real_v(kInfLength);
 
-    Real_v invdirz = Real_v(1.) / NonZero(dir.z());
-    distz          = (dir.z() < 0) ? (-tube.fZ - point.z()) * invdirz : (tube.fZ - point.z()) * invdirz;
-    if (Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) {
-      distance = distz;
-      if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
+    // CutTube supplies its own end planes; its embedded infinite tube has only radial/phi sides.
+    if constexpr (HasZPlanes) {
+      const Real_v invdirz = Real_v(1.) / NonZero(dir.z());
+      const Real_v distz   = (dir.z() < 0) ? (-tube.fZ - point.z()) * invdirz : (tube.fZ - point.z()) * invdirz;
+      if (Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) {
+        distance = distz;
+        if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
+      }
     }
 
     /*
