@@ -17,6 +17,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/PolyconeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 #include "VecGeom/volumes/kernel/ConeImplementation.h"
@@ -52,6 +53,47 @@ struct PolyconeImplementation {
   using SectionStruct_t  = RadialConeStruct<Precision>;
   using SectionCone_t    = ConeTypes::UniversalConeWithoutPhi;
   using SectionImpl_t    = ConeImplementation<SectionCone_t, SectionStruct_t>;
+
+  /** Record a phi-plane exit, which supports the solid only for an opening no larger than pi. */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetPhiExitHit(UnplacedStruct_t const &polycone,
+                                                                         bool startSurface,
+                                                                         SurfaceHitView<Real_v> *hitInfo)
+  {
+    const bool leftBehind = polycone.fDeltaPhi <= kPi;
+    hitInfo->SetLeftBehind(leftBehind);
+    if (leftBehind && hitInfo->WantsNormal()) {
+      const Vector3D<Precision> normal =
+          startSurface ? polycone.fPhiWedge.GetNormal1() : polycone.fPhiWedge.GetNormal2();
+      hitInfo->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
+    }
+  }
+
+  /** Record a selected outer-section exit using its cached whole-contour support classification. */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetOuterExitHit(PolyconeSection const &section,
+                                                                           Vector3D<Real_v> const &hitPoint,
+                                                                           SurfaceHitView<Real_v> *hitInfo)
+  {
+    hitInfo->SetLeftBehind(section.fConvex);
+    if (section.fConvex && hitInfo->WantsNormal()) {
+      const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), section.fShift);
+      // Reuse the section's cached unit-normal factors; only the radial direction needs normalization.
+      const Real_v invRhoSec = section.fSolid.fInvSecRMax / NonZero(localPoint.Perp());
+      hitInfo->SetNormal(
+          Vector3D<Real_v>(localPoint.x() * invRhoSec, localPoint.y() * invRhoSec, section.fSolid.fZNormOuter));
+    }
+  }
+
+  /** Return whether the final hit point is incident on the selected section's outer conical face. */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsIncidentOnOuterSurface(PolyconeSection const &section,
+                                                                                    Vector3D<Real_v> const &hitPoint)
+  {
+    const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), section.fShift);
+    const Real_v outerRadius = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, false>(section.fSolid, localPoint.z());
+    return localPoint.Perp2() >= MakeMinusTolerantSquare<true>(outerRadius, section.fSolid.fOuterTolerance);
+  }
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void AddPhiNormal(
@@ -764,15 +806,18 @@ struct PolyconeImplementation {
    *
    * The starting section is selected from the local point and direction. The
    * query is then delegated to section cones while the polycone layer manages
-   * shared-plane transitions between neighboring sections.
+   * shared-plane transitions between neighboring sections. When requested,
+   * hit information is classified only after the final section is known.
    */
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &polycone,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &dir,
-                                                                         Real_v const &stepMax, Real_v &distance)
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &polycone,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &dir,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
   {
     // using namespace PolyconeTypes;
+    if constexpr (RecordHitInfo) hitInfo->Clear();
     distance            = kInfLength;
     Vector3D<Real_v> pn = point;
 
@@ -812,6 +857,7 @@ struct PolyconeImplementation {
 
     const bool phiLimited = polycone.fDeltaPhi < kTwoPi;
     Real_v phiDistance(kInfLength);
+    [[maybe_unused]] bool phiStartHit = false;
     if (phiLimited) {
       bool unused = false, outsidePhi = false;
       polycone.fPhiWedge.template GenericKernelForContainsAndInside<Real_v, true>(point, unused, outsidePhi);
@@ -821,8 +867,17 @@ struct PolyconeImplementation {
       }
       bool leavingPhi = false;
       if (Abs(polycone.fPhiWedge.SafetyToOut(point)) < Real_v(kTolerance)) {
-        leavingPhi = polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
-                     polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
+        if constexpr (RecordHitInfo) {
+          const bool leavingPhiStart =
+              polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir);
+          const bool leavingPhiEnd =
+              polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
+          leavingPhi = leavingPhiStart || leavingPhiEnd;
+          if (leavingPhi) phiStartHit = leavingPhiStart;
+        } else {
+          leavingPhi = polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
+                       polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
+        }
       }
       if (leavingPhi) {
         phiDistance = Real_v(0.);
@@ -836,6 +891,7 @@ struct PolyconeImplementation {
             !polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, false>(point + phiDistance2 * dir))
           phiDistance2 = kInfLength;
         phiDistance = Min(phiDistance1, phiDistance2);
+        if constexpr (RecordHitInfo) phiStartHit = phiDistance1 <= phiDistance2;
       }
     }
 
@@ -844,8 +900,12 @@ struct PolyconeImplementation {
     int increment = (dir.z() > 0) ? 1 : -1;
     if (Abs(dir.z()) < Real_v(kTolerance)) increment = 0;
 
-    int istep           = 0;
-    bool wrongSideStart = false;
+    int istep                              = 0;
+    bool wrongSideStart                    = false;
+    [[maybe_unused]] bool selectedPhi      = false;
+    [[maybe_unused]] bool finalHitZ        = false;
+    [[maybe_unused]] bool globalEndCap     = false;
+    [[maybe_unused]] int finalSectionIndex = index;
     do {
       const PolyconeSection &section = polycone.GetSection(index);
 
@@ -854,8 +914,8 @@ struct PolyconeImplementation {
       istep++;
 
       bool hitZSurface = false;
-      // A section-local z-hit flag is sufficient to decide hand-off; general
-      // surface topology would add work that the polycone never consumes.
+      // Section hand-off needs only the existing z-hit protocol. Surface-hit
+      // classification is deferred until the final section has been selected.
       if (increment != 0) {
         hitZSurface = SectionImpl_t::template DistanceToOutWithZHit<Real_v>(section.fSolid, pn, dir, stepMax, dist);
       } else {
@@ -868,32 +928,110 @@ struct PolyconeImplementation {
 
       if (phiDistance <= Real_v(totalDistance) + dist + Real_v(kTolerance)) {
         totalDistance = phiDistance;
+        if constexpr (RecordHitInfo) {
+          selectedPhi       = true;
+          finalSectionIndex = index;
+        }
         break;
       }
 
       if (increment != 0 && dist < kInfLength && !hitZSurface) {
         totalDistance += dist;
+        if constexpr (RecordHitInfo) finalSectionIndex = index;
         break;
       }
 
       totalDistance += dist;
-      if (increment == 0) break;
+      if (increment == 0) {
+        if constexpr (RecordHitInfo) finalSectionIndex = index;
+        break;
+      }
 
       const int nextIndex = index + increment;
-      if (nextIndex < 0 || nextIndex >= polycone.GetNSections()) break;
-      if (!hitZSurface) break;
+      if (nextIndex < 0 || nextIndex >= polycone.GetNSections()) {
+        if constexpr (RecordHitInfo) {
+          finalSectionIndex = index;
+          finalHitZ         = hitZSurface;
+          globalEndCap      = hitZSurface;
+        }
+        break;
+      }
+      if (!hitZSurface) {
+        if constexpr (RecordHitInfo) finalSectionIndex = index;
+        break;
+      }
 
       const Vector3D<Real_v> hitPoint = point + totalDistance * dir;
       const bool nextOwnsHit =
           SectionEndOwnsForwardInterval(polycone.GetSection(nextIndex), hitPoint, hitPoint.Perp2(), increment < 0, dir);
-      if (!nextOwnsHit) break;
+      if (!nextOwnsHit) {
+        if constexpr (RecordHitInfo) {
+          finalSectionIndex = index;
+          finalHitZ         = true;
+        }
+        break;
+      }
 
       index += increment;
     } while (increment != 0 && index >= 0 && index < polycone.GetNSections());
 
     distance = wrongSideStart ? Real_v(-1.) : totalDistance;
 
+    if constexpr (RecordHitInfo) {
+      // A failed section solve has no boundary to associate with the hit view.
+      if (wrongSideStart || distance == Real_v(kInfLength)) return;
+      const Vector3D<Real_v> hitPoint     = point + distance * dir;
+      const PolyconeSection &finalSection = polycone.GetSection(finalSectionIndex);
+      if (selectedPhi) {
+        if (polycone.fDeltaPhi <= kPi) {
+          SetPhiExitHit(polycone, phiStartHit, hitInfo);
+        } else {
+          const bool lowerCap = Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(0))) < Real_v(kTolerance);
+          const bool upperCap =
+              Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(polycone.GetNSections()))) < Real_v(kTolerance);
+          if (lowerCap || upperCap)
+            SectionImpl_t::SetZExitHit(hitInfo, upperCap);
+          else if (finalSection.fConvex && IsIncidentOnOuterSurface(finalSection, hitPoint))
+            SetOuterExitHit(finalSection, hitPoint, hitInfo);
+          else
+            SetPhiExitHit(polycone, phiStartHit, hitInfo);
+        }
+      } else if (finalHitZ) {
+        if (globalEndCap)
+          SectionImpl_t::SetZExitHit(hitInfo, increment > 0);
+        else if (finalSection.fConvex && IsIncidentOnOuterSurface(finalSection, hitPoint))
+          SetOuterExitHit(finalSection, hitPoint, hitInfo);
+      } else if (finalSection.fConvex && IsIncidentOnOuterSurface(finalSection, hitPoint)) {
+        SetOuterExitHit(finalSection, hitPoint, hitInfo);
+      }
+    }
+
     return;
+  }
+
+  /**
+   * @brief Compute the inside-to-exit distance and optionally record a supporting exit normal.
+   * @param polycone Polycone geometry and section-support cache.
+   * @param point Starting point in the polycone frame.
+   * @param dir Normalized ray direction.
+   * @param stepMax Caller-provided limit; existing distance behavior is unchanged.
+   * @param[out] distance Exit distance, or `-1` for a rejected outside point.
+   * @param hitInfo Optional hit view; a non-null pointer requests `leftBehind` and, when supplied by the view,
+   *                the corresponding unit normal.
+   * @details Non-supporting exits leave normal storage untouched. Section-local
+   * z crossings remain internal handoffs, not supporting global endcaps.
+   */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &polycone,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &dir,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutImpl<Real_v, true>(polycone, point, dir, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(polycone, point, dir, stepMax, distance, nullptr);
   }
 
   /**

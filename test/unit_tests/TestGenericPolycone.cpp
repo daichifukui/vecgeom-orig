@@ -135,6 +135,48 @@ bool TestGenericPolycone()
   VECGEOM_ASSERT(Simple.Inside(outPt3 + dir3 * Dist) == vecgeom::EInside::kSurface);
 
   // DistanceToOut tests
+  {
+    const Precision r[] = {0., 10., 5., 0.}, z[] = {-10., -10., 0., 10.};
+    vecgeom::UnplacedGenericPolycone tip(0., vecgeom::kTwoPi, 4, r, z);
+    const Vec_t point(0., 0., 10.), direction(1., 0., 0.), sentinel(17., 19., 23.);
+    VECGEOM_ASSERT(tip.Inside(point) == vecgeom::EInside::kSurface);
+    Vec_t normal = sentinel;
+    vecgeom::SurfaceHitView<Precision> hit;
+    hit.fNormal = &normal;
+    hit.SetLeftBehind(true);
+    const Precision distance = tip.DistanceToOut(point, direction, kInfLength, &hit);
+    VECGEOM_ASSERT(distance == tip.DistanceToOut(point, direction));
+    // Do not qualify the section solver's missed tangent apex exit as a hit.
+    if (distance == kInfLength) {
+      VECGEOM_ASSERT(!hit.fLeftBehind);
+      VECGEOM_ASSERT(normal == sentinel);
+    }
+  }
+  {
+    const Vec_t sentinel(17., 19., 23.);
+    for (Precision radius : {0., 2., 8.}) {
+      const Vec_t capPoint(radius, 0., 3.);
+      Vec_t normal = sentinel;
+      vecgeom::SurfaceHitView<Precision> hit;
+      hit.fNormal = &normal;
+      hit.SetLeftBehind(true);
+      Simple.DistanceToOut(capPoint, Vec_t(0., 0., 1.), kInfLength, &hit);
+      const bool onCap = Simple.Inside(capPoint) == vecgeom::EInside::kSurface;
+      VECGEOM_ASSERT(hit.fLeftBehind == onCap);
+      VECGEOM_ASSERT(normal == (onCap ? Vec_t(0., 0., 1.) : sentinel));
+    }
+    for (Precision radius : {0., 1., 5., 8.}) {
+      const Vec_t capPoint(radius, 0., 1.);
+      Vec_t normal = sentinel;
+      vecgeom::SurfaceHitView<Precision> hit;
+      hit.fNormal = &normal;
+      hit.SetLeftBehind(true);
+      Simple.DistanceToOut(capPoint, Vec_t(0., 0., -1.), kInfLength, &hit);
+      const bool onCap = Simple.Inside(capPoint) == vecgeom::EInside::kSurface;
+      VECGEOM_ASSERT(hit.fLeftBehind == onCap);
+      VECGEOM_ASSERT(normal == (onCap ? Vec_t(0., 0., -1.) : sentinel));
+    }
+  }
   VECGEOM_ASSERT(Simple.DistanceToOut(Vec_t(3., 0., 2.5), Vec_t(0., 0., 1.)) == 0.5);
   VECGEOM_ASSERT(Simple.DistanceToOut(Vec_t(3., 0., 2.5), Vec_t(0., 0., -1.)) == 0.5);
   VECGEOM_ASSERT(Simple.DistanceToOut(Vec_t(5., 0., 2.5), Vec_t(1., 0., 0.)) == 0.);

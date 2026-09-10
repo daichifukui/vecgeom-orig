@@ -7,6 +7,7 @@
 
 #include "VecGeom/volumes/ConeStruct.h"
 #include "VecGeom/volumes/CoaxialConesStruct.h"
+#include "VecGeom/base/Vector.h"
 
 namespace vecgeom {
 
@@ -40,6 +41,9 @@ struct GenericPolyconeSection {
 
   /// Whether the section is convex with respect to the whole polycone.
   bool fConvex;
+
+  /// Per-cone classification of outer faces that support the complete contour.
+  Vector<int> fOuterFaceSupports;
 };
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

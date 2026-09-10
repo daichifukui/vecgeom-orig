@@ -351,8 +351,12 @@ set(SHAPE_CONTRACT_SOLID_CASES
   polycone_cms_like
   polycone_hec_liquid_argon
   generic_polycone_irregular
+  generic_polycone_narrow_sector
+  generic_polycone_wide_sector
   polycone_two_section_sharp_jump
   polycone_many_section_alternating
+  polycone_many_section_sector
+  polycone_narrow_sector
   polycone_nearly_repeated_z
   generic_polycone_zigzag_profile
   paraboloid
@@ -382,6 +386,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
 
   # Polyhedron
   polyhedron_phi_section
+  polyhedron_narrow_sector
 
   # GenTrap
   gentrap_planar
@@ -456,6 +461,8 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   extruded_convex_multilayer
   extruded_multilayer
   generic_polycone_irregular
+  generic_polycone_narrow_sector
+  generic_polycone_wide_sector
   generic_polycone_zigzag_profile
   gentrap_planar
   gentrap_emec
@@ -466,9 +473,13 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   paraboloid
   polycone_cms_like
   polycone_hec_liquid_argon
+  polycone_many_section_sector
+  polycone_narrow_sector
   polycone_nearly_repeated_z
   polycone_two_section_sharp_jump
   sextru_concave
+  polyhedron_phi_section
+  polyhedron_narrow_sector
   sphere_narrow_phi
   sphere_section
   tessellated_orb

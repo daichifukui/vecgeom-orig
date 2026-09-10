@@ -12,6 +12,7 @@
 #include "VecGeom/volumes/kernel/TubeImplementation.h"
 #include "VecGeom/volumes/Quadrilaterals.h"
 #include "VecGeom/volumes/PolyhedronStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 
 namespace vecgeom {
 
@@ -32,6 +33,15 @@ struct PolyhedronImplementation {
   using PlacedShape_t    = PlacedPolyhedron;
   using UnplacedStruct_t = PolyhedronStruct<Precision>;
   using UnplacedVolume_t = UnplacedPolyhedron;
+
+  /// @brief Boundary family selected by a `DistanceToOut` query.
+  enum class ExitSurface { kNone, kInner, kPhi, kOuter, kZMin, kZMax };
+
+  /// @brief Selected boundary family and quadrilateral index.
+  struct ExitHit {
+    ExitSurface surface{ExitSurface::kNone};
+    int face{-1};
+  };
 
   /// @brief Locate the z-segment owning a point.
   /// @param unplaced Polyhedron storage.
@@ -70,13 +80,12 @@ struct PolyhedronImplementation {
   /// @param zMax Upper z bound of the owning segment.
   /// @param point Ray origin.
   /// @param direction Ray direction.
+  /// @param hit Optional scalar output identifying the accepted face.
   /// @return Distance to the closest accepted quadrilateral hit.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToOutZSegment(UnplacedStruct_t const &unplaced,
-                                                                                   int segmentIndex, Precision zMin,
-                                                                                   Precision zMax,
-                                                                                   Vector3D<Real_v> const &point,
-                                                                                   Vector3D<Real_v> const &direction);
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToOutZSegment(
+      UnplacedStruct_t const &unplaced, int segmentIndex, Precision zMin, Precision zMax, Vector3D<Real_v> const &point,
+      Vector3D<Real_v> const &direction, ExitHit *hit = nullptr);
 
   /// @brief Compute the exact squared safety to one z-segment shell.
   /// @param unplaced Polyhedron storage.
@@ -99,12 +108,23 @@ struct PolyhedronImplementation {
   /// @param point Ray origin.
   /// @param direction Ray direction.
   /// @param distance Input/output minimum distance.
+  /// @return `true` when the endcap replaced the input candidate.
   template <bool pointInsideT>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToEndcaps(UnplacedStruct_t const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool DistanceToEndcaps(UnplacedStruct_t const &unplaced,
                                                                              bool goingRight,
                                                                              Vector3D<Precision> const &point,
                                                                              Vector3D<Precision> const &direction,
                                                                              Precision &distance);
+
+  /// @brief Populate a supporting normal for a selected exit face.
+  /// @param unplaced Polyhedron storage.
+  /// @param segmentIndex Owning z-segment, or `-1` for a global endcap.
+  /// @param hit Selected boundary family and quadrilateral index.
+  /// @param hitInfo Exit-normal destination and `leftBehind` result.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &unplaced,
+                                                                      int segmentIndex, ExitHit const &hit,
+                                                                      SurfaceHitView<Real_v> *hitInfo);
 
   /// @brief Minimize a squared safety candidate with the closest endcap.
   /// @param unplaced Polyhedron storage.
@@ -166,11 +186,28 @@ struct PolyhedronImplementation {
                                                                         Real_v const &stepMax, Real_v &distance);
 
   /// @brief Public `DistanceToOut` entry point.
+  /// @details Returns a normal only for whole-solid supporting faces. Other exits
+  /// clear `leftBehind` without modifying caller-provided normal storage.
+  /// @param unplaced Polyhedron storage and cached supporting-plane classification.
+  /// @param point Polyhedron-local ray origin.
+  /// @param direction Polyhedron-local ray direction.
+  /// @param stepMax Distance limit, retaining the existing distance-query semantics.
+  /// @param distance Output exit distance or the existing wrong-side result.
+  /// @param hitInfo Optional exit-normal destination and `leftBehind` result.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance);
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr);
+
+  /// @brief Compile-time-selected `DistanceToOut` implementation.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &unplaced,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo);
 
   /// @brief Public `SafetyToIn` entry point.
   template <typename Real_v>
@@ -375,7 +412,7 @@ template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>::DistanceToOutZSegment(
     UnplacedStruct_t const &unplaced, int segmentIndex, Precision zMin, Precision zMax, Vector3D<Real_v> const &point,
-    Vector3D<Real_v> const &direction)
+    Vector3D<Real_v> const &direction, ExitHit *hit)
 {
 
   bool done       = false;
@@ -385,7 +422,9 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
 
   // Check inner shell first, as it would always be the correct result
   if (TreatInner<innerRadiiT>(segment.hasInnerRadius())) {
-    distance = segment.inner.DistanceToIn<Real_v, false>(point, direction);
+    int face = -1;
+    distance = segment.inner.DistanceToIn<Real_v, false>(point, direction, hit ? &face : nullptr);
+    if (hit && distance < InfinityLength<Real_v>()) *hit = {ExitSurface::kInner, face};
     // Even if an inner surface is hit, there may be a phi hit before if there is no large phi cut
     if (unplaced.fHasLargePhiCutout) {
       done = distance < InfinityLength<Real_v>();
@@ -396,16 +435,24 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // Check phi cutout if necessary. It is also possible to return here if a
   // result is found
   if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-    Real_v distphi = segment.phi.DistanceToIn<Real_v, true>(point, direction);
-    if (distance > distphi) distance = distphi;
+    int face       = -1;
+    Real_v distphi = segment.phi.DistanceToIn<Real_v, true>(point, direction, hit ? &face : nullptr);
+    if (distance > distphi) {
+      distance = distphi;
+      if (hit) *hit = {ExitSurface::kPhi, face};
+    }
   }
 
   done = distance > -kTolerance && distance < InfinityLength<Real_v>();
   if (done) return distance;
 
   // Finally check outer shell
-  Real_v distout = segment.outer.DistanceToOut<Real_v>(point, direction, zMin, zMax);
-  if (!done) distance = distout;
+  int face       = -1;
+  Real_v distout = segment.outer.DistanceToOut<Real_v>(point, direction, zMin, zMax, hit ? &face : nullptr);
+  if (!done) {
+    distance = distout;
+    if (hit && distout < InfinityLength<Real_v>()) *hit = {ExitSurface::kOuter, face};
+  }
 
   return distance;
 }
@@ -525,7 +572,7 @@ PolyhedronImplementation<innerRadiiT, phiCutoutT>::SafetyToZSegmentSquared(Unpla
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 template <bool pointInsideT>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::DistanceToEndcaps(
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<innerRadiiT, phiCutoutT>::DistanceToEndcaps(
     UnplacedStruct_t const &unplaced, bool /*goingRight*/, Vector3D<Precision> const &point,
     Vector3D<Precision> const &direction, Precision &distance)
 {
@@ -558,22 +605,49 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
 
   Precision distanceTest = (zPlane - point[2]) / NonZero(direction[2]);
   // If the distance is not better there's no reason to check for validity
-  if (distanceTest < -kTolerance || distanceTest >= distance) return;
+  if (distanceTest < -kTolerance || distanceTest >= distance) return false;
 
   Vector3D<Precision> intersection = point + distanceTest * direction;
   // Intersection point must be inside outer shell and outside inner shell
-  if (!segment->outer.Contains<Precision>(intersection)) return;
+  if (!segment->outer.Contains<Precision>(intersection)) return false;
   if (TreatInner<innerRadiiT>(segment->hasInnerRadius())) {
-    if (segment->inner.Contains<Precision>(intersection)) return;
+    if (segment->inner.Contains<Precision>(intersection)) return false;
   }
   // Intersection point must not be in phi cutout wedge
   if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
     if (InPhiCutoutWedge(*segment, unplaced.fHasLargePhiCutout, intersection)) {
-      return;
+      return false;
     }
   }
 
   distance = distanceTest;
+  return true;
+}
+
+template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::SetExitHit(
+    UnplacedStruct_t const &unplaced, int segmentIndex, ExitHit const &hit, SurfaceHitView<Real_v> *hitInfo)
+{
+  bool leftBehind = false;
+  Vector3D<Precision> normal;
+
+  if (hit.surface == ExitSurface::kZMin || hit.surface == ExitSurface::kZMax) {
+    leftBehind = true;
+    normal.Set(0., 0., hit.surface == ExitSurface::kZMin ? -1. : 1.);
+  } else if (segmentIndex >= 0 && segmentIndex < unplaced.fZSegments.size() && hit.face >= 0) {
+    ZSegment const &segment = unplaced.fZSegments[segmentIndex];
+    if (hit.surface == ExitSurface::kOuter) {
+      leftBehind = segment.outerSupports;
+      if (leftBehind && hitInfo->WantsNormal()) normal = segment.outer.GetNormal(hit.face);
+    } else if (hit.surface == ExitSurface::kPhi) {
+      leftBehind = unplaced.fHasLargePhiCutout;
+      if (leftBehind && hitInfo->WantsNormal()) normal = segment.phi.GetNormal(hit.face);
+    }
+  }
+
+  hitInfo->SetLeftBehind(leftBehind);
+  if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(normal));
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
@@ -1005,11 +1079,13 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
-template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::DistanceToOut(
+template <typename Real_v, bool RecordHitInfo>
+VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::DistanceToOutImpl(
     UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
-    Real_v const &stepMax, Real_v &distance)
+    Real_v const &stepMax, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
 {
+  if constexpr (RecordHitInfo) hitInfo->Clear();
+
   // Keep stepMax ignored until the finite-limit DistanceToOut convention is
   // revised; clamping an error-like infinity to stepMax would hide missed exits.
   (void)stepMax;
@@ -1035,28 +1111,68 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   bool goingRight = localDirection[2] >= 0;
 
   Precision result = InfinityLength<Precision>();
+  ExitHit finalHit;
+  int finalSegment = -1;
   if (goingRight) {
     for (; zIndex < zMax; ++zIndex) {
-      result = DistanceToOutZSegment<Precision>(unplaced, zIndex, unplaced.fZPlanes[zIndex],
-                                                unplaced.fZPlanes[zIndex + 1], localPoint, localDirection);
-      if (result >= 0 && result < InfinityLength<Precision>()) break;
+      ExitHit segmentHit;
+      result =
+          DistanceToOutZSegment<Precision>(unplaced, zIndex, unplaced.fZPlanes[zIndex], unplaced.fZPlanes[zIndex + 1],
+                                           localPoint, localDirection, RecordHitInfo ? &segmentHit : nullptr);
+      if (result >= 0 && result < InfinityLength<Precision>()) {
+        if constexpr (RecordHitInfo) {
+          finalHit     = segmentHit;
+          finalSegment = zIndex;
+        }
+        break;
+      }
       if (unplaced.fZPlanes[zIndex] - localPoint[2] > result) break;
     }
   } else {
     for (; zIndex >= 0; --zIndex) {
-      result = DistanceToOutZSegment<Precision>(unplaced, zIndex, unplaced.fZPlanes[zIndex],
-                                                unplaced.fZPlanes[zIndex + 1], localPoint, localDirection);
-      if (result >= 0 && result < InfinityLength<Precision>()) break;
+      ExitHit segmentHit;
+      result =
+          DistanceToOutZSegment<Precision>(unplaced, zIndex, unplaced.fZPlanes[zIndex], unplaced.fZPlanes[zIndex + 1],
+                                           localPoint, localDirection, RecordHitInfo ? &segmentHit : nullptr);
+      if (result >= 0 && result < InfinityLength<Precision>()) {
+        if constexpr (RecordHitInfo) {
+          finalHit     = segmentHit;
+          finalSegment = zIndex;
+        }
+        break;
+      }
       if (localPoint[2] - unplaced.fZPlanes[zIndex] > result) break;
     }
   }
 
   if (Abs(localDirection[2]) > kTolerance) {
-    DistanceToEndcaps<true>(unplaced, goingRight, localPoint, localDirection, result);
+    bool const endcapHit = DistanceToEndcaps<true>(unplaced, goingRight, localPoint, localDirection, result);
+    if constexpr (RecordHitInfo) {
+      if (endcapHit) {
+        finalHit.surface = localDirection[2] < 0. ? ExitSurface::kZMin : ExitSurface::kZMax;
+        finalHit.face    = -1;
+        finalSegment     = -1;
+      }
+    }
   }
 
   if (result >= InfinityLength<Precision>()) result = 0.;
   distance = result;
+  if constexpr (RecordHitInfo) {
+    if (finalHit.surface != ExitSurface::kNone) SetExitHit(unplaced, finalSegment, finalHit, hitInfo);
+  }
+}
+
+template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+template <typename Real_v>
+VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::DistanceToOut(
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+    Real_v const &stepMax, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+{
+  if (hitInfo)
+    DistanceToOutImpl<Real_v, true>(unplaced, point, direction, stepMax, distance, hitInfo);
+  else
+    DistanceToOutImpl<Real_v, false>(unplaced, point, direction, stepMax, distance, nullptr);
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>

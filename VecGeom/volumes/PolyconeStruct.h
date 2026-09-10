@@ -45,6 +45,34 @@ struct PolyconeStruct {
   VECCORE_ATT_HOST_DEVICE
   static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
 
+  /**
+   * @brief Cache which outer section faces support the complete RZ contour.
+   *
+   * Construction-time contour classification keeps the navigation query at
+   * O(1) after it selects an outer section face.
+   */
+  VECCORE_ATT_HOST_DEVICE
+  void SetOuterFaceSupport()
+  {
+    for (size_t sectionIndex = 0; sectionIndex < fSections.size(); ++sectionIndex) {
+      const Vector3D<Precision> &start = fRMaxTwoDVec[2 * sectionIndex];
+      const Vector3D<Precision> &end   = fRMaxTwoDVec[2 * sectionIndex + 1];
+      const Precision dr               = end.x() - start.x();
+      const Precision dz               = end.y() - start.y();
+      const Precision orientation      = dz >= 0. ? 1. : -1.;
+      const Precision normalR          = orientation * dz;
+      const Precision normalZ          = -orientation * dr;
+      const Precision tolerance        = kTolerance * Sqrt(normalR * normalR + normalZ * normalZ);
+
+      bool supports = tolerance > 0.;
+      for (size_t pointIndex = 0; supports && pointIndex < fTwoDVec.size(); ++pointIndex) {
+        const Vector3D<Precision> &point = fTwoDVec[pointIndex];
+        supports = normalR * (point.x() - start.x()) + normalZ * (point.y() - start.y()) <= tolerance;
+      }
+      fSections[sectionIndex].fConvex = supports;
+    }
+  }
+
   PolyconeStruct() = default;
 
   VECCORE_ATT_HOST_DEVICE
@@ -59,11 +87,6 @@ struct PolyconeStruct {
     SetAndCheckStartAndDeltaPhi(phiStart, phiTotal);
 
     // Create the sections
-
-    // Calculate RMax of Polycone in order to determine convexity of sections
-    Precision RMaxextent = rOuterR[0];
-    for (unsigned int j = 1; j < numZPlanes; j++)
-      if (rOuterR[j] > RMaxextent) RMaxextent = rOuterR[j];
 
     Precision prevZ = zPlaneR[0], prevRmax = 0., prevRmin = 0.;
     int dirZ = 1.;
@@ -86,8 +109,6 @@ struct PolyconeStruct {
           section.fShift           = shift;
           section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
 
-          section.fConvex = !((rMax < prevRmax) || (rMax < RMaxextent) || (prevRmax < RMaxextent));
-
           fRMinTwoDVec[2 * isection + 0].Set(prevRmin, prevZ, 0.);
           fRMinTwoDVec[2 * isection + 1].Set(rMin, z, 0);
           fRMaxTwoDVec[2 * isection + 0].Set(prevRmax, prevZ, 0);
@@ -108,6 +129,7 @@ struct PolyconeStruct {
     for (int k = fRMinTwoDVec.size() - 1; k >= 0; k--) {
       fTwoDVec[counter++] = fRMinTwoDVec[k];
     }
+    SetOuterFaceSupport();
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -321,10 +343,6 @@ struct PolyconeStruct {
       }
     }
 
-    // Calculate RMax of Polycone in order to determine convexity of sections
-    //
-    Precision RMaxextent = rOuterR[0];
-
     Vector<Precision> newROuter, newZPlane, newRInner;
     fContinuityOverAll &= CheckContinuity(rOuterR, rInnerR, zPlaneR, newROuter, newRInner, newZPlane);
     fConvexityPossible &= (newRInner[0] == 0.);
@@ -337,8 +355,6 @@ struct PolyconeStruct {
     }
 
     for (unsigned int j = 1; j < numZPlanes; j++) {
-
-      if (rOuterR[j] > RMaxextent) RMaxextent = rOuterR[j];
 
       if (rInnerR[j] > rOuterR[j]) {
 #ifndef VECCORE_CUDA
@@ -395,8 +411,6 @@ struct PolyconeStruct {
           section.fShift = shift;
           section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
 
-          section.fConvex = !((rMax < prevRmax) || (rMax < RMaxextent) || (prevRmax < RMaxextent));
-
           fSections.push_back(section);
           fRMinTwoDVec.push_back(Vector3D<Precision>(prevRmin, prevZ, 0));
           fRMinTwoDVec.push_back(Vector3D<Precision>(rMin, z, 0));
@@ -419,6 +433,7 @@ struct PolyconeStruct {
     for (int k = fRMinTwoDVec.size() - 1; k >= 0; k--) {
       fTwoDVec.push_back(fRMinTwoDVec[k]);
     }
+    SetOuterFaceSupport();
     fOriginal_parameters                  = new PolyconeHistorical(numZPlanes);
     fOriginal_parameters->fHStart_angle   = phiStart;
     fOriginal_parameters->fHOpening_angle = phiTotal;

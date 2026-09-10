@@ -21,6 +21,24 @@ using namespace vecgeom;
 template <class Polycone_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestPolycone()
 {
+  {
+    const Precision z[] = {-10., 0., 10.}, inner[] = {0., 0., 0.}, outer[] = {10., 5., 0.};
+    GenericUnplacedPolycone tip(0., kTwoPi, 3, z, inner, outer);
+    const Vec_t point(0., 0., 10.), direction(1., 0., 0.), sentinel(17., 19., 23.);
+    VECGEOM_ASSERT(tip.Inside(point) == EInside::kSurface);
+    Vec_t normal = sentinel;
+    SurfaceHitView<Precision> hit;
+    hit.fNormal = &normal;
+    hit.SetLeftBehind(true);
+    const Precision distance = tip.DistanceToOut(point, direction, kInfLength, &hit);
+    VECGEOM_ASSERT(distance == tip.DistanceToOut(point, direction));
+    // The current section solver misses this exact tangent apex exit.
+    // Until that raw-query defect is fixed, its sentinel must not qualify a hit.
+    if (distance == kInfLength) {
+      VECGEOM_ASSERT(!hit.fLeftBehind);
+      VECGEOM_ASSERT(normal == sentinel);
+    }
+  }
   Precision RMINVec[8]  = {30, 30, 0, 0, 0, 0, 40, 40};
   Precision RMAXVec[8]  = {70, 70, 70, 40, 40, 80, 80, 60};
   Precision Z_Values[8] = {-20, -10, -10, 0, 10, 20, 30, 40};

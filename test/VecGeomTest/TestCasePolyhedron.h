@@ -18,6 +18,16 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyhedronPhiSectionTestSolid
                                     5, nplanes, zplanes, rinner, router));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyhedronNarrowSectorTestSolid()
+{
+  constexpr int nplanes               = 4;
+  vecgeom::Precision zplanes[nplanes] = {-20., 0., 0., 20.};
+  vecgeom::Precision rinner[nplanes]  = {5., 5., 5., 5.};
+  vecgeom::Precision router[nplanes]  = {20., 20., 30., 30.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimplePolyhedron("test-polyhedron-narrow-sector", 0.2, 1.2, 4, nplanes, zplanes, rinner, router));
+}
+
 } // namespace test
 } // namespace vecgeom
 

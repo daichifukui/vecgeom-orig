@@ -39,9 +39,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// Represents one segment along the Z-axis, containing one or more sets of
 /// quadrilaterals that represent the outer, inner and phi shells.
 struct ZSegment {
-  Quadrilaterals outer; ///< Should always be non-empty.
-  Quadrilaterals phi;   ///< Is empty if fHasPhiCutout is false.
-  Quadrilaterals inner; ///< Is empty hasInnerRadius is false.
+  Quadrilaterals outer;      ///< Should always be non-empty.
+  Quadrilaterals phi;        ///< Is empty if fHasPhiCutout is false.
+  Quadrilaterals inner;      ///< Is empty hasInnerRadius is false.
+  bool outerSupports{false}; ///< Whether each rotated outer face supports the complete solid.
 
   VECCORE_ATT_HOST_DEVICE
   bool hasInnerRadius() const { return inner.size() > 0; }
@@ -125,6 +126,32 @@ struct PolyhedronStruct {
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
   static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
+
+  /// @brief Cache which outer z-segment faces define supporting planes.
+  /// @details The RZ profile test applies to every rotated face in a segment
+  /// because the input radii are the common distances to those face planes.
+  VECCORE_ATT_HOST_DEVICE
+  void SetOuterFaceSupport()
+  {
+    for (int segmentIndex = 0; segmentIndex < fZSegments.size(); ++segmentIndex) {
+      ZSegment &segment         = fZSegments[segmentIndex];
+      const Precision startR    = fRMax[segmentIndex];
+      const Precision startZ    = fZPlanes[segmentIndex];
+      const Precision endR      = fRMax[segmentIndex + 1];
+      const Precision endZ      = fZPlanes[segmentIndex + 1];
+      const Precision normalR   = endZ - startZ;
+      const Precision normalZ   = startR - endR;
+      const Precision tolerance = kTolerance * Sqrt(normalR * normalR + normalZ * normalZ);
+
+      bool supports = segment.outer.size() > 0 && tolerance > 0.;
+      for (int pointIndex = 0; supports && pointIndex < fZPlanes.size(); ++pointIndex) {
+        const Precision dz = fZPlanes[pointIndex] - startZ;
+        supports           = normalR * (fRMax[pointIndex] - startR) + normalZ * dz <= tolerance &&
+                             normalR * (fRMin[pointIndex] - startR) + normalZ * dz <= tolerance;
+      }
+      segment.outerSupports = supports;
+    }
+  }
 
   VECCORE_ATT_HOST_DEVICE
   static Precision CheckedPhiDelta(Precision phiDelta)
@@ -592,6 +619,7 @@ struct PolyhedronStruct {
       }
 
     } // End loop over segments
+    SetOuterFaceSupport();
   }
 
   // This method does the proper construction of planes and segments.
@@ -762,6 +790,7 @@ struct PolyhedronStruct {
       }
 
     } // End loop over segments
+    SetOuterFaceSupport();
   }
 };
 } // namespace VECGEOM_IMPL_NAMESPACE
