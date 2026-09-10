@@ -38,6 +38,24 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeGenericPolyconeIrregularTestS
       new vecgeom::SimpleGenericPolycone("test-generic-polycone-irregular", 0., vecgeom::kTwoPi, num_rz, r, z));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeGenericPolyconeNarrowSectorTestSolid()
+{
+  const int num_rz                   = 6;
+  const vecgeom::Precision r[num_rz] = {5., 20., 20., 30., 30., 5.};
+  const vecgeom::Precision z[num_rz] = {-20., -20., 0., 0., 20., 20.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimpleGenericPolycone("test-generic-polycone-narrow-sector", 0.2, 2., num_rz, r, z));
+}
+
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeGenericPolyconeWideSectorTestSolid()
+{
+  const int num_rz                   = 6;
+  const vecgeom::Precision r[num_rz] = {5., 20., 20., 30., 30., 5.};
+  const vecgeom::Precision z[num_rz] = {-20., -20., 0., 0., 20., 20.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimpleGenericPolycone("test-generic-polycone-wide-sector", 0.2, 3.5, num_rz, r, z));
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeTwoSectionSharpJumpTestSolid()
 {
   const vecgeom::Precision z[4]    = {-120., -20., -20., 120.};
@@ -63,6 +81,15 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeManySectionSectorTest
   const vecgeom::Precision rmax[10] = {20., 20., 65., 65., 18., 18., 72., 72., 25., 25.};
   return std::unique_ptr<vecgeom::VPlacedVolume>(
       new vecgeom::SimplePolycone("test-polycone-many-section-sector", 0.2, 3.5, 10, z, rmin, rmax));
+}
+
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeNarrowSectorTestSolid()
+{
+  const vecgeom::Precision z[4]    = {-20., 0., 0., 20.};
+  const vecgeom::Precision rmin[4] = {5., 5., 5., 5.};
+  const vecgeom::Precision rmax[4] = {20., 20., 30., 30.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimplePolycone("test-polycone-narrow-sector", 0.2, 2., 4, z, rmin, rmax));
 }
 
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyconeNearlyRepeatedZTestSolid()

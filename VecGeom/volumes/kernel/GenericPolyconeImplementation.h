@@ -7,6 +7,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/GenericPolyconeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 #include "VecGeom/volumes/kernel/CoaxialConesImplementation.h"
@@ -37,6 +38,90 @@ struct GenericPolyconeImplementation {
   using PlacedShape_t    = PlacedGenericPolycone;
   using UnplacedStruct_t = GenericPolyconeStruct<Precision>;
   using UnplacedVolume_t = UnplacedGenericPolycone;
+  using SectionImpl_t    = ConeImplementation<ConeTypes::UniversalCone>;
+
+  /// @brief Run one coaxial section exit and optionally retain its winning cone.
+  /// @details The ordinary instantiation forwards unchanged to the existing
+  /// coaxial-cones kernel. Hit-aware queries use the same maximum-distance
+  /// reduction while retaining only the selected cone index.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SectionDistanceToOut(GenericPolyconeSection const &section,
+                                                                                Vector3D<Real_v> const &point,
+                                                                                Vector3D<Real_v> const &direction,
+                                                                                Real_v const &stepMax, Real_v &distance,
+                                                                                unsigned int &selectedCone)
+  {
+    if constexpr (!RecordHitInfo) {
+      CoaxialConesImplementation::template DistanceToOut<Real_v>(*section.fCoaxialCones, point, direction, stepMax,
+                                                                 distance);
+    } else {
+      distance     = Real_v(-1.);
+      selectedCone = section.fCoaxialCones->fConeStructVector.size();
+      for (unsigned int coneIndex = 0; coneIndex < section.fCoaxialCones->fConeStructVector.size(); ++coneIndex) {
+        Real_v coneDistance(kInfLength);
+        SectionImpl_t::template DistanceToOut<Real_v>(*section.fCoaxialCones->fConeStructVector[coneIndex], point,
+                                                      direction, stepMax, coneDistance);
+        if (coneDistance > distance) {
+          distance = coneDistance;
+          // Keep the failed-solve sentinel, but do not record it as a boundary.
+          selectedCone =
+              coneDistance == Real_v(kInfLength) ? section.fCoaxialCones->fConeStructVector.size() : coneIndex;
+        }
+      }
+    }
+  }
+
+  /// @brief Record a final outer-face hit when its RZ line supports the full contour.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetOuterExitHit(GenericPolyconeSection const &section,
+                                                                           unsigned int coneIndex,
+                                                                           Vector3D<Real_v> const &hitPoint,
+                                                                           SurfaceHitView<Real_v> *hitInfo)
+  {
+    if (coneIndex >= section.fOuterFaceSupports.size() || !section.fOuterFaceSupports[coneIndex]) return;
+
+    ConeStruct<Precision> const &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
+    const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), Real_v(section.fShift));
+    const Real_v rho                  = localPoint.Perp();
+    if (Abs(StrictOuterSurfaceDistance(cone, Vector3D<Precision>(localPoint), rho)) >= kConeTolerance) return;
+
+    hitInfo->SetLeftBehind(true);
+    if (hitInfo->WantsNormal()) {
+      // Reuse the cone's cached unit-normal factors rather than normalizing the gradient again.
+      const Real_v invRhoSec = cone.fInvSecRMax / NonZero(rho);
+      hitInfo->SetNormal(Vector3D<Real_v>(localPoint.x() * invRhoSec, localPoint.y() * invRhoSec, cone.fZNormOuter));
+    }
+  }
+
+  /// @brief Classify a final section exit against whole-solid supporting surfaces.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSupportingExitHit(UnplacedStruct_t const &polycone,
+                                                                                int sectionIndex,
+                                                                                unsigned int coneIndex,
+                                                                                Vector3D<Real_v> const &hitPoint,
+                                                                                SurfaceHitView<Real_v> *hitInfo)
+  {
+    const bool lowerCap = Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(0))) < Real_v(kTolerance);
+    const bool upperCap =
+        Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(polycone.GetNSections()))) < Real_v(kTolerance);
+    if (lowerCap || upperCap) {
+      SectionImpl_t::SetZExitHit(hitInfo, upperCap);
+      return;
+    }
+
+    GenericPolyconeSection const &section = polycone.GetSection(sectionIndex);
+    SetOuterExitHit(section, coneIndex, hitPoint, hitInfo);
+    if (hitInfo->fLeftBehind || polycone.fDPhi > kPi || coneIndex >= section.fCoaxialCones->fConeStructVector.size())
+      return;
+
+    ConeStruct<Precision> const &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
+    const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), Real_v(section.fShift));
+    if (ConeUtilities::IsOnStartPhi<Real_v>(cone, localPoint)) {
+      SectionImpl_t::template SetPhiExitHit<Real_v, true>(cone, hitInfo);
+    } else if (ConeUtilities::IsOnEndPhi<Real_v>(cone, localPoint)) {
+      SectionImpl_t::template SetPhiExitHit<Real_v, false>(cone, hitInfo);
+    }
+  }
 
   /// @brief Compute the signed distance to a cone outer side surface.
   /// @details Uses the original outer radii stored in the cone struct rather
@@ -769,12 +854,14 @@ struct GenericPolyconeImplementation {
   /// @param dir Polycone-local ray direction.
   /// @param stepMax Maximum accepted ray distance.
   /// @param distance Output distance, `-1` for wrong-side starts, or accumulated exit distance.
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &polycone,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &dir,
-                                                                         Real_v const &stepMax, Real_v &distance)
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &polycone,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &dir,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
   {
+    if constexpr (RecordHitInfo) hitInfo->Clear();
     distance            = kInfLength;
     Vector3D<Real_v> pn = point;
     Precision dist      = 0.;
@@ -785,8 +872,13 @@ struct GenericPolyconeImplementation {
     if (polycone.GetNSections() == 1) {
       const GenericPolyconeSection &section = polycone.GetSection(0);
 
-      CoaxialConesImplementation::template DistanceToOut<Real_v>(
-          *section.fCoaxialCones, point - Vector3D<Precision>(0, 0, section.fShift), dir, stepMax, distance);
+      unsigned int selectedCone = 0;
+      SectionDistanceToOut<Real_v, RecordHitInfo>(section, point - Vector3D<Precision>(0, 0, section.fShift), dir,
+                                                  stepMax, distance, selectedCone);
+      if constexpr (RecordHitInfo) {
+        if (selectedCone < section.fCoaxialCones->fConeStructVector.size())
+          SetSupportingExitHit(polycone, 0, selectedCone, point + distance * dir, hitInfo);
+      }
 
       return;
     }
@@ -804,6 +896,14 @@ struct GenericPolyconeImplementation {
       // use the first real section so the section-walk loop can make progress.
       if (dir.z() < -kTolerance) {
         distance = 0.;
+        if constexpr (RecordHitInfo) {
+          // The legacy zero return also covers radial misses on this infinite z plane.
+          const auto &section = polycone.GetSection(indexHigh);
+          Inside_t capInside;
+          CoaxialConesImplementation::Inside(*section.fCoaxialCones, point - Vector3D<Real_v>(0., 0., section.fShift),
+                                             capInside);
+          if (capInside != EInside::kOutside) SectionImpl_t::SetZExitHit(hitInfo, false);
+        }
         return;
       }
       indexLow = indexHigh;
@@ -815,14 +915,51 @@ struct GenericPolyconeImplementation {
       // indexLow remains valid forever.
       if (dir.z() > kTolerance) {
         distance = 0.;
+        if constexpr (RecordHitInfo) {
+          // An exit normal is valid only on the finite cap, not its whole plane.
+          const auto &section = polycone.GetSection(indexLow);
+          Inside_t capInside;
+          CoaxialConesImplementation::Inside(*section.fCoaxialCones, point - Vector3D<Real_v>(0., 0., section.fShift),
+                                             capInside);
+          if (capInside != EInside::kOutside) SectionImpl_t::SetZExitHit(hitInfo, true);
+        }
         return;
       }
       indexHigh = indexLow;
     }
 
+    if (indexLow >= 0 && indexHigh >= 0 && indexLow != indexHigh) {
+      // At a radial step the point can belong only to the upper section.
+      // Resolve start ownership before treating a section-local miss as outside.
+      Inside_t lowInside                        = EInside::kOutside;
+      Inside_t highInside                       = EInside::kOutside;
+      GenericPolyconeSection const &lowSection  = polycone.GetSection(indexLow);
+      GenericPolyconeSection const &highSection = polycone.GetSection(indexHigh);
+      CoaxialConesImplementation::template Inside<Real_v>(
+          *lowSection.fCoaxialCones, point - Vector3D<Precision>(0, 0, lowSection.fShift), lowInside);
+      CoaxialConesImplementation::template Inside<Real_v>(
+          *highSection.fCoaxialCones, point - Vector3D<Precision>(0, 0, highSection.fShift), highInside);
+
+      const bool lowOwns  = lowInside != EInside::kOutside;
+      const bool highOwns = highInside != EInside::kOutside;
+      if (!lowOwns && !highOwns) {
+        distance = -1.;
+        return;
+      }
+
+      int selectedIndex = indexLow;
+      if (!lowOwns)
+        selectedIndex = indexHigh;
+      else if (highOwns && dir.z() > kTolerance)
+        selectedIndex = indexHigh;
+      indexLow = indexHigh = selectedIndex;
+    }
+
     Inside_t inside;
-    Precision totalDistance = 0.;
-    int count               = 0;
+    Precision totalDistance                      = 0.;
+    int count                                    = 0;
+    [[maybe_unused]] int finalSectionIndex       = 0;
+    [[maybe_unused]] unsigned int finalConeIndex = 0;
     do {
 
       if (indexLow >= 0 && indexHigh >= 0) {
@@ -837,10 +974,20 @@ struct GenericPolyconeImplementation {
             return;
           } else {
             distance = totalDistance;
+            if constexpr (RecordHitInfo) {
+              GenericPolyconeSection const &finalSection = polycone.GetSection(finalSectionIndex);
+              if (finalConeIndex < finalSection.fCoaxialCones->fConeStructVector.size())
+                SetSupportingExitHit(polycone, finalSectionIndex, finalConeIndex, point + distance * dir, hitInfo);
+            }
             return;
           }
         } else {
-          CoaxialConesImplementation::template DistanceToOut<Real_v>(*section.fCoaxialCones, pn, dir, stepMax, dist);
+          unsigned int selectedCone = 0;
+          SectionDistanceToOut<Real_v, RecordHitInfo>(section, pn, dir, stepMax, dist, selectedCone);
+          if constexpr (RecordHitInfo) {
+            finalSectionIndex = index;
+            finalConeIndex    = selectedCone;
+          }
           if (totalDistance < kTolerance && dist < kTolerance) {
             Vector3D<Precision> localPointPrecision(pn.x(), pn.y(), pn.z());
             Vector3D<Precision> normal;
@@ -857,10 +1004,12 @@ struct GenericPolyconeImplementation {
               CoaxialConesImplementation::template Inside<Real_v>(*section.fCoaxialCones, pushedPoint, pushedInside);
               if (pushedInside != EInside::kOutside) {
                 Precision pushedDistance = kInfLength;
-                CoaxialConesImplementation::template DistanceToOut<Real_v>(*section.fCoaxialCones, pushedPoint, dir,
-                                                                           stepMax, pushedDistance);
+                unsigned int pushedCone  = 0;
+                SectionDistanceToOut<Real_v, RecordHitInfo>(section, pushedPoint, dir, stepMax, pushedDistance,
+                                                            pushedCone);
                 if (pushedDistance >= 0. && pushedDistance < kInfLength) {
                   dist = pushedDistance + kConeTolerance;
+                  if constexpr (RecordHitInfo) finalConeIndex = pushedCone;
                 }
               }
             }
@@ -875,7 +1024,34 @@ struct GenericPolyconeImplementation {
       }
     } while (increment != 0 && indexLow > -1 && indexLow < polycone.GetNSections()); // end of do-while
     distance = totalDistance;
+    if constexpr (RecordHitInfo) {
+      GenericPolyconeSection const &finalSection = polycone.GetSection(finalSectionIndex);
+      if (finalConeIndex < finalSection.fCoaxialCones->fConeStructVector.size())
+        SetSupportingExitHit(polycone, finalSectionIndex, finalConeIndex, point + distance * dir, hitInfo);
+    }
     return;
+  }
+
+  /// @brief Compute an exit distance and optionally return a supporting normal.
+  /// @details Only whole-solid supporting faces set `leftBehind`; other exits leave
+  /// the caller's normal storage untouched. Section handoffs remain internal.
+  /// @param polycone Generic polycone storage.
+  /// @param point Polycone-local ray origin.
+  /// @param dir Polycone-local ray direction.
+  /// @param stepMax Distance limit, retaining the existing distance-query semantics.
+  /// @param distance Output exit distance or the existing wrong-side result.
+  /// @param hitInfo Optional exit-normal destination and `leftBehind` result.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &polycone,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &dir,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutImpl<Real_v, true>(polycone, point, dir, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(polycone, point, dir, stepMax, distance, nullptr);
   }
 
   /// @brief Compute safety from an outside point to the generic polycone.

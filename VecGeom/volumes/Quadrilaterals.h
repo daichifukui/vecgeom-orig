@@ -197,20 +197,36 @@ public:
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_v Inside(Vector3D<Real_v> const &point, int i) const;
 
   /// @brief Compute the first valid entry distance to a convex shell.
+  /// @param point Shell-local ray origin.
+  /// @param direction Shell-local ray direction.
+  /// @param hitIndex Optional output index; unchanged if no quadrilateral is hit.
+  /// @return First valid entry distance, or infinity if the shell is missed.
   template <typename Real_v, bool behindPlanesT>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToIn(Vector3D<Real_v> const &point,
-                                                                   Vector3D<Real_v> const &direction) const;
+                                                                   Vector3D<Real_v> const &direction,
+                                                                   int *hitIndex = nullptr) const;
 
   /// @brief Compute the first valid exit distance constrained to a z interval.
+  /// @param point Shell-local ray origin.
+  /// @param direction Shell-local ray direction.
+  /// @param zMin Lower z limit for accepted intersections.
+  /// @param zMax Upper z limit for accepted intersections.
+  /// @param hitIndex Optional output index; unchanged if no quadrilateral is hit.
+  /// @return First valid exit distance, or infinity if no intersection is accepted.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToOut(Vector3D<Real_v> const &point,
                                                                     Vector3D<Real_v> const &direction, Precision zMin,
-                                                                    Precision zMax) const;
+                                                                    Precision zMax, int *hitIndex = nullptr) const;
 
   /// @brief Compute the first valid exit distance without z clipping.
+  /// @param point Shell-local ray origin.
+  /// @param direction Shell-local ray direction.
+  /// @param hitIndex Optional output index; unchanged if no quadrilateral is hit.
+  /// @return First valid exit distance, or infinity if no intersection is accepted.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToOut(Vector3D<Real_v> const &point,
-                                                                    Vector3D<Real_v> const &direction) const;
+                                                                    Vector3D<Real_v> const &direction,
+                                                                    int *hitIndex = nullptr) const;
 
   /// @brief Compute the exact squared distance from a point to one quadrilateral.
   /// @param index Quadrilateral index to evaluate.
@@ -333,9 +349,12 @@ namespace {
 template <class Real_v>
 struct AcceleratedDistanceToIn {
   template <bool behindPlanesT>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void VectorLoop(
-      int & /*i*/, const int /*n*/, Planes const & /*planes*/, Planes const (& /*sideVectors*/)[4],
-      Vector3D<Real_v> const & /*point*/, Vector3D<Real_v> const & /*direction*/, Real_v & /*distance*/)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void VectorLoop(int & /*i*/, const int /*n*/,
+                                                                      Planes const & /*planes*/,
+                                                                      Planes const (& /*sideVectors*/)[4],
+                                                                      Vector3D<Real_v> const & /*point*/,
+                                                                      Vector3D<Real_v> const & /*direction*/,
+                                                                      Real_v & /*distance*/, int * /*hitIndex*/)
   {
     // Do nothing if not scalar backend
     return;
@@ -355,7 +374,7 @@ struct AcceleratedDistanceToIn<Precision> {
                                                                       Planes const (&sideVectors)[4],
                                                                       Vector3D<Precision> const &point,
                                                                       Vector3D<Precision> const &direction,
-                                                                      Precision &distance)
+                                                                      Precision &distance, int *hitIndex)
   {
 
     // Explicitly vectorize over quadrilaterals using Vc
@@ -365,6 +384,7 @@ struct AcceleratedDistanceToIn<Precision> {
                                                QuadrilateralsVectorReal(planes.GetNormals().z() + i));
       QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
       QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
+      Precision bestDistance;
 
       // Check if the point is in front of/behind the plane according to the template parameter
       QuadrilateralsVectorBool valid = Flip<behindPlanesT>::FlipSign(distanceTest) > -kTolerance;
@@ -391,7 +411,16 @@ struct AcceleratedDistanceToIn<Precision> {
       // If a hit is found, the algorithm can return, since only one side can
       // be hit for a convex set of quadrilaterals
       vecCore::MaskedAssign(distanceTest, !valid, QuadrilateralsVectorReal(InfinityLength<Precision>()));
-      distance = Max(vecCore::ReduceMin(distanceTest), Precision(0.));
+      bestDistance = vecCore::ReduceMin(distanceTest);
+      if (hitIndex) {
+        for (int lane = 0; lane < kQuadrilateralsVectorSize; ++lane) {
+          if (distanceTest[lane] == bestDistance) {
+            *hitIndex = i + lane;
+            break;
+          }
+        }
+      }
+      distance = Max(bestDistance, Precision(0.));
       i        = n;
       return;
     // Continue label of outer loop
@@ -406,7 +435,7 @@ struct AcceleratedDistanceToIn<Precision> {
 
 template <typename Real_v, bool behindPlanesT>
 VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> const &point,
-                                                            Vector3D<Real_v> const &direction) const
+                                                            Vector3D<Real_v> const &direction, int *hitIndex) const
 {
 
   // Looks for the shortest distance to one of the quadrilaterals.
@@ -426,7 +455,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
   int i       = 0;
   const int n = size();
   AcceleratedDistanceToIn<Real_v>::template VectorLoop<behindPlanesT>(i, n, fPlanes, fSideVectors, point, direction,
-                                                                      bestDistance);
+                                                                      bestDistance, hitIndex);
 
   // TODO: IN CASE QUADRILATERALS ARE PERPENDICULAR TO Z WE COULD SAVE MANY DIVISIONS
   if constexpr (vecCore::VectorSize<Real_v>() == 1) {
@@ -448,6 +477,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       }
       if (!valid) continue;
       bestDistance = distance;
+      if (hitIndex) *hitIndex = i;
       // If a hit is found, the algorithm can return, since only one side can
       // be hit for a convex set of quadrilaterals
       break;
@@ -486,7 +516,7 @@ template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut(
     int & /*i*/, const int /*n*/, Planes const & /*planes*/, Planes const (& /*sideVectors*/)[4],
     const Precision /*zMin*/, const Precision /*zMax*/, Vector3D<Real_v> const & /*point*/,
-    Vector3D<Real_v> const & /*direction*/, Real_v & /*distance*/)
+    Vector3D<Real_v> const & /*direction*/, Real_v & /*distance*/, int * /*hitIndex*/)
 {
   // Do nothing if the backend is not scalar
   return;
@@ -496,7 +526,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut(
 template <>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Precision>(
     int &i, const int n, Planes const &planes, Planes const (&sideVectors)[4], const Precision zMin,
-    const Precision zMax, Vector3D<Precision> const &point, Vector3D<Precision> const &direction, Precision &distance)
+    const Precision zMax, Vector3D<Precision> const &point, Vector3D<Precision> const &direction, Precision &distance,
+    int *hitIndex)
 {
 
   // Explicitly vectorize over quadrilaterals using Vc
@@ -506,6 +537,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
                                              QuadrilateralsVectorReal(planes.GetNormals().z() + i));
     QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
     QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
+    Precision bestDistance;
     // Check if the point is behind the plane
     QuadrilateralsVectorBool valid = distanceTest < kTolerance;
     if (vecCore::MaskEmpty(valid)) continue;
@@ -537,7 +569,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
   distanceToOutVcContinueOuter:
     if (vecCore::MaskEmpty(valid)) continue;
     vecCore::MaskedAssign(distanceTest, !valid, QuadrilateralsVectorReal(InfinityLength<Precision>()));
-    distance = vecCore::ReduceMin(distanceTest);
+    bestDistance = vecCore::ReduceMin(distanceTest);
+    if (hitIndex) {
+      for (int lane = 0; lane < kQuadrilateralsVectorSize; ++lane) {
+        if (distanceTest[lane] == bestDistance) {
+          *hitIndex = i + lane;
+          break;
+        }
+      }
+    }
+    distance = bestDistance;
   }
   distance = Max(Precision(0.), distance);
   return;
@@ -549,7 +590,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> const &point,
                                                              Vector3D<Real_v> const &direction, Precision zMin,
-                                                             Precision zMax) const
+                                                             Precision zMax, int *hitIndex) const
 {
 
   // The below computes the distance to the quadrilaterals similar to
@@ -564,7 +605,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
 
   int i       = 0;
   const int n = size();
-  AcceleratedDistanceToOut<Real_v>(i, n, fPlanes, fSideVectors, zMin, zMax, point, direction, bestDistance);
+  AcceleratedDistanceToOut<Real_v>(i, n, fPlanes, fSideVectors, zMin, zMax, point, direction, bestDistance, hitIndex);
 
   if constexpr (vecCore::VectorSize<Real_v>() == 1) {
     for (; i < n; ++i) {
@@ -596,6 +637,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
       }
       if (!valid) continue;
       bestDistance = distanceTest;
+      if (hitIndex) *hitIndex = i;
     }
   } else {
     using Bool_v = vecCore::Mask<Real_v>;
@@ -637,9 +679,9 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
 
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> const &point,
-                                                             Vector3D<Real_v> const &direction) const
+                                                             Vector3D<Real_v> const &direction, int *hitIndex) const
 {
-  return DistanceToOut<Real_v>(point, direction, -InfinityLength<Real_v>(), InfinityLength<Real_v>());
+  return DistanceToOut<Real_v>(point, direction, -InfinityLength<Real_v>(), InfinityLength<Real_v>(), hitIndex);
 }
 
 VECCORE_ATT_HOST_DEVICE

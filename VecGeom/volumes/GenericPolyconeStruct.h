@@ -87,6 +87,37 @@ struct GenericPolyconeStruct {
     fCubicVolume = Capacity();
   }
 
+  /// @brief Cache which section-cone outer faces support the complete RZ contour.
+  /// @details A supporting RZ line remains a supporting plane after revolution.
+  /// The per-cone result lets exit queries validate the selected outer face in
+  /// constant time without rescanning the arbitrary input contour.
+  /// @param contourR Original radial contour coordinates.
+  /// @param contourZ Original z contour coordinates.
+  VECCORE_ATT_HOST_DEVICE
+  void SetOuterFaceSupport(Vector<Precision> const &contourR, Vector<Precision> const &contourZ)
+  {
+    VECGEOM_ASSERT(contourR.size() == contourZ.size());
+    for (size_t sectionIndex = 0; sectionIndex < fSections.size(); ++sectionIndex) {
+      GenericPolyconeSection &section = fSections[sectionIndex];
+      section.fOuterFaceSupports.clear();
+      for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
+        const Precision startR    = cone->_frmax1;
+        const Precision startZ    = section.fShift - cone->fDz;
+        const Precision endR      = cone->_frmax2;
+        const Precision endZ      = section.fShift + cone->fDz;
+        const Precision normalR   = endZ - startZ;
+        const Precision normalZ   = startR - endR;
+        const Precision tolerance = kTolerance * Sqrt(normalR * normalR + normalZ * normalZ);
+
+        bool supports = tolerance > 0.;
+        for (size_t pointIndex = 0; supports && pointIndex < contourR.size(); ++pointIndex) {
+          supports = normalR * (contourR[pointIndex] - startR) + normalZ * (contourZ[pointIndex] - startZ) <= tolerance;
+        }
+        section.fOuterFaceSupports.push_back(static_cast<int>(supports));
+      }
+    }
+  }
+
   /// Ordered z sections of the generic polycone.
   Vector<GenericPolyconeSection> fSections;
 

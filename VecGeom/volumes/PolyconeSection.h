@@ -27,7 +27,7 @@ struct PolyconeSection {
   RadialConeStruct<Precision> fSolid;
   Precision fShift;
   bool fTubular;
-  bool fConvex; // TRUE if all points in section are concave in regards to whole polycone, will be determined
+  bool fConvex; // True when the outer face supports the complete polycone RZ contour.
 };
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
