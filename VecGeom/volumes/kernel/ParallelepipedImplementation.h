@@ -12,6 +12,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/ParallelepipedStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include <VecCore/VecCore>
@@ -143,12 +144,25 @@ struct ParallelepipedImplementation {
     BoxImplementation::DistanceToIn(BoxStruct<Precision>(unplaced.fDimensions), p, v, stepMax, distance);
   }
 
+  /// @brief Compute the exit distance and optionally return its supporting-plane normal.
+  /// @details The ray is transformed to the oblique box frame. A requested
+  /// normal reuses the three slab distances and the cached physical-space face
+  /// normals; it does not reconstruct or classify the propagated hit point.
+  /// @param unplaced Parallelepiped dimensions, shear coefficients, and cached normals.
+  /// @param point Query point in the local physical frame.
+  /// @param direction Normalized propagation direction.
+  /// @param stepMax Unused by this implementation.
+  /// @param[out] distance Exit distance, or `-1` when the point is outside tolerance.
+  /// @param hitInfo Optional exit-normal destination and supporting-plane result.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /*stepMax*/, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
+
     Real_v px, py, pz;
     Real_v vx, vy, vz;
     TransformToBoxFrame<Real_v>(unplaced, point, px, py, pz);
@@ -167,12 +181,39 @@ struct ParallelepipedImplementation {
     const Real_v absVy    = Abs(vy);
     const Real_v absVz    = Abs(vz);
     const Real_v zeroDist = Real_v(0.);
+    Real_v distX          = InfinityLength<Real_v>();
+    Real_v distY          = InfinityLength<Real_v>();
+    Real_v distZ          = InfinityLength<Real_v>();
 
-    if (absVx * dx >= tol) distance = Min(distance, (dx - Sign(vx) * px) * (Real_v(1.) / absVx));
-    if (absVy * dy >= tol) distance = Min(distance, (dy - Sign(vy) * py) * (Real_v(1.) / absVy));
-    if (absVz * dz >= tol) distance = Min(distance, (dz - Sign(vz) * pz) * (Real_v(1.) / absVz));
+    if (absVx * dx >= tol) {
+      distX    = (dx - Sign(vx) * px) * (Real_v(1.) / absVx);
+      distance = Min(distance, distX);
+    }
+    if (absVy * dy >= tol) {
+      distY    = (dy - Sign(vy) * py) * (Real_v(1.) / absVy);
+      distance = Min(distance, distY);
+    }
+    if (absVz * dz >= tol) {
+      distZ    = (dz - Sign(vz) * pz) * (Real_v(1.) / absVz);
+      distance = Min(distance, distZ);
+    }
 
     if (distance < zeroDist) distance = zeroDist;
+
+    if (hitInfo && safety < Real_v(kHalfTolerance)) {
+      if (hitInfo->WantsNormal()) {
+        Vector3D<Real_v> normal;
+        if (distZ <= distX && distZ <= distY) {
+          normal = Sign(vz) * unplaced.fNormals[2];
+        } else if (distX <= distY) {
+          normal = Sign(vx) * unplaced.fNormals[0];
+        } else {
+          normal = Sign(vy) * unplaced.fNormals[1];
+        }
+        hitInfo->SetNormal(normal);
+      }
+      hitInfo->SetLeftBehind(true);
+    }
   }
 
   template <typename Real_v>

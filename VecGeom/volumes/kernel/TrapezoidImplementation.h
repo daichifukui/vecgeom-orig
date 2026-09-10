@@ -13,6 +13,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TRAPEZOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TrapezoidStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
@@ -262,6 +263,7 @@ struct TrapezoidImplementation {
   /// @param dir Unit local direction.
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Exit distance, zero for an immediate tolerated exit, or `-1` for outside input.
+  /// @param hitInfo Optional exit-normal destination and supporting-plane result.
   ///
   /// @details The z planes and side planes are checked with distance and
   /// direction tolerances. A start already outside any limiting plane reports
@@ -270,11 +272,14 @@ struct TrapezoidImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &dir,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
     (void)stepMax;
     const Real_v distanceTolerance  = kToleranceDist<Real_v>;
     const Real_v directionTolerance = kToleranceStrict<Real_v> * Real_v(unplaced.fInvProjectionScale);
+    int exitFace                    = -1;
+    if (hitInfo) hitInfo->Clear();
 
     // step 0: if point is outside any plane --> return -1, otherwise initialize at Infinity
     bool outside = Abs(point.z()) > unplaced.fDz + distanceTolerance;
@@ -288,8 +293,10 @@ struct TrapezoidImplementation {
       Real_v distz = (Sign(dir.z()) * unplaced.fDz - point.z()) / NonZero(dir.z());
       if (Abs(Abs(point.z()) - unplaced.fDz) <= distanceTolerance && point.z() * dir.z() > Real_v(0.)) {
         distance = Real_v(0.);
+        exitFace = point.z() < Real_v(0.) ? 4 : 5;
       } else if (distz >= -distanceTolerance && distz < distance) {
         distance = Max(distz, Real_v(0.));
+        exitFace = dir.z() < Real_v(0.) ? 4 : 5;
       }
     }
 
@@ -298,7 +305,8 @@ struct TrapezoidImplementation {
     //
 
 #if defined(VECGEOM_PLANESHELL) && defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
-    unplaced.GetPlanes()->DistanceToOut(point, dir, distanceTolerance, directionTolerance, outside, distance);
+    unplaced.GetPlanes()->DistanceToOut(point, dir, distanceTolerance, directionTolerance, outside, distance,
+                                        hitInfo ? &exitFace : nullptr);
 #else
     Real_v pdist[4], proj[4], vdist[4];
     EvaluateTrack<Real_v>(unplaced, point, dir, pdist, proj, vdist);
@@ -306,14 +314,25 @@ struct TrapezoidImplementation {
     for (unsigned int i = 0; i < 4; ++i) {
       outside |= pdist[i] > distanceTolerance;
       if (pdist[i] < -distanceTolerance) {
-        if (proj[i] > directionTolerance && vdist[i] < distance) distance = vdist[i];
+        if (proj[i] > directionTolerance && vdist[i] < distance) {
+          distance = vdist[i];
+          exitFace = i;
+        }
       } else if (pdist[i] <= distanceTolerance && proj[i] > directionTolerance) {
         distance = Real_v(0.);
+        exitFace = i;
       }
     }
 #endif
 
-    if (outside) distance = Real_v(-1.);
+    if (outside) {
+      distance = Real_v(-1.);
+      return;
+    }
+    if (hitInfo && exitFace >= 0) {
+      hitInfo->SetLeftBehind(true);
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(unplaced.normals[exitFace]);
+    }
   }
 
   /// @brief Compute safety from an exterior point to the trapezoid.

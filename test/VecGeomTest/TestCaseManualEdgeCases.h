@@ -34,6 +34,9 @@
 #include <vector>
 
 #include "VecGeom/base/Assert.h"
+#include "VecGeom/volumes/GenTrapStruct.h"
+#include "VecGeom/volumes/ParallelepipedStruct.h"
+#include "VecGeom/volumes/TetStruct.h"
 #include "VecGeomTest/ShapeCheckResult.h"
 
 namespace vecgeom {
@@ -120,6 +123,144 @@ inline Vec_t CutTubePlanePoint(Precision radius, Precision phi, Precision origin
   return point;
 }
 
+/** @brief Append all face, edge, and vertex exits for one convex parallelepiped. */
+inline void AppendParallelepipedExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings)
+{
+  // Match the parameter values used by the registered contract solid. Angle
+  // arguments are already in VecGeom's internal angular units.
+  ParallelepipedStruct<Precision> data(10., 7., 15., 30., 30., 45.);
+  const std::array<const char *, 6> faceNames = {"xmin", "xmax", "ymin", "ymax", "zmin", "zmax"};
+
+  auto fromBoxFrame = [&](const Vec_t &point) {
+    return Vec_t(point.x() + data.fTanThetaCosPhi * point.z() + data.fTanAlpha * point.y(),
+                 point.y() + data.fTanThetaSinPhi * point.z(), point.z());
+  };
+  auto faceNormal = [&](int axis, int sign) { return Precision(sign) * data.fNormals[axis]; };
+  auto faceName   = [&](int axis, int sign) { return faceNames[2 * axis + (sign > 0)]; };
+  auto append     = [&](const std::string &suffix, const char *topology, const std::string &incident,
+                        const Vec_t &boxHitPoint, const std::vector<Vec_t> &acceptableNormals) {
+    strings.emplace_back("parallelepiped_general_exit_normal_" + suffix);
+    strings.emplace_back(incident);
+    ManualEdgeCase manualCase;
+    manualCase.name                 = strings[strings.size() - 2].c_str();
+    manualCase.solid_case_name      = "parallelepiped_general";
+    manualCase.target_family_name   = "exit_normal";
+    manualCase.topology             = ShapeSampleCategory::kInside;
+    manualCase.point                = Vec_t(0.);
+    manualCase.expected_hit_point   = fromBoxFrame(boxHitPoint);
+    manualCase.direction            = manualCase.expected_hit_point.Unit();
+    manualCase.expected_distance    = manualCase.expected_hit_point.Mag();
+    manualCase.description          = "Curated Parallelepiped exit-normal topology case.";
+    manualCase.hit_topology         = topology;
+    manualCase.incident_surfaces    = strings.back().c_str();
+    manualCase.exit_normal_validity = ExitNormalValidity::kRequired;
+    for (auto const &normal : acceptableNormals)
+      manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = normal.Unit();
+    cases.push_back(manualCase);
+  };
+
+  for (int axis = 0; axis < 3; ++axis) {
+    for (int sign : {-1, 1}) {
+      Vec_t hitPoint(0.);
+      hitPoint[axis] = sign * data.fDimensions[axis];
+      append(std::string(faceName(axis, sign)) + "_surface", "surface", faceName(axis, sign), hitPoint,
+             {faceNormal(axis, sign)});
+    }
+  }
+
+  constexpr std::array<std::array<int, 2>, 3> edgeAxes = {{{0, 1}, {0, 2}, {1, 2}}};
+  for (auto axes : edgeAxes) {
+    for (int firstSign : {-1, 1}) {
+      for (int secondSign : {-1, 1}) {
+        Vec_t hitPoint(0.);
+        hitPoint[axes[0]]          = firstSign * data.fDimensions[axes[0]];
+        hitPoint[axes[1]]          = secondSign * data.fDimensions[axes[1]];
+        const std::string incident = std::string(faceName(axes[0], firstSign)) + "+" + faceName(axes[1], secondSign);
+        append(incident + "_edge", "edge", incident, hitPoint,
+               {faceNormal(axes[0], firstSign), faceNormal(axes[1], secondSign)});
+      }
+    }
+  }
+
+  for (int xSign : {-1, 1}) {
+    for (int ySign : {-1, 1}) {
+      for (int zSign : {-1, 1}) {
+        const Vec_t hitPoint(xSign * data.fDimensions.x(), ySign * data.fDimensions.y(), zSign * data.fDimensions.z());
+        const std::string incident =
+            std::string(faceName(0, xSign)) + "+" + faceName(1, ySign) + "+" + faceName(2, zSign);
+        append(incident + "_vertex", "vertex", incident, hitPoint,
+               {faceNormal(0, xSign), faceNormal(1, ySign), faceNormal(2, zSign)});
+      }
+    }
+  }
+}
+
+/** @brief Append all face, edge, and vertex exits for one convex tetrahedron. */
+inline void AppendTetExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings)
+{
+  TetStruct<Precision> data(Vec_t(0., 0., 2.), Vec_t(0., 0., 0.), Vec_t(2., 0., 0.), Vec_t(0., 2., 0.));
+  constexpr std::array<std::array<int, 3>, 4> faceVertices = {{{0, 1, 2}, {1, 2, 3}, {2, 3, 0}, {3, 0, 1}}};
+  const Vec_t interior = 0.25 * (data.fVertex[0] + data.fVertex[1] + data.fVertex[2] + data.fVertex[3]);
+
+  auto faceName       = [](int face) { return "face" + std::to_string(face); };
+  auto containsVertex = [&](int face, int vertex) {
+    auto const &vertices = faceVertices[face];
+    return vertices[0] == vertex || vertices[1] == vertex || vertices[2] == vertex;
+  };
+  auto append = [&](const std::string &suffix, const char *topology, const std::vector<int> &incidentFaces,
+                    const Vec_t &hitPoint) {
+    std::string incident;
+    for (int face : incidentFaces) {
+      if (!incident.empty()) incident += "+";
+      incident += faceName(face);
+    }
+    strings.emplace_back("tet_exit_normal_" + suffix);
+    strings.emplace_back(incident);
+    ManualEdgeCase manualCase;
+    manualCase.name                 = strings[strings.size() - 2].c_str();
+    manualCase.solid_case_name      = "tet";
+    manualCase.target_family_name   = "exit_normal";
+    manualCase.topology             = ShapeSampleCategory::kInside;
+    manualCase.point                = interior;
+    manualCase.expected_hit_point   = hitPoint;
+    const Vec_t delta               = hitPoint - interior;
+    manualCase.direction            = delta.Unit();
+    manualCase.expected_distance    = delta.Mag();
+    manualCase.description          = "Curated Tet exit-normal topology case.";
+    manualCase.hit_topology         = topology;
+    manualCase.incident_surfaces    = strings.back().c_str();
+    manualCase.exit_normal_validity = ExitNormalValidity::kRequired;
+    for (int face : incidentFaces)
+      manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = data.fPlane[face].n;
+    cases.push_back(manualCase);
+  };
+
+  for (int face = 0; face < 4; ++face) {
+    auto const &vertices   = faceVertices[face];
+    const Vec_t faceCenter = (data.fVertex[vertices[0]] + data.fVertex[vertices[1]] + data.fVertex[vertices[2]]) / 3.;
+    append(faceName(face) + "_surface", "surface", {face}, faceCenter);
+  }
+
+  for (int first = 0; first < 4; ++first) {
+    for (int second = first + 1; second < 4; ++second) {
+      std::vector<int> incidentFaces;
+      for (int face = 0; face < 4; ++face) {
+        if (containsVertex(face, first) && containsVertex(face, second)) incidentFaces.push_back(face);
+      }
+      append("edge" + std::to_string(first) + std::to_string(second), "edge", incidentFaces,
+             0.5 * (data.fVertex[first] + data.fVertex[second]));
+    }
+  }
+
+  for (int vertex = 0; vertex < 4; ++vertex) {
+    std::vector<int> incidentFaces;
+    for (int face = 0; face < 4; ++face) {
+      if (containsVertex(face, vertex)) incidentFaces.push_back(face);
+    }
+    append("vertex" + std::to_string(vertex), "vertex", incidentFaces, data.fVertex[vertex]);
+  }
+}
+
 /**
  * @brief Return the effective ray direction for one manual edge case.
  *
@@ -135,6 +276,134 @@ inline Vec_t EffectiveManualEdgeCaseDirection(const ManualEdgeCase &manual_case)
   return magnitude > 0. ? delta.Unit() : Vec_t(0., 0., 0.);
 }
 
+/** @brief Append the complete face, edge, and vertex matrix for one eight-vertex solid. */
+inline void AppendGenTrapExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings,
+                                         const char *prefix, const char *solidCase,
+                                         const std::array<Precision, 8> &verticesX,
+                                         const std::array<Precision, 8> &verticesY, Precision dz)
+{
+  GenTrapStruct<Precision> data(verticesX.data(), verticesY.data(), dz);
+  std::array<Vec_t, 4> bottom, top, middle, lateralNormal;
+  Vec_t bottomCenter(0.), topCenter(0.);
+  for (int i = 0; i < 4; ++i) {
+    bottom[i] = data.fVertices[i];
+    top[i]    = data.fVertices[i + 4];
+    middle[i] = 0.5 * (bottom[i] + top[i]);
+    bottomCenter += bottom[i];
+    topCenter += top[i];
+  }
+  bottomCenter *= 0.25;
+  topCenter *= 0.25;
+  const Vec_t middleCenter       = 0.5 * (bottomCenter + topCenter);
+  const Precision zInset         = 0.25;
+  const Precision sectionMix     = zInset / (2. * dz);
+  const Precision inwardFraction = 0.05;
+  const Vec_t lowerSectionCenter = bottomCenter + sectionMix * (topCenter - bottomCenter);
+  const Vec_t upperSectionCenter = topCenter + sectionMix * (bottomCenter - topCenter);
+
+  for (int i = 0; i < 4; ++i) {
+    const int next    = (i + 1) % 4;
+    const Vec_t point = 0.5 * (middle[i] + middle[next]);
+    lateralNormal[i] =
+        data.IsTwisted(i) ? data.fSurf[i].EvaluateGradient(point).Unit() : data.fSurf[i].GetPlaneNormal();
+  }
+
+  auto append = [&](const std::string &suffix, const char *topology, const std::string &incident,
+                    const Vec_t &insidePoint, const Vec_t &hitPoint, ExitNormalValidity validity,
+                    const std::vector<Vec_t> &acceptableNormals) {
+    const Vec_t delta     = hitPoint - insidePoint;
+    const Vec_t direction = delta.Unit();
+
+    strings.emplace_back(std::string(prefix) + "_exit_normal_" + suffix);
+    strings.emplace_back(incident);
+    ManualEdgeCase manualCase;
+    manualCase.name                 = strings[strings.size() - 2].c_str();
+    manualCase.solid_case_name      = solidCase;
+    manualCase.target_family_name   = "exit_normal";
+    manualCase.topology             = ShapeSampleCategory::kInside;
+    manualCase.point                = insidePoint;
+    manualCase.direction            = direction;
+    manualCase.description          = "Curated eight-vertex exit-normal topology case.";
+    manualCase.hit_topology         = topology;
+    manualCase.incident_surfaces    = strings.back().c_str();
+    manualCase.expected_hit_point   = hitPoint;
+    manualCase.expected_distance    = delta.Mag();
+    manualCase.exit_normal_validity = validity;
+    for (auto const &normal : acceptableNormals) {
+      VECGEOM_ASSERT(manualCase.acceptable_exit_normal_count <
+                     static_cast<int>(manualCase.acceptable_exit_normals.size()));
+      manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = normal.Unit();
+    }
+    cases.push_back(manualCase);
+  };
+
+  const Vec_t lowerNormal(0., 0., -1.);
+  const Vec_t upperNormal(0., 0., 1.);
+  append("zmin_surface", "surface", "zmin", lowerSectionCenter, bottomCenter, ExitNormalValidity::kRequired,
+         {lowerNormal});
+  append("zmax_surface", "surface", "zmax", upperSectionCenter, topCenter, ExitNormalValidity::kRequired,
+         {upperNormal});
+
+  for (int face = 0; face < 4; ++face) {
+    const int next             = (face + 1) % 4;
+    const bool supports        = !data.IsTwisted(face);
+    const std::string faceName = "lateral" + std::to_string(face);
+    const Vec_t facePoint      = 0.5 * (middle[face] + middle[next]);
+    append(faceName + "_surface", "surface", faceName, facePoint + inwardFraction * (middleCenter - facePoint),
+           facePoint, supports ? ExitNormalValidity::kRequired : ExitNormalValidity::kForbidden,
+           supports ? std::vector<Vec_t>{lateralNormal[face]} : std::vector<Vec_t>{});
+
+    const ExitNormalValidity edgeValidity = supports ? ExitNormalValidity::kRequired : ExitNormalValidity::kOptional;
+    const Vec_t lowerEdge                 = 0.5 * (bottom[face] + bottom[next]);
+    const Vec_t upperEdge                 = 0.5 * (top[face] + top[next]);
+    const Vec_t lowerEdgeInset            = lowerEdge + sectionMix * (upperEdge - lowerEdge);
+    const Vec_t upperEdgeInset            = upperEdge + sectionMix * (lowerEdge - upperEdge);
+    append("zmin_" + faceName + "_edge", "edge", "zmin+" + faceName,
+           lowerEdgeInset + inwardFraction * (lowerSectionCenter - lowerEdgeInset), lowerEdge, edgeValidity,
+           supports ? std::vector<Vec_t>{lowerNormal, lateralNormal[face]} : std::vector<Vec_t>{lowerNormal});
+    append("zmax_" + faceName + "_edge", "edge", "zmax+" + faceName,
+           upperEdgeInset + inwardFraction * (upperSectionCenter - upperEdgeInset), upperEdge, edgeValidity,
+           supports ? std::vector<Vec_t>{upperNormal, lateralNormal[face]} : std::vector<Vec_t>{upperNormal});
+  }
+
+  for (int vertex = 0; vertex < 4; ++vertex) {
+    const int previous         = (vertex + 3) % 4;
+    const bool previousValid   = !data.IsTwisted(previous);
+    const bool nextValid       = !data.IsTwisted(vertex);
+    const std::string incident = "lateral" + std::to_string(previous) + "+lateral" + std::to_string(vertex);
+    const ExitNormalValidity edgeValidity =
+        previousValid || nextValid ? ExitNormalValidity::kOptional : ExitNormalValidity::kForbidden;
+    std::vector<Vec_t> edgeNormals;
+    if (previousValid) edgeNormals.push_back(lateralNormal[previous]);
+    if (nextValid) edgeNormals.push_back(lateralNormal[vertex]);
+    append("lateral" + std::to_string(previous) + "_lateral" + std::to_string(vertex) + "_edge", "edge", incident,
+           middle[vertex] + inwardFraction * (middleCenter - middle[vertex]), middle[vertex], edgeValidity,
+           edgeNormals);
+
+    const bool allLateralSupport = previousValid && nextValid;
+    const ExitNormalValidity vertexValidity =
+        allLateralSupport ? ExitNormalValidity::kRequired : ExitNormalValidity::kOptional;
+    std::vector<Vec_t> bottomNormals{lowerNormal};
+    std::vector<Vec_t> topNormals{upperNormal};
+    if (previousValid) {
+      bottomNormals.push_back(lateralNormal[previous]);
+      topNormals.push_back(lateralNormal[previous]);
+    }
+    if (nextValid) {
+      bottomNormals.push_back(lateralNormal[vertex]);
+      topNormals.push_back(lateralNormal[vertex]);
+    }
+    const Vec_t lowerVertexInset = bottom[vertex] + sectionMix * (top[vertex] - bottom[vertex]);
+    const Vec_t upperVertexInset = top[vertex] + sectionMix * (bottom[vertex] - top[vertex]);
+    append("zmin_lateral" + std::to_string(previous) + "_lateral" + std::to_string(vertex) + "_vertex", "vertex",
+           "zmin+" + incident, lowerVertexInset + inwardFraction * (lowerSectionCenter - lowerVertexInset),
+           bottom[vertex], vertexValidity, bottomNormals);
+    append("zmax_lateral" + std::to_string(previous) + "_lateral" + std::to_string(vertex) + "_vertex", "vertex",
+           "zmax+" + incident, upperVertexInset + inwardFraction * (upperSectionCenter - upperVertexInset), top[vertex],
+           vertexValidity, topNormals);
+  }
+}
+
 /**
  * @brief Return the full curated manual edge-case registry.
  */
@@ -147,6 +416,11 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   const Vec_t boxNegativeY(0., -1., 0.);
   const Vec_t boxPositiveZ(0., 0., 1.);
   const Vec_t boxNegativeZ(0., 0., -1.);
+  const Vec_t trdInterior(0., 0., 0.);
+  const Vec_t trdPositiveX     = Vec_t(1., 0., -0.125).Unit();
+  const Vec_t trdNegativeX     = Vec_t(-1., 0., -0.125).Unit();
+  const Vec_t trdPositiveY     = Vec_t(0., 1., -0.25).Unit();
+  const Vec_t trdNegativeY     = Vec_t(0., -1., -0.25).Unit();
   const Precision conePhiStart = 0.35;
   const Precision conePhiEnd   = 0.36;
   const Precision conePhiMid   = 0.355;
@@ -301,6 +575,89 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
       MakeExitNormalCase("box_exit_normal_negative_x_negative_y_negative_z_vertex", "box", "vertex", "xmin+ymin+zmin",
                          boxInterior, Vec_t(-10., -15., -20.), ExitNormalValidity::kRequired,
                          {boxNegativeX, boxNegativeY, boxNegativeZ}, "Exit on the -X/-Y/-Z vertex."),
+
+      // General Trd DistanceToOut exit-normal contract. These rays cover all
+      // six faces, twelve edges, and eight vertices of trd_increasing_xy.
+      MakeExitNormalCase("trd_exit_normal_xmax_surface", "trd_increasing_xy", "surface", "xmax", trdInterior,
+                         Vec_t(15., 0., 0.), ExitNormalValidity::kRequired, {trdPositiveX},
+                         "Exit through the interior of the +X sloped face."),
+      MakeExitNormalCase("trd_exit_normal_xmin_surface", "trd_increasing_xy", "surface", "xmin", trdInterior,
+                         Vec_t(-15., 0., 0.), ExitNormalValidity::kRequired, {trdNegativeX},
+                         "Exit through the interior of the -X sloped face."),
+      MakeExitNormalCase("trd_exit_normal_ymax_surface", "trd_increasing_xy", "surface", "ymax", trdInterior,
+                         Vec_t(0., 30., 0.), ExitNormalValidity::kRequired, {trdPositiveY},
+                         "Exit through the interior of the +Y sloped face."),
+      MakeExitNormalCase("trd_exit_normal_ymin_surface", "trd_increasing_xy", "surface", "ymin", trdInterior,
+                         Vec_t(0., -30., 0.), ExitNormalValidity::kRequired, {trdNegativeY},
+                         "Exit through the interior of the -Y sloped face."),
+      MakeExitNormalCase("trd_exit_normal_zmax_surface", "trd_increasing_xy", "surface", "zmax", trdInterior,
+                         Vec_t(0., 0., 40.), ExitNormalValidity::kRequired, {boxPositiveZ},
+                         "Exit through the interior of the upper end cap."),
+      MakeExitNormalCase("trd_exit_normal_zmin_surface", "trd_increasing_xy", "surface", "zmin", trdInterior,
+                         Vec_t(0., 0., -40.), ExitNormalValidity::kRequired, {boxNegativeZ},
+                         "Exit through the interior of the lower end cap."),
+
+      MakeExitNormalCase("trd_exit_normal_xmax_ymax_edge", "trd_increasing_xy", "edge", "xmax+ymax", trdInterior,
+                         Vec_t(15., 30., 0.), ExitNormalValidity::kRequired, {trdPositiveX, trdPositiveY},
+                         "Exit on the +X/+Y lateral edge."),
+      MakeExitNormalCase("trd_exit_normal_xmax_ymin_edge", "trd_increasing_xy", "edge", "xmax+ymin", trdInterior,
+                         Vec_t(15., -30., 0.), ExitNormalValidity::kRequired, {trdPositiveX, trdNegativeY},
+                         "Exit on the +X/-Y lateral edge."),
+      MakeExitNormalCase("trd_exit_normal_xmin_ymax_edge", "trd_increasing_xy", "edge", "xmin+ymax", trdInterior,
+                         Vec_t(-15., 30., 0.), ExitNormalValidity::kRequired, {trdNegativeX, trdPositiveY},
+                         "Exit on the -X/+Y lateral edge."),
+      MakeExitNormalCase("trd_exit_normal_xmin_ymin_edge", "trd_increasing_xy", "edge", "xmin+ymin", trdInterior,
+                         Vec_t(-15., -30., 0.), ExitNormalValidity::kRequired, {trdNegativeX, trdNegativeY},
+                         "Exit on the -X/-Y lateral edge."),
+      MakeExitNormalCase("trd_exit_normal_xmax_zmax_edge", "trd_increasing_xy", "edge", "xmax+zmax", trdInterior,
+                         Vec_t(20., 0., 40.), ExitNormalValidity::kRequired, {trdPositiveX, boxPositiveZ},
+                         "Exit on the +X/upper-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_xmax_zmin_edge", "trd_increasing_xy", "edge", "xmax+zmin", trdInterior,
+                         Vec_t(10., 0., -40.), ExitNormalValidity::kRequired, {trdPositiveX, boxNegativeZ},
+                         "Exit on the +X/lower-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_xmin_zmax_edge", "trd_increasing_xy", "edge", "xmin+zmax", trdInterior,
+                         Vec_t(-20., 0., 40.), ExitNormalValidity::kRequired, {trdNegativeX, boxPositiveZ},
+                         "Exit on the -X/upper-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_xmin_zmin_edge", "trd_increasing_xy", "edge", "xmin+zmin", trdInterior,
+                         Vec_t(-10., 0., -40.), ExitNormalValidity::kRequired, {trdNegativeX, boxNegativeZ},
+                         "Exit on the -X/lower-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_ymax_zmax_edge", "trd_increasing_xy", "edge", "ymax+zmax", trdInterior,
+                         Vec_t(0., 40., 40.), ExitNormalValidity::kRequired, {trdPositiveY, boxPositiveZ},
+                         "Exit on the +Y/upper-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_ymax_zmin_edge", "trd_increasing_xy", "edge", "ymax+zmin", trdInterior,
+                         Vec_t(0., 20., -40.), ExitNormalValidity::kRequired, {trdPositiveY, boxNegativeZ},
+                         "Exit on the +Y/lower-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_ymin_zmax_edge", "trd_increasing_xy", "edge", "ymin+zmax", trdInterior,
+                         Vec_t(0., -40., 40.), ExitNormalValidity::kRequired, {trdNegativeY, boxPositiveZ},
+                         "Exit on the -Y/upper-cap edge."),
+      MakeExitNormalCase("trd_exit_normal_ymin_zmin_edge", "trd_increasing_xy", "edge", "ymin+zmin", trdInterior,
+                         Vec_t(0., -20., -40.), ExitNormalValidity::kRequired, {trdNegativeY, boxNegativeZ},
+                         "Exit on the -Y/lower-cap edge."),
+
+      MakeExitNormalCase("trd_exit_normal_xmax_ymax_zmax_vertex", "trd_increasing_xy", "vertex", "xmax+ymax+zmax",
+                         trdInterior, Vec_t(20., 40., 40.), ExitNormalValidity::kRequired,
+                         {trdPositiveX, trdPositiveY, boxPositiveZ}, "Exit on the +X/+Y/upper-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmax_ymin_zmax_vertex", "trd_increasing_xy", "vertex", "xmax+ymin+zmax",
+                         trdInterior, Vec_t(20., -40., 40.), ExitNormalValidity::kRequired,
+                         {trdPositiveX, trdNegativeY, boxPositiveZ}, "Exit on the +X/-Y/upper-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmin_ymax_zmax_vertex", "trd_increasing_xy", "vertex", "xmin+ymax+zmax",
+                         trdInterior, Vec_t(-20., 40., 40.), ExitNormalValidity::kRequired,
+                         {trdNegativeX, trdPositiveY, boxPositiveZ}, "Exit on the -X/+Y/upper-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmin_ymin_zmax_vertex", "trd_increasing_xy", "vertex", "xmin+ymin+zmax",
+                         trdInterior, Vec_t(-20., -40., 40.), ExitNormalValidity::kRequired,
+                         {trdNegativeX, trdNegativeY, boxPositiveZ}, "Exit on the -X/-Y/upper-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmax_ymax_zmin_vertex", "trd_increasing_xy", "vertex", "xmax+ymax+zmin",
+                         trdInterior, Vec_t(10., 20., -40.), ExitNormalValidity::kRequired,
+                         {trdPositiveX, trdPositiveY, boxNegativeZ}, "Exit on the +X/+Y/lower-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmax_ymin_zmin_vertex", "trd_increasing_xy", "vertex", "xmax+ymin+zmin",
+                         trdInterior, Vec_t(10., -20., -40.), ExitNormalValidity::kRequired,
+                         {trdPositiveX, trdNegativeY, boxNegativeZ}, "Exit on the +X/-Y/lower-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmin_ymax_zmin_vertex", "trd_increasing_xy", "vertex", "xmin+ymax+zmin",
+                         trdInterior, Vec_t(-10., 20., -40.), ExitNormalValidity::kRequired,
+                         {trdNegativeX, trdPositiveY, boxNegativeZ}, "Exit on the -X/+Y/lower-cap vertex."),
+      MakeExitNormalCase("trd_exit_normal_xmin_ymin_zmin_vertex", "trd_increasing_xy", "vertex", "xmin+ymin+zmin",
+                         trdInterior, Vec_t(-10., -20., -40.), ExitNormalValidity::kRequired,
+                         {trdNegativeX, trdNegativeY, boxNegativeZ}, "Exit on the -X/-Y/lower-cap vertex."),
       // Tessellated
       {"tessellated_orb_inside_finite_step_exit", "tessellated_orb", "finite_distance_to_out",
        ShapeSampleCategory::kInside, Vec_t(0., 0., 0.), Vec_t(1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
@@ -1462,6 +1819,9 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   // classic stepped polycone. Replay its complete surface/edge/vertex matrix
   // against both implementations without duplicating the geometric data.
   static std::vector<std::string> genericPolyconeNames;
+  static std::vector<std::string> trapezoidStrings;
+  static std::vector<std::string> parallelepipedStrings;
+  static std::vector<std::string> tetStrings;
   static const std::vector<ManualEdgeCase> extendedCases = [] {
     std::vector<ManualEdgeCase> result = cases;
     result.reserve(2 * cases.size());
@@ -1477,6 +1837,15 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
       genericCase.solid_case_name = "generic_polycone_narrow_sector";
       result.push_back(genericCase);
     }
+    // A planar Trapezoid is the same eight-vertex geometry as a planar GenericTrap.
+    trapezoidStrings.reserve(52);
+    AppendGenTrapExitNormalCases(result, trapezoidStrings, "trapezoid_corners", "trapezoid_corners",
+                                 {7., 6., 12., 11., -13., -15., -3., -5.}, {-11., -1., -1., -11., -4., 16., 16., -4.},
+                                 15.);
+    parallelepipedStrings.reserve(52);
+    AppendParallelepipedExitNormalCases(result, parallelepipedStrings);
+    tetStrings.reserve(28);
+    AppendTetExitNormalCases(result, tetStrings);
     return result;
   }();
   return extendedCases;
