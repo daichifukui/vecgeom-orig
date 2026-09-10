@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TRDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/TrdStruct.h"
 #include "VecGeom/volumes/kernel/shapetypes/TrdTypes.h"
@@ -23,6 +24,31 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TrdImplementation, typename);
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace TrdUtilities {
+
+/// Store a Trd end-cap exit, whose plane always supports this convex solid.
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void SetZExitHit(SurfaceHitView<Real_v> *hitInfo, bool upper)
+{
+  hitInfo->SetLeftBehind(true);
+  if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(0., 0., upper ? 1. : -1.));
+}
+
+/// Store a Trd lateral-face exit using the cached unit plane normal.
+template <typename Real_v, bool forY, bool mirroredPoint>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void SetLateralExitHit(TrdStruct<Precision> const &trd,
+                                                                    SurfaceHitView<Real_v> *hitInfo)
+{
+  hitInfo->SetLeftBehind(true);
+  if (!hitInfo->WantsNormal()) return;
+
+  const Real_v cosine = forY ? trd.fCalfY : trd.fCalfX;
+  const Real_v slope  = forY ? trd.fFy : trd.fFx;
+  const Real_v sign   = mirroredPoint ? Real_v(-1.) : Real_v(1.);
+  if constexpr (forY)
+    hitInfo->SetNormal(Vector3D<Real_v>(0., sign * cosine, slope * cosine));
+  else
+    hitInfo->SetNormal(Vector3D<Real_v>(sign * cosine, 0., slope * cosine));
+}
 
 /// @brief Computes the signed orientation of a point relative to a line through the origin.
 /// @details This evaluates the 2D cross product `v x p = vx * py - vy * px`
@@ -389,12 +415,15 @@ struct TrdImplementation {
   /// @param trd Trd data structure with cached geometric coefficients.
   /// @param point Ray origin in the Trd local frame.
   /// @param dir Unit ray direction in the Trd local frame.
+  /// @param stepMax Unused by this implementation.
   /// @param distance Output distance to exit, or `-1` for points already outside.
+  /// @param hitInfo Optional exit-normal destination and supporting-plane result.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &trd,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &dir,
-                                                                         Real_v const & /*stepMax*/, Real_v &distance)
+                                                                         Real_v const & /*stepMax*/, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
 
     using namespace TrdUtilities;
@@ -402,6 +431,7 @@ struct TrdImplementation {
 
     Real_v hitx, hity;
     // Real_v hitz;
+    if (hitInfo) hitInfo->Clear();
     distance = Real_v(0.0);
 
     // hit top Z face?
@@ -432,6 +462,7 @@ struct TrdImplementation {
       if (okzt) {
         distance = distz;
         if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (hitInfo) SetZExitHit(hitInfo, true);
         return;
       }
     }
@@ -446,6 +477,7 @@ struct TrdImplementation {
       if (okzb) {
         distance = distz;
         if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (hitInfo) SetZExitHit(hitInfo, false);
         return;
       }
     }
@@ -453,11 +485,13 @@ struct TrdImplementation {
     // hitting X faces?
     if (FaceTrajectoryIntersection<Real_v, false, false, false>(trd, point, dir, distx)) {
       distance = distx;
+      if (hitInfo) SetLateralExitHit<Real_v, false, false>(trd, hitInfo);
       return;
     }
 
     if (FaceTrajectoryIntersection<Real_v, false, true, false>(trd, point, dir, distx)) {
       distance = distx;
+      if (hitInfo) SetLateralExitHit<Real_v, false, true>(trd, hitInfo);
       return;
     }
 
@@ -465,10 +499,14 @@ struct TrdImplementation {
     if (checkVaryingY<trdTypeT>(trd)) {
       if (FaceTrajectoryIntersection<Real_v, true, false, false>(trd, point, dir, disty)) {
         distance = disty;
+        if (hitInfo) SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
         return;
       }
 
-      if (FaceTrajectoryIntersection<Real_v, true, true, false>(trd, point, dir, disty)) distance = disty;
+      if (FaceTrajectoryIntersection<Real_v, true, true, false>(trd, point, dir, disty)) {
+        distance = disty;
+        if (hitInfo) SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
+      }
     } else {
       Real_v plane = trd.fDY1;
       if (dir.y() < Real_v(0.)) plane = Real_v(-trd.fDY1);
@@ -477,7 +515,15 @@ struct TrdImplementation {
       Real_v xhit = point.x() + disty * dir.x();
       Real_v dx   = trd.fHalfX1plusX2 - trd.fFx * zhit;
       bool oky    = Abs(xhit) < MakePlusTolerant<true>(dx) && Abs(zhit) < MakePlusTolerant<true>(trd.fDZ);
-      if (oky) distance = disty;
+      if (oky) {
+        distance = disty;
+        if (hitInfo) {
+          if (dir.y() < Real_v(0.))
+            SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
+          else
+            SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
+        }
+      }
     }
     if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
   }

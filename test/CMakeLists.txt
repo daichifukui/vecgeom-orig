@@ -471,6 +471,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   hype_inner_apex
   orb
   paraboloid
+  parallelepiped_general
   polycone_cms_like
   polycone_hec_liquid_argon
   polycone_many_section_sector
@@ -483,10 +484,13 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   sphere_narrow_phi
   sphere_section
   tessellated_orb
+  tet
   torus2_simple
   torus2_general
   torus2_hgtd_cooling_fluid
   torus2_ring_wire
+  trapezoid_corners
+  trd_increasing_xy
   tube_fullphi
   tube_narrow_phi
   tube_section

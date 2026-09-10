@@ -260,6 +260,7 @@ public:
   /// @param directionTolerance Projection threshold for an outward crossing.
   /// @param[in,out] outside Set when @p point is outside any plane beyond tolerance.
   /// @param[in,out] distance Current exit distance, updated with a nearer side-plane exit.
+  /// @param[out] exitPlane Optional index of the side plane producing @p distance.
   ///
   /// @details Plane distances are negative inside and positive outside. A
   /// tolerated surface point moving outward contributes a zero exit; a strictly
@@ -269,7 +270,7 @@ public:
                                                                   Vector3D<Real_v> const &dir,
                                                                   Real_v const &distanceTolerance,
                                                                   Real_v const &directionTolerance, bool &outside,
-                                                                  Real_v &distance) const
+                                                                  Real_v &distance, int *exitPlane = nullptr) const
   {
     int i = 0;
 
@@ -288,7 +289,17 @@ public:
         auto exitingSurface = pdist >= -distanceTolerance;
         exitingSurface &= pdist <= distanceTolerance;
         exitingSurface &= proj > directionTolerance;
-        if (!vecCore::MaskEmpty(exitingSurface)) distance = Real_v(0.);
+        if (!vecCore::MaskEmpty(exitingSurface)) {
+          distance = Real_v(0.);
+          if (exitPlane) {
+            for (int lane = 0; lane < kVecSize; ++lane) {
+              if (vecCore::Get(exitingSurface, lane)) {
+                *exitPlane = i + lane;
+                break;
+              }
+            }
+          }
+        }
 
         auto candidate = pdist < -distanceTolerance;
         candidate &= proj > directionTolerance;
@@ -298,7 +309,17 @@ public:
           VecReal vdist            = -pdist / denom;
           vdist(!candidate)        = InfinityLength<Real_v>();
           Real_v candidateDistance = vdist.min();
-          if (candidateDistance < distance) distance = candidateDistance;
+          if (candidateDistance < distance) {
+            distance = candidateDistance;
+            if (exitPlane) {
+              for (int lane = 0; lane < kVecSize; ++lane) {
+                if (vecCore::Get(vdist, lane) == candidateDistance) {
+                  *exitPlane = i + lane;
+                  break;
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -312,10 +333,14 @@ public:
       if (pdist < -distanceTolerance) {
         if (proj > directionTolerance) {
           Real_v vdist = -pdist / NonZero(proj);
-          if (vdist < distance) distance = vdist;
+          if (vdist < distance) {
+            distance = vdist;
+            if (exitPlane) *exitPlane = i;
+          }
         }
       } else if (pdist <= distanceTolerance && proj > directionTolerance) {
         distance = Real_v(0.);
+        if (exitPlane) *exitPlane = i;
       }
     }
   }

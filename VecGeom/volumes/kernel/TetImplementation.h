@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TETIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TetStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
@@ -138,17 +139,22 @@ struct TetImplementation {
   /// @param direction Unit local direction.
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Exit distance, or `-1` when the point is outside beyond tolerance.
+  /// @param hitInfo Optional exit-normal destination and supporting-plane result.
   /// @details The exit is the nearest forward crossing of an outward-facing
   /// plane. Boundary crossings with tolerance-scale projected distance are
-  /// reported as zero, matching the surface navigation convention.
+  /// reported as zero, matching the surface navigation convention. A requested
+  /// normal reuses the face selected by the same distance minimization.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tet,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
     distance      = kInfLength;
     Real_v safety = -kInfLength;
+    int exitFace  = -1;
 
     const Real_v distanceTolerance  = kToleranceDist<Real_v>;
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
@@ -160,13 +166,26 @@ struct TetImplementation {
       if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
         crossing = Real_v(0.);
       }
-      if (proj > Real_v(0.)) distance = Min(distance, crossing);
+      if (proj > Real_v(0.)) {
+        if (hitInfo) {
+          if (crossing < distance) {
+            distance = crossing;
+            exitFace = i;
+          }
+        } else {
+          distance = Min(distance, crossing);
+        }
+      }
     }
 
     if (safety > distanceTolerance) {
       distance = Real_v(-1.);
     } else if (Abs(distance) <= distanceTolerance) {
       distance = Real_v(0.);
+    }
+    if (hitInfo && exitFace >= 0 && safety <= Real_v(kHalfTolerance)) {
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(tet.fPlane[exitFace].n);
+      hitInfo->SetLeftBehind(true);
     }
   }
 
