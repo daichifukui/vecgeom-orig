@@ -111,6 +111,18 @@ inline Vec_t ConePhiStartNormal(Precision phi) { return Vec_t(std::sin(phi), -st
 
 inline Vec_t ConePhiEndNormal(Precision phi) { return Vec_t(-std::sin(phi), std::cos(phi), 0.); }
 
+inline Vec_t SphereTopologyPoint(Precision radius, Precision phi, Precision theta)
+{
+  return Vec_t(radius * std::sin(theta) * std::cos(phi), radius * std::sin(theta) * std::sin(phi),
+               radius * std::cos(theta));
+}
+
+inline Vec_t SphereThetaNormal(Precision phi, Precision theta, bool start)
+{
+  const Vec_t increasingTheta(std::cos(theta) * std::cos(phi), std::cos(theta) * std::sin(phi), -std::sin(theta));
+  return start ? -increasingTheta : increasingTheta;
+}
+
 inline Vec_t PolyhedronCornerPoint(Precision apothem, Precision phi, Precision z, Precision halfSidePhi)
 {
   return ConeTopologyPoint(apothem / std::cos(halfSidePhi), phi, z);
@@ -401,6 +413,128 @@ inline void AppendGenTrapExitNormalCases(std::vector<ManualEdgeCase> &cases, std
     append("zmax_lateral" + std::to_string(previous) + "_lateral" + std::to_string(vertex) + "_vertex", "vertex",
            "zmax+" + incident, upperVertexInset + inwardFraction * (upperSectionCenter - upperVertexInset), top[vertex],
            vertexValidity, topNormals);
+  }
+}
+
+/** @brief Append the complete face, edge, and vertex matrix for a hollow angular sphere patch. */
+inline void AppendSphereExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings)
+{
+  constexpr Precision rmin     = 5.;
+  constexpr Precision rmax     = 20.;
+  constexpr Precision sphi     = 0.2;
+  constexpr Precision ephi     = 1.4;
+  constexpr Precision stheta   = 0.2;
+  constexpr Precision etheta   = 0.6;
+  constexpr Precision rmid     = 12.5;
+  constexpr Precision phimid   = 0.8;
+  constexpr Precision thetamid = 0.4;
+  auto append = [&](const std::string &suffix, const char *topology, const std::string &incident, const Vec_t &hitPoint,
+                    int incidentCount, const std::vector<Vec_t> &outwardNormals,
+                    const std::vector<Vec_t> &supportingNormals) {
+    strings.emplace_back("sphere_angular_patch_exit_normal_" + suffix);
+    strings.emplace_back(incident);
+    ManualEdgeCase manualCase;
+    manualCase.name               = strings[strings.size() - 2].c_str();
+    manualCase.solid_case_name    = "sphere_angular_patch";
+    manualCase.target_family_name = "exit_normal";
+    manualCase.topology           = ShapeSampleCategory::kInside;
+    Vec_t outwardDirection(0.);
+    for (auto const &normal : outwardNormals)
+      outwardDirection += normal;
+    manualCase.point              = hitPoint - 0.05 * outwardDirection.Unit();
+    const Vec_t delta             = hitPoint - manualCase.point;
+    manualCase.direction          = delta.Unit();
+    manualCase.description        = "Curated sphere exit-normal topology case.";
+    manualCase.hit_topology       = topology;
+    manualCase.incident_surfaces  = strings.back().c_str();
+    manualCase.expected_hit_point = hitPoint;
+    manualCase.expected_distance  = delta.Mag();
+    manualCase.exit_normal_validity =
+        supportingNormals.empty()
+            ? ExitNormalValidity::kForbidden
+            : (static_cast<int>(supportingNormals.size()) == incidentCount ? ExitNormalValidity::kRequired
+                                                                           : ExitNormalValidity::kOptional);
+    for (auto const &normal : supportingNormals)
+      manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = normal.Unit();
+    cases.push_back(manualCase);
+  };
+
+  auto radialNormal = [](Precision phi, Precision theta) { return SphereTopologyPoint(1., phi, theta); };
+  auto phiNormal    = [](bool start) { return start ? ConePhiStartNormal(sphi) : ConePhiEndNormal(ephi); };
+  auto thetaNormal  = [](Precision phi, bool start) { return SphereThetaNormal(phi, start ? stheta : etheta, start); };
+
+  append("outer_surface", "surface", "outer", SphereTopologyPoint(rmax, phimid, thetamid), 1,
+         {radialNormal(phimid, thetamid)}, {radialNormal(phimid, thetamid)});
+  append("inner_surface", "surface", "inner", SphereTopologyPoint(rmin, phimid, thetamid), 1,
+         {-radialNormal(phimid, thetamid)}, {});
+  append("phi_start_surface", "surface", "phi_start", SphereTopologyPoint(rmid, sphi, thetamid), 1, {phiNormal(true)},
+         {phiNormal(true)});
+  append("phi_end_surface", "surface", "phi_end", SphereTopologyPoint(rmid, ephi, thetamid), 1, {phiNormal(false)},
+         {phiNormal(false)});
+  append("theta_start_surface", "surface", "theta_start", SphereTopologyPoint(rmid, phimid, stheta), 1,
+         {thetaNormal(phimid, true)}, {});
+  append("theta_end_surface", "surface", "theta_end", SphereTopologyPoint(rmid, phimid, etheta), 1,
+         {thetaNormal(phimid, false)}, {thetaNormal(phimid, false)});
+
+  for (int outer = 0; outer < 2; ++outer) {
+    const Precision radius = outer ? rmax : rmin;
+    const char *radial     = outer ? "outer" : "inner";
+    for (int end = 0; end < 2; ++end) {
+      const Precision phi = end ? ephi : sphi;
+      const char *phiName = end ? "phi_end" : "phi_start";
+      std::vector<Vec_t> outwardNormals{phiNormal(!end),
+                                        outer ? radialNormal(phi, thetamid) : -radialNormal(phi, thetamid)};
+      std::vector<Vec_t> normals{phiNormal(!end)};
+      if (outer) normals.push_back(outwardNormals.back());
+      append(std::string(radial) + '_' + phiName + "_edge", "edge", std::string(radial) + '+' + phiName,
+             SphereTopologyPoint(radius, phi, thetamid), 2, outwardNormals, normals);
+    }
+    for (int end = 0; end < 2; ++end) {
+      const Precision theta = end ? etheta : stheta;
+      const char *thetaName = end ? "theta_end" : "theta_start";
+      std::vector<Vec_t> outwardNormals{outer ? radialNormal(phimid, theta) : -radialNormal(phimid, theta),
+                                        thetaNormal(phimid, !end)};
+      std::vector<Vec_t> normals;
+      if (outer) normals.push_back(outwardNormals.front());
+      if (end) normals.push_back(outwardNormals.back());
+      append(std::string(radial) + '_' + thetaName + "_edge", "edge", std::string(radial) + '+' + thetaName,
+             SphereTopologyPoint(radius, phimid, theta), 2, outwardNormals, normals);
+    }
+  }
+
+  for (int phiEnd = 0; phiEnd < 2; ++phiEnd) {
+    const Precision phi = phiEnd ? ephi : sphi;
+    const char *phiName = phiEnd ? "phi_end" : "phi_start";
+    for (int thetaEnd = 0; thetaEnd < 2; ++thetaEnd) {
+      const Precision theta = thetaEnd ? etheta : stheta;
+      const char *thetaName = thetaEnd ? "theta_end" : "theta_start";
+      std::vector<Vec_t> outwardNormals{phiNormal(!phiEnd), thetaNormal(phi, !thetaEnd)};
+      std::vector<Vec_t> normals{outwardNormals.front()};
+      if (thetaEnd) normals.push_back(outwardNormals.back());
+      append(std::string(phiName) + '_' + thetaName + "_edge", "edge", std::string(phiName) + '+' + thetaName,
+             SphereTopologyPoint(rmid, phi, theta), 2, outwardNormals, normals);
+    }
+  }
+
+  for (int outer = 0; outer < 2; ++outer) {
+    const Precision radius = outer ? rmax : rmin;
+    const char *radial     = outer ? "outer" : "inner";
+    for (int phiEnd = 0; phiEnd < 2; ++phiEnd) {
+      const Precision phi = phiEnd ? ephi : sphi;
+      const char *phiName = phiEnd ? "phi_end" : "phi_start";
+      for (int thetaEnd = 0; thetaEnd < 2; ++thetaEnd) {
+        const Precision theta = thetaEnd ? etheta : stheta;
+        const char *thetaName = thetaEnd ? "theta_end" : "theta_start";
+        std::vector<Vec_t> outwardNormals{outer ? radialNormal(phi, theta) : -radialNormal(phi, theta),
+                                          phiNormal(!phiEnd), thetaNormal(phi, !thetaEnd)};
+        std::vector<Vec_t> normals{outwardNormals[1]};
+        if (outer) normals.push_back(outwardNormals[0]);
+        if (thetaEnd) normals.push_back(outwardNormals[2]);
+        append(std::string(radial) + '_' + phiName + '_' + thetaName + "_vertex", "vertex",
+               std::string(radial) + '+' + phiName + '+' + thetaName, SphereTopologyPoint(radius, phi, theta), 3,
+               outwardNormals, normals);
+      }
+    }
   }
 }
 
@@ -1744,6 +1878,26 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          "zmax+inner+outer", Vec_t(14., 0., 130.), Vec_t(10., 0., 140.), ExitNormalValidity::kRequired,
                          {upperNormal}, "The zig-zag contour closes at a vertex on the global upper plane."),
 
+      MakeExitNormalCase("sphere_exit_normal_upper_theta_start_surface", "sphere_narrow_theta", "surface",
+                         "theta_start", SphereTopologyPoint(12.5, 0., 0.205), SphereTopologyPoint(12.5, 0., 0.2),
+                         ExitNormalValidity::kForbidden, {}, "The upper start-theta cone is concave."),
+      MakeExitNormalCase("sphere_exit_normal_upper_theta_end_surface", "sphere_narrow_theta", "surface", "theta_end",
+                         SphereTopologyPoint(12.5, 0., 0.205), SphereTopologyPoint(12.5, 0., 0.21),
+                         ExitNormalValidity::kRequired, {SphereThetaNormal(0., 0.21, false)},
+                         "The upper end-theta cone supports the complete sphere patch."),
+      MakeExitNormalCase("sphere_exit_normal_wide_phi_start_surface", "sphere_almost_full_phi", "surface", "phi_start",
+                         SphereTopologyPoint(12.5, 0.21, kHalfPi), SphereTopologyPoint(12.5, 0.2, kHalfPi),
+                         ExitNormalValidity::kForbidden, {}, "A phi plane does not support a sector wider than pi."),
+      MakeExitNormalCase("sphere_exit_normal_wide_phi_end_surface", "sphere_almost_full_phi", "surface", "phi_end",
+                         SphereTopologyPoint(12.5, 0.2 + kTwoPi - 0.0101, kHalfPi),
+                         SphereTopologyPoint(12.5, 0.2 + kTwoPi - 0.0001, kHalfPi), ExitNormalValidity::kForbidden, {},
+                         "A phi plane does not support a sector wider than pi."),
+      MakeExitNormalCase("sphere_exit_normal_solid_angular_apex", "sphere_solid_angular_patch", "vertex",
+                         "phi_start+phi_end+theta_start+theta_end", SphereTopologyPoint(10., 0.8, 0.3), Vec_t(0.),
+                         ExitNormalValidity::kRequired,
+                         {ConePhiStartNormal(0.2), ConePhiEndNormal(1.4), SphereThetaNormal(0.8, 0.6, false)},
+                         "All four angular boundaries meet at the solid-sphere apex."),
+
       {"cone_thin_shell_surface_entering_outer_lower_ring", "cone_thin_shell", "contracts",
        ShapeSampleCategory::kSurface, Vec_t(-43.093354838211269, -25.356710388709519, -200.0),
        Vec_t(0.90448163727274844, 0.15468343036337337, -0.39747453277842609), false, Vec_t(0., 0., 0.), 0.,
@@ -1831,9 +1985,10 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   static std::vector<std::string> trapezoidStrings;
   static std::vector<std::string> parallelepipedStrings;
   static std::vector<std::string> tetStrings;
+  static std::vector<std::string> sphereStrings;
   static const std::vector<ManualEdgeCase> extendedCases = [] {
     std::vector<ManualEdgeCase> result = cases;
-    result.reserve(2 * cases.size());
+    result.reserve(2 * cases.size() + 68);
     genericPolyconeNames.reserve(cases.size());
     for (ManualEdgeCase const &source : cases) {
       if (std::string(source.solid_case_name) != "polycone_narrow_sector" ||
@@ -1855,6 +2010,8 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
     AppendParallelepipedExitNormalCases(result, parallelepipedStrings);
     tetStrings.reserve(28);
     AppendTetExitNormalCases(result, tetStrings);
+    sphereStrings.reserve(68);
+    AppendSphereExitNormalCases(result, sphereStrings);
     return result;
   }();
   return extendedCases;

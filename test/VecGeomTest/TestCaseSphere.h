@@ -37,6 +37,18 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeSphereAlmostFullPhiTestSolid(
                                                                            vecgeom::kTwoPi - 1.e-4, 0., vecgeom::kPi));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeSphereAngularPatchTestSolid()
+{
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimpleSphere("test-sphere-angular-patch", 5., 20., 0.2, 1.2, 0.2, 0.4));
+}
+
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeSphereSolidAngularPatchTestSolid()
+{
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimpleSphere("test-solid-sphere-angular-patch", 0., 20., 0.2, 1.2, 0., 0.6));
+}
+
 } // namespace test
 } // namespace vecgeom
 
