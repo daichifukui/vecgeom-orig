@@ -15,6 +15,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/OrbStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -132,28 +133,39 @@ struct OrbImplementation {
     DetectIntersectionAndCalculateDistance<Real_v, true>(orb, rad2, pDotV3D, distance);
   }
 
-  /// @brief Compute the distance from inside the orb to the first exit.
-  /// @tparam Real_v Floating-point scalar type.
-  /// @param orb Orb data containing the radius.
-  /// @param point Local start point.
-  /// @param direction Unit local direction.
-  /// @param distance Set to the exit distance, `kInfLength`, or `-1` when the point is clearly outside.
-  ///
-  /// @details
-  /// `stepMax` is intentionally ignored. The setup uses squared radii for the
-  /// outside/surface predicates, then passes the precomputed radius squared and
-  /// radial projection to the quadratic helper.
+  /// @brief Store the supporting-plane result and requested radial normal.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &orb,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &orb,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v const &distance,
+                                                                      SurfaceHitView<Real_v> *hit_info)
   {
+    if (hit_info->WantsNormal()) {
+      Vector3D<Real_v> hitPoint = point + distance * direction;
+      hitPoint *= distance == Real_v(0.) ? Real_v(1.) / Sqrt(hitPoint.Mag2()) : Real_v(1.) / Real_v(orb.fR);
+      hit_info->SetNormal(hitPoint);
+    }
+    hit_info->SetLeftBehind(true);
+  }
+
+  /// @brief Execute the exit query with compile-time control of hit recording.
+  /// @tparam RecordHitInfo Whether to populate the optional exit information.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &orb,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hit_info)
+  {
+    if constexpr (RecordHitInfo) hit_info->Clear();
     distance = kInfLength;
 
     Real_v rad2       = point.Mag2();
     Real_v tolRadius  = Real_v(orb.fR + kTolerance);
     Real_v tolRadius2 = tolRadius * tolRadius;
+    bool validStart   = true;
+    if constexpr (RecordHitInfo) validStart = rad2 < tolRadius2;
     if (rad2 > tolRadius2) {
       distance = Real_v(-1.);
       return;
@@ -166,11 +178,46 @@ struct OrbImplementation {
     if (isPointOnSurface) {
       if (pDotV3D >= Real_v(-kTolerance)) {
         distance = Real_v(0.);
+        if constexpr (RecordHitInfo) {
+          if (validStart) SetExitHit(orb, point, direction, distance, hit_info);
+        }
         return;
       }
     }
 
     DetectIntersectionAndCalculateDistance<Real_v, false>(orb, rad2, pDotV3D, distance);
+    if constexpr (RecordHitInfo) {
+      if (validStart) SetExitHit(orb, point, direction, distance, hit_info);
+    }
+  }
+
+  /// @brief Compute the distance from inside the orb to the first exit.
+  /// @tparam Real_v Floating-point scalar type.
+  /// @param orb Orb data containing the radius.
+  /// @param point Local start point.
+  /// @param direction Unit local direction.
+  /// @param stepMax Ignored distance limit.
+  /// @param distance Set to the exit distance, `kInfLength`, or `-1` when the point is clearly outside.
+  /// @param hit_info Optional scalar exit-normal destination and supporting-plane flag.
+  ///
+  /// @details
+  /// `stepMax` is intentionally ignored. The setup uses squared radii for the
+  /// outside/surface predicates, then passes the precomputed radius squared and
+  /// radial projection to the quadratic helper. A regular requested normal
+  /// reuses the hit distance and known radius; only a zero-distance surface
+  /// start requires explicit normalization. The compile-time split keeps the
+  /// ordinary query identical to the pre-existing distance kernel.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &orb,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hit_info = nullptr)
+  {
+    if (hit_info)
+      DistanceToOutImpl<Real_v, true>(orb, point, direction, distance, hit_info);
+    else
+      DistanceToOutImpl<Real_v, false>(orb, point, direction, distance, nullptr);
   }
 
   /// @brief Compute safety from an outside point to the orb.

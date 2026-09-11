@@ -792,6 +792,15 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          ExitNormalValidity::kForbidden, {},
                          "A wide phi section has no supporting plane at its end-phi boundary."),
       // Orb
+      // An orb has one smooth topological surface and no edges or vertices.
+      MakeExitNormalCase("orb_exit_normal_positive_x_surface", "orb", "surface", "outer", Vec_t(0., 0., 0.),
+                         Vec_t(8., 0., 0.), ExitNormalValidity::kRequired, {Vec_t(1., 0., 0.)},
+                         "Axis-aligned exit on the orb's single smooth surface."),
+      MakeExitNormalCase("orb_exit_normal_oblique_surface", "orb", "surface", "outer", Vec_t(1., -2., 0.5),
+                         Vec_t(2.1380899352993952, 4.2761798705987904, 6.4142698058981857),
+                         ExitNormalValidity::kRequired,
+                         {Vec_t(0.2672612419124244, 0.53452248382484879, 0.80178372573727319)},
+                         "Oblique exit verifies the radial normal away from coordinate axes."),
       {"orb_surface_grazing_positive_x", "orb", "surface_exit", ShapeSampleCategory::kSurface, Vec_t(8., 0., 0.),
        Vec_t(0., 1., 0.), false, Vec_t(0., 0., 0.), 0., "Smooth +X surface grazing exit ray on the orb."},
       {"orb_surface_shallow_inward_positive_x", "orb", "contracts", ShapeSampleCategory::kSurface, Vec_t(8., 0., 0.),

@@ -136,6 +136,27 @@ bool TestOrb()
   valid = b1.Normal(ponxside + Dist * vx, normal);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0) && ApproxEqual(normal, vx));
 
+  // Exit-hit validity follows the solid classification, not the distance
+  // value: both starts return zero, but only the surface-band start is valid.
+  vecgeom::SurfaceHitView<Precision> hitInfo;
+  Vec_t surfaceBandPoint(fR + 0.5 * vecgeom::kTolerance, 0., 0.);
+  VECGEOM_ASSERT(b1.Inside(surfaceBandPoint) == vecgeom::EnumInside::kSurface);
+  normal          = Vec_t(2., 3., 4.);
+  hitInfo.fNormal = &normal;
+  Dist            = b1.DistanceToOut(surfaceBandPoint, vx, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0.));
+  VECGEOM_ASSERT(hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(ApproxEqual(normal, vx));
+
+  Vec_t outsideBandPoint(fR + vecgeom::kTolerance, 0., 0.);
+  VECGEOM_ASSERT(b1.Inside(outsideBandPoint) == vecgeom::EnumInside::kOutside);
+  normal          = Vec_t(2., 3., 4.);
+  hitInfo.fNormal = &normal;
+  Dist            = b1.DistanceToOut(outsideBandPoint, vx, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0.));
+  VECGEOM_ASSERT(!hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(normal == Vec_t(2., 3., 4.));
+
   Dist  = b1.DistanceToOut(ponxside, vmx);
   valid = b1.Normal(ponxside + Dist * vmx, normal);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 2 * fR) && ApproxEqual(normal, vmx));
