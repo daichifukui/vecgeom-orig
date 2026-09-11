@@ -126,6 +126,29 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
     dirV *= Real_v(-1.);
   }
 
+  if constexpr (!toInside) {
+    // Exit queries can intersect the supporting plane directly; the remaining
+    // coordinates below retain the finite-face validation.
+    Real_v alongZ     = Real_v(2.0) * trd.fDZ;
+    Real_v projection = dirV + fV * dir.z();
+    if (alongZ * projection <= kTolerance) return false;
+
+    Real_v halfV      = (forY ? trd.fHalfY1plusY2 : trd.fHalfX1plusX2) - fV * pos.z();
+    Real_v faceSafety = (halfV - posV) * (forY ? trd.fCalfY : trd.fCalfX);
+    if (faceSafety <= MakePlusTolerant<true>(0.)) {
+      dist = Real_v(0.);
+      return true;
+    }
+    dist = (halfV - posV) / projection;
+
+    Real_v hitz = pos.z() + dist * dir.z();
+    if (Abs(hitz) >= MakePlusTolerant<true>(trd.fDZ)) return false;
+
+    Real_v hitk = posK + dist * dirK;
+    Real_v dK   = halfKplus - fK * hitz;
+    return Abs(hitk) < MakePlusTolerant<true>(dK);
+  }
+
   Real_v alongZ       = Real_v(2.0) * trd.fDZ;
   Real_v ndotv_alongZ = alongZ * (dirV + fV * dir.z());
   bool ok             = toInside ? ndotv_alongZ < -kTolerance : ndotv_alongZ > kTolerance;
