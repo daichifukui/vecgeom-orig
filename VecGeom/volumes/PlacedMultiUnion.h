@@ -64,7 +64,9 @@ public:
   virtual VPlacedVolume const *ConvertToUnspecialized() const override;
 
 #ifdef VECGEOM_ROOT
-  virtual TGeoShape const *ConvertToRoot() const override { return nullptr; }
+  /// Export as ordinary ROOT Boolean unions, preserving component transforms.
+  /// @return Composite shape, or null for an empty union or unsupported component.
+  virtual TGeoShape const *ConvertToRoot() const override;
 #endif
 #ifdef VECGEOM_GEANT4
   G4VSolid const *ConvertToGeant4() const override;

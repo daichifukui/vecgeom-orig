@@ -727,6 +727,7 @@ set(VECGEOM_COMMON_SRCS
 
 set(VECGEOM_CPPONLY_SRCS
   source/GeoManager.cpp
+  source/BooleanFactory.cpp
   source/CppExporter.cpp
   source/ReflFactory.cpp
   source/BVHSubdivisionRecipe.cpp
