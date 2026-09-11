@@ -290,12 +290,12 @@ struct TrapezoidImplementation {
     //
 
     if (Abs(dir.z()) > directionTolerance) {
-      Real_v distz = (Sign(dir.z()) * unplaced.fDz - point.z()) / NonZero(dir.z());
-      if (Abs(Abs(point.z()) - unplaced.fDz) <= distanceTolerance && point.z() * dir.z() > Real_v(0.)) {
+      if (Abs(point.z()) - unplaced.fDz >= -distanceTolerance && point.z() * dir.z() > Real_v(0.)) {
         distance = Real_v(0.);
         exitFace = point.z() < Real_v(0.) ? 4 : 5;
-      } else if (distz >= -distanceTolerance && distz < distance) {
-        distance = Max(distz, Real_v(0.));
+      } else {
+        // The surface-exit case above leaves a forward z-plane intersection here.
+        distance = (Sign(dir.z()) * unplaced.fDz - point.z()) / dir.z();
         exitFace = dir.z() < Real_v(0.) ? 4 : 5;
       }
     }
@@ -307,6 +307,46 @@ struct TrapezoidImplementation {
 #if defined(VECGEOM_PLANESHELL) && defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
     unplaced.GetPlanes()->DistanceToOut(point, dir, distanceTolerance, directionTolerance, outside, distance,
                                         hitInfo ? &exitFace : nullptr);
+#else
+#ifdef VECGEOM_PLANESHELL
+    auto const *planes = unplaced.GetPlanes();
+    // The two y-side planes have no x component by construction.
+    for (unsigned int i = 0; i < 2; ++i) {
+      Real_v pdist = planes->fB[i] * point.y() + planes->fC[i] * point.z() + planes->fD[i];
+      Real_v proj  = planes->fB[i] * dir.y() + planes->fC[i] * dir.z();
+
+      outside |= pdist > distanceTolerance;
+      if (pdist < -distanceTolerance) {
+        if (proj > directionTolerance) {
+          Real_v vdist = -pdist / proj;
+          if (vdist < distance) {
+            distance = vdist;
+            exitFace = i;
+          }
+        }
+      } else if (pdist <= distanceTolerance && proj > directionTolerance) {
+        distance = Real_v(0.);
+        exitFace = i;
+      }
+    }
+    for (unsigned int i = 2; i < 4; ++i) {
+      Real_v pdist = planes->fA[i] * point.x() + planes->fB[i] * point.y() + planes->fC[i] * point.z() + planes->fD[i];
+      Real_v proj  = planes->fA[i] * dir.x() + planes->fB[i] * dir.y() + planes->fC[i] * dir.z();
+
+      outside |= pdist > distanceTolerance;
+      if (pdist < -distanceTolerance) {
+        if (proj > directionTolerance) {
+          Real_v vdist = -pdist / proj;
+          if (vdist < distance) {
+            distance = vdist;
+            exitFace = i;
+          }
+        }
+      } else if (pdist <= distanceTolerance && proj > directionTolerance) {
+        distance = Real_v(0.);
+        exitFace = i;
+      }
+    }
 #else
     Real_v pdist[4], proj[4], vdist[4];
     EvaluateTrack<Real_v>(unplaced, point, dir, pdist, proj, vdist);
@@ -323,6 +363,7 @@ struct TrapezoidImplementation {
         exitFace = i;
       }
     }
+#endif
 #endif
 
     if (outside) {
