@@ -655,6 +655,16 @@ bool TestSphere()
 
   // Checking Sphere_t::DistanceToOut(p,v)
 
+  // A hemisphere's radial shortcut must still honor a nearer phi boundary.
+  for (int sign : {-1, 1}) {
+    Sphere_t hemispherePhi("hemisphere-phi-exit", 0., 20., 0., PI / 2., sign > 0 ? 0. : PI / 2., PI / 2.);
+    const Vec_t point(2., 2., 2. * sign), direction(0., -0.6, 0.8 * sign);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(hemispherePhi.DistanceToOut(point, direction), 2. / 0.6));
+    vecgeom::SurfaceHitView<Precision> hit{&normal};
+    VECGEOM_ASSERT(ApproxEqual<Precision>(hemispherePhi.DistanceToOut(point, direction, kInfLength, &hit), 2. / 0.6));
+    VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal, Vec_t(0., -1., 0.)));
+  }
+
   Dist = s1.DistanceToOut(pz, vz);
   // std::cout<<"Dist=s1.DistanceToOut(pz,vz) = "<<Dist<<std::endl;
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20.));

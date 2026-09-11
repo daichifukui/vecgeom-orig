@@ -41,6 +41,117 @@ struct SphereImplementation {
   /// Boundary selected by the existing DistanceToOut minimization.
   enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd, kThetaStart, kThetaEnd };
 
+  /// @brief Compute one phi-plane exit, retaining the wedge's surface and motion tolerances.
+  /// @return Forward distance, zero for an outward surface start, or `kInfLength` for no exit.
+  template <typename Real_v, bool Start>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v PhiDistanceToOut(UnplacedStruct_t const &sphere,
+                                                                              Vector3D<Real_v> const &point,
+                                                                              Vector3D<Real_v> const &direction)
+  {
+    Vector3D<Precision> const normal = Start ? sphere.fPhiWedge.GetNormal1() : sphere.fPhiWedge.GetNormal2();
+    const Real_v motion              = direction.x() * normal.x() + direction.y() * normal.y();
+    if (motion >= Real_v(-1.e-12)) return Real_v(kInfLength);
+
+    const Real_v projection         = point.x() * normal.x() + point.y() * normal.y();
+    Vector3D<Precision> const along = Start ? sphere.fPhiWedge.GetAlong1() : sphere.fPhiWedge.GetAlong2();
+    if (Abs(projection) < Real_v(kTolerance) && point.x() * along.x() + point.y() * along.y() >= Real_v(0.))
+      return Real_v(0.);
+
+    Real_v distance = -projection / motion;
+    if (distance > Real_v(-kTolerance) && distance < Real_v(0.)) distance = Real_v(0.);
+    return distance >= Real_v(0.) ? distance : Real_v(kInfLength);
+  }
+
+  /// @brief Compute both phi-plane exit candidates; inactive candidates remain `kInfLength`.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiDistancesToOut(UnplacedStruct_t const &sphere,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v &startDistance, Real_v &endDistance)
+  {
+    startDistance = PhiDistanceToOut<Real_v, true>(sphere, point, direction);
+    endDistance   = PhiDistanceToOut<Real_v, false>(sphere, point, direction);
+  }
+
+  /// @brief Compute the exit-directed root of one theta boundary.
+  /// @details Sine/cosine scaling keeps the quadratic finite near the equator.
+  /// The caller shares the transverse point, direction, and mixed products between both boundaries.
+  /// `intersects` excludes the opposite cone nappe and tangencies without an apex crossing.
+  template <typename Real_v, bool Start>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ThetaDistanceToOut(
+      UnplacedStruct_t const &sphere, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+      Real_v const &rho2, Real_v const &pDotV2d, Real_v const &dirRho2, Real_v &distance, bool &intersects)
+  {
+    const Precision theta = Start ? sphere.fSTheta : sphere.eTheta;
+    distance              = Real_v(kInfLength);
+    intersects            = false;
+    if ((Start && theta == 0.) || (!Start && theta == kPi)) return;
+
+    if (Abs(theta - kHalfPi) <= 0.5 * sphere.kAngTolerance) {
+      const bool movingOut = Start ? direction.z() > Real_v(0.) : direction.z() < Real_v(0.);
+      if (!movingOut) return;
+      distance = -point.z() / direction.z();
+      if (distance > Real_v(-kTolerance) && distance < Real_v(0.)) distance = Real_v(0.);
+      intersects = distance >= Real_v(0.);
+      return;
+    }
+
+    const Real_v sinTheta = Start ? Real_v(sphere.sinSTheta) : Real_v(sphere.sinETheta);
+    const Real_v cosTheta = Start ? Real_v(sphere.cosSTheta) : Real_v(sphere.cosETheta);
+    const Real_v sin2     = sinTheta * sinTheta;
+    const Real_v cos2     = cosTheta * cosTheta;
+    const Real_v a        = cos2 * dirRho2 - sin2 * direction.z() * direction.z();
+    const Real_v b        = cos2 * pDotV2d - sin2 * point.z() * direction.z();
+    const Real_v c        = cos2 * rho2 - sin2 * point.z() * point.z();
+    Real_v discriminant   = b * b - a * c;
+    if (discriminant < Real_v(0.) && Abs(discriminant) < Real_v(kHalfTolerance)) discriminant = Real_v(0.);
+    if (discriminant < Real_v(0.)) return;
+
+    const Real_v root = Sqrt(discriminant);
+    // The derivative at the two roots is +/-2*sqrt(discriminant); its exit sign selects a single root.
+    const bool negativeRoot = (Start && theta < kHalfPi) || (!Start && theta > kHalfPi);
+    if (negativeRoot) {
+      if (b >= Real_v(0.) && a != Real_v(0.))
+        distance = (-b - root) / a;
+      else if (b < Real_v(0.))
+        distance = c / NonZero(-b + root);
+    } else {
+      if (b > Real_v(0.))
+        distance = c / NonZero(-b - root);
+      else if (a != Real_v(0.))
+        distance = (-b + root) / a;
+    }
+
+    if (distance > Real_v(-kTolerance) && distance < Real_v(0.)) distance = Real_v(0.);
+    if (distance < Real_v(0.) || distance >= Real_v(kInfLength)) {
+      distance = Real_v(kInfLength);
+      return;
+    }
+    const Real_v hitZ    = point.z() + distance * direction.z();
+    bool crossesBoundary = discriminant > Real_v(0.);
+    if (!crossesBoundary) {
+      const Real_v hitX   = point.x() + distance * direction.x();
+      const Real_v hitY   = point.y() + distance * direction.y();
+      const bool hitsApex = hitX * hitX + hitY * hitY + hitZ * hitZ <= Real_v(kTolerance * kTolerance);
+      if (hitsApex)
+        crossesBoundary = Start ? direction.z() > Real_v(sphere.cosSTheta) : direction.z() < Real_v(sphere.cosETheta);
+    }
+    intersects = crossesBoundary && (theta < kHalfPi ? hitZ > Real_v(-kHalfTolerance) : hitZ < Real_v(kHalfTolerance));
+  }
+
+  /// @brief Compute both theta exits, sharing the transverse quadratic coefficients.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ThetaDistancesToOut(
+      UnplacedStruct_t const &sphere, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+      Real_v &startDistance, Real_v &endDistance, bool &startIntersects, bool &endIntersects)
+  {
+    const Real_v rho2    = point.Perp2();
+    const Real_v pDotV2d = point.x() * direction.x() + point.y() * direction.y();
+    const Real_v dirRho2 = direction.Perp2();
+    ThetaDistanceToOut<Real_v, true>(sphere, point, direction, rho2, pDotV2d, dirRho2, startDistance, startIntersects);
+    ThetaDistanceToOut<Real_v, false>(sphere, point, direction, rho2, pDotV2d, dirRho2, endDistance, endIntersects);
+  }
+
   /// Return the boundary responsible for an immediate surface exit.
   /// @param sphere Sphere parameters and cached angular state.
   /// @param point Local point classified on the surface.
@@ -433,7 +544,6 @@ struct SphereImplementation {
   {
 
     distance                                = kInfLength;
-    bool done                               = false;
     [[maybe_unused]] ExitSurface hitSurface = ExitSurface::kNone;
     if constexpr (RecordHitInfo) hitInfo->Clear();
 
@@ -449,17 +559,47 @@ struct SphereImplementation {
     Real_v sd1(kInfLength);
     Real_v sd2(kInfLength);
 
-    if (SphereUtilities::IsCompletelyOutside<Real_v>(sphere, point)) {
+    const Real_v outerLimit = sphere.fRmax + Real_v(kTolerance);
+    bool completelyOutside  = rad2 > outerLimit * outerLimit;
+    if (sphere.fRmin > kTolerance) {
+      const Real_v innerLimit = sphere.fRmin - Real_v(kTolerance);
+      completelyOutside |= rad2 < innerLimit * innerLimit;
+    }
+    if (!sphere.fFullPhiSphere) {
+      bool unused = false, outsidePhi = false;
+      sphere.fPhiWedge.GenericKernelForContainsAndInside<Real_v, false>(point, unused, outsidePhi);
+      if (outsidePhi) {
+        bool insidePhi = false;
+        sphere.fPhiWedge.GenericKernelForContainsAndInside<Real_v, true>(point, insidePhi, outsidePhi);
+      }
+      completelyOutside |= outsidePhi;
+    }
+    bool thetaNeedsSurfaceCheck = false;
+    if (!sphere.fFullThetaSphere) {
+      const Real_v radius = Sqrt(rad2);
+      // Match ThetaCone's 2*10*kAngTolerance broad band before invoking its exact surface classifier.
+      const Real_v margin = Real_v(20. * sphere.kAngTolerance);
+      const bool clearlyInsideTheta =
+          point.z() < radius * sphere.cosSTheta - margin && point.z() > radius * sphere.cosETheta + margin;
+      thetaNeedsSurfaceCheck = !clearlyInsideTheta;
+      if (thetaNeedsSurfaceCheck) completelyOutside |= sphere.fThetaCone.IsCompletelyOutside<Real_v>(point);
+    }
+    if (completelyOutside) {
       distance = Real_v(-1.0);
       return;
     }
 
-    if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, true>(sphere, point, direction)) {
-      distance = Real_v(0.0);
-      if constexpr (RecordHitInfo) {
-        hitSurface = SelectSurfaceExit(sphere, point, direction);
-        SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
-      }
+    // Preserve zero exits throughout the radial surface band; angular containment is needed only there.
+    const bool outerSurfaceExit =
+        rad2 >= MakeMinusTolerantSquare<true>(sphere.fRmax) && pDotV3d > Real_v(-kToleranceDist<Real_v>);
+    const bool innerSurfaceExit =
+        sphere.fRmin && rad2 <= MakePlusTolerantSquare<true>(sphere.fRmin) && pDotV3d < Real_v(-kToleranceDist<Real_v>);
+    if ((outerSurfaceExit || innerSurfaceExit) && (sphere.fFullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(point)) &&
+        (sphere.fFullThetaSphere || sphere.fThetaCone.Contains<Real_v>(point))) {
+      distance = Real_v(0.);
+      if constexpr (RecordHitInfo)
+        SetExitHit(sphere, point, direction, distance, outerSurfaceExit ? ExitSurface::kOuter : ExitSurface::kInner,
+                   hitInfo);
       return;
     }
 
@@ -484,10 +624,19 @@ struct SphereImplementation {
       snxt = Min(sd1, sd2);
     }
 
-    bool condSemi = ((sphere.fSTheta == 0. && sphere.eTheta == kPi / 2.) && direction.z() >= Real_v(0.)) ||
-                    ((sphere.fSTheta == kPi / 2. && sphere.eTheta == kPi) && direction.z() <= Real_v(0.));
-    if (condSemi) {
-      distance = snxt;
+    const bool upperHemisphere = sphere.fSTheta == 0. && sphere.eTheta == kHalfPi;
+    const bool lowerHemisphere = sphere.fSTheta == kHalfPi && sphere.eTheta == kPi;
+    if (sphere.fFullPhiSphere && (upperHemisphere || lowerHemisphere)) {
+      distance              = snxt;
+      const bool exitsPlane = upperHemisphere ? direction.z() < Real_v(0.) : direction.z() > Real_v(0.);
+      if (exitsPlane) {
+        Real_v planeDistance = -point.z() / direction.z();
+        if (Abs(point.z()) < Real_v(kTolerance)) planeDistance = Real_v(0.);
+        if (planeDistance < distance) {
+          distance = planeDistance;
+          if constexpr (RecordHitInfo) hitSurface = upperHemisphere ? ExitSurface::kThetaEnd : ExitSurface::kThetaStart;
+        }
+      }
       if constexpr (RecordHitInfo) SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
       return;
     }
@@ -501,13 +650,24 @@ struct SphereImplementation {
       bool intsect2 = false;
       Real_v distTheta1(kInfLength);
       Real_v distTheta2(kInfLength);
-      sphere.fThetaCone.DistanceToOut<Real_v>(point, direction, distTheta1, distTheta2, intsect1, intsect2);
+      ThetaDistancesToOut(sphere, point, direction, distTheta1, distTheta2, intsect1, intsect2);
+      if (thetaNeedsSurfaceCheck) {
+        if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction)) {
+          distTheta1 = Real_v(0.);
+          intsect1   = true;
+        }
+        if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, false, true>(sphere, point, direction)) {
+          distTheta2 = Real_v(0.);
+          intsect2   = true;
+        }
+      }
       // The cone helper can expose a backward root; only tolerated surface roots belong to this exit query.
       intsect1 &= distTheta1 >= -Real_v(kTolerance);
       intsect2 &= distTheta2 >= -Real_v(kTolerance);
       if (intsect1 && Abs(distTheta1) <= Real_v(kTolerance)) {
-        Real_v motion1 = -direction.z();
-        Real_v a       = Real_v(0.);
+        const bool apexExit = rad2 <= Real_v(kTolerance * kTolerance) && direction.z() > Real_v(sphere.cosSTheta);
+        Real_v motion1      = -direction.z();
+        Real_v a            = Real_v(0.);
         if (Abs(sphere.fSTheta - kHalfPi) > kTolerance) {
           Real_v tanTheta2 = Real_v(sphere.fThetaCone.GetTanSTheta2());
           a                = direction.Perp2() - direction.z() * direction.z() * tanTheta2;
@@ -519,11 +679,12 @@ struct SphereImplementation {
         if (!materialContinuation && Abs(motion1) <= kToleranceDist<Real_v>) {
           materialContinuation = (sphere.fSTheta <= kHalfPi) ? (a > Real_v(0.)) : (a < Real_v(0.));
         }
-        if (materialContinuation) intsect1 = false;
+        if (materialContinuation && !apexExit) intsect1 = false;
       }
       if (intsect2 && Abs(distTheta2) <= Real_v(kTolerance)) {
-        Real_v motion2 = -direction.z();
-        Real_v a       = Real_v(0.);
+        const bool apexExit = rad2 <= Real_v(kTolerance * kTolerance) && direction.z() < Real_v(sphere.cosETheta);
+        Real_v motion2      = -direction.z();
+        Real_v a            = Real_v(0.);
         if (Abs(sphere.eTheta - kHalfPi) > kTolerance) {
           Real_v tanTheta2 = Real_v(sphere.fThetaCone.GetTanETheta2());
           a                = direction.Perp2() - direction.z() * direction.z() * tanTheta2;
@@ -534,7 +695,7 @@ struct SphereImplementation {
         if (!materialContinuation && Abs(motion2) <= kToleranceDist<Real_v>) {
           materialContinuation = (sphere.eTheta <= kHalfPi) ? (a < Real_v(0.)) : (a > Real_v(0.));
         }
-        if (materialContinuation) intsect2 = false;
+        if (materialContinuation && !apexExit) intsect2 = false;
       }
       if (intsect2 && !intsect1) {
         distThetaMin = distTheta2;
@@ -565,7 +726,7 @@ struct SphereImplementation {
       if (sphere.fDPhi <= kPi) {
         Real_v distPhi1;
         Real_v distPhi2;
-        sphere.fPhiWedge.DistanceToOut<Real_v>(point, direction, distPhi1, distPhi2);
+        PhiDistancesToOut(sphere, point, direction, distPhi1, distPhi2);
         distPhiMin = Min(distPhi1, distPhi2);
         if constexpr (RecordHitInfo) {
           if (distPhiMin < distance) {
@@ -576,23 +737,25 @@ struct SphereImplementation {
           distance = Min(distPhiMin, distance);
         }
       } else {
-        GetMinDistFromPhi<Real_v, false, RecordHitInfo>(sphere, point, direction, done, distance, &hitSurface);
+        GetMinDistToOutFromPhi<Real_v, RecordHitInfo>(sphere, point, direction, distance, &hitSurface);
       }
+    }
+    // A tolerance-surface ray can have no quadratic root when its direction is nearly tangent. Keep the complete
+    // surface classification as a cold fallback rather than paying for it before every regular distance query.
+    if (distance >= Real_v(kInfLength) &&
+        SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, true>(sphere, point, direction)) {
+      distance = Real_v(0.);
+      if constexpr (RecordHitInfo) hitSurface = SelectSurfaceExit(sphere, point, direction);
     }
     if constexpr (RecordHitInfo) SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
   }
 
-  /// Keep the large CPU hit-aware path from perturbing register allocation in the ordinary virtual query.
   template <typename Real_v>
-#ifdef VECCORE_CUDA_DEVICE_COMPILATION
-  VECGEOM_FORCE_INLINE
-#else
-  VECCORE_FORCE_NOINLINE
-#endif
-      VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(UnplacedStruct_t const &sphere,
-                                                               Vector3D<Real_v> const &point,
-                                                               Vector3D<Real_v> const &direction, Real_v const &stepMax,
-                                                               Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(UnplacedStruct_t const &sphere,
+                                                                                Vector3D<Real_v> const &point,
+                                                                                Vector3D<Real_v> const &direction,
+                                                                                Real_v const &stepMax, Real_v &distance,
+                                                                                SurfaceHitView<Real_v> *hitInfo)
   {
     DistanceToOutImpl<Real_v, true>(sphere, point, direction, stepMax, distance, hitInfo);
   }
@@ -616,6 +779,43 @@ struct SphereImplementation {
       DistanceToOutWithHit(sphere, point, direction, stepMax, distance, hitInfo);
     else
       DistanceToOutImpl<Real_v, false>(sphere, point, direction, stepMax, distance, nullptr);
+  }
+
+  /// Test the two half-planes of a wide phi cut, stopping once a candidate cannot beat another exit.
+  /// The current distance is already the nearest radial/theta exit. A phi candidate preceding it therefore remains
+  /// inside those extents and needs only the selected half-plane check.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GetMinDistToOutFromPhi(UnplacedStruct_t const &sphere,
+                                                                                  Vector3D<Real_v> const &localPoint,
+                                                                                  Vector3D<Real_v> const &localDir,
+                                                                                  Real_v &distance,
+                                                                                  ExitSurface *hitSurface)
+  {
+    Real_v distPhi1(kInfLength);
+    Real_v distPhi2(kInfLength);
+    PhiDistancesToOut(sphere, localPoint, localDir, distPhi1, distPhi2);
+
+    const Real_v nearest  = Min(distPhi1, distPhi2);
+    const Real_v farthest = Max(distPhi1, distPhi2);
+    if (nearest < distance) {
+      const Vector3D<Real_v> hit = localPoint + nearest * localDir;
+      const bool onFace          = (nearest == distPhi1) ? sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(hit)
+                                                         : sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(hit);
+      if (onFace) {
+        distance = nearest;
+        if constexpr (RecordHitInfo) *hitSurface = distPhi1 < distPhi2 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+        return;
+      }
+    }
+    if (farthest < distance) {
+      const Vector3D<Real_v> hit = localPoint + farthest * localDir;
+      const bool onFace          = (farthest == distPhi1) ? sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(hit)
+                                                          : sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(hit);
+      if (onFace) {
+        distance = farthest;
+        if constexpr (RecordHitInfo) *hitSurface = distPhi1 > distPhi2 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+      }
+    }
   }
 
   /// @brief Test phi-plane crossings and update the best distance.
