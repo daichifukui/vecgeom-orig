@@ -6,6 +6,7 @@
 
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Transformation3D.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/TubeImplementation.h"
 #include "VecGeom/volumes/TorusStruct2.h"
@@ -226,6 +227,46 @@ struct TorusImplementation2 {
   using UnplacedStruct_t = TorusStruct2<Precision>;
   using UnplacedVolume_t = UnplacedTorus2;
 
+  enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd };
+
+  /// @brief Convert a selected Torus2 boundary into optional exit-hit output.
+  /// @details An outer-tube tangent plane supports the complete torus only on
+  /// its radially convex half. Phi planes support sectors no wider than pi.
+  /// Inner-tube exits and the concave outer half remain conservative.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &torus,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v distance, ExitSurface surface,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    if (surface == ExitSurface::kPhiStart || surface == ExitSurface::kPhiEnd) {
+      bool const leftBehind = torus.dphi() <= kPi;
+      hitInfo->SetLeftBehind(leftBehind);
+      if (leftBehind && hitInfo->WantsNormal()) {
+        Vector3D<Precision> const inward =
+            surface == ExitSurface::kPhiStart ? torus.fPhiWedge.GetNormal1() : torus.fPhiWedge.GetNormal2();
+        hitInfo->SetNormal(Vector3D<Real_v>(-inward.x(), -inward.y(), Real_v(0.)));
+      }
+      return;
+    }
+
+    if (surface != ExitSurface::kOuter) return;
+
+    Vector3D<Real_v> const hit = point + distance * direction;
+    Real_v const rho2          = hit.x() * hit.x() + hit.y() * hit.y();
+    bool const leftBehind      = rho2 >= Real_v(torus.rtor2());
+    hitInfo->SetLeftBehind(leftBehind);
+    if (!leftBehind || !hitInfo->WantsNormal()) return;
+
+    Real_v const rho       = Sqrt(rho2);
+    Real_v const radial    = rho - torus.rtor();
+    Real_v const magnitude = Sqrt(radial * radial + hit.z() * hit.z());
+    Real_v const scale     = Real_v(1.) / NonZero(magnitude);
+    Real_v const xyScale   = radial * scale / NonZero(rho);
+    hitInfo->SetNormal(Vector3D<Real_v>(hit.x() * xyScale, hit.y() * xyScale, hit.z() * scale));
+  }
+
   /// @brief Return the squared radial cross-section distance at a candidate point.
   /// @details The torus is assumed to be scaled so `rtor == 1`. The result is
   /// compared with scaled `rmin^2` and `rmax^2` to decide whether a phi-plane
@@ -249,15 +290,17 @@ struct TorusImplementation2 {
   /// @param dir Normalized propagation direction.
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Distance to exit, `-1` for outside input.
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &torus,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &dir,
-                                                                         Real_v const & /*stepMax*/, Real_v &distance)
+  /// @param[out] hitInfo Optional output, used only when RecordHitInfo is true.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+      UnplacedStruct_t const &torus, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
+      Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
-    bool hasphi  = (torus.dphi() < kTwoPi);
-    bool hasrmin = (torus.rmin() > 0);
-    Real_v rtor  = torus.rtor();
+    if constexpr (RecordHitInfo) hitInfo->Clear();
+    bool hasphi            = (torus.dphi() < kTwoPi);
+    bool hasrmin           = (torus.rmin() > 0);
+    Real_v rtor            = torus.rtor();
+    ExitSurface hitSurface = ExitSurface::kNone;
 
     //=== First, for points outside --> return infinity
     bool done = false;
@@ -294,21 +337,49 @@ struct TorusImplementation2 {
     if (surfaceStart) {
       bool outerRadialEntry = IsOnRadialSurfaceAndMoving<Real_v, false, false>(torus, point, dir);
       bool innerRadialEntry = hasrmin && IsOnRadialSurfaceAndMoving<Real_v, true, false>(torus, point, dir);
-      bool radialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
-                        IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir) ||
-                        (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
-                                     IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, dir)));
+      bool radialExit;
+      bool phiExit;
+      if constexpr (RecordHitInfo) {
+        bool const outerRadialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
+                                     IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir);
+        bool const innerRadialExit =
+            hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
+                        IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, dir));
+        radialExit = outerRadialExit || innerRadialExit;
+        if (outerRadialExit)
+          hitSurface = ExitSurface::kOuter;
+        else if (innerRadialExit)
+          hitSurface = ExitSurface::kInner;
+
+        auto const &wedge       = torus.fPhiWedge;
+        bool const inRadialDisk = hasphi && state.inRadialCrossSection;
+        bool const phiStartExit =
+            inRadialDisk && wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir);
+        bool const phiEndExit =
+            inRadialDisk && wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
+        phiExit = phiStartExit || phiEndExit;
+        if (!radialExit && phiStartExit)
+          hitSurface = ExitSurface::kPhiStart;
+        else if (!radialExit && phiEndExit)
+          hitSurface = ExitSurface::kPhiEnd;
+      } else {
+        radialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
+                     IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir) ||
+                     (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
+                                  IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, dir)));
+        auto const &wedge = torus.fPhiWedge;
+        phiExit           = hasphi && state.inRadialCrossSection &&
+                            (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
+                             wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir));
+      }
       skipZeroOuterBoundary =
           outerRadialEntry || IsOnRadialSurfaceAndMovingTangentially<Real_v, false, true>(torus, point, dir);
       skipZeroInnerBoundary =
           hasrmin &&
           (innerRadialEntry || IsOnRadialSurfaceAndMovingTangentially<Real_v, true, true>(torus, point, dir));
-      auto const &wedge = torus.fPhiWedge;
-      bool phiExit      = hasphi && state.inRadialCrossSection &&
-                          (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
-                           wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir));
       if (radialExit || phiExit) {
         distance = Real_v(0.);
+        if constexpr (RecordHitInfo) SetExitHit(torus, point, dir, distance, hitSurface, hitInfo);
         return;
       }
     }
@@ -325,6 +396,10 @@ struct TorusImplementation2 {
       // ToBoundary<Backend, true, true>(torus, point, dir, torus.rmin());
     }
     distance = Min(distOut, din);
+    if constexpr (RecordHitInfo) {
+      if (distOut < kInfLength || din < kInfLength)
+        hitSurface = distOut <= din ? ExitSurface::kOuter : ExitSurface::kInner;
+    }
     distance *= rtor;
     // std::cerr << "distOut, din: " << distOut << ", " << din << '\n';
     // std::cerr << "distance = Min(distOut, din): " << distance << '\n';
@@ -342,7 +417,10 @@ struct TorusImplementation2 {
         {
           auto along1 = wedge.GetAlong1();
           Real_v diri = intersectionPoint.x() * along1.x() + intersectionPoint.y() * along1.y();
-          if (diri >= Real_v(0.)) distance = distPhi1;
+          if (diri >= Real_v(0.)) {
+            distance = distPhi1;
+            if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiStart;
+          }
         }
       }
       if (distPhi2 < distance) {
@@ -353,12 +431,42 @@ struct TorusImplementation2 {
         {
           auto along2  = wedge.GetAlong2();
           Real_v diri2 = intersectionPoint.x() * along2.x() + intersectionPoint.y() * along2.y();
-          if (diri2 >= Real_v(0.)) distance = distPhi2;
+          if (diri2 >= Real_v(0.)) {
+            distance = distPhi2;
+            if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
+          }
         }
       }
     }
 
-    if (distance >= kInfLength) distance = surfaceStart ? Real_v(0.) : Real_v(-1.);
+    if (distance >= kInfLength) {
+      distance = surfaceStart ? Real_v(0.) : Real_v(-1.);
+      if constexpr (RecordHitInfo) hitSurface = ExitSurface::kNone;
+    }
+    if constexpr (RecordHitInfo) SetExitHit(torus, point, dir, distance, hitSurface, hitInfo);
+  }
+
+  /// @brief Compute the exit distance and optionally return a supporting normal.
+  /// @param torus Torus runtime data.
+  /// @param point Query point, expected to be inside or on the torus.
+  /// @param dir Normalized propagation direction.
+  /// @param stepMax Unused by this implementation.
+  /// @param[out] distance Distance to exit, `-1` for outside input.
+  /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
+  /// @details Inner exits, concave outer-tube exits and phi exits in sectors
+  /// wider than pi conservatively leave `leftBehind` false and normal storage
+  /// untouched. A null view retains the ordinary distance path.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &torus,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &dir,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutImpl<Real_v, true>(torus, point, dir, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(torus, point, dir, stepMax, distance, nullptr);
   }
 
   /// @brief Classification helper used by `Contains` variants.

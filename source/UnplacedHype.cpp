@@ -129,12 +129,19 @@ Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
   // x^2 + y^2 = (z*tanphi)^2 + r^2
 
   rBar2Out = fHype.fRmax2;
-  alpha    = 2. * kPi * rBar2Out * std::cos(fHype.fStOut) / fHype.fTOut;
-  t        = fHype.fDz * fHype.fTOut / (fHype.fRmax * std::cos(fHype.fStOut));
-  t        = std::log(t + std::sqrt(t * t + 1)); // sqr(t*t)
-  aOne     = std::fabs(2. * alpha * (std::sinh(2. * t) / 4. + t / 2.));
+  // Select the cylindrical limit before evaluating expressions divided by stereo.
+  if (fHype.fStOut == 0.) {
+    aOne = std::fabs(2. * kPi * fHype.fRmax * 2. * fHype.fDz);
+  } else {
+    alpha = 2. * kPi * rBar2Out * std::cos(fHype.fStOut) / fHype.fTOut;
+    t     = fHype.fDz * fHype.fTOut / (fHype.fRmax * std::cos(fHype.fStOut));
+    t     = std::log(t + std::sqrt(t * t + 1)); // sqr(t*t)
+    aOne  = std::fabs(2. * alpha * (std::sinh(2. * t) / 4. + t / 2.));
+  }
 
-  if (fHype.fRmin == 0.) {
+  if (fHype.fStIn == 0.) {
+    aTwo = std::fabs(2. * kPi * fHype.fRmin * 2. * fHype.fDz);
+  } else if (fHype.fRmin == 0.) {
     // The inner surface degenerates to two cones meeting at the origin.
     aTwo = 2. * kPi * fHype.fDz2 * fHype.fTIn / std::cos(fHype.fStIn);
   } else {
@@ -147,13 +154,6 @@ Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
 
   aThree = kPi * ((fHype.fRmax2 + (fHype.fDz * fHype.fTOut) * (fHype.fDz * fHype.fTOut) -
                    (fHype.fRmin2 + (fHype.fDz * fHype.fTIn) * (fHype.fDz * fHype.fTIn))));
-
-  if (fHype.fStOut == 0.) {
-    aOne = std::fabs(2. * kPi * fHype.fRmax * 2. * fHype.fDz);
-  }
-  if (fHype.fStIn == 0.) {
-    aTwo = std::fabs(2. * kPi * fHype.fRmin * 2. * fHype.fDz);
-  }
 
   phi    = RNG::Instance().uniform(0., 2. * kPi);
   cosphi = std::cos(phi);
