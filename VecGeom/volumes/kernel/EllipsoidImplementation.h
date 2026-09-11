@@ -11,6 +11,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/EllipsoidStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -40,6 +41,40 @@ struct EllipsoidImplementation {
   using PlacedShape_t    = PlacedEllipsoid;
   using UnplacedStruct_t = EllipsoidStruct<Precision>;
   using UnplacedVolume_t = UnplacedEllipsoid;
+
+  /// @brief Store the supporting normal for a selected ellipsoid exit.
+  /// @tparam Real_v Scalar floating-point type used by the distance kernel.
+  /// @param ellipsoid Cached unplaced ellipsoid data.
+  /// @param px Scaled start x coordinate.
+  /// @param py Scaled start y coordinate.
+  /// @param pz Scaled start z coordinate.
+  /// @param vx Scaled direction x component.
+  /// @param vy Scaled direction y component.
+  /// @param vz Scaled direction z component.
+  /// @param distance Returned exit distance.
+  /// @param hitZ True when a z-cut plane supplied the exit.
+  /// @param[out] hitInfo Non-null requested normal destination and supporting-plane result.
+  /// @details A clipped ellipsoid is convex, so both cut-plane normals and
+  /// curved-surface gradient normals define supporting exit planes.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &ellipsoid, Real_v px,
+                                                                      Real_v py, Real_v pz, Real_v vx, Real_v vy,
+                                                                      Real_v vz, Real_v distance, bool hitZ,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    if (hitInfo->WantsNormal()) {
+      Vector3D<Real_v> normal;
+      if (hitZ) {
+        normal.Set(Real_v(0.), Real_v(0.), Sign(pz + distance * vz - ellipsoid.fScZMidCut));
+      } else {
+        normal.Set((px + distance * vx) * ellipsoid.fSx, (py + distance * vy) * ellipsoid.fSy,
+                   (pz + distance * vz) * ellipsoid.fSz);
+        normal.Normalize();
+      }
+      hitInfo->SetNormal(normal);
+    }
+    hitInfo->SetLeftBehind(true);
+  }
 
   /// @brief Tests whether a point is inside or on the ellipsoid.
   /// @param ellipsoid Cached unplaced ellipsoid data.
@@ -174,19 +209,26 @@ struct EllipsoidImplementation {
   }
 
   /// @brief Computes the distance from an inside point to the next boundary.
+  /// @tparam Real_v Scalar floating-point type used by the distance kernel.
   /// @param ellipsoid Cached unplaced ellipsoid data.
   /// @param point Point in the local solid frame.
   /// @param direction Unit direction in the local solid frame.
-  /// @param distance Output distance, zero for unresolved tangent/no-hit cases, or -1 for wrong-side input.
+  /// @param stepMax Unused by this implementation.
+  /// @param[out] distance Exit distance, zero for unresolved tangent/no-hit cases, or -1 for wrong-side input.
+  /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
   ///
   /// @details The first exit is the smaller positive hit between the scaled
-  /// sphere and the active z-cut plane.
+  /// sphere and the active z-cut plane. A requested normal reuses that winning
+  /// candidate and computes the curved gradient only when needed.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &ellipsoid,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
+
     // Scale ellipsoid to sphere
     Real_v px = point.x() * ellipsoid.fSx;
     Real_v py = point.y() * ellipsoid.fSy;
@@ -222,8 +264,17 @@ struct EllipsoidImplementation {
     Real_v D   = B * B - C;
     Real_v EPS = Real_v(2.) * rr * vv * kEpsilon;
     if (D <= EPS) {
-      if (C <= Real_v(0.) && distR > -kTolerance && distR < kTolerance && B < -Real_v(0.5 * kTolerance))
-        distance = Min(tzmax, -Real_v(2.) * B);
+      const bool hasCurvedExit =
+          C <= Real_v(0.) && distR > -kTolerance && distR < kTolerance && B < -Real_v(0.5 * kTolerance);
+      if (hasCurvedExit) {
+        const Real_v curvedDistance = -Real_v(2.) * B;
+        distance                    = Min(tzmax, curvedDistance);
+        if (hitInfo) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, tzmax <= curvedDistance, hitInfo);
+      } else if (hitInfo) {
+        const bool onCurved = distR > -kTolerance && distR < kTolerance;
+        const bool onZ      = distZ > -kTolerance && distZ < kTolerance;
+        if (onCurved || onZ) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, !onCurved && onZ, hitInfo);
+      }
       return;
     }
     Real_v sqrtD = Sqrt(D);
@@ -231,6 +282,7 @@ struct EllipsoidImplementation {
 
     // Set distance
     distance = Min(tzmax, trmax);
+    if (hitInfo) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, tzmax <= trmax, hitInfo);
   }
 
   /// @brief Computes a conservative safety from an outside point to the ellipsoid.

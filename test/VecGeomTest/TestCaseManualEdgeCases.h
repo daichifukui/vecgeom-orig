@@ -947,6 +947,67 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
       {"ellipsoid_side_surface_sub_tolerance_inward_positive_x", "ellipsoid", "surface", ShapeSampleCategory::kSurface,
        Vec_t(3., 0., 0.), Vec_t(-7.5e-11, 1., 0.), false, Vec_t(0., 0., 0.), 0.,
        "Smooth +X side surface ray with only sub-tolerance material continuation."},
+
+      // Ellipsoid DistanceToOut exit-normal contract. The clipped ellipsoid
+      // has three surface classes, two rim edges, and no vertices.
+      MakeExitNormalCase("ellipsoid_exit_normal_curved_surface", "ellipsoid", "surface", "curved", Vec_t(0.),
+                         Vec_t(3., 0., 0.), ExitNormalValidity::kRequired, {Vec_t(1., 0., 0.)},
+                         "Exit through the smooth curved surface."),
+      MakeExitNormalCase("ellipsoid_exit_normal_lower_cap_surface", "ellipsoid", "surface", "zmin", Vec_t(0.),
+                         Vec_t(0., 0., -4.5), ExitNormalValidity::kRequired, {Vec_t(0., 0., -1.)},
+                         "Exit through the interior of the lower cut plane."),
+      MakeExitNormalCase("ellipsoid_exit_normal_upper_cap_surface", "ellipsoid", "surface", "zmax", Vec_t(0.),
+                         Vec_t(0., 0., 3.5), ExitNormalValidity::kRequired, {Vec_t(0., 0., 1.)},
+                         "Exit through the interior of the upper cut plane."),
+      MakeExitNormalCase("ellipsoid_exit_normal_lower_rim_edge", "ellipsoid", "edge", "curved+zmin", Vec_t(0.),
+                         Vec_t(3. * std::sqrt(0.19), 0., -4.5), ExitNormalValidity::kRequired,
+                         {Vec_t(3. * std::sqrt(0.19) / 9., 0., -4.5 / 25.), Vec_t(0., 0., -1.)},
+                         "Exit on the lower cut-plane/curved-surface rim."),
+      MakeExitNormalCase("ellipsoid_exit_normal_upper_rim_edge", "ellipsoid", "edge", "curved+zmax", Vec_t(0.),
+                         Vec_t(3. * std::sqrt(0.51), 0., 3.5), ExitNormalValidity::kRequired,
+                         {Vec_t(3. * std::sqrt(0.51) / 9., 0., 3.5 / 25.), Vec_t(0., 0., 1.)},
+                         "Exit on the upper cut-plane/curved-surface rim."),
+
+      // EllipticalCone DistanceToOut exit-normal contract. The truncated
+      // solid has three surface classes and two rim edges; the apex-cut
+      // variant adds the degenerate upper-rim vertex.
+      MakeExitNormalCase("elliptical_cone_exit_normal_lateral_surface", "elliptical_cone", "surface", "lateral",
+                         Vec_t(0.), Vec_t(5. / std::sqrt(2.), 4. / std::sqrt(2.), 0.), ExitNormalValidity::kRequired,
+                         {Vec_t(20. / std::sqrt(2.), 25. / std::sqrt(2.), 10.)},
+                         "Exit through the smooth elliptical lateral surface."),
+      MakeExitNormalCase("elliptical_cone_exit_normal_lower_cap_surface", "elliptical_cone", "surface", "zmin",
+                         Vec_t(0.), Vec_t(0., 0., -5.), ExitNormalValidity::kRequired, {Vec_t(0., 0., -1.)},
+                         "Exit through the interior of the lower cut plane."),
+      MakeExitNormalCase("elliptical_cone_exit_normal_upper_cap_surface", "elliptical_cone", "surface", "zmax",
+                         Vec_t(0.), Vec_t(0., 0., 5.), ExitNormalValidity::kRequired, {Vec_t(0., 0., 1.)},
+                         "Exit through the interior of the upper cut plane."),
+      MakeExitNormalCase("elliptical_cone_exit_normal_lower_rim_edge", "elliptical_cone", "edge", "lateral+zmin",
+                         Vec_t(0.), Vec_t(7.5, 0., -5.), ExitNormalValidity::kRequired,
+                         {Vec_t(2., 0., 1.), Vec_t(0., 0., -1.)}, "Exit on the lower lateral/cut-plane rim."),
+      MakeExitNormalCase("elliptical_cone_exit_normal_upper_rim_edge", "elliptical_cone", "edge", "lateral+zmax",
+                         Vec_t(0.), Vec_t(2.5, 0., 5.), ExitNormalValidity::kRequired,
+                         {Vec_t(2., 0., 1.), Vec_t(0., 0., 1.)}, "Exit on the upper lateral/cut-plane rim."),
+      MakeExitNormalCase("elliptical_cone_exit_normal_apex_vertex", "elliptical_cone_apex", "vertex", "lateral+zmax",
+                         Vec_t(0.), Vec_t(0., 0., 10.), ExitNormalValidity::kRequired, {Vec_t(0., 0., 1.)},
+                         "Exit at the apex where the upper cut plane degenerates to a point."),
+
+      // EllipticalTube DistanceToOut exit-normal contract. The solid has
+      // three surface classes, two rim edges, and no vertices.
+      MakeExitNormalCase("elliptical_tube_exit_normal_lateral_surface", "elliptical_tube", "surface", "lateral",
+                         Vec_t(0.), Vec_t(5., 0., 0.), ExitNormalValidity::kRequired, {Vec_t(1., 0., 0.)},
+                         "Exit through the smooth elliptical lateral surface."),
+      MakeExitNormalCase("elliptical_tube_exit_normal_lower_cap_surface", "elliptical_tube", "surface", "zmin",
+                         Vec_t(0.), Vec_t(0., 0., -1.), ExitNormalValidity::kRequired, {Vec_t(0., 0., -1.)},
+                         "Exit through the interior of the lower cap."),
+      MakeExitNormalCase("elliptical_tube_exit_normal_upper_cap_surface", "elliptical_tube", "surface", "zmax",
+                         Vec_t(0.), Vec_t(0., 0., 1.), ExitNormalValidity::kRequired, {Vec_t(0., 0., 1.)},
+                         "Exit through the interior of the upper cap."),
+      MakeExitNormalCase("elliptical_tube_exit_normal_lower_rim_edge", "elliptical_tube", "edge", "lateral+zmin",
+                         Vec_t(0.), Vec_t(5., 0., -1.), ExitNormalValidity::kRequired,
+                         {Vec_t(1., 0., 0.), Vec_t(0., 0., -1.)}, "Exit on the lower lateral/cap rim."),
+      MakeExitNormalCase("elliptical_tube_exit_normal_upper_rim_edge", "elliptical_tube", "edge", "lateral+zmax",
+                         Vec_t(0.), Vec_t(5., 0., 1.), ExitNormalValidity::kRequired,
+                         {Vec_t(1., 0., 0.), Vec_t(0., 0., 1.)}, "Exit on the upper lateral/cap rim."),
       // Hype
       {"hype_top_cap_tolerance_outward_exit", "hype", "surface_exit", ShapeSampleCategory::kSurface,
        Vec_t(60., 0., 50. + vecgeom::kTolerance), Vec_t(0., 0., 1.), false, Vec_t(0., 0., 0.), 0.,
@@ -1065,7 +1126,30 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Outside ray has a sub-tolerance outward z component on the top cap plane; it must not report a cap-plane "
        "DistanceToIn hit because there is no owned continuation interval."},
 
-      // Paraboloid
+      // Paraboloid DistanceToOut exit-normal contract. The truncated solid has
+      // three surface classes and two rim edges; a zero lower radius adds the
+      // degenerate lower-rim apex vertex.
+      MakeExitNormalCase("paraboloid_exit_normal_side_surface", "paraboloid", "surface", "parabolic_side", Vec_t(0.),
+                         Vec_t(std::sqrt(34.), std::sqrt(34.), 0.), ExitNormalValidity::kRequired,
+                         {Vec_t(std::sqrt(34.), std::sqrt(34.), -1.6)},
+                         "Exit through the smooth parabolic side surface."),
+      MakeExitNormalCase("paraboloid_exit_normal_lower_cap_surface", "paraboloid", "surface", "zmin", Vec_t(0.),
+                         Vec_t(0., 0., -10.), ExitNormalValidity::kRequired, {Vec_t(0., 0., -1.)},
+                         "Exit through the interior of the lower cap."),
+      MakeExitNormalCase("paraboloid_exit_normal_upper_cap_surface", "paraboloid", "surface", "zmax", Vec_t(0.),
+                         Vec_t(0., 0., 10.), ExitNormalValidity::kRequired, {Vec_t(0., 0., 1.)},
+                         "Exit through the interior of the upper cap."),
+      MakeExitNormalCase("paraboloid_exit_normal_lower_rim_edge", "paraboloid", "edge", "parabolic_side+zmin",
+                         Vec_t(0.), Vec_t(6., 0., -10.), ExitNormalValidity::kRequired,
+                         {Vec_t(6., 0., -1.6), Vec_t(0., 0., -1.)}, "Exit on the lower side/cap rim."),
+      MakeExitNormalCase("paraboloid_exit_normal_upper_rim_edge", "paraboloid", "edge", "parabolic_side+zmax",
+                         Vec_t(0.), Vec_t(10., 0., 10.), ExitNormalValidity::kRequired,
+                         {Vec_t(10., 0., -1.6), Vec_t(0., 0., 1.)}, "Exit on the upper side/cap rim."),
+      MakeExitNormalCase("paraboloid_exit_normal_apex_vertex", "paraboloid_apex", "vertex", "parabolic_side+zmin",
+                         Vec_t(0.), Vec_t(0., 0., -10.), ExitNormalValidity::kRequired, {Vec_t(0., 0., -1.)},
+                         "Exit at the lower apex where the cap degenerates to a point."),
+
+      // Existing Paraboloid boundary regressions.
       {"paraboloid_side_surface_normal", "paraboloid", "normals", ShapeSampleCategory::kSurface,
        Vec_t(-5.4537221697500797, -5.8275575265773867, -1.3426524280024168),
        Vec_t(-0.38200388098470184, -0.89699774286683653, 0.2224142176310373), false, Vec_t(0., 0., 0.), 0.,

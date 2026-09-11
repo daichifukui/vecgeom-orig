@@ -11,6 +11,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/EllipticalTubeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -39,6 +40,39 @@ struct EllipticalTubeImplementation {
   using PlacedShape_t    = PlacedEllipticalTube;
   using UnplacedStruct_t = EllipticalTubeStruct<Precision>;
   using UnplacedVolume_t = UnplacedEllipticalTube;
+
+  /// @brief Store the supporting normal for a selected elliptical-tube exit.
+  /// @tparam Real_v Floating-point scalar type.
+  /// @param ellipticaltube Cached elliptical tube data.
+  /// @param px Scaled start x coordinate.
+  /// @param py Scaled start y coordinate.
+  /// @param pz Start z coordinate.
+  /// @param vx Scaled direction x component.
+  /// @param vy Scaled direction y component.
+  /// @param vz Direction z component.
+  /// @param distance Returned exit distance.
+  /// @param hitZ True when a z cap supplied the exit.
+  /// @param[out] hitInfo Non-null requested normal destination and supporting-plane result.
+  /// @details Elliptical tubes are convex, so both cap normals and lateral
+  /// ellipse-gradient normals define supporting exit planes.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &ellipticaltube, Real_v px,
+                                                                      Real_v py, Real_v pz, Real_v vx, Real_v vy,
+                                                                      Real_v vz, Real_v distance, bool hitZ,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    if (hitInfo->WantsNormal()) {
+      Vector3D<Real_v> normal;
+      if (hitZ) {
+        normal.Set(Real_v(0.), Real_v(0.), Sign(pz + distance * vz));
+      } else {
+        normal.Set((px + distance * vx) * ellipticaltube.fSx, (py + distance * vy) * ellipticaltube.fSy, Real_v(0.));
+        normal.Normalize();
+      }
+      hitInfo->SetNormal(normal);
+    }
+    hitInfo->SetLeftBehind(true);
+  }
 
   /// @brief Test whether a local point is contained in or on the elliptical tube.
   /// @tparam Real_v Floating-point scalar type.
@@ -184,7 +218,8 @@ struct EllipticalTubeImplementation {
   /// @param point Local start point.
   /// @param direction Unit local direction.
   /// @param stepMax Unused by this implementation.
-  /// @param distance Set to the exit distance, or `-1` when @p point is clearly outside.
+  /// @param[out] distance Set to the exit distance, or `-1` when @p point is clearly outside.
+  /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
   ///
   /// @details
   /// The method intersects the forward z-slab exit with the forward root of
@@ -194,8 +229,11 @@ struct EllipticalTubeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &ellipticaltube,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
+
     // Scale elliptical tube to cylinder
     Real_v px = point.x() * ellipticaltube.fSx;
     Real_v py = point.y() * ellipticaltube.fSy;
@@ -231,17 +269,25 @@ struct EllipticalTubeImplementation {
     bool parallelToZ = (A < kEpsilon || Abs(vz) >= Real_v(1.));
     if (parallelToZ) {
       distance = tzmax; // 1)
+      if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, true, hitInfo);
       return;
     }
     bool done = (D <= Real_v(0.)); // 2)
-    if (done) return;
+    if (done) {
+      if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, false, hitInfo);
+      return;
+    }
 
     // Set distance
     Real_v sqrtD = Sqrt(D);
     if (B >= Real_v(0.)) {
-      distance = Min(tzmax, -C / (sqrtD + B));
+      const Real_v trmax = -C / (sqrtD + B);
+      distance           = Min(tzmax, trmax);
+      if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, tzmax <= trmax, hitInfo);
     } else {
-      distance = Min(tzmax, (sqrtD - B) / A);
+      const Real_v trmax = (sqrtD - B) / A;
+      distance           = Min(tzmax, trmax);
+      if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, tzmax <= trmax, hitInfo);
     }
   }
 

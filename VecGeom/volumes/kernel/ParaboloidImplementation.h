@@ -11,6 +11,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/ParaboloidStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -41,6 +42,36 @@ struct ParaboloidImplementation {
   using PlacedShape_t    = PlacedParaboloid;
   using UnplacedStruct_t = ParaboloidStruct<Precision>;
   using UnplacedVolume_t = UnplacedParaboloid;
+
+  /// @brief Store the supporting normal for a selected paraboloid exit.
+  /// @tparam Real_v Scalar floating-point type used by the distance kernel.
+  /// @param paraboloid Cached unplaced paraboloid data.
+  /// @param point Local start point.
+  /// @param direction Unit local direction.
+  /// @param distance Returned exit distance.
+  /// @param hitZ True when a z-plane cap supplied the exit.
+  /// @param[out] hitInfo Non-null requested normal destination and supporting-plane result.
+  /// @details The truncated paraboloid is convex, so both cap normals and the
+  /// parabolic gradient normal define supporting exit planes.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &paraboloid,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v distance, bool hitZ,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    if (hitInfo->WantsNormal()) {
+      Vector3D<Real_v> normal;
+      if (hitZ)
+        normal.Set(Real_v(0.), Real_v(0.), Sign(direction.z()));
+      else {
+        const Vector3D<Real_v> hit = point + distance * direction;
+        normal                     = Vector3D<Real_v>(hit.x(), hit.y(), Real_v(-0.5 * paraboloid.fK1)).Normalized();
+      }
+      hitInfo->SetNormal(normal);
+    }
+    hitInfo->SetLeftBehind(true);
+  }
 
   /// @brief Tests whether a point is inside or on the paraboloid.
   /// @param paraboloid Cached unplaced paraboloid data.
@@ -240,16 +271,21 @@ struct ParaboloidImplementation {
   /// @param direction Unit direction in the local solid frame.
   /// @param stepMax Unused interface parameter.
   /// @param distance Output distance, or `-1` for an outside start.
+  /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
   ///
   /// @details Candidate exits are the nearest z-plane cap crossing and the
   /// positive side-surface quadratic root. Boundary starts moving through the
-  /// selected surface return zero before the general root solve.
+  /// selected surface return zero before the general root solve. A requested
+  /// normal reuses the selected cap or side candidate.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &paraboloid,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+
+    if (hitInfo) hitInfo->Clear();
 
     // setting distance to -1. for wrong side points
     distance = -1.;
@@ -273,7 +309,10 @@ struct ParaboloidImplementation {
                                       (IsOnZPlane<Real_v, false>(paraboloid, point) && direction.z() < Real_v(0.));
     if (!done && isOnZPlaneAndMovingOutside) distance = Real_v(0.);
     done |= isOnZPlaneAndMovingOutside;
-    if (done) return;
+    if (done) {
+      if (hitInfo) SetExitHit(paraboloid, point, direction, distance, true, hitInfo);
+      return;
+    }
 
     // On Parabolic Surface and moving outside
     Vector3D<Real_v> normal(point.x(), point.y(), Real_v(-paraboloid.fK1 * Real_v(0.5)));
@@ -281,7 +320,13 @@ struct ParaboloidImplementation {
         value > -kTolerance && value < kTolerance && direction.Dot(normal) > Real_v(0.);
     if (!done && isOnParabolicSurfaceAndMovingInside) distance = Real_v(0.);
     done |= isOnParabolicSurfaceAndMovingInside;
-    if (done) return;
+    if (done) {
+      if (hitInfo) {
+        if (hitInfo->WantsNormal()) hitInfo->SetNormal(normal.Normalized());
+        hitInfo->SetLeftBehind(true);
+      }
+      return;
+    }
 
     distance = InfinityLength<Real_v>();
 
@@ -308,6 +353,7 @@ struct ParaboloidImplementation {
     }
     if (d2 >= Real_v(0.) && (b <= Real_v(0.))) distParab = (c / NonZero(b - Sqrt(d2)));
     distance = Min(distParab, distZ);
+    if (hitInfo) SetExitHit(paraboloid, point, direction, distance, distZ <= distParab, hitInfo);
   }
 
   /// @brief Estimates safety from an outside point to the paraboloid.
@@ -492,7 +538,8 @@ struct ParaboloidImplementation {
 
     Real_v r    = Sqrt(rho2);
     Real_v safz = paraboloid.fDz - Abs(point.z());
-    Real_v safr = Abs(r - Sqrt((point.z() - paraboloid.fB) * paraboloid.fInvA));
+    // Propagation can place an apex hit a few ulps below the mathematical z minimum.
+    Real_v safr = Abs(r - Sqrt(Max(Real_v(0.), (point.z() - paraboloid.fB) * paraboloid.fInvA)));
     if (safz >= Real_v(0.) && safr < safz) {
       Vector3D<Real_v> normParabolic(0., 0., Sign(-paraboloid.fA));
       if (r > kTolerance) {

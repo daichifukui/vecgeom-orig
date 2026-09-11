@@ -12,6 +12,11 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeParaboloidTestSolid()
   return std::unique_ptr<vecgeom::VPlacedVolume>(new vecgeom::SimpleParaboloid("test-paraboloid", 6., 10., 10.));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeParaboloidApexTestSolid()
+{
+  return std::unique_ptr<vecgeom::VPlacedVolume>(new vecgeom::SimpleParaboloid("test-paraboloid-apex", 0., 10., 10.));
+}
+
 } // namespace test
 } // namespace vecgeom
 

@@ -324,6 +324,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
 
   # EllipticalCone
   elliptical_cone
+  elliptical_cone_apex
 
   # EllipticalTube
   elliptical_tube
@@ -360,6 +361,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   polycone_nearly_repeated_z
   generic_polycone_zigzag_profile
   paraboloid
+  paraboloid_apex
 
   # CutTube
   cuttube_section_inner
@@ -460,6 +462,9 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   cone_section
   cone_thin_shell
   ellipsoid
+  elliptical_cone
+  elliptical_cone_apex
+  elliptical_tube
   extruded_convex_multilayer
   extruded_multilayer
   generic_polycone_irregular
@@ -473,6 +478,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   hype_inner_apex
   orb
   paraboloid
+  paraboloid_apex
   parallelepiped_general
   polycone_cms_like
   polycone_hec_liquid_argon
