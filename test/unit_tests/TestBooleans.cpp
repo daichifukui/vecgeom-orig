@@ -12,10 +12,15 @@
 #include "VecGeom/volumes/SExtru.h"
 #include "VecGeom/volumes/Polycone.h"
 #include "VecGeom/volumes/Extruded.h"
+#include "VecGeom/volumes/UnplacedMultiUnion.h"
+#include "VecGeom/management/BooleanFactory.h"
+#include "VecGeom/volumes/UnplacedScaledShape.h"
+#include "VecGeom/volumes/UnplacedHalfSpace.h"
 #include "ApproxEqual.h"
 #include <cmath>
 #include <memory>
 #include <vector>
+#include <random>
 
 using namespace vecgeom;
 
@@ -308,6 +313,149 @@ void TestBooleanLeafScores()
   BooleanStruct simpleScore(kSubtraction, simplePlaced.get(), host.get());
   VECGEOM_ASSERT(simple.GetStruct().fIsSxtru && simpleScore.fLeftScore == 8);
 }
+void TestMultiUnionInternalContact()
+{
+  UnplacedBox box(1., 2., 2.);
+  LogicalVolume logical(&box);
+  for (auto const &frame : {Transformation3D(), Transformation3D(3., -4., 1., 0., 0., 37.)}) {
+    Transformation3D left(frame), right(frame);
+    left.MultiplyFromRight(Transformation3D(-1., 0., 0.));
+    right.MultiplyFromRight(Transformation3D(1., 0., 0.));
+    std::unique_ptr<VPlacedVolume> a(logical.Place(&left)), b(logical.Place(&right));
+    UnplacedBooleanVolume<kUnion> binary(kUnion, a.get(), b.get());
+    UnplacedMultiUnion multi;
+    multi.AddNode(a.get());
+    multi.AddNode(b.get());
+    multi.Close();
+    const auto point = frame.InverseTransform(Vec3D_t(0.));
+    VECGEOM_ASSERT(binary.Inside(point) == kInside);
+    VECGEOM_ASSERT(multi.Inside(point) == kInside);
+    for (auto const &axis : {Vec3D_t(1., 0., 0.), Vec3D_t(-1., 0., 0.), Vec3D_t(0., 1., 0.),
+                             Vec3D_t(0.01, std::sqrt(1. - 0.0001), 0.), Vec3D_t(-0.01, std::sqrt(1. - 0.0001), 0.)}) {
+      const auto direction = frame.InverseTransformDirection(axis);
+      const auto expected  = 2. / std::max(std::abs(axis.x()), std::abs(axis.y()));
+      VECGEOM_ASSERT(ApproxEqual(binary.DistanceToOut(point, direction), expected));
+      VECGEOM_ASSERT(ApproxEqual(multi.DistanceToOut(point, direction), expected));
+    }
+  }
+}
+
+VPlacedVolume const *MakeFactoryChain(unsigned count, bool transformLeft)
+{
+  auto *base                = new LogicalVolume(new UnplacedBox(6., 6., 3.));
+  auto *cutter              = new LogicalVolume(new UnplacedBox(0.25, 0.8, 5.));
+  VPlacedVolume const *last = base->Place();
+  for (unsigned i = 0; i < count; ++i) {
+    auto *right = cutter->Place(new Transformation3D(-4. + i, 0.5, 0., 0., 0., 13. * i));
+    if (transformLeft) last = last->GetLogicalVolume()->Place(new Transformation3D(0.05, -0.03, 0., 0., 0., 3.));
+    auto *node = new UnplacedBooleanVolume<kSubtraction>(kSubtraction, last, right);
+    last       = (new LogicalVolume(node))->Place();
+  }
+  return last;
+}
+
+void CompareFactorySolid(VUnplacedVolume const *original, VUnplacedVolume const *converted)
+{
+  std::mt19937 random(731);
+  std::uniform_real_distribution<Precision> position(-10., 10.), angle(-1., 1.);
+  for (unsigned i = 0; i < 2048; ++i) {
+    const Vec3D_t point(position(random), position(random), position(random));
+    const Vec3D_t direction = Vec3D_t(angle(random), angle(random), angle(random)).Normalized();
+    VECGEOM_ASSERT(original->Inside(point) == converted->Inside(point));
+    VECGEOM_ASSERT(original->Contains(point) == converted->Contains(point));
+    if (original->Inside(point) == kInside) {
+      VECGEOM_ASSERT(
+          ApproxEqual(original->DistanceToOut(point, direction), converted->DistanceToOut(point, direction)));
+    } else {
+      const auto entry = original->DistanceToIn(point, direction);
+      VECGEOM_ASSERT(ApproxEqual(entry, converted->DistanceToIn(point, direction)));
+      if (entry >= 0 && entry < kInfLength) {
+        const auto surface = point + entry * direction;
+        VECGEOM_ASSERT(converted->Inside(surface) == kSurface);
+        Vec3D_t originalNormal, convertedNormal;
+        VECGEOM_ASSERT(original->Normal(surface, originalNormal));
+        VECGEOM_ASSERT(converted->Normal(surface, convertedNormal));
+        VECGEOM_ASSERT(originalNormal.Cross(convertedNormal).Mag2() < 1.e-16);
+        VECGEOM_ASSERT(
+            ApproxEqual(original->DistanceToOut(surface, direction), converted->DistanceToOut(surface, direction)));
+      }
+    }
+  }
+}
+
+void TestScaledBooleanUnlimitedStep()
+{
+  // Scaling an unlimited query must not turn the finite maximum sentinel into
+  // IEEE infinity: subtraction would then try to walk a missed constituent.
+  auto *base = (new LogicalVolume(new UnplacedBox(2., 2., 2.)))->Place();
+  auto *hole = (new LogicalVolume(new UnplacedBox(0.5, 0.5, 5.)))->Place();
+  UnplacedBooleanVolume<kSubtraction> cut(kSubtraction, base, hole);
+  UnplacedScaledShape scaledCut(&cut, 0.5, 1., 1.);
+  for (Precision limit : {Precision(kInfLength), Precision(0.75 * kInfLength), Precision(100.)}) {
+    VECGEOM_ASSERT(scaledCut.DistanceToIn(Vec3D_t(10., 10., 0.), Vec3D_t(1., 0., 0.), limit) == kInfLength);
+    VECGEOM_ASSERT(ApproxEqual(scaledCut.DistanceToOut(Vec3D_t(-0.75, 0., 0.), Vec3D_t(1., 0., 0.), limit), 0.5));
+  }
+}
+
+void TestBooleanFactory()
+{
+  for (bool transformed : {false, true}) {
+    auto const *chain = MakeFactoryChain(8, transformed)->GetUnplacedVolume();
+    VECGEOM_ASSERT(BooleanFactory(0).Create(chain) == chain);
+    VECGEOM_ASSERT(BooleanFactory(9).Create(chain) == chain);
+    BooleanFactory factory(8);
+    auto const *converted = factory.Create(chain);
+    VECGEOM_ASSERT(converted != chain && factory.Create(chain) == converted);
+    VECGEOM_ASSERT(BooleanFactory(8).Create(converted) == converted);
+    auto const *node = BooleanHelper::GetBooleanStruct(converted);
+    VECGEOM_ASSERT(node && node->fOp == kSubtraction);
+    auto const *cutters = dynamic_cast<UnplacedMultiUnion const *>(node->fRightVolume->GetUnplacedVolume());
+    VECGEOM_ASSERT(cutters && cutters->GetNumberOfSolids() == 8);
+    VECGEOM_ASSERT(node->fLeftScore == 1 && node->fRightScore == 1);
+    CompareFactorySolid(chain, converted);
+
+    // A subtraction nested on the right must retain its positive islands.
+    auto *host              = (new LogicalVolume(new UnplacedBox(9., 9., 6.)))->Place();
+    auto *right             = (new LogicalVolume(chain))->Place(new Transformation3D(1., -1., 0., 0., 0., 17.));
+    auto *outer             = new UnplacedBooleanVolume<kSubtraction>(kSubtraction, host, right);
+    auto const *outerResult = factory.Create(outer);
+    auto const *outerNode   = BooleanHelper::GetBooleanStruct(outerResult);
+    VECGEOM_ASSERT(outerNode && BooleanHelper::GetBooleanStruct(outerNode->fRightVolume->GetUnplacedVolume()));
+    CompareFactorySolid(outer, outerResult);
+
+    UnplacedScaledShape scaled(right, -1., 1.5, 0.75);
+    auto const *scaledResult = factory.Create(&scaled);
+    VECGEOM_ASSERT(scaledResult != &scaled && scaledResult->GetType() == ESolidType::scaled);
+    CompareFactorySolid(&scaled, scaledResult);
+  }
+
+  auto *leaf                  = new LogicalVolume(new UnplacedBox(0.5, 1., 1.));
+  VPlacedVolume const *united = leaf->Place(new Transformation3D(-3.5, 0., 0.));
+  for (unsigned i = 1; i < 8; ++i) {
+    auto *right = leaf->Place(new Transformation3D(-3.5 + i, 0., 0.));
+    united      = (new LogicalVolume(new UnplacedBooleanVolume<kUnion>(kUnion, united, right)))->Place();
+  }
+  BooleanFactory factory(8);
+  auto const *multi = dynamic_cast<UnplacedMultiUnion const *>(factory.Create(united->GetUnplacedVolume()));
+  VECGEOM_ASSERT(multi && multi->GetNumberOfSolids() == 8);
+  CompareFactorySolid(united->GetUnplacedVolume(), multi);
+  // The seven internal contacts must remain inside after flattening.
+  for (int i = -3; i <= 3; ++i) {
+    VECGEOM_ASSERT(multi->Inside(Vec3D_t(i, 0., 0.)) == kInside);
+    VECGEOM_ASSERT(ApproxEqual(multi->DistanceToOut(Vec3D_t(i, 0., 0.), Vec3D_t(1., 0., 0.)), 4. - i));
+  }
+  auto *host = (new LogicalVolume(new UnplacedBox(3., 3., 3.)))->Place();
+  UnplacedBooleanVolume<kIntersection> common(kIntersection, host, united);
+  auto const *convertedCommon = factory.Create(&common);
+  VECGEOM_ASSERT(BooleanHelper::GetBooleanStruct(convertedCommon)->fOp == kIntersection);
+  CompareFactorySolid(&common, convertedCommon);
+
+  // An unbounded cutter cannot become a component of the finite BVH.
+  auto const *seven = MakeFactoryChain(7, false);
+  auto *halfSpace   = (new LogicalVolume(new UnplacedHalfSpace(Vec3D_t(0.), Vec3D_t(0., 1., 0.))))->Place();
+  UnplacedBooleanVolume<kSubtraction> unboundedCutter(kSubtraction, seven, halfSpace);
+  VECGEOM_ASSERT(factory.Create(&unboundedCutter) == &unboundedCutter);
+}
 } // namespace
 
 int TestBooleans()
@@ -317,6 +465,9 @@ int TestBooleans()
   TestBooleanScoreSaturation();
   TestRightNestedSubtractionEntry();
   TestBooleanLeafScores();
+  TestMultiUnionInternalContact();
+  TestScaledBooleanUnlimitedStep();
+  TestBooleanFactory();
   double L = 10.; // global scale
 
   // make a combination of union and subtraction

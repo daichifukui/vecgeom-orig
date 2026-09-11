@@ -96,10 +96,15 @@ int main(int argc, char **argv)
   OPTION_INT(heapsize, 8388608);
   OPTION_BOOL(validate, false);
   OPTION_BOOL(timing, false);
+  OPTION_INT(boolean_min_components, 0);
   double mm_unit = 0.1;
 
   if (argc == 1)
-    errx(ENOENT, "No input GDML file. \n\tUsage: ./GeometryTest <gdml> [-verbosity N] [-stacksize SS] [-heapsize HS]");
+    errx(ENOENT, "No input GDML file. \n\tUsage: ./GeometryTest <gdml> [-verbosity N] [-stacksize SS] [-heapsize HS] "
+                 "[-boolean_min_components N]");
+
+  if (boolean_min_components < 0) errx(EINVAL, "Boolean component threshold must be nonnegative");
+  GeoManager::Instance().SetBooleanOptimizationThreshold(boolean_min_components);
 
   const char *filename = argv[1];
 

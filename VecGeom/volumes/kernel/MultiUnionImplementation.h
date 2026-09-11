@@ -177,16 +177,38 @@ struct MultiUnionImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &munion,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
-    inside = EInside::kOutside;
+    inside                = EInside::kOutside;
+    unsigned surfaceCount = 0;
     VisitPointCandidates(munion, point, [&](size_t id) {
       auto inside_crt = munion.fVolumes[id]->Inside(point);
       if (inside_crt == EInside::kInside) {
         inside = EInside::kInside;
         return true;
       }
-      if (inside_crt == EInside::kSurface) inside = EInside::kSurface;
+      if (inside_crt == EInside::kSurface) {
+        inside = EInside::kSurface;
+        ++surfaceCount;
+      }
 
       return false;
+    });
+    if (inside != EInside::kSurface || surfaceCount < 2) return;
+
+    // Match Boolean-union classification at internal contacts. Only multiple
+    // surface candidates need normals; ordinary inside/outside queries stop above.
+    VisitPointCandidates(munion, point, [&](size_t id) {
+      auto const *volume = munion.fVolumes[id];
+      if (volume->Inside(point) != EInside::kSurface) return false;
+      Vector3D<Real_v> normal;
+      volume->Normal(point, normal);
+      const bool internal = VisitPointCandidates(munion, point, [&](size_t other) {
+        if (other >= id || munion.fVolumes[other]->Inside(point) != EInside::kSurface) return false;
+        Vector3D<Real_v> otherNormal;
+        munion.fVolumes[other]->Normal(point, otherNormal);
+        return normal.Dot(otherNormal) < 0;
+      });
+      if (internal) inside = EInside::kInside;
+      return internal;
     });
   }
 
@@ -208,17 +230,27 @@ struct MultiUnionImplementation {
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void InsideCluster(UnplacedStruct_t const &munion,
-                                                                         Vector3D<Real_v> const &point, int &component)
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         int &component)
   {
     // loop cluster overlap candidates for current component, then update component
     const size_t begin = munion.fNeighbourOffsets[component];
     const size_t end   = munion.fNeighbourOffsets[component + 1];
     for (size_t i = begin; i < end; ++i) {
       const size_t neighbour = munion.fNeighbours[i];
-      if (munion.fVolumes[neighbour]->Inside(point) == EInside::kInside) {
-        component = neighbour;
-        return;
+      const auto inside      = munion.fVolumes[neighbour]->Inside(point);
+      if (inside == EInside::kOutside) continue;
+      if (inside == EInside::kSurface) {
+        // A shallow handoff can remain in the surface tolerance band after
+        // the push. Accept inward/tangent motion, but do not relocate through
+        // a shared exterior face when the ray is leaving both components.
+        Vector3D<Real_v> normal;
+        munion.fVolumes[neighbour]->Normal(point, normal);
+        if (normal.Dot(direction) > 0) continue;
       }
+      component = neighbour;
+      return;
     }
     component = -1;
   }
@@ -257,7 +289,9 @@ struct MultiUnionImplementation {
     Real_v dstep          = 1.;
     Vector3D<Real_v> pnew = point;
     Vector3D<Real_v> local, ldir;
-    while (dstep > kTolerance && comp >= 0) {
+    // A zero exit at an internal contact can hand off to another component.
+    // Terminate when relocation finds no neighbour, not on that first zero step.
+    while (comp >= 0) {
       size_t component = (size_t)comp;
       munion.fVolumes[component]->GetTransformation()->Transform(pnew, local);
       munion.fVolumes[component]->GetTransformation()->TransformDirection(direction, ldir);
@@ -269,7 +303,7 @@ struct MultiUnionImplementation {
       // Propagate to exit of current component
       pnew += (dstep + eps) * direction;
       // Try to relocate inside the cluster of neighbours
-      MultiUnionImplementation::InsideCluster(munion, pnew, comp);
+      MultiUnionImplementation::InsideCluster(munion, pnew, direction, comp);
     }
   }
 

@@ -4,6 +4,11 @@
 #include "VecGeom/volumes/MultiUnion.h"
 
 #ifndef VECCORE_CUDA
+#ifdef VECGEOM_ROOT
+#include <TGeoCompositeShape.h>
+#include <TGeoBoolNode.h>
+#include <TGeoMatrix.h>
+#endif
 #ifdef VECGEOM_GEANT4
 #include <G4MultiUnion.hh>
 #include <G4ThreeVector.hh>
@@ -27,6 +32,33 @@ VPlacedVolume const *PlacedMultiUnion::ConvertToUnspecialized() const
 {
   return new SimpleMultiUnion(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
+
+#ifdef VECGEOM_ROOT
+TGeoShape const *PlacedMultiUnion::ConvertToRoot() const
+{
+  auto const *multi = GetUnplacedVolume();
+  const auto count  = multi->GetNumberOfSolids();
+  if (count == 0) return nullptr;
+  TGeoShape *result = nullptr;
+  TGeoMatrix *frame = nullptr;
+  for (size_t i = 0; i < count; ++i) {
+    auto const *placed = multi->GetNode(i);
+    auto *shape        = const_cast<TGeoShape *>(placed->ConvertToRoot());
+    if (!shape) return nullptr;
+    auto *transform = Transformation3D::ConvertToTGeoMatrix(*placed->GetTransformation());
+    if (i == 0) {
+      result = shape;
+      frame  = transform;
+    } else {
+      result = new TGeoCompositeShape("RootMultiUnion", new TGeoUnion(result, shape, frame, transform));
+      frame  = nullptr;
+    }
+  }
+  // A single component still needs its placement expressed in the union frame.
+  if (count == 1) result = new TGeoCompositeShape("RootMultiUnion", new TGeoUnion(result, result, frame, frame));
+  return result;
+}
+#endif
 
 #ifdef VECGEOM_GEANT4
 G4VSolid const *PlacedMultiUnion::ConvertToGeant4() const

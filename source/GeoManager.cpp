@@ -5,6 +5,7 @@
 /// \file GeoManager.cpp
 
 #include "VecGeom/management/GeoManager.h"
+#include "VecGeom/management/BooleanFactory.h"
 #include "VecGeom/management/NavIndexTable.h"
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/management/TouchablePath.h"
@@ -204,6 +205,57 @@ void GeoManager::CompactifyMemory()
   fWorld = ConvertOldToNew(fWorld);
 }
 
+void GeoManager::OptimizeBooleans()
+{
+  if (fBooleanOptimizationThreshold == 0) return;
+
+  // Start from physical logical volumes. Optimizing every registered Boolean
+  // constituent would also build unused MultiUnions for all chain prefixes.
+  std::set<LogicalVolume const *> roots;
+  std::vector<LogicalVolume const *> pending{fWorld->GetLogicalVolume()};
+  while (!pending.empty()) {
+    auto const *logical = pending.back();
+    pending.pop_back();
+    if (!roots.insert(logical).second) continue;
+    for (auto const *daughter : logical->GetDaughters())
+      pending.push_back(daughter->GetLogicalVolume());
+  }
+
+  BooleanFactory factory(fBooleanOptimizationThreshold);
+  std::map<LogicalVolume const *, VUnplacedVolume const *> replacements;
+  for (auto const *logical : roots) {
+    auto const *solid = factory.Create(logical->GetUnplacedVolume());
+    if (solid != logical->GetUnplacedVolume()) replacements[logical] = solid;
+  }
+  for (auto const &replacement : replacements)
+    const_cast<LogicalVolume *>(replacement.first)->fUnplacedVolume = replacement.second;
+
+  for (auto const &entry : fPlacedVolumesMap) {
+    auto *placed = entry.second;
+    if (replacements.find(placed->GetLogicalVolume()) == replacements.end()) continue;
+
+    // Changing only the logical solid leaves a Boolean placed vtable casting
+    // the new MultiUnion to the old type. Reuse the existing placement factory
+    // and base assignment (also used by compaction) to refresh that vtable.
+    const auto id     = placed->id_;
+    const auto copyNo = placed->copy_no_;
+    const auto child  = placed->ichild_;
+    auto *label       = placed->label_;
+    auto *replacement =
+        placed->GetUnplacedVolume()->PlaceVolume(placed->GetLogicalVolume(), placed->GetTransformation());
+    VECGEOM_VALIDATE(placed->MemorySize() == replacement->MemorySize(),
+                     << "Boolean replacement must preserve placed-volume storage size");
+    *placed          = *replacement;
+    placed->id_      = id;
+    placed->copy_no_ = copyNo;
+    placed->ichild_  = child;
+    placed->label_   = label;
+    delete replacement;
+    // The temporary placement was the last registered object; leave no ID hole.
+    --VPlacedVolume::g_id_count;
+  }
+}
+
 void GeoManager::CloseGeometry()
 {
   VECGEOM_ASSERT(GetWorld() != nullptr);
@@ -211,6 +263,7 @@ void GeoManager::CloseGeometry()
     std::cerr << "geometry is already closed; I cannot close it again (very likely this message signifies a "
                  "substational error !!!\n";
   }
+  OptimizeBooleans();
   // cache some important variables of this geometry
   GetMaxDepthVisitor depthvisitor;
   visitAllPlacedVolumes(GetWorld(), &depthvisitor, 1);

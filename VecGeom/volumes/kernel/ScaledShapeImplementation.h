@@ -108,7 +108,13 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToIn(UnplacedStr
   unplaced.fScale.Transform(direction, ulocalDir);
   ulocalDir.Normalize();
 
-  auto ustepMax = unplaced.fScale.TransformDistance(stepMax, direction);
+  // The maximum-distance sentinel is not a finite length to rescale. Saturate
+  // large finite limits as well, so constituents never receive an overflowed limit.
+  Real_v ustepMax = InfinityLength<Real_v>();
+  if (stepMax < ustepMax) {
+    const auto stepScale = unplaced.fScale.TransformDistance(Real_v(1.), direction);
+    if (stepScale <= Real_v(1.) || stepMax < ustepMax / stepScale) ustepMax = stepMax * stepScale;
+  }
 
   // Compute distance in unscaled system
   distance = unplaced.fPlaced->DistanceToIn(ulocalPoint, ulocalDir, ustepMax);
@@ -133,7 +139,12 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedSt
   unplaced.fScale.Transform(direction, ulocalDir);
   ulocalDir.Normalize();
 
-  auto ustepMax = unplaced.fScale.TransformDistance(stepMax, direction);
+  // Preserve the unbounded-step sentinel and avoid overflowing finite limits.
+  Real_v ustepMax = InfinityLength<Real_v>();
+  if (stepMax < ustepMax) {
+    const auto stepScale = unplaced.fScale.TransformDistance(Real_v(1.), direction);
+    if (stepScale <= Real_v(1.) || stepMax < ustepMax / stepScale) ustepMax = stepMax * stepScale;
+  }
 
   // Compute distance in unscaled system
   distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax);

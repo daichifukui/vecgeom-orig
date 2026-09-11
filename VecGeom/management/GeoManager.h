@@ -50,10 +50,14 @@ private:
   std::map<unsigned int, LogicalVolume *> fLogicalVolumesMap;
   std::map<VPlacedVolume const *, unsigned int> fVolumeToIndexMap;
   std::vector<LogicalVolume *> fLogicalVolumesArray;
-  int fMaxDepth    = 0;     // maximum geometry depth
-  int fCacheDepth  = 0;     // caching level for global transformations (0 = cache all)_
-  int fMinPerScene = 1000;  // minimum number of touchables to trigger scene creation in tuple mode
-  bool fIsClosed   = false; // geometry closed flag
+  int fMaxDepth                        = 0;     // maximum geometry depth
+  int fCacheDepth                      = 0;     // caching level for global transformations (0 = cache all)_
+  int fMinPerScene                     = 1000;  // minimum number of touchables to trigger scene creation in tuple mode
+  bool fIsClosed                       = false; // geometry closed flag
+  size_t fBooleanOptimizationThreshold = 0;     ///< Minimum MultiUnion component count; disabled by default.
+
+  /// Replace eligible geometry solids and refresh their placed specializations before compaction.
+  void OptimizeBooleans();
 
   /// Traverses the geometry tree of placed volumes and applies injected Visitor.
   template <typename Visitor>
@@ -92,8 +96,29 @@ public:
   /**
    * Mark the current detector geometry as finished and initialize
    * important cached variables such as the maximum tree depth etc.
+   * If explicitly enabled with SetBooleanOptimizationThreshold, replace eligible
+   * Boolean solids and update their logical and placed volumes before compaction.
    */
   void CloseGeometry();
+
+  /**
+   * @brief Opt into Boolean-to-MultiUnion conversion during CloseGeometry.
+   * @param minimum Minimum resulting MultiUnion component count; zero disables conversion.
+   * @details Disabled by default. Set before CloseGeometry. Union groups and left
+   * subtraction chains need at least two finite components. Eight is a measured
+   * starting threshold. Conversion changes concrete solid and placed-volume types;
+   * callers must not rely on the original types and must reacquire placements after
+   * compaction. External wrappers retaining placements must not use this hook;
+   * use BooleanFactory on the complete solid before creating the wrapper instead.
+   */
+  void SetBooleanOptimizationThreshold(size_t minimum)
+  {
+    VECGEOM_VALIDATE(!fIsClosed, << "Set the Boolean optimization threshold before closing geometry");
+    fBooleanOptimizationThreshold = minimum;
+  }
+
+  /// @return Minimum MultiUnion component count used by CloseGeometry, or zero when disabled.
+  size_t GetBooleanOptimizationThreshold() const { return fBooleanOptimizationThreshold; }
 
   /**
    * Returns if geometry is closed.
