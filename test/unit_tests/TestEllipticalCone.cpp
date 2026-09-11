@@ -429,6 +429,28 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
 template <class EllipticalCone_t, class Vec_t = Vector3D<Precision>>
 bool TestEllipticalCone()
 {
+  // A tolerated start above the apex must not use the upper-nappe gradient.
+  EllipticalCone_t apex("exit-normal-apex", 0.5, 0.4, 10., 10.);
+  for (Precision offset : {Precision(-0.1 * kTolerance), Precision(0.), Precision(0.1 * kTolerance)}) {
+    const Vec_t point(0., 0., 10. + offset), direction(0., 0., 1.);
+    Vec_t normal(123., 456., 789.);
+    SurfaceHitView<Precision> hit{&normal};
+    Precision distance = apex.DistanceToOut(point, direction, kInfLength, &hit);
+    VECGEOM_ASSERT(ApproxEqual(distance, apex.DistanceToOut(point, direction)));
+    VECGEOM_ASSERT(hit.fLeftBehind && normal == Vec_t(0., 0., 1.));
+    if (offset >= 0.) {
+      for (Vec_t tangent : {Vec_t(1., 0., 0.), Vec_t(0., -1., 0.)}) {
+        distance = apex.DistanceToOut(point, tangent, kInfLength, &hit);
+        VECGEOM_ASSERT(ApproxEqual(distance, apex.DistanceToOut(point, tangent)));
+        VECGEOM_ASSERT(hit.fLeftBehind && normal == Vec_t(0., 0., 1.));
+      }
+    }
+  }
+  Vec_t sentinel(123., 456., 789.);
+  SurfaceHitView<Precision> outsideHit{&sentinel, true};
+  VECGEOM_ASSERT(apex.DistanceToOut(Vec_t(0., 0., 10. + 1.e-5), Vec_t(0., 0., 1.), kInfLength, &outsideHit) < 0.);
+  VECGEOM_ASSERT(!outsideHit.fLeftBehind && sentinel == Vec_t(123., 456., 789.));
+
   double deg = kPi / 180.;
 
   ///////////////////////////////////////////////////////////////////////////////

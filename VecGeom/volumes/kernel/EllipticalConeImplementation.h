@@ -11,6 +11,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/EllipticalConeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -39,6 +40,41 @@ struct EllipticalConeImplementation {
   using PlacedShape_t    = PlacedEllipticalCone;
   using UnplacedStruct_t = EllipticalConeStruct<Precision>;
   using UnplacedVolume_t = UnplacedEllipticalCone;
+
+  /// @brief Store the supporting normal for a selected elliptical-cone exit.
+  /// @tparam Real_v Scalar floating-point type used by the distance kernel.
+  /// @param ellipticalcone Cached unplaced cone data.
+  /// @param point Local start point.
+  /// @param direction Unit local direction.
+  /// @param distance Returned exit distance.
+  /// @param hitZ True when a z-cut plane supplied the exit.
+  /// @param[out] hitInfo Non-null requested normal destination and supporting-plane result.
+  /// @details A truncated elliptical cone is convex, so its cap and lateral
+  /// gradient normals both define supporting exit planes.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &ellipticalcone,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v distance, bool hitZ,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    if (hitInfo->WantsNormal()) {
+      const Vector3D<Real_v> hit = point + distance * direction;
+      Vector3D<Real_v> normal;
+      if (hitZ) {
+        normal.Set(Real_v(0.), Real_v(0.), Sign(hit.z()));
+      } else {
+        normal.Set(hit.x() * ellipticalcone.invDx * ellipticalcone.invDx,
+                   hit.y() * ellipticalcone.invDy * ellipticalcone.invDy, ellipticalcone.fDz - hit.z());
+        if (normal.Mag2() > Real_v(0.))
+          normal.Normalize();
+        else
+          normal.Set(Real_v(0.), Real_v(0.), Real_v(1.)); // The cut can coincide with the apex.
+      }
+      hitInfo->SetNormal(normal);
+    }
+    hitInfo->SetLeftBehind(true);
+  }
 
   /// @brief Tests whether a point is not outside the elliptical cone.
   /// @tparam Real_v Scalar floating-point type used by the query.
@@ -221,15 +257,20 @@ struct EllipticalConeImplementation {
   /// @param direction Unit direction in local coordinates.
   /// @param stepMax Unused step limit kept for the common volume interface.
   /// @param[out] distance Exit distance, `0` for tolerated no-exit/tangent cases, or `-1` for outside starts.
+  /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
   /// @details The lateral quadratic is clipped against the two z planes. The
   /// upper nappe is rejected because it is not part of the physical solid; when
   /// both nappes are intersected, only the forward lower-nappe exit candidate is used.
+  /// A requested normal reuses the selected cap or lateral candidate.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &ellipticalcone,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+                                                                         Real_v const & /* stepMax */, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
+
     Real_v kTwoEpsilon = 2. * kEpsilon;
     distance           = Real_v(0.);
 
@@ -283,7 +324,17 @@ struct EllipticalConeImplementation {
     // 3) if (D < eps & A < 0) then trajectory traverses the apex area - continue calculation
     bool done = false;
     done |= (D < Real_v(0.)) || (D < kTwoEpsilon * B * B && A >= Real_v(0.));
-    if (done) return;
+    if (done) {
+      if (hitInfo) {
+        const bool onLateral = Abs(sfr) <= kHalfTolerance;
+        const bool onZ       = Abs(sfz) <= kHalfTolerance;
+        // A tolerated point above an apex cut is on the unphysical nappe.
+        // Prefer an outward/tangent cap plane; its support does not degenerate.
+        const bool exitingCap = onZ && point.z() * direction.z() >= Real_v(0.);
+        if (onLateral || onZ) SetExitHit(ellipticalcone, point, direction, distance, exitingCap, hitInfo);
+      }
+      return;
+    }
 
     // Find intersection with Z planes
     Real_v tzout = kMaximum;
@@ -302,7 +353,15 @@ struct EllipticalConeImplementation {
     Real_v trout = tmax;
     // Check if intersection with upper nappe only or flying away, return 0
     done |= ((A >= Real_v(0.) && pz0 + vz * tmax >= Real_v(0.)) || (pz0 >= Real_v(0.) && vz >= Real_v(0.)));
-    if (done) return;
+    if (done) {
+      if (hitInfo) {
+        const bool onLateral  = Abs(sfr) <= kHalfTolerance;
+        const bool onZ        = Abs(sfz) <= kHalfTolerance;
+        const bool exitingCap = onZ && point.z() * direction.z() >= Real_v(0.);
+        if (onLateral || onZ) SetExitHit(ellipticalcone, point, direction, distance, exitingCap, hitInfo);
+      }
+      return;
+    }
 
     // Check if intersection with both nappes (A < 0)
     if (A < Real_v(0.)) {
@@ -313,6 +372,7 @@ struct EllipticalConeImplementation {
     // Set distance
     // No special check for inside points, distance for inside points will be negative
     distance = Min(tzout, trout);
+    if (hitInfo) SetExitHit(ellipticalcone, point, direction, distance, tzout <= trout, hitInfo);
   }
 
   /// @brief Computes an outside safety estimate to the elliptical cone.
