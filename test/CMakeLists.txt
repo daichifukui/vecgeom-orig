@@ -376,6 +376,8 @@ set(SHAPE_CONTRACT_SOLID_CASES
   sphere_narrow_phi
   sphere_narrow_theta
   sphere_almost_full_phi
+  sphere_angular_patch
+  sphere_solid_angular_patch
   sphere_section
 
   # Torus2
@@ -481,8 +483,10 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   sextru_concave
   polyhedron_phi_section
   polyhedron_narrow_sector
+  sphere_angular_patch
   sphere_narrow_phi
   sphere_section
+  sphere_solid_angular_patch
   tessellated_orb
   tet
   torus2_simple

@@ -71,6 +71,7 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
 {
   constexpr Precision kPlanarTolerance      = vecgeom::kTolerance;
   constexpr Precision kSecondOrderTolerance = vecgeom::kConeTolerance;
+  constexpr Precision kSphereApexTolerance  = 4. * vecgeom::kConeTolerance;
   constexpr Precision kEllipticTolerance    = 1.e-6;
   constexpr Precision kArb4Tolerance        = vecgeom::kToleranceArb4<Precision>;
 
@@ -255,6 +256,12 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"sphere_almost_full_phi", &MakeSphereAlmostFullPhiTestSolid, "SphereImplementation",
        MakeFastContractSampling(10000, 64, 42, 4., 25.), MakeMediumContractSampling(100000, 64, 42, 4., 25.), {},
        false, false, kSecondOrderTolerance},
+      {"sphere_angular_patch", &MakeSphereAngularPatchTestSolid, "SphereImplementation",
+       MakeFastContractSampling(10000, 96, 74, 4., 25.), MakeMediumContractSampling(100000, 96, 74, 4., 25.), {},
+       false, false, kSecondOrderTolerance},
+      {"sphere_solid_angular_patch", &MakeSphereSolidAngularPatchTestSolid, "SphereImplementation",
+       MakeFastContractSampling(10000, 96, 75, 4., 25.), MakeMediumContractSampling(100000, 96, 75, 4., 25.), {},
+       false, false, kSphereApexTolerance},
       {"sphere_section", &MakeSphereSectionTestSolid, "SphereImplementation",
        MakeFastContractSampling(10000, 28, 6, 4., 25.), MakeMediumContractSampling(100000, 28, 6, 4., 25.), {},
        false, false, kSecondOrderTolerance},

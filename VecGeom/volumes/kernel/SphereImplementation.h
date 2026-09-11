@@ -8,6 +8,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/SphereStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 #include "VecGeom/volumes/kernel/OrbImplementation.h"
@@ -36,6 +37,114 @@ struct SphereImplementation {
   using PlacedShape_t    = PlacedSphere;
   using UnplacedStruct_t = SphereStruct<Precision>;
   using UnplacedVolume_t = UnplacedSphere;
+
+  /// Boundary selected by the existing DistanceToOut minimization.
+  enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd, kThetaStart, kThetaEnd };
+
+  /// Return the boundary responsible for an immediate surface exit.
+  /// @param sphere Sphere parameters and cached angular state.
+  /// @param point Local point classified on the surface.
+  /// @param direction Normalized local exit direction.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static ExitSurface SelectSurfaceExit(UnplacedStruct_t const &sphere,
+                                                                                    Vector3D<Real_v> const &point,
+                                                                                    Vector3D<Real_v> const &direction)
+  {
+    const Real_v rad2 = point.Mag2();
+    if (SphereUtilities::IsPointOnRadialSurfaceAndMovingOut<Real_v, false, true>(sphere, point, direction) &&
+        sphere.fPhiWedge.Contains<Real_v>(point) && sphere.fThetaCone.Contains<Real_v>(point))
+      return ExitSurface::kOuter;
+    if (sphere.fRmin &&
+        SphereUtilities::IsPointOnRadialSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction) &&
+        sphere.fPhiWedge.Contains<Real_v>(point) && sphere.fThetaCone.Contains<Real_v>(point))
+      return ExitSurface::kInner;
+    if (!sphere.fFullThetaSphere && rad2 >= sphere.fRmin * sphere.fRmin && rad2 <= sphere.fRmax * sphere.fRmax &&
+        sphere.fPhiWedge.Contains<Real_v>(point)) {
+      if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction))
+        return ExitSurface::kThetaStart;
+      if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, false, true>(sphere, point, direction))
+        return ExitSurface::kThetaEnd;
+    }
+    if (!sphere.fFullPhiSphere && rad2 >= sphere.fRmin * sphere.fRmin && rad2 <= sphere.fRmax * sphere.fRmax &&
+        sphere.fThetaCone.Contains<Real_v>(point)) {
+      if (sphere.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, direction))
+        return ExitSurface::kPhiStart;
+      if (sphere.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, direction))
+        return ExitSurface::kPhiEnd;
+    }
+    return ExitSurface::kNone;
+  }
+
+  /// Convert the recorded winning boundary into the optional exit-hit outputs.
+  /// @details A normal is returned only when the selected boundary is a supporting
+  /// surface, so the whole solid lies behind its outward tangent plane.
+  /// @param sphere Sphere parameters and cached angular state.
+  /// @param point Local starting point.
+  /// @param direction Normalized local direction.
+  /// @param distance Computed exit distance.
+  /// @param surface Boundary selected by the distance minimization.
+  /// @param hitInfo Optional-output view to fill.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &sphere,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction,
+                                                                      Real_v const &distance, ExitSurface surface,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    bool leftBehind = false;
+    switch (surface) {
+    case ExitSurface::kOuter:
+      leftBehind = true;
+      if (hitInfo->WantsNormal()) {
+        Vector3D<Real_v> normal = point + distance * direction;
+        normal *= distance == Real_v(0.) ? Real_v(1.) / Sqrt(normal.Mag2()) : Real_v(1.) / sphere.fRmax;
+        hitInfo->SetNormal(normal);
+      }
+      break;
+    case ExitSurface::kPhiStart:
+    case ExitSurface::kPhiEnd:
+      leftBehind = sphere.fDPhi <= kPi;
+      if (leftBehind && hitInfo->WantsNormal()) {
+        const Vector3D<Precision> normal =
+            surface == ExitSurface::kPhiStart ? sphere.fPhiWedge.GetNormal1() : sphere.fPhiWedge.GetNormal2();
+        hitInfo->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
+      }
+      break;
+    case ExitSurface::kThetaStart:
+    case ExitSurface::kThetaEnd: {
+      const bool start = surface == ExitSurface::kThetaStart;
+      leftBehind       = start ? sphere.fSTheta >= kHalfPi : sphere.eTheta <= kHalfPi;
+      if (leftBehind && hitInfo->WantsNormal()) {
+        const Precision theta = start ? sphere.fSTheta : sphere.eTheta;
+        Vector3D<Real_v> normal;
+        if (Abs(theta - kHalfPi) <= kTolerance) {
+          normal.Set(Real_v(0.), Real_v(0.), start ? Real_v(1.) : Real_v(-1.));
+        } else {
+          Vector3D<Real_v> reference = point + distance * direction;
+          Real_v transverse2         = reference.Perp2();
+          // Every angular boundary meets at the origin. Use the incident radial direction there because the apex
+          // itself has no azimuth from which to construct a cone normal.
+          if (transverse2 <= Real_v(kTolerance * kTolerance)) {
+            reference   = point.Perp2() > Real_v(kTolerance * kTolerance) ? point : -direction;
+            transverse2 = reference.Perp2();
+          }
+          const Real_v invTransverse = transverse2 > Real_v(0.) ? Real_v(1.) / Sqrt(transverse2) : Real_v(0.);
+          const Real_v sinTheta      = start ? sphere.sinSTheta : sphere.sinETheta;
+          const Real_v cosTheta      = start ? sphere.cosSTheta : sphere.cosETheta;
+          normal.Set(cosTheta * reference.x() * invTransverse, cosTheta * reference.y() * invTransverse, -sinTheta);
+          if (transverse2 <= Real_v(0.)) normal.x() = cosTheta;
+          if (start) normal = -normal;
+        }
+        hitInfo->SetNormal(normal);
+      }
+      break;
+    }
+    case ExitSurface::kInner:
+    case ExitSurface::kNone:
+      break;
+    }
+    hitInfo->SetLeftBehind(leftBehind);
+  }
 
   /// @brief Return whether a point is inside or on the sphere.
   /// @param sphere Sphere parameters and cached angular state.
@@ -311,19 +420,22 @@ struct SphereImplementation {
   /// @brief Compute the first valid exit distance.
   /// @details Considers radial shell roots, theta-cone roots, and phi-plane
   /// roots, returning the nearest accepted boundary crossing.
+  /// @tparam RecordHitInfo Whether to populate the optional exit information.
   /// @param sphere Sphere parameters and cached angular state.
   /// @param point Local starting point.
   /// @param direction Normalized local direction.
-  /// @param distance Set to the exit distance, `-1`, `0`, or `kInfLength`.
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &sphere,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+  /// @param[out] distance Set to the exit distance, `-1`, `0`, or `kInfLength`.
+  /// @param hitInfo Optional-output view; required when `RecordHitInfo` is true.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+      UnplacedStruct_t const &sphere, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+      Real_v const & /* stepMax */, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
 
-    distance  = kInfLength;
-    bool done = false;
+    distance                                = kInfLength;
+    bool done                               = false;
+    [[maybe_unused]] ExitSurface hitSurface = ExitSurface::kNone;
+    if constexpr (RecordHitInfo) hitInfo->Clear();
 
     Real_v snxt(kInfLength);
 
@@ -344,6 +456,10 @@ struct SphereImplementation {
 
     if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, true>(sphere, point, direction)) {
       distance = Real_v(0.0);
+      if constexpr (RecordHitInfo) {
+        hitSurface = SelectSurfaceExit(sphere, point, direction);
+        SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
+      }
       return;
     }
 
@@ -356,17 +472,29 @@ struct SphereImplementation {
       if (d2 >= Real_v(0.) && pDotV3d < -kToleranceDist<Real_v>) sd2 = -pDotV3d - Sqrt(d2);
     }
 
-    snxt = Min(sd1, sd2);
+    if constexpr (RecordHitInfo) {
+      if (sd1 < sd2) {
+        snxt       = sd1;
+        hitSurface = ExitSurface::kOuter;
+      } else {
+        snxt       = sd2;
+        hitSurface = sd2 < Real_v(kInfLength) ? ExitSurface::kInner : ExitSurface::kNone;
+      }
+    } else {
+      snxt = Min(sd1, sd2);
+    }
 
     bool condSemi = ((sphere.fSTheta == 0. && sphere.eTheta == kPi / 2.) && direction.z() >= Real_v(0.)) ||
                     ((sphere.fSTheta == kPi / 2. && sphere.eTheta == kPi) && direction.z() <= Real_v(0.));
     if (condSemi) {
       distance = snxt;
+      if constexpr (RecordHitInfo) SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
       return;
     }
 
     Real_v distThetaMin(kInfLength);
     Real_v distPhiMin(kInfLength);
+    [[maybe_unused]] ExitSurface thetaSurface = ExitSurface::kNone;
 
     if (!sphere.fFullThetaSphere) {
       bool intsect1 = false;
@@ -374,6 +502,9 @@ struct SphereImplementation {
       Real_v distTheta1(kInfLength);
       Real_v distTheta2(kInfLength);
       sphere.fThetaCone.DistanceToOut<Real_v>(point, direction, distTheta1, distTheta2, intsect1, intsect2);
+      // The cone helper can expose a backward root; only tolerated surface roots belong to this exit query.
+      intsect1 &= distTheta1 >= -Real_v(kTolerance);
+      intsect2 &= distTheta2 >= -Real_v(kTolerance);
       if (intsect1 && Abs(distTheta1) <= Real_v(kTolerance)) {
         Real_v motion1 = -direction.z();
         Real_v a       = Real_v(0.);
@@ -405,12 +536,30 @@ struct SphereImplementation {
         }
         if (materialContinuation) intsect2 = false;
       }
-      if (intsect2 && !intsect1) distThetaMin = distTheta2;
-      if (!intsect2 && intsect1) distThetaMin = distTheta1;
-      if (intsect2 && intsect1) distThetaMin = Min(distTheta1, distTheta2);
+      if (intsect2 && !intsect1) {
+        distThetaMin = distTheta2;
+        if constexpr (RecordHitInfo) thetaSurface = ExitSurface::kThetaEnd;
+      }
+      if (!intsect2 && intsect1) {
+        distThetaMin = distTheta1;
+        if constexpr (RecordHitInfo) thetaSurface = ExitSurface::kThetaStart;
+      }
+      if (intsect2 && intsect1) {
+        distThetaMin = Min(distTheta1, distTheta2);
+        if constexpr (RecordHitInfo)
+          thetaSurface = distTheta1 < distTheta2 ? ExitSurface::kThetaStart : ExitSurface::kThetaEnd;
+      }
     }
 
-    distance = Min(distThetaMin, snxt);
+    if constexpr (RecordHitInfo) {
+      distance = snxt;
+      if (distThetaMin < distance) {
+        distance   = distThetaMin;
+        hitSurface = thetaSurface;
+      }
+    } else {
+      distance = Min(distThetaMin, snxt);
+    }
 
     if (!sphere.fFullPhiSphere) {
       if (sphere.fDPhi <= kPi) {
@@ -418,11 +567,55 @@ struct SphereImplementation {
         Real_v distPhi2;
         sphere.fPhiWedge.DistanceToOut<Real_v>(point, direction, distPhi1, distPhi2);
         distPhiMin = Min(distPhi1, distPhi2);
-        distance   = Min(distPhiMin, distance);
+        if constexpr (RecordHitInfo) {
+          if (distPhiMin < distance) {
+            distance   = distPhiMin;
+            hitSurface = distPhi1 < distPhi2 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+          }
+        } else {
+          distance = Min(distPhiMin, distance);
+        }
       } else {
-        GetMinDistFromPhi<Real_v, false>(sphere, point, direction, done, distance);
+        GetMinDistFromPhi<Real_v, false, RecordHitInfo>(sphere, point, direction, done, distance, &hitSurface);
       }
     }
+    if constexpr (RecordHitInfo) SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
+  }
+
+  /// Keep the large CPU hit-aware path from perturbing register allocation in the ordinary virtual query.
+  template <typename Real_v>
+#ifdef VECCORE_CUDA_DEVICE_COMPILATION
+  VECGEOM_FORCE_INLINE
+#else
+  VECCORE_FORCE_NOINLINE
+#endif
+      VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(UnplacedStruct_t const &sphere,
+                                                               Vector3D<Real_v> const &point,
+                                                               Vector3D<Real_v> const &direction, Real_v const &stepMax,
+                                                               Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+  {
+    DistanceToOutImpl<Real_v, true>(sphere, point, direction, stepMax, distance, hitInfo);
+  }
+
+  /// @brief Compute the first valid exit distance and optionally return a supporting normal.
+  /// @param sphere Sphere parameters and cached angular state.
+  /// @param point Local starting point.
+  /// @param direction Normalized local direction.
+  /// @param stepMax Currently unused distance limit.
+  /// @param distance Set to the exit distance, `-1`, `0`, or `kInfLength`.
+  /// @param hitInfo Optional view receiving `leftBehind` and, when requested and
+  /// valid, the outward unit normal. Passing null preserves the ordinary query.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &sphere,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutWithHit(sphere, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(sphere, point, direction, stepMax, distance, nullptr);
   }
 
   /// @brief Test phi-plane crossings and update the best distance.
@@ -434,10 +627,12 @@ struct SphereImplementation {
   /// @param localDir Normalized local direction.
   /// @param done Suppresses updates when an earlier phase completed the query.
   /// @param distance Current best distance, updated if a closer phi hit exists.
-  template <typename Real_v, bool DistToIn>
+  /// @param hitSurface Winning phi boundary, updated only when hit recording is enabled.
+  template <typename Real_v, bool DistToIn, bool RecordHitInfo = false>
   VECCORE_ATT_HOST_DEVICE static void GetMinDistFromPhi(UnplacedStruct_t const &sphere,
                                                         Vector3D<Real_v> const &localPoint,
-                                                        Vector3D<Real_v> const &localDir, bool done, Real_v &distance)
+                                                        Vector3D<Real_v> const &localDir, bool done, Real_v &distance,
+                                                        ExitSurface *hitSurface = nullptr)
   {
     Real_v distPhi1(kInfLength);
     Real_v distPhi2(kInfLength);
@@ -463,7 +658,16 @@ struct SphereImplementation {
                       sphere.fThetaCone.Contains<Real_v>(tmpPt);
     }
 
-    if (!done && containsCond1) distance = Min(dist, distance);
+    if (!done && containsCond1) {
+      if constexpr (RecordHitInfo) {
+        if (dist < distance) {
+          distance    = dist;
+          *hitSurface = distPhi1 < distPhi2 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+        }
+      } else {
+        distance = Min(dist, distance);
+      }
+    }
 
     // Max Face
     dist = Max(distPhi1, distPhi2);
@@ -477,7 +681,16 @@ struct SphereImplementation {
       containsCond2 = tempCond && (rad2 > sphere.fRmin * sphere.fRmin) && (rad2 < sphere.fRmax * sphere.fRmax) &&
                       sphere.fThetaCone.Contains<Real_v>(tmpPt);
     }
-    if (!done && !containsCond1 && containsCond2) distance = Min(dist, distance);
+    if (!done && !containsCond1 && containsCond2) {
+      if constexpr (RecordHitInfo) {
+        if (dist < distance) {
+          distance    = dist;
+          *hitSurface = distPhi1 > distPhi2 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+        }
+      } else {
+        distance = Min(dist, distance);
+      }
+    }
   }
 
   /// @brief Compute signed safety for entering the sphere.
