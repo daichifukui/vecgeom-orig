@@ -23,6 +23,9 @@ struct HypeStruct;
 namespace HypeUtilities {
 using UnplacedStruct_t = HypeStruct<Precision>;
 
+/// Boundary selected by an exiting surface start or distance minimization.
+enum class ExitSurface : unsigned char { kNone, kZ, kOuter, kInner };
+
 /// @brief Test whether a point is clearly outside all Hype bounds.
 /// @tparam Real_v Floating-point scalar type.
 /// @tparam hypeType Hype specialization controlling inner-surface treatment.
@@ -316,6 +319,33 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOutside(UnplacedStruct_t c
   return false;
 }
 
+/// @brief Select the active boundary crossed by an exiting surface start.
+/// @details Mirrors the ordinary zero-exit predicate, including lateral
+/// extensions. The caller checks the finite z extent before reporting a hit.
+template <typename Real_v, typename hypeType>
+VECCORE_ATT_HOST_DEVICE ExitSurface SelectSurfaceExit(UnplacedStruct_t const &hype, Vector3D<Real_v> const &point,
+                                                      Vector3D<Real_v> const &direction)
+{
+  using namespace ::vecgeom::HypeTypes;
+  Real_v const rho2  = point.Perp2();
+  Real_v const radI2 = RadiusHypeSq<Real_v, true>(hype, point.z());
+  Real_v const radO2 = RadiusHypeSq<Real_v, false>(hype, point.z());
+
+  Real_v const absZ = Abs(point.z());
+  bool const zSurf  = ((rho2 - hype.fEndOuterRadius2) < kTolerance) && ((hype.fEndInnerRadius2 - rho2) < kTolerance) &&
+                      (absZ <= hype.fDz + hype.zToleranceLevel) && (Abs(absZ - hype.fDz) < kTolerance);
+  if (zSurf && point.z() * direction.z() > Real_v(0.)) return ExitSurface::kZ;
+
+  bool const outerSurface = Abs(radO2 - rho2) < hype.outerRadToleranceLevel;
+  if (outerSurface && IsPointMovingOutsideOuterSurface<Real_v>(hype, point, direction)) return ExitSurface::kOuter;
+
+  if (checkInnerSurfaceTreatment<hypeType>(hype)) {
+    bool const innerSurface = Abs(radI2 - rho2) < hype.innerRadToleranceLevel;
+    if (innerSurface && IsPointMovingOutsideInnerSurface<Real_v>(hype, point, direction)) return ExitSurface::kInner;
+  }
+  return ExitSurface::kNone;
+}
+
 /// @brief Approximate distance from outside a hyperbolic surface.
 /// @tparam Real_v Floating-point scalar type.
 /// @param pr Radial coordinate of the query point.
@@ -326,6 +356,9 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOutside(UnplacedStruct_t c
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE Real_v ApproxDistOutside(Real_v pr, Real_v pz, Precision r0, Precision tanPhi)
 {
+  // The zero-stereo limit is a cylinder; the hyperbolic construction divides by tanPhi.
+  if (tanPhi == 0.) return pr - r0;
+
   Real_v r1 = Sqrt(r0 * r0 + tanPhi * tanPhi * pz * pz);
   Real_v z1 = pz;
   Real_v r2 = pr;

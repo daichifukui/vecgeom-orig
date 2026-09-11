@@ -56,6 +56,50 @@ bool TestHype()
   Hype_t b3("VECGEOM-657", 10, 20, 0., 2 * kPi, 10);
   VECGEOM_ASSERT(b3.GetTIn2() == 0.);
 
+  // Zero-stereo walls must select the cylindrical area/safety formulas before
+  // evaluating expressions with the stereo tangent in a denominator.
+  for (Precision rmin : {0., 5.}) {
+    for (Precision outerStereo : {0., kPi / 3.}) {
+      Hype_t zeroStereo("zero-stereo", rmin, 20., 0., outerStereo, 50.);
+      for (int i = 0; i < 1000; ++i) {
+        Vec_t sample = zeroStereo.GetUnplacedVolume()->SamplePointOnSurface();
+        VECGEOM_ASSERT(std::isfinite(sample.Mag2()));
+        VECGEOM_ASSERT(zeroStereo.Inside(sample) == vecgeom::EInside::kSurface);
+      }
+      if (outerStereo == 0.) {
+        VECGEOM_ASSERT(ApproxEqual(zeroStereo.SafetyToIn(Vec_t(25., 0., 1.)), 5.));
+        VECGEOM_ASSERT(ApproxEqual(zeroStereo.SafetyToIn(Vec_t(0., -25., 35.)), 5.));
+      }
+    }
+  }
+
+  // A zero exit on the infinite cylindrical extension is not a hit on the
+  // finite solid. Keep ordinary distances but invalidate optional hit output.
+  for (Precision scale : {0.01, 1., 100.}) {
+    Hype_t cylinder("finite-cylinder-hit", 5. * scale, 20. * scale, 0., 0., 50. * scale);
+    auto const *solid = cylinder.GetUnplacedVolume();
+    for (Precision sign : {-1., 1.}) {
+      for (Precision offset : {-0.1 * vecgeom::kTolerance, 0., 0.1 * vecgeom::kTolerance, 1.e-5 * scale, 10. * scale}) {
+        Vec_t point(20. * scale, 0., sign * (50. * scale + offset));
+        Vec_t normal(123., 456., 789.);
+        vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+        hit.fLeftBehind = flag.fLeftBehind = true;
+        Precision distance                 = solid->DistanceToOut(point, vx);
+        VECGEOM_ASSERT(solid->DistanceToOut(point, vx, kInfLength, &hit) == distance);
+        VECGEOM_ASSERT(solid->DistanceToOut(point, vx, kInfLength, &flag) == distance);
+        VECGEOM_ASSERT(hit.fLeftBehind == flag.fLeftBehind);
+        if (offset > vecgeom::kTolerance) {
+          VECGEOM_ASSERT(solid->Inside(point) == vecgeom::EInside::kOutside);
+          VECGEOM_ASSERT(!hit.fLeftBehind);
+          VECGEOM_ASSERT(normal == Vec_t(123., 456., 789.));
+        } else {
+          VECGEOM_ASSERT(hit.fLeftBehind);
+          VECGEOM_ASSERT(ApproxEqual(normal, vx));
+        }
+      }
+    }
+  }
+
   // At a zero-radius inner apex the gradient vanishes in every direction.
   // Check both hollow-cone exits and rays that continue through material.
   for (Precision scale : {0.01, 1., 100.}) {
@@ -69,6 +113,13 @@ bool TestHype()
         VECGEOM_ASSERT(apex.Inside(5. * scale * direction) == vecgeom::EInside::kOutside);
         VECGEOM_ASSERT(apex.DistanceToOut(pzero, direction) == 0.);
         VECGEOM_ASSERT(apex.DistanceToIn(pzero, direction) == kInfLength);
+        Vec_t normal(123., 456., 789.);
+        vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+        hit.fLeftBehind = flag.fLeftBehind = true;
+        VECGEOM_ASSERT(apex.GetUnplacedVolume()->DistanceToOut(pzero, direction, kInfLength, &hit) == 0.);
+        VECGEOM_ASSERT(apex.GetUnplacedVolume()->DistanceToOut(pzero, direction, kInfLength, &flag) == 0.);
+        VECGEOM_ASSERT(!hit.fLeftBehind && !flag.fLeftBehind);
+        VECGEOM_ASSERT(normal == Vec_t(123., 456., 789.));
       }
       Vec_t intoMaterial = Vec_t(.9, 0., sign).Unit();
       VECGEOM_ASSERT(apex.Inside(5. * scale * intoMaterial) == vecgeom::EInside::kInside);

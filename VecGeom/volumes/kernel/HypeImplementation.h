@@ -15,6 +15,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/HypeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 #include "VecGeom/volumes/HypeUtilities.h"
@@ -48,6 +49,28 @@ struct HypeImplementation {
   using UnplacedStruct_t = HypeStruct<Precision>;
   using UnplacedVolume_t = SUnplacedHype<hypeTypeT>;
   using PlacedShape_t    = SPlacedHype<UnplacedVolume_t>;
+
+  /// @brief Fill the optional normal and supporting-plane result for a selected exit.
+  /// @details Caps and zero-stereo outer cylinders support the complete solid;
+  /// hyperbolic and inner walls leave normal storage untouched.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(
+      UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction, Real_v distance,
+      HypeUtilities::ExitSurface surface, SurfaceHitView<Real_v> *hitInfo)
+  {
+    bool const outerCylinder = surface == HypeUtilities::ExitSurface::kOuter && hype.fTOut2 == 0.;
+    bool const leftBehind    = surface == HypeUtilities::ExitSurface::kZ || outerCylinder;
+    hitInfo->SetLeftBehind(leftBehind);
+    if (!leftBehind || !hitInfo->WantsNormal()) return;
+
+    if (surface == HypeUtilities::ExitSurface::kZ) {
+      hitInfo->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), Sign(direction.z())));
+    } else {
+      Vector3D<Real_v> const hit = point + distance * direction;
+      Real_v const invRmax       = Real_v(1.) / hype.fRmax;
+      hitInfo->SetNormal(Vector3D<Real_v>(hit.x() * invRmax, hit.y() * invRmax, Real_v(0.)));
+    }
+  }
 
   /// @brief Test whether a local point is contained in or on the Hype.
   /// @tparam Real_v Floating-point scalar type.
@@ -200,19 +223,33 @@ struct HypeImplementation {
   /// @param direction Unit local direction.
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Exit distance, `0`, `-1`, or `kInfLength`.
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &hype,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+  /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+      UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+      Real_v const & /* stepMax */, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
     using namespace ::vecgeom::HypeTypes;
+    if constexpr (RecordHitInfo) hitInfo->Clear();
     distance = kInfLength;
     Real_v zDist(kInfLength), dist(kInfLength);
 
-    bool cond = HypeUtilities::IsPointOnSurfaceAndMovingOutside<Real_v, hypeTypeT>(hype, point, direction);
+    HypeUtilities::ExitSurface hitSurface = HypeUtilities::ExitSurface::kNone;
+    bool cond;
+    if constexpr (RecordHitInfo) {
+      hitSurface = HypeUtilities::SelectSurfaceExit<Real_v, hypeTypeT>(hype, point, direction);
+      cond       = hitSurface != HypeUtilities::ExitSurface::kNone;
+    } else {
+      cond = HypeUtilities::IsPointOnSurfaceAndMovingOutside<Real_v, hypeTypeT>(hype, point, direction);
+    }
     if (cond) {
       distance = Real_v(0.);
+      if constexpr (RecordHitInfo) {
+        // The lateral zero-exit predicate also accepts the infinite wall's
+        // extension. Only its finite z span can supply boundary-hit output.
+        if (Abs(point.z()) < hype.fDz + hype.zToleranceLevel)
+          SetExitHit(hype, point, direction, distance, hitSurface, hitInfo);
+      }
       return;
     }
 
@@ -228,12 +265,42 @@ struct HypeImplementation {
     HypeHelpers<Real_v, false, false>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction, dist);
     if (dist < Real_v(0.)) dist = InfinityLength<Real_v>();
     distance = Min(zDist, dist);
+    if constexpr (RecordHitInfo)
+      hitSurface = zDist <= dist ? HypeUtilities::ExitSurface::kZ : HypeUtilities::ExitSurface::kOuter;
 
     if (checkInnerSurfaceTreatment<hypeTypeT>(hype)) {
       HypeHelpers<Real_v, false, true>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction, dist);
       if (dist < Real_v(0.)) dist = InfinityLength<Real_v>();
+      if constexpr (RecordHitInfo) {
+        if (dist < distance) hitSurface = HypeUtilities::ExitSurface::kInner;
+      }
       distance = Min(distance, dist);
     }
+
+    if constexpr (RecordHitInfo) SetExitHit(hype, point, direction, distance, hitSurface, hitInfo);
+  }
+
+  /// @brief Compute the first valid exit distance and optionally return a supporting normal.
+  /// @tparam Real_v Floating-point scalar type.
+  /// @param hype Hype runtime data.
+  /// @param point Local point, expected inside or on the boundary.
+  /// @param direction Unit local direction.
+  /// @param stepMax Unused by this implementation.
+  /// @param[out] distance Exit distance, or the existing wrong-side sentinel.
+  /// @param[out] hitInfo Optional normal storage and supporting-plane result.
+  /// @details Only caps and cylindrical outer walls set `leftBehind`. Other
+  /// exits and wrong-side starts leave caller-owned normal storage untouched.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &hype,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutImpl<Real_v, true>(hype, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(hype, point, direction, stepMax, distance, nullptr);
   }
 
   /// @brief Compute safety from an exterior point to the Hype.

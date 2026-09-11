@@ -368,6 +368,8 @@ set(SHAPE_CONTRACT_SOLID_CASES
 
   # Hype
   hype
+  hype_hollow_cylinder
+  hype_solid_stereo
   hype_inner_apex
 
   # Orb
@@ -385,6 +387,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   # Torus2
   torus2_simple
   torus2_general
+  torus2_wide_sector
   torus2_hgtd_cooling_fluid
   torus2_ring_wire
 
@@ -475,6 +478,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   gentrap_emec
   gentrap_mixed_planar_twisted
   hype
+  hype_hollow_cylinder
   hype_inner_apex
   orb
   paraboloid
@@ -497,6 +501,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   tet
   torus2_simple
   torus2_general
+  torus2_wide_sector
   torus2_hgtd_cooling_fluid
   torus2_ring_wire
   trapezoid_corners

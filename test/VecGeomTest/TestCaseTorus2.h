@@ -13,6 +13,12 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeTorus2GeneralTestSolid()
       new vecgeom::SimpleTorus2("test-torus2-general", 5., 10., 30., 0.25 * vecgeom::kPi, 0.75 * vecgeom::kPi));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeTorus2WideSectorTestSolid()
+{
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimpleTorus2("test-torus2-wide-sector", 5., 10., 30., 0.2, 4.7));
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakeTorus2SimpleTestSolid()
 {
   return std::unique_ptr<vecgeom::VPlacedVolume>(

@@ -123,6 +123,17 @@ inline Vec_t SphereThetaNormal(Precision phi, Precision theta, bool start)
   return start ? -increasingTheta : increasingTheta;
 }
 
+inline Vec_t TorusTopologyPoint(Precision major_radius, Precision minor_radius, Precision phi, Precision theta)
+{
+  const Precision radial = major_radius + minor_radius * std::cos(theta);
+  return Vec_t(radial * std::cos(phi), radial * std::sin(phi), minor_radius * std::sin(theta));
+}
+
+inline Vec_t TorusOuterNormal(Precision phi, Precision theta)
+{
+  return Vec_t(std::cos(theta) * std::cos(phi), std::cos(theta) * std::sin(phi), std::sin(theta));
+}
+
 inline Vec_t PolyhedronCornerPoint(Precision apothem, Precision phi, Precision z, Precision halfSidePhi)
 {
   return ConeTopologyPoint(apothem / std::cos(halfSidePhi), phi, z);
@@ -1009,6 +1020,43 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          Vec_t(0.), Vec_t(5., 0., 1.), ExitNormalValidity::kRequired,
                          {Vec_t(1., 0., 0.), Vec_t(0., 0., 1.)}, "Exit on the upper lateral/cap rim."),
       // Hype
+      // Hype DistanceToOut exit-normal contract. The general shell has four
+      // surface classes and four cap/rim edges. The inner-apex vertex has no
+      // traversing exit ray: a radial direction continues into material.
+      MakeExitNormalCase("hype_exit_normal_outer_surface", "hype", "surface", "outer", Vec_t(15., 0., 0.),
+                         Vec_t(20., 0., 0.), ExitNormalValidity::kForbidden, {},
+                         "A stereo outer hyperboloid has no global supporting tangent plane."),
+      MakeExitNormalCase("hype_exit_normal_inner_surface", "hype", "surface", "inner", Vec_t(15., 0., 0.),
+                         Vec_t(5., 0., 0.), ExitNormalValidity::kForbidden, {},
+                         "The inner hyperboloid bounds a hollow region and is not supporting."),
+      MakeExitNormalCase("hype_exit_normal_lower_cap_surface", "hype", "surface", "zmin", Vec_t(15., 0., 0.),
+                         Vec_t(50., 0., -50.), ExitNormalValidity::kRequired, {Vec_t(0., 0., -1.)},
+                         "Exit through the interior of the lower annular cap."),
+      MakeExitNormalCase("hype_exit_normal_upper_cap_surface", "hype", "surface", "zmax", Vec_t(15., 0., 0.),
+                         Vec_t(50., 0., 50.), ExitNormalValidity::kRequired, {Vec_t(0., 0., 1.)},
+                         "Exit through the interior of the upper annular cap."),
+      MakeExitNormalCase("hype_exit_normal_lower_outer_rim", "hype", "edge", "zmin+outer",
+                         Vec_t(std::sqrt(7900.) - 10., 0., -49.), Vec_t(std::sqrt(7900.), 0., -50.),
+                         ExitNormalValidity::kOptional, {Vec_t(0., 0., -1.)},
+                         "Exit on the lower-cap/outer-hyperboloid rim."),
+      MakeExitNormalCase("hype_exit_normal_upper_outer_rim", "hype", "edge", "zmax+outer",
+                         Vec_t(std::sqrt(7900.) - 10., 0., 49.), Vec_t(std::sqrt(7900.), 0., 50.),
+                         ExitNormalValidity::kOptional, {Vec_t(0., 0., 1.)},
+                         "Exit on the upper-cap/outer-hyperboloid rim."),
+      MakeExitNormalCase("hype_exit_normal_lower_inner_rim", "hype", "edge", "zmin+inner",
+                         Vec_t(std::sqrt(2575. / 3.) + 10., 0., -49.), Vec_t(std::sqrt(2575. / 3.), 0., -50.),
+                         ExitNormalValidity::kOptional, {Vec_t(0., 0., -1.)},
+                         "Exit on the lower-cap/inner-hyperboloid rim."),
+      MakeExitNormalCase("hype_exit_normal_upper_inner_rim", "hype", "edge", "zmax+inner",
+                         Vec_t(std::sqrt(2575. / 3.) + 10., 0., 49.), Vec_t(std::sqrt(2575. / 3.), 0., 50.),
+                         ExitNormalValidity::kOptional, {Vec_t(0., 0., 1.)},
+                         "Exit on the upper-cap/inner-hyperboloid rim."),
+      MakeExitNormalCase("hype_hollow_cylinder_exit_normal_outer_surface", "hype_hollow_cylinder", "surface", "outer",
+                         Vec_t(12., 0., 0.), Vec_t(20., 0., 0.), ExitNormalValidity::kRequired, {Vec_t(1., 0., 0.)},
+                         "The outer cylindrical wall supports the complete hollow solid."),
+      MakeExitNormalCase("hype_hollow_cylinder_exit_normal_inner_surface", "hype_hollow_cylinder", "surface", "inner",
+                         Vec_t(12., 0., 0.), Vec_t(5., 0., 0.), ExitNormalValidity::kForbidden, {},
+                         "The inner cylindrical wall remains non-supporting."),
       {"hype_top_cap_tolerance_outward_exit", "hype", "surface_exit", ShapeSampleCategory::kSurface,
        Vec_t(60., 0., 50. + vecgeom::kTolerance), Vec_t(0., 0., 1.), false, Vec_t(0., 0., 0.), 0.,
        "Tolerated top-cap surface start just outside z must have a zero outward DistanceToOut."},
@@ -1229,6 +1277,107 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(7.3874763258875218, -99.828013566049279, 0.99488799852549481),
        Vec_t(0.15158591964681886, 0.98353126451437289, 0.098427438692607561), false, Vec_t(0., 0., 0.), 0.,
        "High-aspect hollow torus inner-surface entering ray where DistanceToOut must skip the current zero root."},
+
+      // Torus2 has outer and inner radial surfaces plus two phi faces. The
+      // four radial/phi intersections are edges; there are no vertices.
+      MakeExitNormalCase("torus2_exit_normal_outer_convex_surface", "torus2_general", "surface", "outer_convex",
+                         TorusTopologyPoint(30., 7.5, 0.5 * vecgeom::kPi, 0.),
+                         TorusTopologyPoint(30., 10., 0.5 * vecgeom::kPi, 0.), ExitNormalValidity::kRequired,
+                         {TorusOuterNormal(0.5 * vecgeom::kPi, 0.)},
+                         "The radially convex outer-tube tangent plane supports the complete torus sector."),
+      MakeExitNormalCase("torus2_exit_normal_outer_top_surface", "torus2_general", "surface", "outer_convex",
+                         TorusTopologyPoint(30., 7.5, 0.5 * vecgeom::kPi, 0.5 * vecgeom::kPi),
+                         TorusTopologyPoint(30., 10., 0.5 * vecgeom::kPi, 0.5 * vecgeom::kPi),
+                         ExitNormalValidity::kRequired, {TorusOuterNormal(0.5 * vecgeom::kPi, 0.5 * vecgeom::kPi)},
+                         "The top outer-tube tangent plane supports the complete torus sector."),
+      MakeExitNormalCase("torus2_exit_normal_outer_concave_surface", "torus2_general", "surface", "outer_concave",
+                         TorusTopologyPoint(30., 7.5, 0.5 * vecgeom::kPi, vecgeom::kPi),
+                         TorusTopologyPoint(30., 10., 0.5 * vecgeom::kPi, vecgeom::kPi), ExitNormalValidity::kForbidden,
+                         {}, "The concave half of the outer tube does not define a global supporting plane."),
+      MakeExitNormalCase("torus2_exit_normal_inner_surface", "torus2_general", "surface", "inner",
+                         TorusTopologyPoint(30., 7.5, 0.5 * vecgeom::kPi, 0.),
+                         TorusTopologyPoint(30., 5., 0.5 * vecgeom::kPi, 0.), ExitNormalValidity::kForbidden, {},
+                         "An inner-tube exit bounds the torus cavity and is not supporting."),
+      MakeExitNormalCase(
+          "torus2_exit_normal_start_phi_surface", "torus2_general", "surface", "phi_start",
+          TorusTopologyPoint(30., 7.5, 0.25 * vecgeom::kPi, 0.) - ConePhiStartNormal(0.25 * vecgeom::kPi),
+          TorusTopologyPoint(30., 7.5, 0.25 * vecgeom::kPi, 0.), ExitNormalValidity::kRequired,
+          {ConePhiStartNormal(0.25 * vecgeom::kPi)}, "A narrow-sector start-phi plane supports the complete torus."),
+      MakeExitNormalCase("torus2_exit_normal_end_phi_surface", "torus2_general", "surface", "phi_end",
+                         TorusTopologyPoint(30., 7.5, vecgeom::kPi, 0.) - ConePhiEndNormal(vecgeom::kPi),
+                         TorusTopologyPoint(30., 7.5, vecgeom::kPi, 0.), ExitNormalValidity::kRequired,
+                         {ConePhiEndNormal(vecgeom::kPi)},
+                         "A narrow-sector end-phi plane supports the complete torus."),
+      MakeExitNormalCase("torus2_exit_normal_outer_start_phi_edge", "torus2_general", "edge", "outer+phi_start",
+                         TorusTopologyPoint(30., 10., 0.25 * vecgeom::kPi, 0.) -
+                             TorusOuterNormal(0.25 * vecgeom::kPi, 0.) - ConePhiStartNormal(0.25 * vecgeom::kPi),
+                         TorusTopologyPoint(30., 10., 0.25 * vecgeom::kPi, 0.), ExitNormalValidity::kRequired,
+                         {TorusOuterNormal(0.25 * vecgeom::kPi, 0.), ConePhiStartNormal(0.25 * vecgeom::kPi)},
+                         "Exit on the supporting outer/start-phi rim."),
+      MakeExitNormalCase("torus2_exit_normal_outer_end_phi_edge", "torus2_general", "edge", "outer+phi_end",
+                         TorusTopologyPoint(30., 10., vecgeom::kPi, 0.) - TorusOuterNormal(vecgeom::kPi, 0.) -
+                             ConePhiEndNormal(vecgeom::kPi),
+                         TorusTopologyPoint(30., 10., vecgeom::kPi, 0.), ExitNormalValidity::kRequired,
+                         {TorusOuterNormal(vecgeom::kPi, 0.), ConePhiEndNormal(vecgeom::kPi)},
+                         "Exit on the supporting outer/end-phi rim."),
+      MakeExitNormalCase(
+          "torus2_exit_normal_outer_concave_start_phi_edge", "torus2_general", "edge", "outer+phi_start",
+          TorusTopologyPoint(30., 10., 0.25 * vecgeom::kPi, vecgeom::kPi) -
+              TorusOuterNormal(0.25 * vecgeom::kPi, vecgeom::kPi) - ConePhiStartNormal(0.25 * vecgeom::kPi),
+          TorusTopologyPoint(30., 10., 0.25 * vecgeom::kPi, vecgeom::kPi), ExitNormalValidity::kOptional,
+          {ConePhiStartNormal(0.25 * vecgeom::kPi)}, "Only the start-phi plane supports this concave outer rim."),
+      MakeExitNormalCase("torus2_exit_normal_outer_concave_end_phi_edge", "torus2_general", "edge", "outer+phi_end",
+                         TorusTopologyPoint(30., 10., vecgeom::kPi, vecgeom::kPi) -
+                             TorusOuterNormal(vecgeom::kPi, vecgeom::kPi) - ConePhiEndNormal(vecgeom::kPi),
+                         TorusTopologyPoint(30., 10., vecgeom::kPi, vecgeom::kPi), ExitNormalValidity::kOptional,
+                         {ConePhiEndNormal(vecgeom::kPi)}, "Only the end-phi plane supports this concave outer rim."),
+      MakeExitNormalCase("torus2_exit_normal_inner_start_phi_edge", "torus2_general", "edge", "inner+phi_start",
+                         TorusTopologyPoint(30., 5., 0.25 * vecgeom::kPi, 0.) +
+                             TorusOuterNormal(0.25 * vecgeom::kPi, 0.) - ConePhiStartNormal(0.25 * vecgeom::kPi),
+                         TorusTopologyPoint(30., 5., 0.25 * vecgeom::kPi, 0.), ExitNormalValidity::kOptional,
+                         {ConePhiStartNormal(0.25 * vecgeom::kPi)}, "Exit on the inner/start-phi rim."),
+      MakeExitNormalCase("torus2_exit_normal_inner_end_phi_edge", "torus2_general", "edge", "inner+phi_end",
+                         TorusTopologyPoint(30., 5., vecgeom::kPi, 0.) + TorusOuterNormal(vecgeom::kPi, 0.) -
+                             ConePhiEndNormal(vecgeom::kPi),
+                         TorusTopologyPoint(30., 5., vecgeom::kPi, 0.), ExitNormalValidity::kOptional,
+                         {ConePhiEndNormal(vecgeom::kPi)}, "Exit on the inner/end-phi rim."),
+      MakeExitNormalCase("torus2_exit_normal_wide_start_phi_surface", "torus2_wide_sector", "surface", "phi_start",
+                         TorusTopologyPoint(30., 7.5, 0.2, 0.) - ConePhiStartNormal(0.2),
+                         TorusTopologyPoint(30., 7.5, 0.2, 0.), ExitNormalValidity::kForbidden, {},
+                         "A phi plane does not support a sector wider than pi."),
+      MakeExitNormalCase("torus2_exit_normal_wide_end_phi_surface", "torus2_wide_sector", "surface", "phi_end",
+                         TorusTopologyPoint(30., 7.5, 4.9, 0.) - ConePhiEndNormal(4.9),
+                         TorusTopologyPoint(30., 7.5, 4.9, 0.), ExitNormalValidity::kForbidden, {},
+                         "A phi plane does not support a sector wider than pi."),
+      MakeExitNormalCase("torus2_exit_normal_wide_outer_start_phi_edge", "torus2_wide_sector", "edge",
+                         "outer+phi_start",
+                         TorusTopologyPoint(30., 10., 0.2, 0.) - TorusOuterNormal(0.2, 0.) - ConePhiStartNormal(0.2),
+                         TorusTopologyPoint(30., 10., 0.2, 0.), ExitNormalValidity::kOptional,
+                         {TorusOuterNormal(0.2, 0.)}, "Only the convex outer surface supports this wide-sector rim."),
+      MakeExitNormalCase("torus2_exit_normal_wide_outer_end_phi_edge", "torus2_wide_sector", "edge", "outer+phi_end",
+                         TorusTopologyPoint(30., 10., 4.9, 0.) - TorusOuterNormal(4.9, 0.) - ConePhiEndNormal(4.9),
+                         TorusTopologyPoint(30., 10., 4.9, 0.), ExitNormalValidity::kOptional,
+                         {TorusOuterNormal(4.9, 0.)}, "Only the convex outer surface supports this wide-sector rim."),
+      MakeExitNormalCase("torus2_exit_normal_wide_outer_concave_start_phi_edge", "torus2_wide_sector", "edge",
+                         "outer+phi_start",
+                         TorusTopologyPoint(30., 10., 0.2, vecgeom::kPi) - TorusOuterNormal(0.2, vecgeom::kPi) -
+                             ConePhiStartNormal(0.2),
+                         TorusTopologyPoint(30., 10., 0.2, vecgeom::kPi), ExitNormalValidity::kForbidden, {},
+                         "Neither incident surface supports this wide-sector concave outer rim."),
+      MakeExitNormalCase(
+          "torus2_exit_normal_wide_outer_concave_end_phi_edge", "torus2_wide_sector", "edge", "outer+phi_end",
+          TorusTopologyPoint(30., 10., 4.9, vecgeom::kPi) - TorusOuterNormal(4.9, vecgeom::kPi) - ConePhiEndNormal(4.9),
+          TorusTopologyPoint(30., 10., 4.9, vecgeom::kPi), ExitNormalValidity::kForbidden, {},
+          "Neither incident surface supports this wide-sector concave outer rim."),
+      MakeExitNormalCase("torus2_exit_normal_wide_inner_start_phi_edge", "torus2_wide_sector", "edge",
+                         "inner+phi_start",
+                         TorusTopologyPoint(30., 5., 0.2, 0.) + TorusOuterNormal(0.2, 0.) - ConePhiStartNormal(0.2),
+                         TorusTopologyPoint(30., 5., 0.2, 0.), ExitNormalValidity::kForbidden, {},
+                         "Neither incident surface supports this wide-sector inner rim."),
+      MakeExitNormalCase("torus2_exit_normal_wide_inner_end_phi_edge", "torus2_wide_sector", "edge", "inner+phi_end",
+                         TorusTopologyPoint(30., 5., 4.9, 0.) + TorusOuterNormal(4.9, 0.) - ConePhiEndNormal(4.9),
+                         TorusTopologyPoint(30., 5., 4.9, 0.), ExitNormalValidity::kForbidden, {},
+                         "Neither incident surface supports this wide-sector inner rim."),
 
       // Boolean
       {"boolean_intersection_rotated_boxes_rotated_face_normal", "boolean_intersection_rotated_boxes", "normals",
