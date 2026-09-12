@@ -477,6 +477,8 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   gentrap_planar
   gentrap_emec
   gentrap_mixed_planar_twisted
+  gentrap_twisted
+  gentrap_partial_heavy_twist
   hype
   hype_hollow_cylinder
   hype_inner_apex

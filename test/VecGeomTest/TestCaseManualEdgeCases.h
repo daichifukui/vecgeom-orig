@@ -1086,6 +1086,9 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(0., std::cos(vecgeom::kPi / 6.), -std::sin(vecgeom::kPi / 6.)), false, Vec_t(0., 0., 0.), 0.,
        "Above the hole, the sloping inner hyperboloid can be reached before the endcap rim safety."},
       // GenericTrap
+      {"gentrap_planar_shallow_inside_exit", "gentrap_planar", "distance_to_out", ShapeSampleCategory::kInside,
+       Vec_t(2.5 - std::ldexp(1., -29), -1., 0.), Vec_t(std::ldexp(1., -30), 1., 0.), false, Vec_t(0.), 0.,
+       "A resolved shallow crossing must reach the x face before overshooting it at the y face."},
       {"gentrap_mixed_inside_near_parallel_exit", "gentrap_mixed_planar_twisted", "distance_to_out",
        ShapeSampleCategory::kInside, Vec_t(0., 0., 0.), Vec_t(-1., -3.e-10, 0.), false, Vec_t(0., 0., 0.), 0.,
        "A strictly interior start must not clamp a nearly parallel inward plane crossing to a zero exit."},
@@ -2219,6 +2222,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   static std::vector<std::string> parallelepipedStrings;
   static std::vector<std::string> tetStrings;
   static std::vector<std::string> sphereStrings;
+  static std::vector<std::string> genTrapStrings;
   static const std::vector<ManualEdgeCase> extendedCases = [] {
     std::vector<ManualEdgeCase> result = cases;
     result.reserve(2 * cases.size() + 68);
@@ -2245,6 +2249,23 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
     AppendTetExitNormalCases(result, tetStrings);
     sphereStrings.reserve(68);
     AppendSphereExitNormalCases(result, sphereStrings);
+    // Reserve both strings for all 26 topological cases per profile before
+    // storing c_str() pointers in the registry.
+    genTrapStrings.reserve(260);
+    AppendGenTrapExitNormalCases(result, genTrapStrings, "gentrap_planar", "gentrap_planar",
+                                 {-3., -3., 3., 3., -2., -2., 2., 2.}, {-3., 3., 3., -3., -2., 2., 2., -2.}, 5.);
+    AppendGenTrapExitNormalCases(result, genTrapStrings, "gentrap_twisted", "gentrap_twisted",
+                                 {-3., -2.5, 3., 2.5, -2., -2., 2., 2.}, {-2.5, 3., 2.5, -3., -2., 2., 2., -2.}, 5.);
+    AppendGenTrapExitNormalCases(result, genTrapStrings, "gentrap_emec", "gentrap_emec",
+                                 {0.896627857949204, -0.948748880854048, -1.63491584809173, 1.46457499100965,
+                                  -5.65714565287452, -7.50463942638245, -23.6312418315791, -20.5248321431158},
+                                 {613.710713143274, 613.710713143274, 2000.80727630046, 2000.80727630046,
+                                  616.052231799555, 616.052231799555, 2008.45977950464, 2008.45977950464},
+                                 7.08333333333333);
+    AppendGenTrapExitNormalCases(result, genTrapStrings, "gentrap_partial_heavy_twist", "gentrap_partial_heavy_twist",
+                                 {-3., -3., 3., 3., -2., -2., -1.8, 3.}, {-3., 3., 3., -3., -2., 0., 5., -3.}, 5.);
+    AppendGenTrapExitNormalCases(result, genTrapStrings, "gentrap_mixed_planar_twisted", "gentrap_mixed_planar_twisted",
+                                 {-3., -3., 3., 3., -3., -3., 3., 2.}, {-3., 3., 3., -3., -3., 3., 3., -2.}, 5.);
     return result;
   }();
   return extendedCases;
