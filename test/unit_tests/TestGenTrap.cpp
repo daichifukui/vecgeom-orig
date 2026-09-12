@@ -39,8 +39,113 @@ bool TestGenTrap()
   Precision verticesx2[8] = {-3, -3, 3, 3, -2, -2, 2, 2};
   Precision verticesy2[8] = {-3, 3, 3, -3, -1.9, 2, 2, -2};
 
+  // Partial twist with one planar lateral and an adjacent face twisted by
+  // almost 88 degrees.
+  Precision verticesx3[8] = {-3., -3., 3., 3., -2., -2., -1.8, 3.};
+  Precision verticesy3[8] = {-3., 3., 3., -3., -2., 0., 5., -3.};
+
   SimpleGenTrap trap1("planar_trap", verticesx1, verticesy1, 5);
   SimpleGenTrap trap2("twisted_trap", verticesx2, verticesy2, 5);
+  SimpleGenTrap trap3("partial_heavy_twist_trap", verticesx3, verticesy3, 5);
+
+  // A planar lateral remains a global supporting plane even when adjacent
+  // laterals are heavily twisted. Convex bottom/top sections put all endpoint
+  // vertices behind the plane; linear interpolation preserves that sign at
+  // every intermediate z section.
+  auto const &partial = trap3.GetUnplacedVolume()->GetStruct();
+  VECGEOM_ASSERT(!partial.IsTwisted(0));
+  VECGEOM_ASSERT(partial.IsTwisted(1) && partial.IsTwisted(2) && partial.IsTwisted(3));
+  VECGEOM_ASSERT(Abs(partial.GetTwist(1)) > 85. * kDegToRad);
+  const Vec_t planarHit(-2.5, -0.5, 0.);
+  const Vec_t planarNormal = partial.fSurf[0].GetPlaneNormal();
+  for (auto const &vertex : partial.fVertices)
+    VECGEOM_ASSERT(planarNormal.Dot(vertex - planarHit) <= kTolerance);
+
+  Vec_t hitNormal;
+  SurfaceHitView<Precision> hitInfo;
+  hitInfo.fNormal       = &hitNormal;
+  Precision hitDistance = trap3.DistanceToOut(planarHit - 0.25 * planarNormal, planarNormal, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, 0.25));
+  VECGEOM_ASSERT(hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(ApproxEqual(hitNormal, planarNormal));
+
+  const Vec_t twistedHit(-0.95, 2.75, 0.);
+  const Vec_t twistedNormal = partial.fSurf[1].EvaluateGradient(twistedHit).Unit();
+  hitNormal                 = Vec_t(123., 456., 789.);
+  hitDistance = trap3.DistanceToOut(twistedHit - 0.25 * twistedNormal, twistedNormal, kInfLength, &hitInfo);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, 0.25));
+  VECGEOM_ASSERT(!hitInfo.fLeftBehind);
+  VECGEOM_ASSERT(hitNormal == Vec_t(123., 456., 789.));
+
+  // A fully degenerated lateral is omitted from the planar helper, so helper
+  // facet indices no longer match GenericTrap face indices. The exit normal
+  // must come directly from the helper facet selected by its minimization.
+  Precision degeneratedX[8] = {-1., -1., 1., 1., -1., -1., 1., 1.};
+  Precision degeneratedY[8] = {-1., -1., 1., -1., -1., -1., 1., -1.};
+  SimpleGenTrap degeneratedTrap("degenerated_planar_trap", degeneratedX, degeneratedY, 5.);
+  auto const *helper = degeneratedTrap.GetUnplacedVolume()->GetStruct().fTslHelper;
+  VECGEOM_ASSERT(helper != nullptr && helper->GetNfacets() == 3);
+  for (size_t face = 0; face < helper->GetNfacets(); ++face) {
+    auto const &facet = helper->GetFacet(face);
+    Vec_t facePoint(0.);
+    for (auto const &vertex : facet.fVertices)
+      facePoint += vertex;
+    facePoint *= 0.25;
+    const Vec_t expectedNormal = facet.GetNormal();
+    hitNormal                  = Vec_t(123., 456., 789.);
+    hitDistance =
+        degeneratedTrap.DistanceToOut(facePoint - 0.25 * expectedNormal, expectedNormal, kInfLength, &hitInfo);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, 0.25));
+    VECGEOM_ASSERT(hitInfo.fLeftBehind);
+    VECGEOM_ASSERT(ApproxEqual(hitNormal, expectedNormal));
+  }
+
+  // Extreme flares have genuine lateral exits below an absolute angular
+  // cutoff. The nearly horizontal rays must reach that side, not a cap
+  // placeholder obtained by regularizing the vanishing Z direction.
+  Precision flaredX[8] = {-1., -1., 1., 1., -1.e10, -1.e10, 1.e10, 1.e10};
+  Precision flaredY[8] = {-1., 1., 1., -1., -1.e10, 1.e10, 1.e10, -1.e10};
+  SimpleGenTrap flaredTrap("flared_planar_trap", flaredX, flaredY, 1.);
+  for (Vec_t const &ray :
+       {Vec_t(1., 0., 0.), Vec_t(-1., 0., -0.), Vec_t(0., 1., 0.), Vec_t(0., -1., -0.), Vec_t(1., 0., 1.e-40),
+        Vec_t(1., 0., -1.e-40), Vec_t(1., 0., 1.e-300), Vec_t(1., 0., -1.e-300)}) {
+    hitInfo.fLeftBehind = true;
+    hitNormal           = Vec_t(123., 456., 789.);
+    hitDistance         = flaredTrap.DistanceToOut(Vec_t(0.), ray, kInfLength, &hitInfo);
+    VECGEOM_ASSERT(hitDistance == flaredTrap.DistanceToOut(Vec_t(0.), ray));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, 0.5 * (1. + 1.e10)));
+    VECGEOM_ASSERT(hitInfo.fLeftBehind);
+    for (auto const &vertex : flaredTrap.GetUnplacedVolume()->GetStruct().fVertices)
+      VECGEOM_ASSERT(hitNormal.Dot(vertex - hitDistance * ray) <= kTolerance);
+  }
+
+  // Vary the flare and ray tilt on both sides of the old angular cutoff.
+  // At fixed z the cross section is a square with linearly varying half-width;
+  // its unnormalized half-space equations give an independent exit distance.
+  for (Precision radius : {1.e8, 1.e10, 1.e12}) {
+    for (Precision dz : {1., 2., 10.}) {
+      Precision x[8] = {-1., -1., 1., 1., -radius, -radius, radius, radius};
+      Precision y[8] = {-1., 1., 1., -1., -radius, radius, radius, -radius};
+      SimpleGenTrap variedTrap("varied_flared_trap", x, y, dz);
+      const Precision slope = (radius - 1.) / (2. * dz);
+      for (Precision z : {-0.75 * dz, Precision(0.), 0.75 * dz}) {
+        const Precision halfWidth = 1. + slope * (z + dz);
+        for (Precision tilt : {-2., -0.5, 0., 0.5, 2.}) {
+          const Vec_t ray         = Vec_t(1., 0., tilt / slope).Unit();
+          const Precision outward = ray.x() - slope * ray.z();
+          Precision expected      = ray.z() == 0. ? kInfLength : (CopySign(dz, ray.z()) - z) / ray.z();
+          if (outward > 0.) expected = Min(expected, halfWidth / outward);
+          const Vec_t start(0., 0., z);
+          hitDistance = variedTrap.DistanceToOut(start, ray, kInfLength, &hitInfo);
+          VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, expected));
+          VECGEOM_ASSERT(hitDistance == variedTrap.DistanceToOut(start, ray));
+          if (hitInfo.fLeftBehind)
+            for (auto const &vertex : variedTrap.GetUnplacedVolume()->GetStruct().fVertices)
+              VECGEOM_ASSERT(hitNormal.Dot(vertex - start - hitDistance * ray) <= kTolerance);
+        }
+      }
+    }
+  }
 
   // Some particular points
   Vec_t pzero(0, 0, 0);
@@ -127,13 +232,72 @@ bool TestGenTrap()
   Dist = trap1.DistanceToOut(pbig, Vec_t(0., -1., 0.));
   VECGEOM_ASSERT(Dist < 0.);
 
-  // A numerically tangent ray on a planar lateral must reach the cap,
-  // rather than selecting a crossing behind the start point.
+  // This numerically tangent ray has a roundoff-sized outward projection.
+  // A tolerance-limited zero or the next cap is permitted, but not a backward
+  // root or an entry/exit pair that both return zero.
   const Vec_t planarSurface(2.1040804228580199, -2.5202331318722297, -0.20233131872229571);
   const Vec_t planarTangent(-0.55579022073045681, 0.082719688327710497, 0.82719688327710506);
   const Precision planarCapDistance = (5. - planarSurface.z()) / planarTangent.z();
   Dist                              = trap1.DistanceToOut(planarSurface, planarTangent);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, planarCapDistance));
+  VECGEOM_ASSERT(Dist >= 0. && (Dist == 0. || ApproxEqual<Precision>(Dist, planarCapDistance)));
+  VECGEOM_ASSERT(trap1.Inside(planarSurface + Dist * planarTangent) == kSurface);
+  VECGEOM_ASSERT(Dist > kTolerance || trap1.DistanceToIn(planarSurface, planarTangent) > kTolerance);
+
+  // An exactly tangent direction, with no rounded normal projection, advances
+  // along the x side to the y side rather than inventing a zero crossing.
+  VECGEOM_ASSERT(ApproxEqual<Precision>(trap1.DistanceToOut(Vec_t(2.5, 0., 0.), Vec_t(0., 1., 0.)), 2.5));
+
+  // A horizontal ray on a cap continues to a lateral, not a zero cap root.
+  for (Precision z : {-5., 5.}) {
+    hitDistance = trap1.DistanceToOut(Vec_t(0., 0., z), Vec_t(1., 0., 0.), kInfLength, &hitInfo);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, 2.5 - 0.1 * z));
+    VECGEOM_ASSERT(hitDistance == trap1.DistanceToOut(Vec_t(0., 0., z), Vec_t(1., 0., 0.)));
+    VECGEOM_ASSERT(hitInfo.fLeftBehind);
+    VECGEOM_ASSERT(ApproxEqual(hitNormal, trap1.GetUnplacedVolume()->GetStruct().fSurf[2].GetPlaneNormal()));
+  }
+
+  // From strictly inside a long, thin rotated section, even a projection
+  // dominated by cancellation can be the first exit; use its positive sign.
+  {
+    const Precision c = std::sqrt(0.5);
+    Precision x[8], y[8];
+    for (int i = 0; i < 8; ++i) {
+      const Precision u = (i % 4 < 2) ? -1.e5 : 1.e5;
+      const Precision v = (i % 4 == 0 || i % 4 == 3) ? -1.e-5 : 1.e-5;
+      x[i]              = c * (u - v);
+      y[i]              = c * (u + v);
+    }
+    SimpleGenTrap thinTrap("thin_rotated_planar_trap", x, y, 1.);
+    const Vec_t ray = Vec_t(c * (1. - 7.e-10), c * (1. + 7.e-10), 0.).Unit();
+    hitDistance     = thinTrap.DistanceToOut(Vec_t(0.), ray, kInfLength, &hitInfo);
+    VECGEOM_ASSERT(hitDistance > 0. && hitDistance < 0.5e5);
+    VECGEOM_ASSERT(hitDistance == thinTrap.DistanceToOut(Vec_t(0.), ray));
+    VECGEOM_ASSERT(thinTrap.Inside(hitDistance * ray) == kSurface);
+    VECGEOM_ASSERT(hitInfo.fLeftBehind);
+  }
+
+  // Tolerated outside offsets still exit at zero, even when division by a
+  // shallow outward projection would produce a large backward plane root.
+  const Vec_t sidePoint(2.5, 0., 0.);
+  const Vec_t sideNormal = trap1.GetUnplacedVolume()->GetStruct().fSurf[2].GetPlaneNormal();
+  for (Precision offset : {0., 0.25 * kTolerance, 4. * kTolerance}) {
+    const Vec_t start = sidePoint + offset * sideNormal;
+    for (Precision tilt : {3.e-10, 2.e-9, 1.}) {
+      const Vec_t ray = Vec_t(tilt, 1., 0.).Unit();
+      hitNormal       = Vec_t(123., 456., 789.);
+      hitDistance     = trap1.DistanceToOut(start, ray, kInfLength, &hitInfo);
+      VECGEOM_ASSERT(hitDistance == trap1.DistanceToOut(start, ray));
+      if (offset < kTolerance) {
+        VECGEOM_ASSERT(hitDistance == 0.);
+        VECGEOM_ASSERT(hitInfo.fLeftBehind);
+        VECGEOM_ASSERT(ApproxEqual(hitNormal, sideNormal));
+      } else {
+        VECGEOM_ASSERT(hitDistance < 0.);
+        VECGEOM_ASSERT(!hitInfo.fLeftBehind);
+        VECGEOM_ASSERT(hitNormal == Vec_t(123., 456., 789.));
+      }
+    }
+  }
 
   // An inside entry query tangent to a lateral must retain the wrong-side result.
   const Vec_t planarInside(-0.42567816636429079, -0.96656729380353257, -0.14641340116614998);

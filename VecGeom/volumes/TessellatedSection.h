@@ -158,7 +158,7 @@ private:
     if (!vecCore::MaskFull(valid)) return false;
 
     const HostReal_v proj      = direction.Dot(batch.fNormals);
-    const HostBool_v candidate = batch.fActive && proj > HostReal_v(kTolerance);
+    const HostBool_v candidate = batch.fActive && proj > HostReal_v(0.);
     HostReal_v dist            = InfinityLength<HostReal_v>();
     vecCore__MaskedAssignFunc(dist, candidate, -saf / NonZero(proj));
     distance = Min(distance, vecCore::ReduceMin(dist));
@@ -583,7 +583,7 @@ public:
     const T safz = Abs(pz) - fDz;
     if (safz > kTolerance) return -kTolerance;
     const T vz = direction.z();
-    T distance = (CopySign(fDz, vz) - pz) / NonZero(vz);
+    T distance = vz == T(0.) ? InfinityLength<T>() : (CopySign(fDz, vz) - pz) / vz;
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
     if (fFacetBatches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
@@ -591,7 +591,7 @@ public:
       for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
         if (!DistanceToOutConvexBatch(fFacetBatches[ibatch], pointv, directionv, distance)) return -kTolerance;
       }
-      return distance;
+      return Max(distance, T(0.));
     }
 #endif
     T dist;
@@ -601,12 +601,14 @@ public:
       const T saf = fFacets[i].DistPlane(point);
       if (saf >= kTolerance) return -kTolerance;
       const T proj = direction.Dot(fFacets[i].fNormal);
-      if (proj > kTolerance) {
+      if (proj > T(0.)) {
         dist = -saf / NonZero(proj);
         if (dist < distance) distance = dist;
       }
     }
-    return distance;
+    // A tolerated outside-plane offset can have a far backward root at a
+    // shallow angle. It is a surface exit, not a wrong-side distance.
+    return Max(distance, T(0.));
   }
 
   /// Compute distance to segment from point inside, returning also the crossed facet.
@@ -672,67 +674,68 @@ public:
     return InfinityLength<T>();
   }
 
-  /// Computes distance to out for the cluster, returning also the crossed surface index
-  /// @param [in]  point Point position
-  /// @param [in]  direction Direction for the distance computation
-  /// @param [out] isurf Crossed surface
-  /// @return Computed distance
+  /// @brief Find the nearest outward lateral-plane crossing of a convex section.
+  /// @param point Start point inside or on the section
+  /// @param direction Unit ray direction
+  /// @param[out] isurf Selected facet index, or -1 for a miss or rejected start
+  /// @return Lateral exit candidate, infinity if none, or -kTolerance for a
+  /// start outside a lateral half-space. Tolerated backward crossings return zero.
+  /// @details The caller must combine this candidate with the Z-cap distance;
+  /// no finite-facet or Z-range test is performed here.
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE T DistanceToOut(Vector3D<Real_v> const &point,
                                                                Vector3D<Real_v> const &direction, int &isurf) const
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if constexpr (vecCore::VectorSize<Real_v>() == 1) {
-      if (fFacetBatches.size() != 0) {
-        isurf      = -1;
-        T distance = InfinityLength<T>();
-        Vector3D<HostReal_v> pointv(point);
-        Vector3D<HostReal_v> directionv(direction);
+    if (fFacetBatches.size() != 0) {
+      isurf      = -1;
+      T distance = InfinityLength<T>();
+      Vector3D<HostReal_v> pointv(point);
+      Vector3D<HostReal_v> directionv(direction);
 
-        for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-          FacetBatch const &batch = fFacetBatches[ibatch];
-          const HostReal_v proj   = directionv.Dot(batch.fNormals);
-          const HostReal_v saf    = DistPlanes(batch, pointv);
-          HostBool_v valid        = batch.fActive && proj > HostReal_v(0.) && saf < HostReal_v(kTolerance);
-          HostReal_v dist         = InfinityLength<HostReal_v>();
-          vecCore__MaskedAssignFunc(dist, valid, -saf / NonZero(proj));
-
-          Vector3D<HostReal_v> propagated = pointv + dist * directionv;
-          HostBool_v hit;
-          InsideBatch(batch, propagated, hit);
-          valid &= hit;
-
-          for (size_t lane = 0; lane < kHostVecSize; ++lane) {
-            if (!vecCore::Get(valid, lane)) continue;
-            const T distlane = vecCore::Get(dist, lane);
-            if (distlane < distance) {
-              distance = distlane;
-              isurf    = batch.fIndices[lane];
-            }
-          }
+      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
+        FacetBatch const &batch = fFacetBatches[ibatch];
+        const HostReal_v proj   = directionv.Dot(batch.fNormals);
+        const HostReal_v saf    = DistPlanes(batch, pointv);
+        if (!vecCore::MaskFull(!batch.fActive || saf < HostReal_v(kTolerance))) {
+          isurf = -1;
+          return -kTolerance;
         }
-        return distance;
+        const HostBool_v valid = batch.fActive && proj > HostReal_v(0.);
+        HostReal_v dist        = InfinityLength<HostReal_v>();
+        vecCore__MaskedAssignFunc(dist, valid, -saf / NonZero(proj));
+
+        // Use the common SSE/AVX reduction and resolve ties to the first lane.
+        const T batchDistance = dist.min();
+        if (batchDistance < distance) {
+          distance = batchDistance;
+          isurf    = batch.fIndices[(dist == HostReal_v(batchDistance)).firstOne()];
+        }
       }
+      return Max(distance, T(0.));
     }
 #endif
     // Compute distance to segment from point inside, returning also the crossed
     // facet.
     isurf      = -1;
     T distance = InfinityLength<T>();
-    T stepmax  = InfinityLength<T>();
-    (void)stepmax;
     for (size_t i = 0; i < fFacets.size(); ++i) {
       const Real_v proj = direction.Dot(fFacets[i].fNormal);
       const Real_v saf  = fFacets[i].DistPlane(point);
-      if (proj <= Real_v(0.) || saf >= Real_v(kTolerance)) continue;
+      if (saf >= Real_v(kTolerance)) {
+        isurf = -1;
+        return -kTolerance;
+      }
+      if (proj <= Real_v(0.)) continue;
       const Real_v dist = -saf / NonZero(proj);
-      const Vector3D<Real_v> propagated(point + dist * direction);
-      if (fFacets[i].Contains(propagated) && dist < distance) {
+      // The nearest outward plane crossing lies on the finite facet when it
+      // precedes the cap exit; the caller performs that final minimization.
+      if (dist < distance) {
         distance = dist;
         isurf    = i;
       }
     }
-    return distance;
+    return Max(distance, T(0.));
   }
 
   /// Compute safety from outside point

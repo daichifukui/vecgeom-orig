@@ -28,6 +28,7 @@
 
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/BoxImplementation.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/UnplacedGenTrap.h"
 
 #include <iostream>
@@ -51,6 +52,9 @@ struct GenTrapImplementation {
   using PlacedShape_t    = PlacedGenTrap;
   using UnplacedStruct_t = GenTrapStruct<Precision>;
   using UnplacedVolume_t = UnplacedGenTrap;
+
+  /// Boundary selected by the existing DistanceToOut minimization.
+  enum class ExitSurface : signed char { kNone = -1, kZMin, kZMax, kLateral0, kLateral1, kLateral2, kLateral3 };
 
   /**
    * \brief Point containment test (fast path, no surface classification).
@@ -122,22 +126,45 @@ struct GenTrapImplementation {
                                                                         Real_v const &stepMax, Real_v &distance);
 
   /**
-   * \brief Ray exit distance from an internal point.
+   * \brief Ray exit distance with optional supporting-normal output.
    *
    * Computes the distance from \p point along \p direction to leave the solid.
    *
-   * \tparam Real_v Scalar or SIMD floating type
+   * Caps and planar lateral faces support the whole solid. Twisted lateral
+   * exits conservatively leave hitInfo->fLeftBehind false and normal storage
+   * untouched.
+   * A null hitInfo retains the ordinary distance-only path.
+   *
+   * \tparam Real_v Scalar floating-point type
    * \param unplaced Geometry data structure of the GenTrap
-   * \param point    Start point (expected inside)
-   * \param direction Ray direction
+   * \param point Start point inside or on the surface
+   * \param direction Unit ray direction
    * \param stepMax  Currently unused upper bound (kept for API symmetry)
-   * \param[out] distance The smallest positive exit distance, or +inf if parallel/no hit
+   * \param[out] distance Exit distance; tolerated surface starts may yield a
+   * small negative value. Outside starts return -1, or -kTolerance in the planar helper.
+   * \param[out] hitInfo Optional output; cleared first, with a unit normal
+   * written only when requested and the selected boundary supports the solid
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance);
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr);
+
+  /** @brief Compute the exit distance with compile-time optional winner recording. */
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &unplaced,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo);
+
+  /** @brief Convert a selected cap or planar lateral face into exit-normal output. */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &unplaced,
+                                                                      ExitSurface surface,
+                                                                      SurfaceHitView<Real_v> *hitInfo);
 
   /**
    * \brief Conservative safety from outside to the solid.
@@ -724,12 +751,68 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
 
 //______________________________________________________________________________
 template <typename Real_v>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::DistanceToOut(
-    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
-    Real_v const & /*stepMax*/, Real_v &distance)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SetExitHit(UnplacedStruct_t const &unplaced,
+                                                                                    ExitSurface surface,
+                                                                                    SurfaceHitView<Real_v> *hitInfo)
 {
+  if (surface == ExitSurface::kNone) return;
+
+  if (surface == ExitSurface::kZMin || surface == ExitSurface::kZMax) {
+    hitInfo->SetLeftBehind(true);
+    if (hitInfo->WantsNormal()) {
+      const Real_v z = surface == ExitSurface::kZMin ? Real_v(-1.) : Real_v(1.);
+      hitInfo->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), z));
+    }
+    return;
+  }
+
+  const int face = static_cast<int>(surface) - static_cast<int>(ExitSurface::kLateral0);
+  // A planar lateral supports both convex end sections, hence every section
+  // obtained by linear interpolation, even when adjacent laterals are twisted.
+  const bool leftBehind = !unplaced.IsTwisted(face);
+  hitInfo->SetLeftBehind(leftBehind);
+  if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(unplaced.fSurf[face].GetPlaneNormal()));
+}
+
+//______________________________________________________________________________
+template <typename Real_v, bool RecordHitInfo>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::DistanceToOutImpl(
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+    Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+{
+  if constexpr (RecordHitInfo) hitInfo->Clear();
+
   if (unplaced.fTslHelper) {
-    distance = unplaced.fTslHelper->DistanceToOut(point, direction);
+    if constexpr (RecordHitInfo) {
+      const Real_v safz = Abs(point.z()) - unplaced.fDz;
+      if (safz > Real_v(kTolerance)) {
+        distance = Real_v(-kTolerance);
+        return;
+      }
+
+      const Real_v vz           = direction.z();
+      const Real_v capDistance  = vz == Real_v(0.)
+                                      ? InfinityLength<Real_v>()
+                                      : Max((CopySign(Real_v(unplaced.fDz), vz) - point.z()) / vz, Real_v(0.));
+      int face                  = -1;
+      const Real_v sideDistance = unplaced.fTslHelper->DistanceToOut(point, direction, face);
+      if (face < 0 && sideDistance < Real_v(0.)) {
+        distance = sideDistance;
+        return;
+      }
+
+      if (sideDistance < capDistance) {
+        distance = sideDistance;
+        hitInfo->SetLeftBehind(true);
+        if (hitInfo->WantsNormal())
+          hitInfo->SetNormal(Vector3D<Real_v>(unplaced.fTslHelper->GetFacet(face).GetNormal()));
+      } else {
+        distance = capDistance;
+        SetExitHit(unplaced, vz < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax, hitInfo);
+      }
+    } else {
+      distance = unplaced.fTslHelper->DistanceToOut(point, direction);
+    }
     return;
   }
   // Convention: if the start is already outside, return -1. Otherwise compute
@@ -743,17 +826,26 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   if (completelyoutside) return;
 
   // Candidate intersection with the Z planes (skip if nearly parallel)
-  Real_v sign  = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
-  Real_v limit = Real_v(1.); // <- This is a first implementation, we should use the real limit
-  bool skipZ   = Abs(direction.z()) * limit < kToleranceDist<Real_v>;
-  distance     = skipZ ? InfinityLength<Real_v>() : (sign * unplaced.fDz - point.z()) / NonZero(direction.z());
+  Real_v sign         = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
+  Real_v limit        = Real_v(1.); // <- This is a first implementation, we should use the real limit
+  bool skipZ          = Abs(direction.z()) * limit < kToleranceDist<Real_v>;
+  distance            = skipZ ? InfinityLength<Real_v>() : (sign * unplaced.fDz - point.z()) / NonZero(direction.z());
+  ExitSurface surface = skipZ ? ExitSurface::kNone : (sign < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax);
 
   // Fall back to lateral surfaces and keep the minimum positive distance
   // Separate planar/twisted unrolled loops to reduce divergence on device compare to a mixed loop
   VECGEOM_PRAGMA_UNROLL(4)
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && !unplaced.IsTwisted(i)) {
-      distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
+      if constexpr (RecordHitInfo) {
+        const Real_v candidate = DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance);
+        if (candidate < distance) {
+          distance = candidate;
+          surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
+        }
+      } else {
+        distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
+      }
     }
   }
 
@@ -761,9 +853,31 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && unplaced.IsTwisted(i)) {
       if (!unplaced.fMesh[i].MayHit(point, direction, true)) continue;
-      distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
+      if constexpr (RecordHitInfo) {
+        const Real_v candidate = DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance);
+        if (candidate < distance) {
+          distance = candidate;
+          surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
+        }
+      } else {
+        distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
+      }
     }
   }
+
+  if constexpr (RecordHitInfo) SetExitHit(unplaced, surface, hitInfo);
+}
+
+//______________________________________________________________________________
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::DistanceToOut(
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+    Real_v const &stepMax, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+{
+  if (hitInfo)
+    DistanceToOutImpl<Real_v, true>(unplaced, point, direction, stepMax, distance, hitInfo);
+  else
+    DistanceToOutImpl<Real_v, false>(unplaced, point, direction, stepMax, distance, nullptr);
 }
 
 //______________________________________________________________________________
