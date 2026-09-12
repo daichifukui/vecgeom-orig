@@ -199,9 +199,9 @@ struct GenTrapImplementation {
   /**
    * \brief Compute a unit-length outward normal at a surface point.
    *
-   * If \p point is within tolerance of a surface, returns the corresponding
-   * outward normal and sets \p valid=true. For points not recognized to be on
-   * any surface, \p valid is set to false and a default (0,0,0) is returned.
+   * Caps take precedence within tolerance; otherwise incident lateral normals
+   * are averaged. Unmatched points use the nearest-edge approximation, with
+   * twisted-face validity determined by tolerance-extended patch coordinates.
    *
    * \tparam Real_v Scalar type (assumed scalar here)
    * \param unplaced Geometry data structure of the GenTrap
@@ -231,14 +231,13 @@ struct GenTrapImplementation {
    * \param in Inside state of the point (true if the ray starts inside)
    * \param lmin Minimum distance limit used to early-reject intersections
    * \param lmax Maximum distance limit used to early-reject intersections
-   * \return Distance to surface (\c +inf if not hit within \p limit)
+   * \param strictlyInside True only for an exit from beyond every boundary tolerance
+   * \return Distance to surface (\c +inf if no accepted hit lies in the window)
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToSurf(UnplacedStruct_t const &unplaced,
-                                                                            Vector3D<Real_v> const &point,
-                                                                            Vector3D<Real_v> const &dir, int i, bool in,
-                                                                            Real_v lmin = Real_v(0),
-                                                                            Real_v lmax = InfinityLength<Real_v>());
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToSurf(
+      UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int i, bool in,
+      Real_v lmin = Real_v(0), Real_v lmax = InfinityLength<Real_v>(), bool strictlyInside = false);
 
   /** \brief Fill vertices of the section at a given Z.
    *
@@ -401,9 +400,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_VInterval(Real_v ptZ, 
 
 //______________________________________________________________________________
 template <typename Real_v>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v
-GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
-                                      Vector3D<Real_v> const &dir, int i, bool in, Real_v lmin, Real_v lmax)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::DistanceToSurf(
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int i, bool in,
+    Real_v lmin, Real_v lmax, bool strictlyInside)
 {
   // Return a large sentinel for "no hit"
   Real_v big = InfinityLength<Real_v>();
@@ -440,6 +439,10 @@ GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D
     Real_v snext = Max(-safety / NonZero(dn), Real_v(0.));
     // window culls before UV work
     if ((snext < lmin - kToleranceDist<Real_v>) || (snext >= lmax)) return big;
+
+    // From strictly inside, the minimum over all faces and caps selects the
+    // finite patch; an individual plane candidate need not recover its bounds.
+    if (strictlyInside) return snext;
 
     // Validate the hit point lies within the finite bilinear bounds of the face
     return InSurfLimits<Real_v>(unplaced, point + snext * dir, i) ? snext : big;
@@ -499,8 +502,30 @@ GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D
 #endif
 
     constexpr Real_v tolerance = kToleranceArb4<Real_v>;
-    Real_v dist[2]             = {-InfinityLength<Real_v>(), -InfinityLength<Real_v>()};
-    auto nroots                = QuadraticSolver(a, b, c, dist);
+    if (strictlyInside) {
+      // The first forward zero is this face's exit candidate. The minimum over
+      // the complete boundary avoids root counting and patch recovery here.
+      // Surface starts retain the tolerance-sensitive solver below.
+      if (a == Real_v(0.)) {
+        if (b == Real_v(0.)) return big;
+        const Real_v root = -c / b;
+        return root >= lmin && root < lmax ? root : big;
+      }
+
+      const Real_v halfB = Real_v(0.5) * b;
+      const Real_v delta = halfB * halfB - a * c;
+      if (delta < Real_v(0.)) return big;
+      const Real_v q  = -halfB - CopySign(Sqrt(delta), halfB);
+      const Real_v r1 = q / a;
+      const Real_v r2 = c / NonZero(q);
+      Real_v root     = InfinityLength<Real_v>();
+      if (r1 >= lmin) root = r1;
+      if (r2 >= lmin) root = Min(root, r2);
+      return root < lmax ? root : big;
+    }
+
+    Real_v dist[2] = {-InfinityLength<Real_v>(), -InfinityLength<Real_v>()};
+    auto nroots    = QuadraticSolver(a, b, c, dist);
 
     // The solver counts roots using the tighter generic tolerance but preserves
     // both. Recover a discarded root within the twisted-surface band only for
@@ -838,13 +863,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && !unplaced.IsTwisted(i)) {
       if constexpr (RecordHitInfo) {
-        const Real_v candidate = DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance);
+        const Real_v candidate =
+            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside);
         if (candidate < distance) {
           distance = candidate;
           surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
         }
       } else {
-        distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
+        distance =
+            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside));
       }
     }
   }
@@ -854,13 +881,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     if (!unplaced.IsDegenerated(i) && unplaced.IsTwisted(i)) {
       if (!unplaced.fMesh[i].MayHit(point, direction, true)) continue;
       if constexpr (RecordHitInfo) {
-        const Real_v candidate = DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance);
+        const Real_v candidate =
+            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside);
         if (candidate < distance) {
           distance = candidate;
           surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
         }
       } else {
-        distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
+        distance =
+            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside));
       }
     }
   }
@@ -940,12 +969,12 @@ VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::NormalKernel(UnplacedStruct_
                                                                  Vector3D<Real_v> &normal, bool &valid)
 {
   // Computes the normal on a surface and returns it as a unit vector
-  // In case a point is further than tolerance_normal from a surface, set valid=false
   // Strategy:
   //   * Prefer Z planes when |z| is close to Dz.
-  //   * Otherwise pick the closest projected edge on the section at z to select
-  //     a candidate lateral face, then compute planar/twisted normal accordingly.
-  //     For twisted faces we check that (u,v) lies in an expanded [0,1]^2.
+  //   * Identify incident lateral faces on the section at z and use cached
+  //     plane normals or implicit gradients, averaging multiple matches.
+  //   * Fall back to the closest projected edge for unmatched points; twisted
+  //     fallback faces require (u,v) in a tolerance-expanded [0,1]^2.
   valid = true;
   normal.Set(0.);
 
@@ -956,9 +985,55 @@ VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::NormalKernel(UnplacedStruct_
     return;
   }
 
-  // For lateral faces, pick the closest edge on the section at z
+  // Resolve incident lateral faces from the section at z before falling back
+  // to closest-edge projections. The implicit gradient avoids UV recovery.
   Vector2D<Real_v> vert[4];
   FillVerticesAtZ(unplaced, point.z(), vert);
+  int surfaceCount    = 0;
+  bool firstIsTwisted = false;
+  if (Abs(point.z()) < unplaced.fDz) {
+    for (int i = 0; i < 4; ++i) {
+      if (unplaced.IsDegenerated(i)) continue;
+
+      const int next         = (i + 1) % 4;
+      const Real_v tolerance = unplaced.IsTwisted(i) ? kToleranceArb4<Real_v> : Real_v(kTolerance);
+      const Real_v minx      = Min(vert[i].x(), vert[next].x()) - tolerance;
+      const Real_v maxx      = Max(vert[i].x(), vert[next].x()) + tolerance;
+      const Real_v miny      = Min(vert[i].y(), vert[next].y()) - tolerance;
+      const Real_v maxy      = Max(vert[i].y(), vert[next].y()) + tolerance;
+      if (!(point.x() > minx && point.x() < maxx && point.y() > miny && point.y() < maxy)) continue;
+
+      const bool twisted = unplaced.IsTwisted(i);
+      if (!twisted) {
+        if (!(Abs(unplaced.fSurf[i].EvaluatePlanar(point)) < tolerance)) continue;
+      } else {
+        const Real_v dx    = vert[next].x() - vert[i].x();
+        const Real_v dy    = vert[next].y() - vert[i].y();
+        const Real_v dpx   = point.x() - vert[i].x();
+        const Real_v dpy   = point.y() - vert[i].y();
+        const Real_v side  = dx * dpy - dy * dpx;
+        const Real_v lensq = dx * dx + dy * dy;
+        if (!(side * side < tolerance * tolerance * lensq)) continue;
+      }
+
+      const auto faceNormal = twisted ? unplaced.fSurf[i].EvaluateGradient(point) : unplaced.fSurf[i].GetPlaneNormal();
+      if (surfaceCount == 0) {
+        normal         = faceNormal;
+        firstIsTwisted = twisted;
+      } else {
+        // Only edge hits normalize inside the loop. A regular face hit needs
+        // one normalization after selection, including across divergent lanes.
+        if (surfaceCount == 1 && firstIsTwisted) normal.Normalize();
+        normal += twisted ? faceNormal.Normalized() : faceNormal;
+      }
+      ++surfaceCount;
+    }
+  }
+  if (surfaceCount != 0) {
+    if (surfaceCount > 1 || firstIsTwisted) normal.Normalize();
+    return;
+  }
+
   int iseg;
   GetClosestEdge<Real_v>(point, vert, iseg);
 

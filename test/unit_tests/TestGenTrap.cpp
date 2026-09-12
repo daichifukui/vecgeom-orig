@@ -208,6 +208,37 @@ bool TestGenTrap()
   //    valid=trap1.Normal(pzero,normal);
   VECGEOM_ASSERT(valid == true);
 
+  // Check the implicit-gradient fast path against independent patch tangents,
+  // including incident-face averages along heavily twisted lateral edges.
+  for (auto const *trap : {&trap2, &trap3}) {
+    auto const &vertices = trap->GetUnplacedVolume()->GetStruct().fVertices;
+    for (int face = 0; face < 4; ++face) {
+      const int next = (face + 1) % 4;
+      for (Precision v : {0.125, 0.5, 0.875}) {
+        for (Precision u : {0.125, 0.5, 0.875}) {
+          const Vec_t point = (1. - v) * ((1. - u) * vertices[face] + u * vertices[next]) +
+                              v * ((1. - u) * vertices[face + 4] + u * vertices[next + 4]);
+          const Vec_t along =
+              -(1. - v) * (vertices[next] - vertices[face]) - v * (vertices[next + 4] - vertices[face + 4]);
+          const Vec_t up = (1. - u) * (vertices[face + 4] - vertices[face]) + u * (vertices[next + 4] - vertices[next]);
+          VECGEOM_ASSERT(trap->Normal(point, normal));
+          VECGEOM_ASSERT(ApproxEqual(normal, along.Cross(up).Unit()));
+        }
+        const Vec_t edge = (1. - v) * vertices[face] + v * vertices[face + 4];
+        Vec_t expected(0.);
+        for (int incident : {(face + 3) % 4, face}) {
+          Vec_t faceNormal;
+          Precision uRecovered, vRecovered;
+          GenTrapImplementation::UNormal(trap->GetUnplacedVolume()->GetStruct(), edge, incident, faceNormal, uRecovered,
+                                         vRecovered);
+          expected += faceNormal.Unit();
+        }
+        VECGEOM_ASSERT(trap->Normal(edge, normal));
+        VECGEOM_ASSERT(ApproxEqual(normal, expected.Unit()));
+      }
+    }
+  }
+
   // SafetyToOut(P)
   Precision Dist, Distref;
   Dist = trap2.SafetyToOut(pzero);
