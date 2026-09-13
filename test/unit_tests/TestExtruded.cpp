@@ -231,6 +231,31 @@ void TestRightPrismNavigation()
   VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(side, sideNormal), Precision(0.)));
   VECGEOM_ASSERT(solid.DistanceToOut(Vec_t(0., 0., 101.), Vec_t(0., 0., -1.)) < 0.);
 
+  // A candidate from another plane must not survive a later outside-side rejection.
+  for (Precision sx : {Precision(-1.), Precision(1.)}) {
+    for (Precision sy : {Precision(-1.), Precision(1.)}) {
+      const Vec_t outward(sx * kInvSqrt2, sy * kInvSqrt2, 0.);
+      const Vec_t outside = Vec_t(sx * 50., sy * 50., 0.) + outward;
+      for (Vec_t direction : {outward, -outward, Vec_t(-outward.y(), outward.x(), -0.), Vec_t(0., 0., 1.)}) {
+        Vec_t normal(42.);
+        vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+        hit.SetLeftBehind(true);
+        flag.SetLeftBehind(true);
+        const Precision distance = solid.DistanceToOut(outside, direction, kInfLength, &hit);
+        VECGEOM_ASSERT(distance == -vecgeom::kTolerance);
+        VECGEOM_ASSERT(distance == solid.DistanceToOut(outside, direction));
+        VECGEOM_ASSERT(distance == solid.DistanceToOut(outside, direction, kInfLength, &flag));
+        VECGEOM_ASSERT(!hit.fLeftBehind && !flag.fLeftBehind);
+        VECGEOM_ASSERT(normal == Vec_t(42.));
+      }
+    }
+  }
+  // The two planes at the positive-X vertex tie; retain the first side.
+  int hitSide = -1;
+  VECGEOM_ASSERT(ApproxEqual(solid.GetStruct().fSxtruHelper.DistanceToOutConvex(center, Vec_t(1., 0., 0.), &hitSide),
+                             Precision(100.)));
+  VECGEOM_ASSERT(hitSide == 0);
+
   CheckSampledSurface(solid, 66001);
 }
 
