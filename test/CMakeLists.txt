@@ -232,6 +232,7 @@ set(TEST_EXECUTABLES_CORE
   # to be enabled when running cleanly
   unit_tests/TestBooleans.cpp
   unit_tests/TestHalfSpace.cpp
+  unit_tests/TestScaledShape.cpp
   core/AssemblyTest.cpp
   core/TestMakeInstance.cpp
   core/TestMaskedAssign.cpp
@@ -419,6 +420,10 @@ set(SHAPE_CONTRACT_SOLID_CASES
   # MultiUnion
   multiunion_boxes
 
+  # ScaledShape
+  scaled_box
+  scaled_orb
+
   # Boolean
   boolean_union_offset_boxes
   boolean_union_rotated_touching_boxes
@@ -452,6 +457,8 @@ endif()
 
 set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   box
+  scaled_box
+  scaled_orb
   boolean_intersection_rotated_boxes
   boolean_nested_transformed_subtraction
   boolean_subtraction_box_halfspace
@@ -734,6 +741,7 @@ set(TEST_EXECUTABLES_SHAPETESTER
   shape_tester/shape_testTorus2.cpp
   shape_tester/shape_testCutTube.cpp
   shape_tester/shape_testHalfSpace.cpp
+  shape_tester/shape_testScaledShape.cpp
   shape_tester/shape_testExtruded.cpp
   shape_tester/shape_testMultiUnion.cpp
   shape_tester/shape_testTessellated.cpp

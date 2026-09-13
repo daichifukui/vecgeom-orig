@@ -284,6 +284,52 @@ inline void AppendTetExitNormalCases(std::vector<ManualEdgeCase> &cases, std::ve
   }
 }
 
+/** @brief Append every face, edge and vertex exit for the nonuniformly scaled box. */
+inline void AppendScaledBoxExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings)
+{
+  // Nonzero components select the incident faces: 6 faces, 12 edges, 8 vertices.
+  for (int x : {-1, 0, 1}) {
+    for (int y : {-1, 0, 1}) {
+      for (int z : {-1, 0, 1}) {
+        const int count = (x != 0) + (y != 0) + (z != 0);
+        if (!count) continue;
+        const Vec_t point(10. * x, 3.5 * y, 13.5 * z);
+        const char *topology = count == 1 ? "surface" : count == 2 ? "edge" : "vertex";
+        std::string incident;
+        std::vector<Vec_t> normals;
+        const int signs[3]  = {x, y, z};
+        const char *axes[3] = {"x", "y", "z"};
+        for (int axis = 0; axis < 3; ++axis) {
+          if (!signs[axis]) continue;
+          if (!incident.empty()) incident += "+";
+          incident += std::string(axes[axis]) + (signs[axis] < 0 ? "min" : "max");
+          Vec_t normal(0.);
+          normal[axis] = signs[axis];
+          normals.push_back(normal);
+        }
+        strings.emplace_back("scaled_box_exit_normal_" + incident + "_" + topology);
+        strings.emplace_back(incident);
+        ManualEdgeCase manualCase;
+        manualCase.name                 = strings[strings.size() - 2].c_str();
+        manualCase.solid_case_name      = "scaled_box";
+        manualCase.target_family_name   = "exit_normal";
+        manualCase.topology             = ShapeSampleCategory::kInside;
+        manualCase.point                = Vec_t(0.);
+        manualCase.expected_hit_point   = point;
+        manualCase.direction            = point.Unit();
+        manualCase.expected_distance    = point.Mag();
+        manualCase.description          = "Exit through a face, edge or vertex after nonuniform scaling.";
+        manualCase.hit_topology         = topology;
+        manualCase.incident_surfaces    = strings.back().c_str();
+        manualCase.exit_normal_validity = ExitNormalValidity::kRequired;
+        for (const auto &normal : normals)
+          manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = normal;
+        cases.push_back(manualCase);
+      }
+    }
+  }
+}
+
 /**
  * @brief Return the effective ray direction for one manual edge case.
  *
@@ -2584,6 +2630,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   static std::vector<std::string> sphereStrings;
   static std::vector<std::string> genTrapStrings;
   static std::vector<std::string> tessellatedStrings;
+  static std::vector<std::string> scaledBoxStrings;
   static std::vector<std::string> extrudedConvexStrings, extrudedConcaveStrings;
   static std::vector<std::string> extrudedSimpleConvexStrings, extrudedSimpleConcaveStrings;
   static std::vector<std::string> sextruCircularStrings, sextruConcaveStrings;
@@ -2644,6 +2691,14 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
     AppendSExtruExitNormalCases(result, sextruCircularStrings, true);
     AppendSExtruExitNormalCases(result, sextruConcaveStrings, false);
     AppendTessellatedExitNormalCases(result, tessellatedStrings);
+    scaledBoxStrings.reserve(52); // Two stable strings per topological case.
+    AppendScaledBoxExitNormalCases(result, scaledBoxStrings);
+    const Vec_t localPoint = Vec_t(1., 1., 1.).Unit() * 5.;
+    const Vec_t scaledPoint(2. * localPoint.x(), 0.5 * localPoint.y(), 1.5 * localPoint.z());
+    const Vec_t scaledNormal = Vec_t(localPoint.x() / 2., localPoint.y() / 0.5, localPoint.z() / 1.5).Unit();
+    result.push_back(MakeExitNormalCase("scaled_orb_exit_normal_oblique_surface", "scaled_orb", "surface", "outer",
+                                        Vec_t(0.), scaledPoint, ExitNormalValidity::kRequired, {scaledNormal},
+                                        "Oblique normal must use inverse-transpose nonuniform scaling."));
     return result;
   }();
   return extendedCases;

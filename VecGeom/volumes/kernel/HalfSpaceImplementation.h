@@ -7,6 +7,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/HalfSpaceStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 
 #include <VecCore/VecCore>
 
@@ -104,14 +105,18 @@ struct HalfSpaceImplementation {
   /// @param direction Unit ray direction in local coordinates.
   /// @param stepMax Maximum accepted step.
   /// @param[out] distance Exit distance, `kInfLength` for no plane crossing, or `-1` when already outside.
+  /// @param[out] hitInfo Optional unit exit normal and supporting-plane result.
   /// @details A surface point only exits at zero when the direction points
-  /// along the outward normal.
+  /// along the outward normal. Every accepted exit plane supports the entire
+  /// half-space. Misses and wrong-side starts clear the flag without writing a normal.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &halfspace,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
     distance                    = kInfLength;
     const Real_v signedDistance = SignedDistance(halfspace, point);
     if (signedDistance > Real_v(kTolerance)) {
@@ -121,13 +126,25 @@ struct HalfSpaceImplementation {
 
     const Real_v nDotDir = Vector3D<Real_v>(halfspace.fNormal).Dot(direction);
     if (signedDistance >= Real_v(-kTolerance)) {
-      if (nDotDir > Real_v(kTolerance)) distance = Real_v(0.);
+      if (nDotDir > Real_v(kTolerance)) {
+        distance = Real_v(0.);
+        if (hitInfo) {
+          hitInfo->SetLeftBehind(true);
+          hitInfo->SetNormal(Vector3D<Real_v>(halfspace.fNormal));
+        }
+      }
       return;
     }
 
     if (nDotDir <= Real_v(kTolerance)) return;
     const Real_v candidate = -signedDistance / nDotDir;
-    if (candidate >= Real_v(0.) && candidate < stepMax) distance = candidate;
+    if (candidate >= Real_v(0.) && candidate < stepMax) {
+      distance = candidate;
+      if (hitInfo) {
+        hitInfo->SetLeftBehind(true);
+        hitInfo->SetNormal(Vector3D<Real_v>(halfspace.fNormal));
+      }
+    }
   }
 
   /// @brief Compute safety from outside to the half-space boundary.

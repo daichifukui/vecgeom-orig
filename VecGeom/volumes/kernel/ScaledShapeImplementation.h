@@ -1,4 +1,5 @@
 /// @file ScaledShapeImplementation.h
+/// @brief Navigation kernels for a diagonally scaled constituent solid.
 /// @author Mihaela Gheata (mihaela.gheata@cern.ch)
 
 #ifndef VECGEOM_VOLUMES_KERNEL_SCALEDSHAPEIMPLEMENTATION_H_
@@ -7,6 +8,7 @@
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/ScaledShapeStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 
 #include <cstdio>
 
@@ -23,6 +25,7 @@ class UnplacedScaledShape;
 // template <typename T>
 // struct ScaledShapeStruct;
 
+/// @brief Delegate navigation to a constituent in its unscaled frame.
 struct ScaledShapeImplementation {
 
   using PlacedShape_t    = PlacedScaledShape;
@@ -43,11 +46,21 @@ struct ScaledShapeImplementation {
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const &stepMax, Real_v &distance);
 
+  /// @brief Compute the exit distance and optionally a supporting exit normal.
+  /// @param unplaced Constituent and invertible diagonal scale.
+  /// @param point Start point in the scaled local frame.
+  /// @param direction Unit direction in the scaled local frame.
+  /// @param stepMax Step limit forwarded in unscaled units, preserving the infinity sentinel.
+  /// @param[out] distance Constituent exit distance converted to scaled units.
+  /// @param[out] hitInfo Optional unit normal and supporting-plane flag.
+  /// @details Supporting planes are preserved by an invertible scale. A false
+  /// constituent flag is retained without writing the caller's normal storage.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance);
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr);
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(UnplacedStruct_t const &unplaced,
@@ -127,7 +140,8 @@ template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedStruct_t const &unplaced,
                                                                       Vector3D<Real_v> const &point,
                                                                       Vector3D<Real_v> const &direction,
-                                                                      Real_v const &stepMax, Real_v &distance)
+                                                                      Real_v const &stepMax, Real_v &distance,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
 {
 
   // Transform point, direction and stepMax to unscaled shape frame
@@ -146,8 +160,19 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedSt
     if (stepScale <= Real_v(1.) || stepMax < ustepMax / stepScale) ustepMax = stepMax * stepScale;
   }
 
-  // Compute distance in unscaled system
-  distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax);
+  // An invertible scale preserves supporting planes; flag-only queries need
+  // no normal transformation or reconstruction at the propagated hit point.
+  if (!hitInfo) {
+    distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax);
+  } else if (!hitInfo->WantsNormal()) {
+    distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax, hitInfo);
+  } else {
+    Vector3D<Real_v> ulocalNormal;
+    SurfaceHitView<Real_v> ulocalHit{&ulocalNormal};
+    distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax, &ulocalHit);
+    hitInfo->SetLeftBehind(ulocalHit.fLeftBehind);
+    if (ulocalHit.fLeftBehind) hitInfo->SetNormal(unplaced.fScale.InverseTransformNormal(ulocalNormal));
+  }
 
   // Convert finite distances back to master, preserving infinity sentinels.
   if (distance < InfinityLength<Real_v>()) distance = unplaced.fScale.InverseTransformDistance(distance, ulocalDir);
@@ -197,7 +222,6 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::NormalKernel(UnplacedStr
 
   // Convert normal to scaled frame
   unplaced.fScale.InverseTransformNormal(ulocalNorm, normal);
-  normal.Normalize(); // <- Is this actually needed? PlacedVolume::Normal is supposed to return normalized normal
 }
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
