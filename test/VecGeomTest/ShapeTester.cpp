@@ -1244,6 +1244,7 @@ int ShapeTester<ImplT>::TestOutsidePoint()
 
       Vec_t invdir     = Vec_t(1. / NonZero(v.x()), 1. / NonZero(v.y()), 1. / NonZero(v.z()));
       Precision distBB = fVolume->GetUnplacedVolume()->ApproachSolid(point, invdir);
+      if (distBB >= kInfLength) continue;
       // Avoid approaching to the boundary
       distBB           = (distBB > toleranceBB) ? distBB - toleranceBB : 0.;
       Vec_t pointBB    = point + distBB * v;

@@ -185,9 +185,10 @@ struct OrbImplementation {
       }
     }
 
-    DetectIntersectionAndCalculateDistance<Real_v, false>(orb, rad2, pDotV3D, distance);
+    const bool crossed = DetectIntersectionAndCalculateDistance<Real_v, false>(orb, rad2, pDotV3D, distance);
     if constexpr (RecordHitInfo) {
-      if (validStart) SetExitHit(orb, point, direction, distance, hit_info);
+      // A tolerated exterior start can still miss the mathematical sphere.
+      if (validStart && crossed) SetExitHit(orb, point, direction, distance, hit_info);
     }
   }
 

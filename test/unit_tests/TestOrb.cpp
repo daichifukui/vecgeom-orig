@@ -148,6 +148,23 @@ bool TestOrb()
   VECGEOM_ASSERT(hitInfo.fLeftBehind);
   VECGEOM_ASSERT(ApproxEqual(normal, vx));
 
+  // A tolerated start just outside the mathematical sphere can miss for a
+  // shallow inward direction: the quadratic has no real crossing to report.
+  const Vec_t nearTangent = Vec_t(-1.e-8, 1., 0.).Unit();
+  for (Precision offset : {Precision(0.2), Precision(0.5)}) {
+    const Vec_t missPoint(fR + offset * vecgeom::kTolerance, 0., 0.);
+    normal = Vec_t(2., 3., 4.);
+    hitInfo.SetLeftBehind(true);
+    VECGEOM_ASSERT(b1.Inside(missPoint) == vecgeom::EnumInside::kSurface);
+    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent) == kInfLength);
+    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent, kInfLength, &hitInfo) == kInfLength);
+    VECGEOM_ASSERT(!hitInfo.fLeftBehind && normal == Vec_t(2., 3., 4.));
+    vecgeom::SurfaceHitView<Precision> flagOnly;
+    flagOnly.SetLeftBehind(true);
+    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent, kInfLength, &flagOnly) == kInfLength);
+    VECGEOM_ASSERT(!flagOnly.fLeftBehind);
+  }
+
   Vec_t outsideBandPoint(fR + vecgeom::kTolerance, 0., 0.);
   VECGEOM_ASSERT(b1.Inside(outsideBandPoint) == vecgeom::EnumInside::kOutside);
   normal          = Vec_t(2., 3., 4.);

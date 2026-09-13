@@ -53,6 +53,7 @@
 #include "VecGeomTest/TestCasePolycone.h"
 #include "VecGeomTest/TestCasePolyhedron.h"
 #include "VecGeomTest/TestCaseSExtru.h"
+#include "VecGeomTest/TestCaseScaledShape.h"
 #include "VecGeomTest/TestCaseSphere.h"
 #include "VecGeomTest/TestCaseTet.h"
 #include "VecGeomTest/TestCaseTessellated.h"
@@ -357,6 +358,14 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
        MakeFastContractSampling(10000, 71, 49, 4., 25.), MakeMediumContractSampling(100000, 71, 49, 4., 25.), {},
        false, false, kPlanarTolerance},
 
+      // ScaledShape
+      {"scaled_box", &MakeScaledBoxTestSolid, "ScaledShapeImplementation",
+       MakeFastContractSampling(10000, 104, 82, 4., 25.), MakeMediumContractSampling(100000, 104, 82, 4., 25.), {},
+       false, false, kPlanarTolerance},
+      {"scaled_orb", &MakeScaledOrbTestSolid, "ScaledShapeImplementation",
+       MakeFastContractSampling(10000, 105, 83, 4., 25.), MakeMediumContractSampling(100000, 105, 83, 4., 25.), {},
+       false, false, kSecondOrderTolerance},
+
       // Boolean
       {"boolean_union_offset_boxes", &MakeBooleanUnionOffsetBoxesTestSolid, "BooleanUnionImplementation",
        MakeFastContractSampling(10000, 72, 50, 4., 25.), MakeMediumContractSampling(100000, 72, 50, 4., 25.), {},
@@ -486,6 +495,7 @@ inline std::string GetTestCaseFamilyName(const std::string &case_name)
   if (starts_with("extruded")) return "extruded";
   if (starts_with("tessellated")) return "tessellated";
   if (starts_with("multiunion")) return "multiunion";
+  if (starts_with("scaled_")) return "scaled_shape";
   if (starts_with("boolean")) return "boolean";
   return "";
 }

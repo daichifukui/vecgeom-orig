@@ -11,9 +11,11 @@
 #include "VecGeom/volumes/HalfSpace.h"
 #include "VecGeom/volumes/MultiUnion.h"
 #include "VecGeom/volumes/ScaledShape.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/Tube.h"
 #include "ApproxEqual.h"
 #include "VecGeomTest/VolumePointers.h"
+#include "VecGeomTest/ShapeContractChecks.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -56,6 +58,37 @@ int TestHalfSpace()
   VECGEOM_ASSERT(ApproxEqual<Precision>(halfspace.DistanceToOut(Vec_t(0., 0., 0.), up), 0.));
   VECGEOM_ASSERT(ApproxEqual<Precision>(halfspace.DistanceToOut(Vec_t(0., 0., 1.), up), -1.));
 
+  // The sole plane has no edges or vertices. Exercise its whole tolerated
+  // surface band, interior exits, grazing/miss directions and stale output.
+  const Vec_t sentinel(7., 8., 9.);
+  Vec_t exitNormal = sentinel;
+  vecgeom::SurfaceHitView<Precision> exitHit{&exitNormal};
+  for (Precision z : {-2., -0.25 * vecgeom::kTolerance, 0., 0.25 * vecgeom::kTolerance}) {
+    exitNormal = sentinel;
+    const Vec_t point(3., -4., z);
+    const Precision expected = z < -vecgeom::kTolerance ? -z : 0.;
+    VECGEOM_ASSERT(ApproxEqual(halfspace.DistanceToOut(point, up, kInfLength, &exitHit), expected));
+    VECGEOM_ASSERT(exitHit.fLeftBehind && ApproxEqual(exitNormal, up));
+    vecgeom::SurfaceHitView<Precision> flagOnly;
+    VECGEOM_ASSERT(ApproxEqual(halfspace.DistanceToOut(point, up, kInfLength, &flagOnly), expected));
+    VECGEOM_ASSERT(flagOnly.fLeftBehind);
+    for (Vec_t const &missDirection : {down, Vec_t(1., 0., 0.)}) {
+      exitNormal = sentinel;
+      exitHit.SetLeftBehind(true);
+      VECGEOM_ASSERT(halfspace.DistanceToOut(point, missDirection, kInfLength, &exitHit) == kInfLength);
+      VECGEOM_ASSERT(!exitHit.fLeftBehind && exitNormal == sentinel);
+    }
+  }
+  for (Precision limit : {1., 2.}) {
+    exitNormal = sentinel;
+    exitHit.SetLeftBehind(true);
+    VECGEOM_ASSERT(halfspace.DistanceToOut(Vec_t(0., 0., -2.), up, limit, &exitHit) == kInfLength);
+    VECGEOM_ASSERT(!exitHit.fLeftBehind && exitNormal == sentinel);
+  }
+  exitHit.SetLeftBehind(true);
+  VECGEOM_ASSERT(halfspace.DistanceToOut(Vec_t(0., 0., 1.), up, kInfLength, &exitHit) == Precision(-1.));
+  VECGEOM_ASSERT(!exitHit.fLeftBehind && exitNormal == sentinel);
+
   VECGEOM_ASSERT(ApproxEqual<Precision>(halfspace.DistanceToIn(Vec_t(0., 0., 2.), down), 2.));
   VECGEOM_ASSERT(halfspace.DistanceToIn(Vec_t(0., 0., 2.), up) == kInfLength);
   VECGEOM_ASSERT(ApproxEqual<Precision>(halfspace.DistanceToIn(Vec_t(0., 0., 0.), down), 0.));
@@ -79,6 +112,9 @@ int TestHalfSpace()
   auto *translated = translatedLogical.Place(&translation);
   VECGEOM_ASSERT(translated->Contains(Vec_t(0., 0., 4.)));
   VECGEOM_ASSERT(!translated->Contains(Vec_t(0., 0., 6.)));
+  VECGEOM_ASSERT(
+      ApproxEqual(translated->PlacedDistanceToOut(Vec_t(0., 0., 4.), up, kInfLength, &exitHit), Precision(1.)));
+  VECGEOM_ASSERT(exitHit.fLeftBehind && ApproxEqual(exitNormal, up));
 
   vecgeom::UnplacedBox hostBox(10., 10., 10.);
   vecgeom::LogicalVolume hostLogical("host", &hostBox);
@@ -127,6 +163,22 @@ int TestHalfSpace()
   Vec_t obliqueNormal(0., 1., 1.);
   obliqueNormal.Normalize();
   vecgeom::UnplacedHalfSpace obliqueHalfSpace(obliquePoint, Vec_t(0., 1., 1.));
+  VECGEOM_ASSERT(ApproxEqual(
+      obliqueHalfSpace.DistanceToOut(obliquePoint - 2. * obliqueNormal, obliqueNormal, kInfLength, &exitHit),
+      Precision(2.)));
+  VECGEOM_ASSERT(exitHit.fLeftBehind && ApproxEqual(exitNormal, obliqueNormal));
+  // Replay the same exit-normal contract as the finite-solid registry without
+  // asking an unbounded half-space for finite random-sampling extents.
+  const std::array<Vec_t, 3> planeNormals = {up, Vec_t(0.), Vec_t(0.)};
+  const auto planeReplay                  = vecgeom::test::ReplayShapeExitNormalSample(
+      &halfspace, Vec_t(0., 0., -2.), up, Vec_t(0.), Precision(2.), vecgeom::test::ExitNormalValidity::kRequired,
+      planeNormals, 1, vecgeom::kTolerance);
+  VECGEOM_ASSERT(planeReplay.failures.empty());
+  const std::array<Vec_t, 3> obliqueNormals = {obliqueNormal, Vec_t(0.), Vec_t(0.)};
+  const auto obliqueReplay                  = vecgeom::test::ReplayShapeExitNormalSample(
+      &obliqueHalfSpace, obliquePoint - 2. * obliqueNormal, obliqueNormal, obliquePoint, Precision(2.),
+      vecgeom::test::ExitNormalValidity::kRequired, obliqueNormals, 1, vecgeom::kTolerance);
+  VECGEOM_ASSERT(obliqueReplay.failures.empty());
   vecgeom::LogicalVolume obliqueCutterLogical("oblique_cutter", &obliqueHalfSpace);
   auto *obliqueCutter = obliqueCutterLogical.Place();
   vecgeom::UnplacedBooleanVolume<vecgeom::kSubtraction> obliqueClipped(vecgeom::kSubtraction, host, obliqueCutter);
