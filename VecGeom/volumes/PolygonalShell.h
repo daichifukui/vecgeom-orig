@@ -391,6 +391,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
   Precision vz        = dir.z();
   Precision tmax      = kInfLength;
   int selectedSurface = -1;
+  Precision minOffset = 0.; // Reduce inward offsets; never publish an outside hit.
   const auto S        = fPolygon.fVertices.size();
   if (Abs(vz) > kTolerance) {
     tmax            = (CopySign(dz, vz) - pz) / vz;
@@ -398,11 +399,11 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
   }
   for (size_t i = 0; i < S; ++i) { // side/rectangle index
 
-    const Precision proj = -(fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y());
-    // normals pointing inwards
-    const Precision pdist = -(fPolygon.fA[i] * point.x() + fPolygon.fB[i] * point.y() + fPolygon.fD[i]);
-    if (pdist > kTolerance) return -kTolerance;
-    if (proj > kTolerance) {
+    // Stored planes point inward: negative offsets are outside, negative projections leave.
+    const Precision proj  = fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y();
+    const Precision pdist = fPolygon.fA[i] * point.x() + fPolygon.fB[i] * point.y() + fPolygon.fD[i];
+    minOffset             = Min(pdist, minOffset);
+    if (proj < -kTolerance) {
       const Precision dist = -pdist / proj;
       if (tmax > dist) {
         tmax            = dist;
@@ -410,6 +411,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
       }
     }
   }
+  if (minOffset < -kTolerance) return -kTolerance;
   if (hitSide) *hitSide = selectedSurface;
   // Accepted surface exits may be slightly negative from plane arithmetic; the
   // navigation convention is an immediate zero step, not a backwards step.
