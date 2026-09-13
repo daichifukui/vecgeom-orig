@@ -951,6 +951,58 @@ inline void AppendTessellatedExitNormalCases(std::vector<ManualEdgeCase> &cases,
   append("e_vertex", "vertex", vertices[4], {0, 1, 2});
 }
 
+/** @brief Append representative MultiUnion exits and global support-plane cases. */
+inline void AppendMultiUnionExitNormalCases(std::vector<ManualEdgeCase> &cases)
+{
+  static std::vector<std::string> names;
+  names.reserve(26);
+  // Cover every face, edge and vertex of the single-component forwarding path.
+  for (int x : {-1, 0, 1}) {
+    for (int y : {-1, 0, 1}) {
+      for (int z : {-1, 0, 1}) {
+        const int count = (x != 0) + (y != 0) + (z != 0);
+        if (!count) continue;
+        names.push_back("multiunion_single_box_" + std::to_string(x) + "_" + std::to_string(y) + "_" +
+                        std::to_string(z));
+        auto entry =
+            MakeExitNormalCase(names.back().c_str(), "multiunion_single_box",
+                               count == 1   ? "surface"
+                               : count == 2 ? "edge"
+                                            : "vertex",
+                               "component_box", Vec_t(0.), Vec_t(3. * x, 4. * y, 5. * z), ExitNormalValidity::kRequired,
+                               {}, "A single component preserves the selected incident supporting plane.");
+        if (x) entry.acceptable_exit_normals[entry.acceptable_exit_normal_count++] = Vec_t(x, 0., 0.);
+        if (y) entry.acceptable_exit_normals[entry.acceptable_exit_normal_count++] = Vec_t(0., y, 0.);
+        if (z) entry.acceptable_exit_normals[entry.acceptable_exit_normal_count++] = Vec_t(0., 0., z);
+        cases.push_back(entry);
+      }
+    }
+  }
+  const Vec_t positiveX(1., 0., 0.);
+  const Vec_t positiveY(0., 1., 0.);
+  const Vec_t positiveZ(0., 0., 1.);
+
+  cases.push_back(MakeExitNormalCase("multiunion_boxes_right_xmax_surface", "multiunion_boxes", "surface", "right_xmax",
+                                     Vec_t(4., 0., 0.), Vec_t(7., 0., 0.), ExitNormalValidity::kRequired, {positiveX},
+                                     "The rightmost component plane supports the complete union."));
+  cases.push_back(MakeExitNormalCase("multiunion_boxes_right_xmax_ymax_edge", "multiunion_boxes", "edge",
+                                     "right_xmax+right_ymax", Vec_t(4., 0., 0.), Vec_t(7., 3., 0.),
+                                     ExitNormalValidity::kRequired, {positiveX},
+                                     "The selected +x edge plane supports the complete union."));
+  cases.push_back(MakeExitNormalCase("multiunion_boxes_upper_vertex", "multiunion_boxes", "vertex",
+                                     "upper_xmax+upper_ymax+upper_zmax", Vec_t(0., 3.5, 0.), Vec_t(1.5, 5., 6.),
+                                     ExitNormalValidity::kRequired, {positiveY, positiveZ},
+                                     "A supporting incident plane is returned at the upper component vertex."));
+  cases.push_back(MakeExitNormalCase("multiunion_boxes_overlap_chain_surface", "multiunion_boxes", "surface",
+                                     "right_xmax_after_overlap", Vec_t(0.), Vec_t(7., 0., 0.),
+                                     ExitNormalValidity::kRequired, {positiveX},
+                                     "The final component hit survives traversal across an overlap chain."));
+  cases.push_back(MakeExitNormalCase("multiunion_boxes_left_ymax_nonsupporting", "multiunion_boxes", "surface",
+                                     "left_ymax", Vec_t(-4., 0., 0.), Vec_t(-4., 3., 0.),
+                                     ExitNormalValidity::kForbidden, {},
+                                     "The exposed component plane cuts through components extending to larger y."));
+}
+
 /**
  * @brief Return the full curated manual edge-case registry.
  */
@@ -2693,6 +2745,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
     AppendTessellatedExitNormalCases(result, tessellatedStrings);
     scaledBoxStrings.reserve(52); // Two stable strings per topological case.
     AppendScaledBoxExitNormalCases(result, scaledBoxStrings);
+    AppendMultiUnionExitNormalCases(result);
     const Vec_t localPoint = Vec_t(1., 1., 1.).Unit() * 5.;
     const Vec_t scaledPoint(2. * localPoint.x(), 0.5 * localPoint.y(), 1.5 * localPoint.z());
     const Vec_t scaledNormal = Vec_t(localPoint.x() / 2., localPoint.y() / 0.5, localPoint.z() / 1.5).Unit();

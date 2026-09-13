@@ -1,6 +1,7 @@
 //===-- kernel/MultiUnionImplementation.h ---------------------------*- C++ -*-===//
 //===--------------------------------------------------------------------------===//
 /// @file MultiUnionImplementation.h
+/// @brief Navigation kernels for an IndexedBVH-backed union of placed components.
 /// @author Mihaela Gheata (mihaela.gheata@cern.ch)
 
 #ifndef VECGEOM_VOLUMES_KERNEL_MULTIUNIONIMPLEMENTATION_H_
@@ -8,6 +9,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/MultiUnionStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 
@@ -272,14 +274,54 @@ struct MultiUnionImplementation {
         });
   }
 
+  /**
+   * @brief Publish a component plane only when it supports the complete union.
+   * @param munion Component data and padded union bounds.
+   * @param hitPoint Component exit point in union coordinates.
+   * @param component Index of the exiting component.
+   * @param componentHit Component supporting-plane result.
+   * @param componentNormal Component-local normal, when requested.
+   * @param[out] hitInfo Requested union exit information.
+   * @details The union AABB gives a constant-cost sufficient test; rejection is conservative.
+   */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &munion,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &munion,
+                                                                      Vector3D<Real_v> const &hitPoint,
+                                                                      size_t component,
+                                                                      SurfaceHitView<Real_v> const &componentHit,
+                                                                      Vector3D<Real_v> const &componentNormal,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    bool leftBehind = componentHit.fLeftBehind;
+    Vector3D<Real_v> normal;
+    if (leftBehind && (munion.fVolumes.size() > 1 || hitInfo->WantsNormal())) {
+      normal = munion.fVolumes[component]->GetTransformation()->InverseTransformDirection(componentNormal);
+    }
+    if (leftBehind && munion.fVolumes.size() > 1) {
+      // The component normal supports the complete union when its plane also
+      // supports the union AABB. Account for the per-axis AABB padding; a
+      // failed test is conservative.
+      Vector3D<Real_v> const support(normal.x() >= 0 ? munion.fMaxExtent.x() : munion.fMinExtent.x(),
+                                     normal.y() >= 0 ? munion.fMaxExtent.y() : munion.fMinExtent.y(),
+                                     normal.z() >= 0 ? munion.fMaxExtent.z() : munion.fMinExtent.z());
+      Real_v const padding = kAABBPadding * (Abs(normal.x()) + Abs(normal.y()) + Abs(normal.z()));
+      leftBehind           = normal.Dot(support - hitPoint) <= padding + kTolerance;
+    }
+    hitInfo->SetLeftBehind(leftBehind);
+    if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(normal);
+  }
+
+  /// Execute the existing traversal with hit recording compiled in or out.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &munion,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
   {
     constexpr Real_v eps = 10 * kTolerance;
     distance             = -1.;
+    if constexpr (RecordHitInfo) hitInfo->Clear();
     // Locate the component containing the point
     int comp;
     InsideComponent(munion, point, comp);
@@ -295,16 +337,66 @@ struct MultiUnionImplementation {
       size_t component = (size_t)comp;
       munion.fVolumes[component]->GetTransformation()->Transform(pnew, local);
       munion.fVolumes[component]->GetTransformation()->TransformDirection(direction, ldir);
-      dstep = munion.fVolumes[component]->DistanceToOut(local, ldir, stepMax);
+      Vector3D<Real_v> componentNormal;
+      SurfaceHitView<Real_v> componentHit;
+      if constexpr (RecordHitInfo) {
+        componentHit.fNormal = (munion.fVolumes.size() > 1 || hitInfo->WantsNormal()) ? &componentNormal : nullptr;
+        dstep                = munion.fVolumes[component]->DistanceToOut(local, ldir, stepMax, &componentHit);
+      } else {
+        dstep = munion.fVolumes[component]->DistanceToOut(local, ldir, stepMax);
+      }
       VECGEOM_ASSERT(dstep < kInfLength);
       distance += dstep + eps;
       // If no neighbours, exit
-      if (munion.fNeighbourOffsets[component] == munion.fNeighbourOffsets[component + 1]) return;
+      if (munion.fNeighbourOffsets[component] == munion.fNeighbourOffsets[component + 1]) {
+        if constexpr (RecordHitInfo)
+          SetExitHit(munion, pnew + dstep * direction, component, componentHit, componentNormal, hitInfo);
+        return;
+      }
       // Propagate to exit of current component
       pnew += (dstep + eps) * direction;
       // Try to relocate inside the cluster of neighbours
       MultiUnionImplementation::InsideCluster(munion, pnew, direction, comp);
+      if constexpr (RecordHitInfo) {
+        if (comp < 0) SetExitHit(munion, pnew - eps * direction, component, componentHit, componentNormal, hitInfo);
+      }
     }
+  }
+
+  // A component may itself be a MultiUnion. Keep a non-forced-inline boundary
+  // on the hit-aware path so speculative devirtualization can stop expanding it.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(UnplacedStruct_t const &munion,
+                                                           Vector3D<Real_v> const &point,
+                                                           Vector3D<Real_v> const &direction, Real_v const &stepMax,
+                                                           Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+  {
+    DistanceToOutImpl<Real_v, true>(munion, point, direction, stepMax, distance, hitInfo);
+  }
+
+  /**
+   * @brief Return the union exit distance and optional supporting-plane normal.
+   * @tparam Real_v Scalar floating-point type.
+   * @param munion Component data and navigation hierarchy.
+   * @param point Starting point in union coordinates.
+   * @param direction Unit ray direction.
+   * @param stepMax Distance bound forwarded with the existing component convention.
+   * @param[out] distance Exit distance, or the existing wrong-side sentinel.
+   * @param[out] hitInfo Optional output; false leaves caller normal storage untouched.
+   * @details A component plane is published only if it also supports the union.
+   * No hit recording or support test is performed when hitInfo is null.
+   */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &munion,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutWithHit(munion, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(munion, point, direction, stepMax, distance, nullptr);
   }
 
   template <typename Real_v>

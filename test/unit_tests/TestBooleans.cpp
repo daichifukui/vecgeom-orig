@@ -8,6 +8,7 @@
 #include "VecGeom/volumes/BooleanVolume.h"
 #include "VecGeom/volumes/Tube.h"
 #include "VecGeom/volumes/Box.h"
+#include "VecGeom/volumes/Orb.h"
 #include "VecGeom/volumes/Torus2.h"
 #include "VecGeom/volumes/SExtru.h"
 #include "VecGeom/volumes/Polycone.h"
@@ -313,6 +314,65 @@ void TestBooleanLeafScores()
   BooleanStruct simpleScore(kSubtraction, simplePlaced.get(), host.get());
   VECGEOM_ASSERT(simple.GetStruct().fIsSxtru && simpleScore.fLeftScore == 8);
 }
+void TestMultiUnionExitNormal()
+{
+  auto check = [](UnplacedMultiUnion const &solid, Vec3D_t const &point, Vec3D_t const &direction, bool expectedSupport,
+                  Vec3D_t const &expectedNormal) {
+    Vec3D_t normal(42.);
+    SurfaceHitView<Precision> hit{&normal}, flag;
+    hit.SetLeftBehind(true);
+    flag.SetLeftBehind(true);
+    const auto distance = solid.DistanceToOut(point, direction);
+    VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &hit)));
+    VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &flag)));
+    VECGEOM_ASSERT(hit.fLeftBehind == expectedSupport && flag.fLeftBehind == expectedSupport);
+    VECGEOM_ASSERT(ApproxEqual(normal, expectedSupport ? expectedNormal : Vec3D_t(42.)));
+  };
+
+  // A single component preserves its supporting plane, including rotation.
+  for (auto const &frame : {Transformation3D(), Transformation3D(3., -4., 1., 20., 30., 37.)}) {
+    UnplacedMultiUnion single;
+    single.AddNode(new UnplacedBox(3., 4., 5.), frame);
+    single.Close();
+    const auto direction = frame.InverseTransformDirection(Vec3D_t(1., 0., 0.));
+    check(single, frame.InverseTransform(Vec3D_t(0.)), direction, true, direction);
+    for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance})
+      check(single, frame.InverseTransform(Vec3D_t(3. + offset, 0., 0.)), direction, true, direction);
+    check(single, frame.InverseTransform(Vec3D_t(4., 0., 0.)), direction, false, Vec3D_t(0.));
+  }
+
+  // Disconnected components can lie ahead of the exited component's plane.
+  UnplacedMultiUnion disconnected;
+  disconnected.AddNode(new UnplacedBox(3., 4., 5.), Transformation3D());
+  disconnected.AddNode(new UnplacedBox(3., 4., 5.), Transformation3D(12., 0., 0.));
+  disconnected.Close();
+  check(disconnected, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(disconnected, Vec3D_t(12., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+  check(disconnected, Vec3D_t(0.), Vec3D_t(0., 1., 0.), true, Vec3D_t(0., 1., 0.));
+  check(disconnected, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+
+  for (Precision spacing : {Precision(4.), Precision(6.)}) {
+    UnplacedMultiUnion chain;
+    for (int i = 0; i < 4; ++i)
+      chain.AddNode(new UnplacedBox(3., 4., 5.), Transformation3D(spacing * i, 0., 0.));
+    chain.Close();
+    check(chain, Vec3D_t(0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+    check(chain, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+  }
+
+  UnplacedMultiUnion curved;
+  curved.AddNode(new UnplacedOrb(5.), Transformation3D());
+  curved.Close();
+  const Vec3D_t diagonal = Vec3D_t(1., 2., 3.).Unit();
+  check(curved, Vec3D_t(0.), diagonal, true, diagonal);
+  check(curved, 5. * diagonal, diagonal, true, diagonal);
+  UnplacedMultiUnion hollow;
+  hollow.AddNode(new GenericUnplacedTube(2., 5., 6., 0., kTwoPi), Transformation3D());
+  hollow.Close();
+  check(hollow, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+  check(hollow, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+}
+
 void TestMultiUnionInternalContact()
 {
   UnplacedBox box(1., 2., 2.);
@@ -466,6 +526,7 @@ int TestBooleans()
   TestRightNestedSubtractionEntry();
   TestBooleanLeafScores();
   TestMultiUnionInternalContact();
+  TestMultiUnionExitNormal();
   TestScaledBooleanUnlimitedStep();
   TestBooleanFactory();
   double L = 10.; // global scale

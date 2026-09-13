@@ -354,6 +354,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
        MakeMediumContractSampling(100000, 102, 80, 4., 25.), {}, false, false, kPlanarTolerance},
 
       // MultiUnion
+      {"multiunion_single_box", &MakeMultiUnionSingleBoxTestSolid, "MultiUnionImplementation",
+       MakeFastContractSampling(10000, 106, 84, 4., 25.), MakeMediumContractSampling(100000, 106, 84, 4., 25.), {},
+       false, false, kPlanarTolerance},
       {"multiunion_boxes", &MakeMultiUnionBoxesTestSolid, "MultiUnionImplementation",
        MakeFastContractSampling(10000, 71, 49, 4., 25.), MakeMediumContractSampling(100000, 71, 49, 4., 25.), {},
        false, false, kPlanarTolerance},
