@@ -7,6 +7,14 @@
 namespace vecgeom {
 namespace test {
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeMultiUnionSingleBoxTestSolid()
+{
+  auto *multi = new vecgeom::UnplacedMultiUnion();
+  multi->AddNode(new vecgeom::UnplacedBox(3., 4., 5.), vecgeom::Transformation3D());
+  multi->Close();
+  return MakeStandalonePlacedTestSolid("test-multiunion-single-box", multi);
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakeMultiUnionBoxesTestSolid()
 {
   auto *multi = new vecgeom::UnplacedMultiUnion();

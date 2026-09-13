@@ -418,6 +418,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   tessellated_indented_tetrahedron
 
   # MultiUnion
+  multiunion_single_box
   multiunion_boxes
 
   # ScaledShape
@@ -457,6 +458,8 @@ endif()
 
 set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   box
+  multiunion_single_box
+  multiunion_boxes
   scaled_box
   scaled_orb
   boolean_intersection_rotated_boxes
