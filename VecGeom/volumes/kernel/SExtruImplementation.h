@@ -7,6 +7,7 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/PolygonalShell.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 
 namespace vecgeom {
 
@@ -264,7 +265,28 @@ struct SExtruImplementation {
     return;
   }
 
-  /// @brief Compute distance from inside or surface to leave the SExtru.
+  /// @brief Publish the supporting normal selected by an exit-distance query.
+  /// @param polyshell Runtime SExtru shell data.
+  /// @param hitSurface Selected side index, followed by lower and upper cap indices.
+  /// @param hitInfo Requested exit information.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &polyshell, int hitSurface,
+                                                                      SurfaceHitView<Real_v> *hitInfo)
+  {
+    const int sideCount = static_cast<int>(polyshell.fPolygon.GetNVertices());
+    if (hitSurface == sideCount) {
+      hitInfo->SetLeftBehind(true);
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(0., 0., -1.));
+    } else if (hitSurface == sideCount + 1) {
+      hitInfo->SetLeftBehind(true);
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(0., 0., 1.));
+    } else if (hitSurface >= 0 && hitSurface < sideCount && polyshell.SideSupports(hitSurface)) {
+      hitInfo->SetLeftBehind(true);
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(polyshell.GetSideNormal<Real_v>(hitSurface));
+    }
+  }
+
+  /// @brief Compute distance from inside or surface to leave the SExtru and optionally select its surface.
   /// @details Concave wrong-side starts return `-1`. Side-shell exits are tried
   /// before z caps so reentrant side boundaries keep their local ownership.
   /// Tolerated z-cap starts moving outward return zero.
@@ -272,20 +294,21 @@ struct SExtruImplementation {
   /// @param p Local start point.
   /// @param dir Unit local direction.
   /// @param distance Set to exit distance, `kInfLength`, or `-1` for wrong-side starts.
+  /// @param[out] hitSurface Optional side/cap surface index selected by the distance query.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &polyshell,
-                                                                         Vector3D<Real_v> const &p,
-                                                                         Vector3D<Real_v> const &dir,
-                                                                         Real_v const & /* stepMax */, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithSurfaceIndex(
+      UnplacedStruct_t const &polyshell, Vector3D<Real_v> const &p, Vector3D<Real_v> const &dir,
+      Real_v const & /* stepMax */, Real_v &distance, int *hitSurface)
   {
+    if (hitSurface) *hitSurface = -1;
     if (polyshell.fPolygon.IsConvex()) {
-      distance = polyshell.DistanceToOutConvex(p, dir);
+      distance = polyshell.DistanceToOutConvex(p, dir, hitSurface);
       return;
     }
     distance = Real_v(-1.);
     if (IsOutsideConcave(polyshell, p)) return;
 
-    const auto dshell = polyshell.DistanceToOut(p, dir);
+    const auto dshell = polyshell.DistanceToOut(p, dir, hitSurface);
     if (dshell < Real_v(kInfLength)) {
       distance = dshell;
       return;
@@ -296,6 +319,7 @@ struct SExtruImplementation {
     const auto exitsUpperZ = (Abs(p.z() - polyshell.fUpperZ) <= kToleranceDist<Real_v>) && (dir.z() > Real_v(0.));
     if (exitsLowerZ || exitsUpperZ) {
       distance = Real_v(0.);
+      if (hitSurface) *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (exitsUpperZ ? 1 : 0);
       return;
     }
     if (Abs(dir.z()) <= kToleranceDist<Real_v>) {
@@ -304,7 +328,33 @@ struct SExtruImplementation {
     }
     const auto correctZ = (dir.z() > Real_v(0.)) ? Real_v(polyshell.fUpperZ) : Real_v(polyshell.fLowerZ);
     distance            = (correctZ - p.z()) / dir.z();
+    if (hitSurface) *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (dir.z() > Real_v(0.) ? 1 : 0);
     return;
+  }
+
+  /// @brief Compute distance from inside or surface to leave the SExtru.
+  /// @param polyshell Runtime SExtru shell data.
+  /// @param p Local start point.
+  /// @param dir Unit local direction.
+  /// @param stepMax Maximum distance to consider.
+  /// @param[out] distance Exit distance, `kInfLength`, or `-1` for wrong-side starts.
+  /// @param[out] hitInfo Optional supporting exit normal and validity.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &polyshell,
+                                                                         Vector3D<Real_v> const &p,
+                                                                         Vector3D<Real_v> const &dir,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (!hitInfo) {
+      DistanceToOutWithSurfaceIndex(polyshell, p, dir, stepMax, distance, nullptr);
+      return;
+    }
+
+    hitInfo->Clear();
+    int hitSurface = -1;
+    DistanceToOutWithSurfaceIndex(polyshell, p, dir, stepMax, distance, &hitSurface);
+    SetExitHit(polyshell, hitSurface, hitInfo);
   }
 
   /// @brief Compute safety from outside to the SExtru boundary.

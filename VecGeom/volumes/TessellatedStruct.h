@@ -407,16 +407,59 @@ template <typename T = Precision>
 struct TessellatedRuntimeStruct {
   constexpr static int N = 64;
 
+private:
+  /// @brief Conservatively test one facet plane against the mesh BVH.
+  /// @details Nodes whose AABB lies behind the plane are pruned. The bounded
+  /// traversal avoids quadratic construction cost; an unresolved query is
+  /// conservatively classified as non-supporting.
+  static bool SupportsSolidPlane(TessellatedStruct<3, T> const &tsl, Vector3D<T> const &anchor,
+                                 Vector3D<T> const &normal)
+  {
+    constexpr int kMaxNodeVisits = 2048;
+    unsigned int stack[FacetBVH_t::kTraversalStackSize];
+    int stackSize       = 1;
+    int nodesVisited    = 0;
+    int facetsRemaining = 4 * kMaxNodeVisits; // Also bound oversized leaves retained at maximum BVH depth.
+    stack[0]            = 0;
+    auto const *nodes   = tsl.fBVH->GetNodes();
+    auto const *primIds = tsl.fBVH->GetPrimId();
+
+    while (stackSize > 0) {
+      if (++nodesVisited > kMaxNodeVisits) return false;
+      auto const &node = nodes[stack[--stackSize]];
+      const T x        = static_cast<T>(node.bounds[normal.x() < 0 ? 0 : 1]);
+      const T y        = static_cast<T>(node.bounds[normal.y() < 0 ? 2 : 3]);
+      const T z        = static_cast<T>(node.bounds[normal.z() < 0 ? 4 : 5]);
+      if ((Vector3D<T>(x, y, z) - anchor).Dot(normal) <= kToleranceDist<T>) continue;
+
+      if (node.IsLeaf()) {
+        if (node.count > facetsRemaining) return false;
+        facetsRemaining -= node.count;
+        for (int i = 0; i < node.count; ++i) {
+          auto const &facet = *tsl.fFacets[primIds[node.first + i]];
+          for (int vertex = 0; vertex < 3; ++vertex)
+            if ((facet.fVertices[vertex] - anchor).Dot(normal) > kToleranceDist<T>) return false;
+        }
+      } else {
+        stack[stackSize++] = node.first;
+        stack[stackSize++] = node.first + 1;
+      }
+    }
+    return true;
+  }
+
+public:
   // pointers are used here for easier copy to GPU and allocation from existing buffers
   // TODO: treat compact memory layout
   VECCORE_ATT_HOST_DEVICE
-  TessellatedRuntimeStruct(size_t ntriangles, TriangularTile<double> *t, FacetBVH_t *b)
-      : fTestDir(1., 1., 1.), fNFacets(ntriangles), fFacets(t), fBVH(b)
+  TessellatedRuntimeStruct(size_t ntriangles, TriangularTile<double> *t, FacetBVH_t *b,
+                           unsigned char *facetSupports = nullptr)
+      : fTestDir(1., 1., 1.), fNFacets(ntriangles), fFacets(t), fFacetSupports(facetSupports), fBVH(b)
   {
   }
 
   VECCORE_ATT_HOST_DEVICE
-  TessellatedRuntimeStruct() : fFacets(nullptr), fBVH(nullptr) {}
+  TessellatedRuntimeStruct() : fFacets(nullptr), fFacetSupports(nullptr), fBVH(nullptr) {}
 
   Vector3D<Precision> fTestDir;
   Vector3D<Precision> fMinExtent;
@@ -431,14 +474,25 @@ struct TessellatedRuntimeStruct {
   size_t fNFacets{0}; // number of facets;
 
   // pointer data follows
-  TriangularTile<T> *fFacets; //
-  FacetBVH_t *fBVH;           // the BVH acceleration structure
+  TriangularTile<T> *fFacets;    //
+  unsigned char *fFacetSupports; ///< Per-facet supporting-plane classification.
+  FacetBVH_t *fBVH;              // the BVH acceleration structure
 
-  // fill from a TessellatedStruct
-  void InitFrom(TessellatedStruct<3, T> const &tsl)
+  /// @brief Return whether the outward plane of a facet supports the complete mesh.
+  /// @param facetIndex Index in the compact facet array.
+  /// @return False if support was not cached or could not be certified.
+  VECCORE_ATT_HOST_DEVICE
+  bool FacetSupports(size_t facetIndex) const { return fFacetSupports && fFacetSupports[facetIndex] != 0; }
+
+  /// @brief Fill compact navigation data from a tessellated builder.
+  /// @param tsl Closed builder supplying the facets and acceleration structure.
+  /// @param cacheFacetSupports Certify globally supporting planes with bounded
+  /// BVH traversal; unresolved planes are conservatively marked non-supporting.
+  void InitFrom(TessellatedStruct<3, T> const &tsl, bool cacheFacetSupports = false)
   {
-    fFacets  = new TriangularTile<double>[tsl.fFacets.size()];
-    fNFacets = tsl.fFacets.size();
+    fFacets        = new TriangularTile<double>[tsl.fFacets.size()];
+    fNFacets       = tsl.fFacets.size();
+    fFacetSupports = cacheFacetSupports ? new unsigned char[fNFacets] : nullptr;
 
     double minX = InfinityLength<double>();
     double maxX = -InfinityLength<double>();
@@ -490,6 +544,30 @@ struct TessellatedRuntimeStruct {
     fExtremePoints[3] = (*(tsl.fFacets[maxY_i])).fVertices[0];
     fExtremePoints[4] = (*(tsl.fFacets[minZ_i])).fVertices[0];
     fExtremePoints[5] = (*(tsl.fFacets[maxZ_i])).fVertices[0];
+
+    if (cacheFacetSupports) {
+      // Local fold tolerances can accumulate across the mesh: certify each
+      // plane globally, never infer support from approximate local convexity.
+      Vector3D<T> supportExtremePoints[6];
+      for (int i = 0; i < 6; ++i)
+        supportExtremePoints[i] = tsl.fVertices[0];
+      for (auto const &vertex : tsl.fVertices) {
+        if (vertex.x() < supportExtremePoints[0].x()) supportExtremePoints[0] = vertex;
+        if (vertex.x() > supportExtremePoints[1].x()) supportExtremePoints[1] = vertex;
+        if (vertex.y() < supportExtremePoints[2].y()) supportExtremePoints[2] = vertex;
+        if (vertex.y() > supportExtremePoints[3].y()) supportExtremePoints[3] = vertex;
+        if (vertex.z() < supportExtremePoints[4].z()) supportExtremePoints[4] = vertex;
+        if (vertex.z() > supportExtremePoints[5].z()) supportExtremePoints[5] = vertex;
+      }
+      for (size_t i = 0; i < fNFacets; ++i) {
+        auto const &facet = fFacets[i];
+        bool supports     = true;
+        for (int extreme = 0; supports && extreme < 6; ++extreme)
+          supports = (supportExtremePoints[extreme] - facet.fVertices[0]).Dot(facet.fNormal) <= kToleranceDist<T>;
+        if (supports) supports = SupportsSolidPlane(tsl, facet.fVertices[0], facet.fNormal);
+        fFacetSupports[i] = static_cast<unsigned char>(supports);
+      }
+    }
 
     // fill N random surface points --> can be used for quick upper limit
     // estimation for safety

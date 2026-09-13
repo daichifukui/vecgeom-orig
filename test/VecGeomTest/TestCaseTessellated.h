@@ -42,6 +42,30 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeTessellatedOrbTestSolid()
   return MakeStandalonePlacedTestSolid("test-tessellated-orb", tsl);
 }
 
+/// @brief Make a tetrahedron whose ABC face is indented to an interior vertex E.
+/// @details The three facets meeting E are non-supporting, while the three
+/// unchanged outer facets support the complete nonconvex solid.
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeTessellatedIndentedTetrahedronTestSolid()
+{
+  auto *tsl = new vecgeom::UnplacedTessellated();
+  const Vector3D<Precision> a(1., 1., 1.);
+  const Vector3D<Precision> b(-1., -1., 1.);
+  const Vector3D<Precision> c(-1., 1., -1.);
+  const Vector3D<Precision> d(1., -1., -1.);
+  const Vector3D<Precision> e(0., 0., 0.);
+
+  // Recessed facets point into the removed ABCE tetrahedron.
+  tsl->AddTriangularFacet(a, e, b);
+  tsl->AddTriangularFacet(b, e, c);
+  tsl->AddTriangularFacet(c, e, a);
+  // Unchanged faces retain the original tetrahedron's outward orientation.
+  tsl->AddTriangularFacet(a, b, d);
+  tsl->AddTriangularFacet(b, c, d);
+  tsl->AddTriangularFacet(c, a, d);
+  tsl->Close();
+  return MakeStandalonePlacedTestSolid("test-tessellated-indented-tetrahedron", tsl);
+}
+
 } // namespace test
 } // namespace vecgeom
 

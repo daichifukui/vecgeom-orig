@@ -165,9 +165,10 @@ private:
     return true;
   }
 
-  VECGEOM_FORCE_INLINE
-  static bool DistanceToInOutBatch(FacetBatch const &batch, Vector3D<HostReal_v> const &point,
-                                   Vector3D<HostReal_v> const &direction, T &dtoin, T &dtoout)
+  template <bool RecordFacet>
+  VECGEOM_FORCE_INLINE static bool DistanceToInOutBatch(FacetBatch const &batch, Vector3D<HostReal_v> const &point,
+                                                        Vector3D<HostReal_v> const &direction, T &dtoin, T &dtoout,
+                                                        int &exitFacet)
   {
     const HostReal_v projdir = NonZero(direction.Dot(batch.fNormals));
     // Ignore roundoff-sized projections: dividing a tolerated plane offset by
@@ -185,8 +186,17 @@ private:
     HostReal_v dtoout_v          = InfinityLength<HostReal_v>();
     vecCore__MaskedAssignFunc(dtoin_v, fromOutside, dist);
     vecCore__MaskedAssignFunc(dtoout_v, fromInside, dist);
-    dtoin  = Max(dtoin, vecCore::ReduceMax(dtoin_v));
-    dtoout = Min(dtoout, vecCore::ReduceMin(dtoout_v));
+    dtoin = Max(dtoin, vecCore::ReduceMax(dtoin_v));
+    if constexpr (RecordFacet) {
+      // Keep the packed reduction; extract a lane only for a winning batch.
+      const T batchDistance = dtoout_v.min();
+      if (batchDistance < dtoout) {
+        dtoout    = batchDistance;
+        exitFacet = batch.fIndices[(dtoout_v == HostReal_v(batchDistance)).firstOne()];
+      }
+    } else {
+      dtoout = Min(dtoout, vecCore::ReduceMin(dtoout_v));
+    }
     return true;
   }
 
@@ -458,6 +468,15 @@ public:
   VECGEOM_FORCE_INLINE
   Facet_t const &GetFacet(size_t i) const { return fFacets[i]; }
 
+  /// @brief Record whether a facet's outward plane supports the complete owner solid.
+  /// @details Extruded construction promotes the section-local convexity bit
+  /// after all sections are available; exit-normal queries then read it without
+  /// a second support array or runtime facet-index mapping.
+  /// @param i Section facet index.
+  /// @param supports Whole-owner supporting-plane classification.
+  VECCORE_ATT_HOST_DEVICE
+  void SetFacetSupportsSolid(size_t i, bool supports) { fFacets[i].fConvex = supports; }
+
   /// Getter for the contiguous facet buffer.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -615,11 +634,15 @@ public:
   /// @param [in]  point Point position
   /// @param [in]  direction Direction for the distance computation
   /// @param [in]  invdirz Inverse of direction on Z
+  /// @param[out] hitFacet Optional selected section facet; required when RecordFacet is true.
   /// @return Computed distance
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  T DistanceToOutRange(Vector3D<T> const &point, Vector3D<T> const &direction, T invdirz) const
+  template <bool RecordFacet = false>
+  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE T DistanceToOutRange(Vector3D<T> const &point,
+                                                                    Vector3D<T> const &direction, T invdirz,
+                                                                    int *hitFacet = nullptr) const
   {
+    int exitFacet = -1;
+    if constexpr (RecordFacet) *hitFacet = -1;
     // Compute distance to segment from point inside, returning also the crossed
     // facet.
     if (fSameZ) {
@@ -632,7 +655,10 @@ public:
       // Still need to check that the propagated point is in the section
       Vector3D<T> propagated(point + distance * direction);
       for (size_t i = 0; i < fFacets.size(); ++i) {
-        if (fFacets[i].Contains(propagated)) return distance;
+        if (fFacets[i].Contains(propagated)) {
+          if constexpr (RecordFacet) *hitFacet = static_cast<int>(i);
+          return distance;
+        }
       }
       return InfinityLength<T>();
     }
@@ -646,9 +672,13 @@ public:
       Vector3D<HostReal_v> pointv(point);
       Vector3D<HostReal_v> directionv(direction);
       for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-        if (!DistanceToInOutBatch(fFacetBatches[ibatch], pointv, directionv, dtoin, dtoout)) return InfinityLength<T>();
+        if (!DistanceToInOutBatch<RecordFacet>(fFacetBatches[ibatch], pointv, directionv, dtoin, dtoout, exitFacet))
+          return InfinityLength<T>();
       }
-      if (dtoout > dtoin - kTolerance && dtoout < dmax) return dtoout;
+      if (dtoout > dtoin - kTolerance && dtoout < dmax) {
+        if constexpr (RecordFacet) *hitFacet = exitFacet;
+        return dtoout;
+      }
       return InfinityLength<T>();
     }
 #endif
@@ -666,11 +696,17 @@ public:
       if (outside) {
         if (dist > dtoin) dtoin = dist;
       } else if (moving) {
-        if (dist < dtoout) dtoout = dist;
+        if (dist < dtoout) {
+          dtoout    = dist;
+          exitFacet = static_cast<int>(i);
+        }
       }
     }
 
-    if (dtoout > dtoin - kTolerance && dtoout < dmax) return dtoout;
+    if (dtoout > dtoin - kTolerance && dtoout < dmax) {
+      if constexpr (RecordFacet) *hitFacet = exitFacet;
+      return dtoout;
+    }
     return InfinityLength<T>();
   }
 

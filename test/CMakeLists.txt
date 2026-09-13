@@ -407,11 +407,14 @@ set(SHAPE_CONTRACT_SOLID_CASES
   sextru_concave
 
   # Extruded
+  extruded_simple_convex
+  extruded_simple_concave
   extruded_multilayer
   extruded_convex_multilayer
 
   # Tessellated
   tessellated_orb
+  tessellated_indented_tetrahedron
 
   # MultiUnion
   multiunion_boxes
@@ -470,6 +473,8 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   elliptical_tube
   extruded_convex_multilayer
   extruded_multilayer
+  extruded_simple_convex
+  extruded_simple_concave
   generic_polycone_irregular
   generic_polycone_narrow_sector
   generic_polycone_wide_sector
@@ -493,6 +498,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   polycone_nearly_repeated_z
   polycone_two_section_sharp_jump
   sextru_concave
+  sextru_circular
   polyhedron_phi_section
   polyhedron_narrow_sector
   sphere_angular_patch
@@ -500,6 +506,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   sphere_section
   sphere_solid_angular_patch
   tessellated_orb
+  tessellated_indented_tetrahedron
   tet
   torus2_simple
   torus2_general

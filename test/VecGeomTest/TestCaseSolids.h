@@ -331,6 +331,12 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
        false, false, kPlanarTolerance},
 
       // Extruded
+      {"extruded_simple_convex", &MakeExtrudedSimpleConvexTestSolid, "ExtrudedImplementation",
+       MakeFastContractSampling(10000, 100, 78, 4., 25.), MakeMediumContractSampling(100000, 100, 78, 4., 25.), {},
+       false, false, kPlanarTolerance},
+      {"extruded_simple_concave", &MakeExtrudedSimpleConcaveTestSolid, "ExtrudedImplementation",
+       MakeFastContractSampling(10000, 101, 79, 4., 25.), MakeMediumContractSampling(100000, 101, 79, 4., 25.), {},
+       false, false, kPlanarTolerance},
       {"extruded_multilayer", &MakeExtrudedMultiLayerTestSolid, "ExtrudedImplementation",
        MakeFastContractSampling(10000, 69, 47, 4., 25.), MakeMediumContractSampling(100000, 69, 47, 4., 25.), {},
        false, false, kPlanarTolerance},
@@ -342,6 +348,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"tessellated_orb", &MakeTessellatedOrbTestSolid, "TessellatedImplementation",
        MakeFastContractSampling(10000, 70, 48, 4., 25.), MakeMediumContractSampling(100000, 70, 48, 4., 25.), {},
        false, false, kPlanarTolerance},
+      {"tessellated_indented_tetrahedron", &MakeTessellatedIndentedTetrahedronTestSolid,
+       "TessellatedImplementation", MakeFastContractSampling(10000, 102, 80, 4., 25.),
+       MakeMediumContractSampling(100000, 102, 80, 4., 25.), {}, false, false, kPlanarTolerance},
 
       // MultiUnion
       {"multiunion_boxes", &MakeMultiUnionBoxesTestSolid, "MultiUnionImplementation",

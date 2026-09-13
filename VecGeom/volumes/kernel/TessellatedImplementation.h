@@ -10,6 +10,7 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/ABBoxImplementation.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TessellatedStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
@@ -390,13 +391,17 @@ struct TessellatedImplementation {
   /// @param stepMax Maximum distance to consider.
   /// @param[out] distance Nearest exit candidate, `stepMax` when no exit is
   /// found before a finite limit, or `kInfLength` for an unbounded miss.
-  template <typename Real_v, bool AllowSurfaceZero>
+  /// @param[out] hitFacet Selected facet index, or -1 if no candidate is accepted;
+  /// required only when RecordFacet is true.
+  template <typename Real_v, bool AllowSurfaceZero, bool RecordFacet = false>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutNoConv(UnplacedStruct_t const &tessellated,
                                                                                Vector3D<Real_v> const &point,
                                                                                Vector3D<Real_v> const &direction,
-                                                                               Real_v const &stepMax, Real_v &distance)
+                                                                               Real_v const &stepMax, Real_v &distance,
+                                                                               int *hitFacet = nullptr)
   {
     distance = InfinityLength<Real_v>();
+    if constexpr (RecordFacet) *hitFacet = -1;
 
     VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, direction, stepMax, [&](int primID, float &bvhStep, float) {
       const auto &facet = tessellated.fFacets[primID];
@@ -411,6 +416,7 @@ struct TessellatedImplementation {
         if (safety_sq < kToleranceDistSquared<Real_v>) {
           distance = Real_v(0.);
           bvhStep  = 0.f;
+          if constexpr (RecordFacet) *hitFacet = primID;
           return true;
         }
       }
@@ -421,6 +427,7 @@ struct TessellatedImplementation {
         // update stuff
         distance = Max(this_dist, Real_v(0.));
         bvhStep  = static_cast<float>(this_dist); // prune later boxes in BVH precision
+        if constexpr (RecordFacet) *hitFacet = primID;
       }
       return false;
     });
@@ -439,12 +446,26 @@ struct TessellatedImplementation {
   /// @param stepMax Maximum distance to consider.
   /// @param[out] distance Exit distance, `-1`, `stepMax` for finite-limit
   /// misses, or `kInfLength`.
+  /// @param[out] hitInfo Optional supporting exit normal; false validity leaves normal storage untouched.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tessellated,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) {
+      hitInfo->Clear();
+      int hitFacet;
+      DistanceToOutWithFacet(tessellated, point, direction, stepMax, distance, hitFacet);
+      if (hitFacet >= 0) {
+        const bool leftBehind = tessellated.FacetSupports(hitFacet);
+        hitInfo->SetLeftBehind(leftBehind);
+        if (leftBehind && hitInfo->WantsNormal())
+          hitInfo->SetNormal(Vector3D<Real_v>(tessellated.fFacets[hitFacet].fNormal));
+      }
+      return;
+    }
 #ifndef VECGEOM_NO_WRONGSIDE_CONV
     Inside_t inside;
     Inside<Real_v>(tessellated, point, inside);
@@ -458,6 +479,36 @@ struct TessellatedImplementation {
     }
 #endif
     DistanceToOutNoConv<Real_v, false>(tessellated, point, direction, stepMax, distance);
+  }
+
+  /// @brief Compute an exit distance and return the facet selected by the existing BVH minimization.
+  /// @param tessellated Compact mesh data and facet BVH.
+  /// @param point Local start point.
+  /// @param direction Unit local direction.
+  /// @param stepMax Maximum distance to consider.
+  /// @param[out] distance Exit distance with the ordinary wrong-side convention.
+  /// @param[out] hitFacet Winning facet, or -1 for an unaccepted crossing.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithFacet(UnplacedStruct_t const &tessellated,
+                                                                                  Vector3D<Real_v> const &point,
+                                                                                  Vector3D<Real_v> const &direction,
+                                                                                  Real_v const &stepMax,
+                                                                                  Real_v &distance, int &hitFacet)
+  {
+    hitFacet = -1;
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+    Inside_t inside;
+    Inside<Real_v>(tessellated, point, inside);
+    if (inside == kOutside) {
+      distance = Real_v(-1.);
+      return;
+    }
+    if (inside == kSurface) {
+      DistanceToOutNoConv<Real_v, true, true>(tessellated, point, direction, stepMax, distance, &hitFacet);
+      return;
+    }
+#endif
+    DistanceToOutNoConv<Real_v, false, true>(tessellated, point, direction, stepMax, distance, &hitFacet);
   }
 
   /// @brief Compute unsigned safety to enter without wrong-side classification.

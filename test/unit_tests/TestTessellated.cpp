@@ -441,11 +441,93 @@ bool TestTessellated()
   return true;
 }
 
+void TestShallowConcaveSupport()
+{
+  using Vec           = Vector3D<Precision>;
+  constexpr int sides = 64;
+  // Each shallow fold is below the local surface tolerance, while the opposite
+  // rim violates the full supporting plane by 200*kTolerance.
+  for (Precision scale : {Precision(.1), Precision(1.), Precision(1000.)}) {
+    for (Precision depth : {Precision(100 * kTolerance), Precision(1000 * kTolerance)}) {
+      UnplacedTessellated solid;
+      auto vertex = [=](int i, Precision z) {
+        Precision phi = (i % sides) * kTwoPi / sides;
+        return Vec(scale * Cos(phi), scale * Sin(phi), z);
+      };
+      for (int i = 0; i < sides; ++i) {
+        bool added = solid.AddTriangularFacet(Vec(0., 0., -depth), vertex(i, 0.), vertex(i + 1, 0.));
+        VECGEOM_ASSERT(added);
+        added = solid.AddTriangularFacet(Vec(0., 0., -scale), vertex(i + 1, -scale), vertex(i, -scale));
+        VECGEOM_ASSERT(added);
+        added = solid.AddQuadrilateralFacet(vertex(i, 0.), vertex(i, -scale), vertex(i + 1, -scale), vertex(i + 1, 0.));
+        VECGEOM_ASSERT(added);
+      }
+      solid.Close();
+      auto const &runtime = solid.GetStruct();
+      for (size_t f = 0; f < runtime.fNFacets; ++f) {
+        auto const &facet = runtime.fFacets[f];
+        if (runtime.FacetSupports(f)) {
+          for (size_t other = 0; other < runtime.fNFacets; ++other)
+            for (int v = 0; v < 3; ++v)
+              VECGEOM_ASSERT((runtime.fFacets[other].fVertices[v] - facet.fVertices[0]).Dot(facet.fNormal) <=
+                             kTolerance);
+        }
+        if (facet.fNormal.z() < .5) continue;
+        Vec hitPoint = (facet.fVertices[0] + facet.fVertices[1] + facet.fVertices[2]) / 3.;
+        VECGEOM_ASSERT(!runtime.FacetSupports(f));
+        for (bool surfaceStart : {false, true}) {
+          Vec normal(42.);
+          SurfaceHitView<Precision> hit{&normal};
+          Vec point          = surfaceStart ? hitPoint : hitPoint - Vec(0., 0., .1 * scale);
+          Precision distance = solid.DistanceToOut(point, Vec(0., 0., 1.), kInfLength, &hit);
+          VECGEOM_ASSERT(Abs(distance - (surfaceStart ? 0. : .1 * scale)) < kTolerance);
+          VECGEOM_ASSERT(!hit.fLeftBehind && normal == Vec(42.));
+        }
+      }
+    }
+  }
+}
+
+void TestBoundedSupportCertification()
+{
+  using Vec_t = Vector3D<Precision>;
+  TessellatedStruct<3, Precision> builder;
+  constexpr int grid = 66; // 8580 facets exceed the per-plane facet-test budget.
+  auto vertex        = [](int t, int p) {
+    const Precision theta = t * kPi / grid;
+    const Precision phi   = (p % grid) * kTwoPi / grid;
+    return Vec_t(10. * std::sin(theta) * std::cos(phi), 10. * std::sin(theta) * std::sin(phi), 10. * std::cos(theta));
+  };
+  for (int t = 0; t < grid; ++t)
+    for (int p = 0; p < grid; ++p) {
+      if (t == 0)
+        VECGEOM_ASSERT(builder.AddTriangularFacet(Vec_t(0., 0., 10.), vertex(t + 1, p), vertex(t + 1, p + 1)));
+      else if (t == grid - 1)
+        VECGEOM_ASSERT(builder.AddTriangularFacet(vertex(t, p), Vec_t(0., 0., -10.), vertex(t, p + 1)));
+      else
+        VECGEOM_ASSERT(
+            builder.AddQuadrilateralFacet(vertex(t, p), vertex(t + 1, p), vertex(t + 1, p + 1), vertex(t, p + 1)));
+    }
+  builder.Close();
+  // Coarsen the valid BVH to one leaf, preserving its bounds and complete
+  // primitive permutation. Such leaves are legal at the builder's depth limit.
+  auto &root = const_cast<FacetBVH_t::Node &>(builder.fBVH->GetNodes()[0]);
+  root.first = 0;
+  root.count = static_cast<int>(builder.fFacets.size());
+  TessellatedRuntimeStruct<Precision> runtime;
+  runtime.InitFrom(builder, true);
+  VECGEOM_ASSERT(runtime.fNFacets == 8580);
+  for (size_t i = 0; i < runtime.fNFacets; ++i)
+    VECGEOM_ASSERT(!runtime.FacetSupports(i)); // Unresolved is conservative, never a supporting-plane claim.
+}
+
 int main(int argc, char *argv[])
 {
   TestTessellated<vecgeom::SimpleTessellated>();
   TestShiftedSafetyToIn();
   TestSurfaceBandClassification();
+  TestShallowConcaveSupport();
+  TestBoundedSupportCertification();
   std::cout << "VecGeom Tessellated passed\n";
 
   return 0;
