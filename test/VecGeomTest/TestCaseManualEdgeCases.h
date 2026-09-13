@@ -549,6 +549,362 @@ inline void AppendSphereExitNormalCases(std::vector<ManualEdgeCase> &cases, std:
   }
 }
 
+/** @brief Append every boundary surface, edge, and vertex of an Extruded test solid. */
+inline void AppendExtrudedExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings,
+                                          bool convex, bool simple = false)
+{
+  constexpr int nvertices                   = 8;
+  constexpr int maxSections                 = 4;
+  const int nsections                       = simple ? 2 : maxSections;
+  const int nsegments                       = nsections - 1;
+  std::array<Vec_t, nvertices> polygon      = {Vec_t(-3., -3., 0.),   Vec_t(-3., 3., 0.),   Vec_t(3., 3., 0.),
+                                               Vec_t(3., -3., 0.),    Vec_t(1.5, -3.5, 0.), Vec_t(0.5, -3.6, 0.),
+                                               Vec_t(-0.5, -3.6, 0.), Vec_t(-1.5, -3.5, 0.)};
+  std::array<Vec_t, maxSections> origins    = {Vec_t(-2., 1., -4.), Vec_t(0., 0., 1.), Vec_t(0., 0., 1.5),
+                                               Vec_t(2., 2., 4.)};
+  std::array<Precision, maxSections> scales = {1.5, 0.5, 0.7, 0.9};
+  const Vec_t lowerNormal(0., 0., -1.);
+  const Vec_t upperNormal(0., 0., 1.);
+  const char *solidCaseName  = simple ? (convex ? "extruded_simple_convex" : "extruded_simple_concave")
+                                      : (convex ? "extruded_convex_multilayer" : "extruded_multilayer");
+  const std::string caseName = solidCaseName;
+  if (simple) {
+    origins[0] = Vec_t(0., 0., -4.);
+    origins[1] = Vec_t(0., 0., 4.);
+    scales[0]  = 1.;
+    scales[1]  = 1.;
+  }
+  if (!convex) {
+    polygon[4] = Vec_t(1.5, -3., 0.);
+    polygon[5] = Vec_t(1.5, 1.5, 0.);
+    polygon[6] = Vec_t(-1.5, 1.5, 0.);
+    polygon[7] = Vec_t(-1.5, -3., 0.);
+  }
+
+  auto vertex     = [&](int section, int index) { return origins[section] + scales[section] * polygon[index]; };
+  auto sideNormal = [&](int segment, int edge) {
+    const int next = (edge + 1) % nvertices;
+    const Vec_t v0 = vertex(segment, next);
+    const Vec_t v1 = vertex(segment, edge);
+    const Vec_t v2 = vertex(segment + 1, edge);
+    return Vec_t::Cross(v1 - v0, v2 - v0).Unit();
+  };
+  auto supports = [&](const Vec_t &point, const Vec_t &normal) {
+    for (int section = 0; section < nsections; ++section)
+      for (int index = 0; index < nvertices; ++index)
+        if ((vertex(section, index) - point).Dot(normal) > kTolerance) return false;
+    return true;
+  };
+  auto capCenter = [&](int section) {
+    if (!convex) return origins[section] + scales[section] * Vec_t(0., 2., 0.);
+    Vec_t center(0.);
+    for (int index = 0; index < nvertices; ++index)
+      center += vertex(section, index);
+    return center / Precision(nvertices);
+  };
+  auto sideCenter = [&](int segment, int edge) {
+    const int next = (edge + 1) % nvertices;
+    return Precision(0.25) *
+           (vertex(segment, edge) + vertex(segment, next) + vertex(segment + 1, edge) + vertex(segment + 1, next));
+  };
+  auto sideName = [](int segment, int edge) {
+    return "side_s" + std::to_string(segment) + "_e" + std::to_string(edge);
+  };
+  auto append = [&](const std::string &suffix, const char *topology, const std::string &incident, const Vec_t &hitPoint,
+                    const std::vector<Vec_t> &outwardNormals, const std::vector<Vec_t> &supportingNormals) {
+    VECGEOM_ASSERT(!outwardNormals.empty());
+    VECGEOM_ASSERT(supportingNormals.size() <= 3);
+    Vec_t outwardDirection(0.);
+    for (auto const &normal : outwardNormals)
+      outwardDirection += normal;
+    // Oblique cap/side normals can have a negative dot product with their
+    // unweighted sum. Project into the common outward halfspaces so the
+    // paired origin is strictly behind every incident face.
+    for (int iteration = 0; iteration < 32; ++iteration) {
+      for (auto const &normal : outwardNormals) {
+        const Precision projection = outwardDirection.Dot(normal);
+        if (projection < Precision(0.1)) outwardDirection += (Precision(0.1) - projection) * normal;
+      }
+    }
+    VECGEOM_ASSERT(outwardDirection.Mag2() > 0.);
+
+    strings.emplace_back(caseName + "_exit_normal_" + suffix);
+    strings.emplace_back(incident);
+    ManualEdgeCase manualCase;
+    manualCase.name               = strings[strings.size() - 2].c_str();
+    manualCase.solid_case_name    = solidCaseName;
+    manualCase.target_family_name = "exit_normal";
+    manualCase.topology           = ShapeSampleCategory::kInside;
+    manualCase.point              = hitPoint - Precision(0.05) * outwardDirection.Unit();
+    const Vec_t delta             = hitPoint - manualCase.point;
+    manualCase.direction          = delta.Unit();
+    manualCase.description        = "Curated Extruded exit-normal topology case.";
+    manualCase.hit_topology       = topology;
+    manualCase.incident_surfaces  = strings.back().c_str();
+    manualCase.expected_hit_point = hitPoint;
+    manualCase.expected_distance  = delta.Mag();
+    manualCase.exit_normal_validity =
+        supportingNormals.empty() ? ExitNormalValidity::kForbidden
+                                  : (supportingNormals.size() == outwardNormals.size() ? ExitNormalValidity::kRequired
+                                                                                       : ExitNormalValidity::kOptional);
+    for (auto const &normal : supportingNormals)
+      manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = normal;
+    cases.push_back(manualCase);
+  };
+  auto appendWithSupport = [&](const std::string &suffix, const char *topology, const std::string &incident,
+                               const Vec_t &hitPoint, const std::vector<Vec_t> &outwardNormals) {
+    std::vector<Vec_t> supportingNormals;
+    for (auto const &normal : outwardNormals)
+      if (supports(hitPoint, normal)) supportingNormals.push_back(normal);
+    append(suffix, topology, incident, hitPoint, outwardNormals, supportingNormals);
+  };
+
+  append("lower_cap_surface", "surface", "zmin", capCenter(0), {lowerNormal}, {lowerNormal});
+  append("upper_cap_surface", "surface", "zmax", capCenter(nsections - 1), {upperNormal}, {upperNormal});
+  for (int segment = 0; segment < nsegments; ++segment) {
+    for (int edge = 0; edge < nvertices; ++edge) {
+      const auto name   = sideName(segment, edge);
+      const auto normal = sideNormal(segment, edge);
+      appendWithSupport(name + "_surface", "surface", name, sideCenter(segment, edge), {normal});
+    }
+  }
+
+  for (int edge = 0; edge < nvertices; ++edge) {
+    const int next           = (edge + 1) % nvertices;
+    const auto lowerSideName = sideName(0, edge);
+    const auto upperSideName = sideName(nsegments - 1, edge);
+    appendWithSupport("lower_cap_e" + std::to_string(edge) + "_edge", "edge", "zmin+" + lowerSideName,
+                      Precision(0.5) * (vertex(0, edge) + vertex(0, next)), {lowerNormal, sideNormal(0, edge)});
+    appendWithSupport("upper_cap_e" + std::to_string(edge) + "_edge", "edge", "zmax+" + upperSideName,
+                      Precision(0.5) * (vertex(nsections - 1, edge) + vertex(nsections - 1, next)),
+                      {upperNormal, sideNormal(nsegments - 1, edge)});
+  }
+
+  for (int segment = 0; segment < nsegments; ++segment) {
+    for (int index = 0; index < nvertices; ++index) {
+      const int previous = (index + nvertices - 1) % nvertices;
+      const auto first   = sideName(segment, previous);
+      const auto second  = sideName(segment, index);
+      appendWithSupport("s" + std::to_string(segment) + "_v" + std::to_string(index) + "_longitudinal_edge", "edge",
+                        first + "+" + second,
+                        Precision(0.75) * vertex(segment, index) + Precision(0.25) * vertex(segment + 1, index),
+                        {sideNormal(segment, previous), sideNormal(segment, index)});
+    }
+  }
+
+  for (int section = 1; section < nsections - 1; ++section) {
+    for (int edge = 0; edge < nvertices; ++edge) {
+      const int next   = (edge + 1) % nvertices;
+      const auto lower = sideName(section - 1, edge);
+      const auto upper = sideName(section, edge);
+      appendWithSupport("section" + std::to_string(section) + "_e" + std::to_string(edge) + "_kink_edge", "edge",
+                        lower + "+" + upper, Precision(0.5) * (vertex(section, edge) + vertex(section, next)),
+                        {sideNormal(section - 1, edge), sideNormal(section, edge)});
+    }
+  }
+
+  for (int index = 0; index < nvertices; ++index) {
+    const int previous = (index + nvertices - 1) % nvertices;
+    appendWithSupport("lower_v" + std::to_string(index) + "_vertex", "vertex",
+                      "zmin+" + sideName(0, previous) + "+" + sideName(0, index), vertex(0, index),
+                      {lowerNormal, sideNormal(0, previous), sideNormal(0, index)});
+    appendWithSupport("upper_v" + std::to_string(index) + "_vertex", "vertex",
+                      "zmax+" + sideName(nsegments - 1, previous) + "+" + sideName(nsegments - 1, index),
+                      vertex(nsections - 1, index),
+                      {upperNormal, sideNormal(nsegments - 1, previous), sideNormal(nsegments - 1, index)});
+  }
+
+  for (int section = 1; section < nsections - 1; ++section) {
+    for (int index = 0; index < nvertices; ++index) {
+      const int previous               = (index + nvertices - 1) % nvertices;
+      const std::vector<Vec_t> normals = {sideNormal(section - 1, previous), sideNormal(section - 1, index),
+                                          sideNormal(section, previous), sideNormal(section, index)};
+      appendWithSupport("section" + std::to_string(section) + "_v" + std::to_string(index) + "_vertex", "vertex",
+                        sideName(section - 1, previous) + "+" + sideName(section - 1, index) + "+" +
+                            sideName(section, previous) + "+" + sideName(section, index),
+                        vertex(section, index), normals);
+    }
+  }
+}
+
+/** @brief Append every boundary surface, edge, and vertex of an SExtru test solid. */
+inline void AppendSExtruExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings,
+                                        bool circular)
+{
+  std::vector<Vec_t> polygon;
+  const char *solidCaseName = circular ? "sextru_circular" : "sextru_concave";
+  if (circular) {
+    constexpr int nvertices = 20;
+    polygon.reserve(nvertices);
+    for (int index = 0; index < nvertices; ++index) {
+      const Precision angle = index * (Precision(2.) * kPi) / nvertices;
+      polygon.emplace_back(4. * std::sin(angle), 4. * std::cos(angle), 0.);
+    }
+  } else {
+    polygon = {Vec_t(-4., -4., 0.), Vec_t(4., -4., 0.), Vec_t(4., -1., 0.),
+               Vec_t(1., -1., 0.),  Vec_t(1., 4., 0.),  Vec_t(-4., 4., 0.)};
+  }
+
+  const int nvertices        = static_cast<int>(polygon.size());
+  constexpr Precision lowerZ = -5.;
+  constexpr Precision upperZ = 10.;
+  const Vec_t lowerNormal(0., 0., -1.);
+  const Vec_t upperNormal(0., 0., 1.);
+  Precision signedArea = 0.;
+  for (int index = 0; index < nvertices; ++index) {
+    const Vec_t &first = polygon[index];
+    const Vec_t &next  = polygon[(index + 1) % nvertices];
+    signedArea += first.x() * next.y() - next.x() * first.y();
+  }
+  auto sideNormal = [&](int edge) {
+    const Vec_t delta = polygon[(edge + 1) % nvertices] - polygon[edge];
+    return (signedArea > 0. ? Vec_t(delta.y(), -delta.x(), 0.) : Vec_t(-delta.y(), delta.x(), 0.)).Unit();
+  };
+  auto vertex   = [&](int index, Precision z) { return Vec_t(polygon[index].x(), polygon[index].y(), z); };
+  auto supports = [&](const Vec_t &point, const Vec_t &normal) {
+    for (auto const &candidate : polygon)
+      if ((candidate - point).Dot(normal) > kTolerance) return false;
+    return true;
+  };
+  auto sideName = [](int edge) { return "side_e" + std::to_string(edge); };
+  auto append = [&](const std::string &suffix, const char *topology, const std::string &incident, const Vec_t &hitPoint,
+                    const std::vector<Vec_t> &outwardNormals) {
+    std::vector<Vec_t> supportingNormals;
+    for (auto const &normal : outwardNormals)
+      if (normal.z() != 0. || supports(hitPoint, normal)) supportingNormals.push_back(normal);
+
+    Vec_t outwardDirection(0.);
+    for (auto const &normal : outwardNormals)
+      outwardDirection += normal;
+    for (int iteration = 0; iteration < 32; ++iteration) {
+      for (auto const &normal : outwardNormals) {
+        const Precision projection = outwardDirection.Dot(normal);
+        if (projection < Precision(0.1)) outwardDirection += (Precision(0.1) - projection) * normal;
+      }
+    }
+
+    strings.emplace_back(std::string(solidCaseName) + "_exit_normal_" + suffix);
+    strings.emplace_back(incident);
+    ManualEdgeCase manualCase;
+    manualCase.name               = strings[strings.size() - 2].c_str();
+    manualCase.solid_case_name    = solidCaseName;
+    manualCase.target_family_name = "exit_normal";
+    manualCase.topology           = ShapeSampleCategory::kInside;
+    manualCase.point              = hitPoint - Precision(0.05) * outwardDirection.Unit();
+    const Vec_t delta             = hitPoint - manualCase.point;
+    manualCase.direction          = delta.Unit();
+    manualCase.description        = "Curated SExtru exit-normal topology case.";
+    manualCase.hit_topology       = topology;
+    manualCase.incident_surfaces  = strings.back().c_str();
+    manualCase.expected_hit_point = hitPoint;
+    manualCase.expected_distance  = delta.Mag();
+    manualCase.exit_normal_validity =
+        supportingNormals.empty() ? ExitNormalValidity::kForbidden
+                                  : (supportingNormals.size() == outwardNormals.size() ? ExitNormalValidity::kRequired
+                                                                                       : ExitNormalValidity::kOptional);
+    for (auto const &normal : supportingNormals)
+      manualCase.acceptable_exit_normals[manualCase.acceptable_exit_normal_count++] = normal;
+    cases.push_back(manualCase);
+  };
+
+  append("lower_cap_surface", "surface", "zmin", Vec_t(0., 0., lowerZ), {lowerNormal});
+  append("upper_cap_surface", "surface", "zmax", Vec_t(0., 0., upperZ), {upperNormal});
+  for (int edge = 0; edge < nvertices; ++edge) {
+    const int next     = (edge + 1) % nvertices;
+    const Vec_t middle = Precision(0.5) * (polygon[edge] + polygon[next]);
+    append(sideName(edge) + "_surface", "surface", sideName(edge), Vec_t(middle.x(), middle.y(), 2.5),
+           {sideNormal(edge)});
+    append("lower_cap_e" + std::to_string(edge) + "_edge", "edge", "zmin+" + sideName(edge),
+           Vec_t(middle.x(), middle.y(), lowerZ), {lowerNormal, sideNormal(edge)});
+    append("upper_cap_e" + std::to_string(edge) + "_edge", "edge", "zmax+" + sideName(edge),
+           Vec_t(middle.x(), middle.y(), upperZ), {upperNormal, sideNormal(edge)});
+  }
+  for (int index = 0; index < nvertices; ++index) {
+    const int previous              = (index + nvertices - 1) % nvertices;
+    const std::string incidentSides = sideName(previous) + "+" + sideName(index);
+    const std::vector<Vec_t> sideNormals{sideNormal(previous), sideNormal(index)};
+    append("v" + std::to_string(index) + "_vertical_edge", "edge", incidentSides, vertex(index, 2.5), sideNormals);
+    append("lower_v" + std::to_string(index) + "_vertex", "vertex", "zmin+" + incidentSides, vertex(index, lowerZ),
+           {lowerNormal, sideNormals[0], sideNormals[1]});
+    append("upper_v" + std::to_string(index) + "_vertex", "vertex", "zmax+" + incidentSides, vertex(index, upperZ),
+           {upperNormal, sideNormals[0], sideNormals[1]});
+  }
+}
+
+/// @brief Cover all faces, edges and vertices of the indented tessellated tetrahedron.
+inline void AppendTessellatedExitNormalCases(std::vector<ManualEdgeCase> &cases, std::vector<std::string> &strings)
+{
+  const std::array<Vec_t, 5> vertices            = {Vec_t(1., 1., 1.), Vec_t(-1., -1., 1.), Vec_t(-1., 1., -1.),
+                                                    Vec_t(1., -1., -1.), Vec_t(0., 0., 0.)};
+  const std::array<Vec_t, 6> normals             = {Vec_t(-1., 1., 0.).Unit(),   Vec_t(0., 1., 1.).Unit(),
+                                                    Vec_t(-1., 0., 1.).Unit(),   Vec_t(1., -1., 1.).Unit(),
+                                                    Vec_t(-1., -1., -1.).Unit(), Vec_t(1., 1., -1.).Unit()};
+  const std::array<std::array<int, 3>, 6> facets = {
+      std::array<int, 3>{0, 4, 1}, {1, 4, 2}, {2, 4, 0}, {0, 1, 3}, {1, 2, 3}, {2, 0, 3}};
+  const std::array<const char *, 6> names = {"aeb", "bec", "cea", "outer_ab", "outer_bc", "outer_ca"};
+  auto append = [&](std::string const &suffix, const char *topology, Vec_t hit, std::initializer_list<int> incident) {
+    Vec_t outward(0.);
+    std::vector<Vec_t> supports;
+    std::string surfaces;
+    for (int f : incident) {
+      outward += normals[f];
+      if (f >= 3) supports.push_back(normals[f]);
+      if (!surfaces.empty()) surfaces += "+";
+      surfaces += names[f];
+    }
+    // All incident half-spaces must see an outward ray, including reentrant edges.
+    for (int iteration = 0; iteration < 32; ++iteration)
+      for (int f : incident) {
+        Precision projection = outward.Dot(normals[f]);
+        if (projection < .1) outward += (.1 - projection) * normals[f];
+      }
+    outward = outward.Unit();
+    // The exit-normal checker also replays the propagated surface start.
+    strings.emplace_back("tessellated_indented_tetrahedron_exit_normal_" + suffix);
+    strings.emplace_back(surfaces);
+    ManualEdgeCase c;
+    c.name                 = strings[strings.size() - 2].c_str();
+    c.solid_case_name      = "tessellated_indented_tetrahedron";
+    c.target_family_name   = "exit_normal";
+    c.topology             = ShapeSampleCategory::kInside;
+    c.point                = hit - .05 * outward;
+    c.direction            = outward;
+    c.description          = "Tessellated supporting and non-supporting boundary topology.";
+    c.hit_topology         = topology;
+    c.incident_surfaces    = strings.back().c_str();
+    c.expected_hit_point   = hit;
+    c.expected_distance    = .05;
+    c.exit_normal_validity = supports.empty() ? ExitNormalValidity::kForbidden
+                                              : (supports.size() == incident.size() ? ExitNormalValidity::kRequired
+                                                                                    : ExitNormalValidity::kOptional);
+    for (auto const &n : supports)
+      c.acceptable_exit_normals[c.acceptable_exit_normal_count++] = n;
+    cases.push_back(c);
+  };
+  for (int f = 0; f < 6; ++f) {
+    auto const &v = facets[f];
+    append(names[f], "surface", (vertices[v[0]] + vertices[v[1]] + vertices[v[2]]) / 3., {f});
+  }
+  const std::array<std::array<int, 4>, 9> edges = {std::array<int, 4>{0, 1, 0, 3},
+                                                   {1, 2, 1, 4},
+                                                   {2, 0, 2, 5},
+                                                   {0, 4, 0, 2},
+                                                   {1, 4, 0, 1},
+                                                   {2, 4, 1, 2},
+                                                   {0, 3, 3, 5},
+                                                   {1, 3, 3, 4},
+                                                   {2, 3, 4, 5}};
+  for (size_t i = 0; i < edges.size(); ++i) {
+    auto const &e = edges[i];
+    append("edge_" + std::to_string(i), "edge", .5 * (vertices[e[0]] + vertices[e[1]]), {e[2], e[3]});
+  }
+  append("a_vertex", "vertex", vertices[0], {0, 2, 3, 5});
+  append("b_vertex", "vertex", vertices[1], {0, 1, 3, 4});
+  append("c_vertex", "vertex", vertices[2], {1, 2, 4, 5});
+  append("d_vertex", "vertex", vertices[3], {3, 4, 5});
+  append("e_vertex", "vertex", vertices[4], {0, 1, 2});
+}
+
 /**
  * @brief Return the full curated manual edge-case registry.
  */
@@ -1139,6 +1495,10 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Tolerated side-surface point moving outward must clamp the near-zero side hit to zero, not return a "
        "negative backward step."},
       // Extruded
+      {"extruded_simple_concave_shallow_outward_entry_rejection", "extruded_simple_concave", "surface",
+       ShapeSampleCategory::kSurface, Vec_t(-2.2735414240903964, 3., 3.0347859408612203),
+       Vec_t(0.43057180263161565, 6.5505855040084672e-10, -0.90255632665145114), false, Vec_t(0., 0., 0.), 0.,
+       "A shallow outward side crossing is an exit and must not also be accepted as a zero entry."},
       {"extruded_multilayer_concave_near_side_exit", "extruded_multilayer", "distance_to_out",
        ShapeSampleCategory::kInside, Vec_t(0.30976205338747437, 0.5807234924341953, -3.402379472372207),
        Vec_t(-0.45014257890416565, 0.77334640518889208, -0.44643812139973565), false, Vec_t(0., 0., 0.), 0.,
@@ -2223,6 +2583,10 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
   static std::vector<std::string> tetStrings;
   static std::vector<std::string> sphereStrings;
   static std::vector<std::string> genTrapStrings;
+  static std::vector<std::string> tessellatedStrings;
+  static std::vector<std::string> extrudedConvexStrings, extrudedConcaveStrings;
+  static std::vector<std::string> extrudedSimpleConvexStrings, extrudedSimpleConcaveStrings;
+  static std::vector<std::string> sextruCircularStrings, sextruConcaveStrings;
   static const std::vector<ManualEdgeCase> extendedCases = [] {
     std::vector<ManualEdgeCase> result = cases;
     result.reserve(2 * cases.size() + 68);
@@ -2266,6 +2630,20 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                                  {-3., -3., 3., 3., -2., -2., -1.8, 3.}, {-3., 3., 3., -3., -2., 0., 5., -3.}, 5.);
     AppendGenTrapExitNormalCases(result, genTrapStrings, "gentrap_mixed_planar_twisted", "gentrap_mixed_planar_twisted",
                                  {-3., -3., 3., 3., -3., -3., 3., 2.}, {-3., 3., 3., -3., -3., 3., 3., -2.}, 5.);
+    tessellatedStrings.reserve(80);
+    extrudedConvexStrings.reserve(256);
+    extrudedConcaveStrings.reserve(256);
+    extrudedSimpleConvexStrings.reserve(160);
+    extrudedSimpleConcaveStrings.reserve(160);
+    sextruCircularStrings.reserve(256); // 244 strings; keep stored c_str() pointers stable.
+    sextruConcaveStrings.reserve(160);
+    AppendExtrudedExitNormalCases(result, extrudedConvexStrings, true);
+    AppendExtrudedExitNormalCases(result, extrudedConcaveStrings, false);
+    AppendExtrudedExitNormalCases(result, extrudedSimpleConvexStrings, true, true);
+    AppendExtrudedExitNormalCases(result, extrudedSimpleConcaveStrings, false, true);
+    AppendSExtruExitNormalCases(result, sextruCircularStrings, true);
+    AppendSExtruExitNormalCases(result, sextruConcaveStrings, false);
+    AppendTessellatedExitNormalCases(result, tessellatedStrings);
     return result;
   }();
   return extendedCases;

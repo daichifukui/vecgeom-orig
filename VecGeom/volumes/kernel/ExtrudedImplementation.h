@@ -13,6 +13,7 @@
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/ABBoxImplementation.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 
 #include "TessellatedImplementation.h"
 #include "SExtruImplementation.h"
@@ -39,6 +40,16 @@ struct ExtrudedImplementation {
   using UnplacedVolume_t = UnplacedExtruded;
 
 private:
+  /// @brief Publish a section-facet normal using its construction-time support classification.
+  template <typename Real_v, typename Facet_t>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSectionFacetExitHit(Facet_t const &facet,
+                                                                                  SurfaceHitView<Real_v> *hitInfo)
+  {
+    bool const leftBehind = facet.fConvex;
+    hitInfo->SetLeftBehind(leftBehind);
+    if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(facet.fNormal));
+  }
+
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static int FindRaySection(UnplacedStruct_t const &extruded,
                                                                          Real_v const &pointZ, Real_v const &directionZ)
@@ -93,12 +104,10 @@ private:
     }
   }
 
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutSections(UnplacedStruct_t const &extruded,
-                                                                                 Vector3D<Real_v> const &point,
-                                                                                 Vector3D<Real_v> const &direction,
-                                                                                 Real_v const & /*stepMax*/,
-                                                                                 Real_v &distance)
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutSections(
+      UnplacedStruct_t const &extruded, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+      Real_v const & /*stepMax*/, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
     const int nseg = static_cast<int>(extruded.GetNSegments());
     distance       = -Real_v(1.);
@@ -111,6 +120,12 @@ private:
     if ((Abs(point.z() - Real_v(extruded.fZPlanes[nseg])) <= Real_v(kTolerance) && direction.z() >= Real_v(0.)) ||
         (Abs(point.z() - Real_v(extruded.fZPlanes[0])) <= Real_v(kTolerance) && direction.z() <= Real_v(0.))) {
       distance = Real_v(0.);
+      if constexpr (RecordHitInfo) {
+        // Tangential rays have no z sign; select the cap from the start point.
+        bool const upper = Abs(point.z() - Real_v(extruded.fZPlanes[nseg])) <= Real_v(kTolerance);
+        hitInfo->SetLeftBehind(true);
+        if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(0., 0., upper ? 1. : -1.));
+      }
       return;
     }
 
@@ -121,12 +136,24 @@ private:
     for (; zIndex >= 0 && zIndex < nseg; zIndex += step) {
       // Internal z planes connect adjacent sections; only side exits from the
       // current segment or the final global cap can leave the full extruded.
-      const Real_v sideDistance = extruded.fTslSections[zIndex]->DistanceToOutRange(point, direction, invdirz);
+      int hitFacet = -1;
+      Real_v sideDistance;
+      if constexpr (RecordHitInfo)
+        sideDistance =
+            extruded.fTslSections[zIndex]->template DistanceToOutRange<true>(point, direction, invdirz, &hitFacet);
+      else
+        sideDistance = extruded.fTslSections[zIndex]->DistanceToOutRange(point, direction, invdirz);
       if (sideDistance < InfinityLength<Real_v>()) {
         // The start is required to be inside or on surface (checked by the
         // public wrong-side guard when enabled). A tolerated spatial offset
         // can yield a larger backward ray parameter at shallow incidence.
         distance = Max(sideDistance, Real_v(0.));
+        if constexpr (RecordHitInfo) {
+          if (hitFacet >= 0) {
+            auto const &facet = extruded.fTslSections[zIndex]->GetFacet(hitFacet);
+            SetSectionFacetExitHit<Real_v>(facet, hitInfo);
+          }
+        }
         return;
       }
       if (direction.z() == Real_v(0.)) {
@@ -137,9 +164,48 @@ private:
       if (nextIndex < 0 || nextIndex >= nseg) {
         const Real_v endZ = step > 0 ? Real_v(extruded.fZPlanes[nseg]) : Real_v(extruded.fZPlanes[0]);
         distance          = Max((endZ - point.z()) / direction.z(), Real_v(0.));
+        if constexpr (RecordHitInfo) {
+          hitInfo->SetLeftBehind(true);
+          if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(0., 0., step > 0 ? 1. : -1.));
+        }
         return;
       }
     }
+  }
+
+  /// @brief Dispatch an exit query while compiling hit recording completely out of the ordinary path.
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &extruded,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
+  {
+    if constexpr (RecordHitInfo) hitInfo->Clear();
+
+    if (extruded.fIsSxtru) {
+      SExtruImplementation::DistanceToOut<Real_v>(extruded.fSxtruHelper, point, direction, stepMax, distance,
+                                                  RecordHitInfo ? hitInfo : nullptr);
+      return;
+    }
+
+    if (extruded.fUseTslSections) {
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+      Inside_t inside;
+      InsideSectionsWithRuntimeFallback<Real_v>(extruded, point, inside);
+      // Section helpers are accelerator kernels; public wrong-side conventions
+      // must be decided before asking them for geometry exits.
+      if (inside == kOutside) {
+        distance = Real_v(-1.);
+        return;
+      }
+#endif
+      DistanceToOutSections<Real_v, RecordHitInfo>(extruded, point, direction, stepMax, distance, hitInfo);
+      return;
+    }
+
+    TessellatedImplementation::DistanceToOut<Real_v>(extruded.fTslRuntimeHelper, point, direction, stepMax, distance,
+                                                     RecordHitInfo ? hitInfo : nullptr);
   }
 
   template <typename Real_v>
@@ -309,28 +375,18 @@ public:
   /// @param[out] distance Exit distance, `-1` for wrong-side starts in public
   /// helper paths, or the tessellated helper miss convention for finite
   /// `stepMax` limits.
+  /// @param[out] hitInfo Optional supporting exit normal; false validity leaves normal storage untouched.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &extruded,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
-    if (extruded.fIsSxtru)
-      SExtruImplementation::DistanceToOut<Real_v>(extruded.fSxtruHelper, point, direction, stepMax, distance);
-    else if (extruded.fUseTslSections) {
-#ifndef VECGEOM_NO_WRONGSIDE_CONV
-      Inside_t inside;
-      InsideSectionsWithRuntimeFallback<Real_v>(extruded, point, inside);
-      // Section helpers are accelerator kernels; public wrong-side conventions
-      // must be decided before asking them for geometry exits.
-      if (inside == kOutside) {
-        distance = Real_v(-1.);
-        return;
-      }
-#endif
-      DistanceToOutSections<Real_v>(extruded, point, direction, stepMax, distance);
-    } else
-      TessellatedImplementation::DistanceToOut<Real_v>(extruded.fTslRuntimeHelper, point, direction, stepMax, distance);
+    if (hitInfo)
+      DistanceToOutImpl<Real_v, true>(extruded, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(extruded, point, direction, stepMax, distance, nullptr);
   }
 
   /// @brief Compute safety from an outside point to enter the solid.

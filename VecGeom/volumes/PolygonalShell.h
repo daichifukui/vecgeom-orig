@@ -23,8 +23,32 @@ class PolygonalShell : AlignedBase {
 private:
   // the polygon (with friend access)
   PlanarPolygon fPolygon;
-  Precision fLowerZ; // lower z plane
-  Precision fUpperZ; // upper z plane
+  Precision fLowerZ;         // lower z plane
+  Precision fUpperZ;         // upper z plane
+  Vector<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
+
+  /// @brief Cache whether each side plane leaves the complete polygon behind.
+  VECCORE_ATT_HOST_DEVICE
+  void CacheSideSupport()
+  {
+    const size_t sideCount = fPolygon.GetNVertices();
+    fSideSupports.resize(sideCount, 1);
+    if (fPolygon.IsConvex()) return;
+
+    auto const &vertices = fPolygon.GetVertices();
+    for (size_t side = 0; side < sideCount; ++side) {
+      bool supports = true;
+      for (size_t vertex = 0; vertex < sideCount; ++vertex) {
+        const Precision distance =
+            -(fPolygon.fA[side] * vertices.x()[vertex] + fPolygon.fB[side] * vertices.y()[vertex] + fPolygon.fD[side]);
+        if (distance > kToleranceDist<Precision>) {
+          supports = false;
+          break;
+        }
+      }
+      fSideSupports[side] = static_cast<int>(supports);
+    }
+  }
 
   friend class SimpleExtruPolygon;
   friend struct SExtruImplementation;
@@ -38,6 +62,7 @@ public:
   PolygonalShell(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
       : fPolygon(nvertices, x, y), fLowerZ(lowerz), fUpperZ(upperz)
   {
+    CacheSideSupport();
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -46,6 +71,7 @@ public:
     fPolygon.Init(nvertices, x, y);
     fLowerZ = lowerz;
     fUpperZ = upperz;
+    CacheSideSupport();
   }
 
   // the area of the shell ( does not include the area of the planar polygon )
@@ -68,6 +94,21 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   Precision GetUpperZ() const { return fUpperZ; }
+
+  /// @brief Return whether a side's outward plane supports the complete polygon.
+  /// @param side Polygon edge and side-surface index.
+  /// @return True if all polygon vertices are behind its outward plane.
+  VECCORE_ATT_HOST_DEVICE
+  bool SideSupports(size_t side) const { return fSideSupports[side] != 0; }
+
+  /// @brief Return the cached outward unit normal of a side surface.
+  /// @param side Polygon edge and side-surface index.
+  /// @return Outward unit normal, with a zero z component.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE Vector3D<Real_v> GetSideNormal(size_t side) const
+  {
+    return Vector3D<Real_v>(-fPolygon.fA[side], -fPolygon.fB[side], Real_v(0.));
+  }
 
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE void Extent(Vector3D<Real_v> &aMin, Vector3D<Real_v> &aMax) const
@@ -154,8 +195,9 @@ public:
     for (size_t i = 0; i < S; ++i) { // side/rectangle index
       // approaching from right side?
       // under the assumption that surface normals points "inwards"
-      const Real_v proj      = fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y();
-      const bool sidecorrect = proj >= -kTolerance;
+      const Real_v proj = fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y();
+      // A negative inward projection is an exit, even at shallow incidence.
+      const bool sidecorrect = proj >= Real_v(0.);
       if (!sidecorrect) continue;
 
       // the distance to the plane (specialized for fNormalsZ == 0)
@@ -187,9 +229,10 @@ public:
   // -- DistanceToOut --
 
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOut(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const
+  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOut(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
+                                               int *hitSide = nullptr) const
   {
-    return fPolygon.IsConvex() ? DistanceToOutConvex(point, dir) : DistanceToOutConcave(point, dir);
+    return fPolygon.IsConvex() ? DistanceToOutConvex(point, dir, hitSide) : DistanceToOutConcave(point, dir, hitSide);
   }
 
   /// @brief Compute the first side-shell exit for a convex polygon.
@@ -198,10 +241,13 @@ public:
   /// Tolerated side-surface starts moving outward return zero.
   /// @param point Local start point.
   /// @param dir Unit local direction.
+  /// @param[out] hitSide Optional selected side-surface index.
   /// @return Side exit distance or `kInfLength` when no side is hit.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutConvex(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const
+  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutConvex(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
+                                                     int *hitSide = nullptr) const
   {
+    if (hitSide) *hitSide = -1;
     bool done = false;
     Real_v result(kInfLength);
     const auto S = fPolygon.fVertices.size();
@@ -222,6 +268,7 @@ public:
       if (!done && surfaceExit) {
         result = Real_v(0.);
         done   = true;
+        if (hitSide) *hitSide = static_cast<int>(i);
       }
       if (done) return result;
 
@@ -250,6 +297,7 @@ public:
         if (!done && intersects) {
           result = dist;
           done   = true;
+          if (hitSide) *hitSide = static_cast<int>(i);
         }
       }
       if (done) return result;
@@ -263,10 +311,13 @@ public:
   /// starts moving outward return zero.
   /// @param point Local start point.
   /// @param dir Unit local direction.
+  /// @param[out] hitSide Optional selected side-surface index.
   /// @return Side exit distance or `kInfLength` when no side is hit.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutConcave(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const
+  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutConcave(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
+                                                      int *hitSide = nullptr) const
   {
+    if (hitSide) *hitSide = -1;
     Real_v result(kInfLength);
     const auto S = fPolygon.fVertices.size();
 
@@ -283,7 +334,10 @@ public:
                                (point.z() <= fUpperZ + kToleranceDist<Real_v>) &&
                                (point.z() >= fLowerZ - kToleranceDist<Real_v>) &&
                                fPolygon.OnSegment<Real_v, Precision, bool>(i, point.x(), point.y());
-      if (surfaceExit) return Real_v(0.);
+      if (surfaceExit) {
+        if (hitSide) *hitSide = static_cast<int>(i);
+        return Real_v(0.);
+      }
 
       const bool sidecorrect = proj < -kTolerance;
       if (!sidecorrect) continue;
@@ -308,7 +362,11 @@ public:
             fPolygon.OnSegment<Real_v, Precision, bool>(i, xInters, yInters) && (dist >= -Real_v(kTolerance));
 
         // Accepted negative roots are tolerated surface starts, not backward exits.
-        if (intersects) result = Min(Max(dist, Real_v(0.)), result);
+        if (intersects) {
+          const Real_v candidate = Max(dist, Real_v(0.));
+          if (hitSide && candidate < result) *hitSide = static_cast<int>(i);
+          result = Min(candidate, result);
+        }
       }
     }
     return result;
@@ -321,17 +379,23 @@ public:
 // template specialization for Distance functions
 template <>
 VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vector3D<Precision> const &point,
-                                                                             Vector3D<Precision> const &dir) const
+                                                                             Vector3D<Precision> const &dir,
+                                                                             int *hitSide) const
 {
+  if (hitSide) *hitSide = -1;
   Precision dz         = 0.5 * (fUpperZ - fLowerZ);
   Precision pz         = point.z() - 0.5 * (fLowerZ + fUpperZ);
   const Precision safz = Abs(pz) - dz;
   if (safz > kTolerance) return -kTolerance;
 
-  Precision vz   = dir.z();
-  Precision tmax = kInfLength;
-  if (Abs(vz) > kTolerance) tmax = (CopySign(dz, vz) - pz) / vz;
-  const auto S = fPolygon.fVertices.size();
+  Precision vz        = dir.z();
+  Precision tmax      = kInfLength;
+  int selectedSurface = -1;
+  const auto S        = fPolygon.fVertices.size();
+  if (Abs(vz) > kTolerance) {
+    tmax            = (CopySign(dz, vz) - pz) / vz;
+    selectedSurface = static_cast<int>(S) + (vz > 0. ? 1 : 0);
+  }
   for (size_t i = 0; i < S; ++i) { // side/rectangle index
 
     const Precision proj = -(fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y());
@@ -340,9 +404,13 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
     if (pdist > kTolerance) return -kTolerance;
     if (proj > kTolerance) {
       const Precision dist = -pdist / proj;
-      if (tmax > dist) tmax = dist;
+      if (tmax > dist) {
+        tmax            = dist;
+        selectedSurface = static_cast<int>(i);
+      }
     }
   }
+  if (hitSide) *hitSide = selectedSurface;
   // Accepted surface exits may be slightly negative from plane arithmetic; the
   // navigation convention is an immediate zero step, not a backwards step.
   return Max(tmax, Precision(0.));

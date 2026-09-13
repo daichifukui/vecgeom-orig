@@ -298,6 +298,22 @@ void TestMultiSectionExtrusion()
   VECGEOM_ASSERT(!solid.IsConvex());
   VECGEOM_ASSERT(solid.GetNSections() == 3);
   VECGEOM_ASSERT(solid.GetStruct().GetNSegments() == 2);
+
+  // A tangential direction has no z sign: the starting cap owns the exit normal.
+  for (Precision capSign : {Precision(-1.), Precision(1.)}) {
+    for (Precision dz : {Precision(-0.), Precision(0.), capSign * vecgeom::kTolerance}) {
+      const Vec_t point(0., 0., capSign * 4.);
+      const Vec_t direction = Vec_t(1., 0., dz).Normalized();
+      Vec_t normal(42.);
+      vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+      const Precision distance = solid.DistanceToOut(point, direction, kInfLength, &hit);
+      VECGEOM_ASSERT(ApproxEqual(distance, Precision(0.)));
+      VECGEOM_ASSERT(distance == solid.DistanceToOut(point, direction));
+      VECGEOM_ASSERT(distance == solid.DistanceToOut(point, direction, kInfLength, &flag));
+      VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+      VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., 0., capSign)));
+    }
+  }
   VECGEOM_ASSERT(ApproxEqual(solid.Capacity(), Precision(224.) / Precision(3.)));
   const Precision expectedArea =
       Precision(56.) + Precision(12.) * (std::sqrt(Precision(17.)) + std::sqrt(Precision(5.)));

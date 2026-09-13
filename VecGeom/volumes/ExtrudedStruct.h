@@ -50,6 +50,31 @@ class ExtrudedStruct {
     FacetInd(size_t i1, size_t i2, size_t i3) : ind1(i1), ind2(i2), ind3(i3) {}
   };
 
+  /// @brief Reuse whole-mesh support flags in the section accelerator.
+  void CacheExitFacetSupport(size_t firstLateralFacet)
+  {
+    auto &runtime = fTslRuntimeHelper;
+    // Global caps always support the solid, independently of the bounded mesh
+    // certification. Lateral planes reuse that cache, avoiding a vertex scan
+    // for each side when an extrusion has many sections.
+    const size_t lateralEnd = firstLateralFacet + 2 * GetNSegments() * GetNVertices();
+    for (size_t facetIndex = 0; facetIndex < firstLateralFacet; ++facetIndex)
+      runtime.fFacetSupports[facetIndex] = 1;
+    for (size_t facetIndex = lateralEnd; facetIndex < runtime.fNFacets; ++facetIndex)
+      runtime.fFacetSupports[facetIndex] = 1;
+
+    // The section accelerator already keeps one convexity byte per quad. No
+    // section query consumes its construction-local value, so promote it to
+    // the global support result used by the public exit-normal contract.
+    for (size_t section = 0; section < fTslSections.size(); ++section) {
+      auto *sectionHelper = fTslSections[section];
+      for (size_t facet = 0; facet < sectionHelper->GetNfacets(); ++facet) {
+        const size_t triangle = firstLateralFacet + 2 * (section * sectionHelper->GetNfacets() + facet);
+        sectionHelper->SetFacetSupportsSolid(facet, runtime.FacetSupports(triangle));
+      }
+    }
+  }
+
   template <typename Facets_t>
   void TriangulatePolygon(Facets_t &facets) const
   {
@@ -139,10 +164,10 @@ public:
   VECCORE_ATT_HOST_DEVICE
   ExtrudedStruct(size_t ntriangles, TriangularTile<double> *triangles, FacetBVH_t *bvh, Precision *zplanes,
                  XtruSection *sections, size_t nsections, TessellatedSection<Precision> **tslSections,
-                 size_t ntslSections, bool useTslSections)
-      : fIsSxtru(false), fInitialized(true), fZPlanes(zplanes), fTslRuntimeHelper(ntriangles, triangles, bvh),
-        fUseTslSections(useTslSections), fTslSections(tslSections, static_cast<int>(ntslSections)),
-        fSections(sections, static_cast<int>(nsections))
+                 size_t ntslSections, bool useTslSections, unsigned char *facetSupports)
+      : fIsSxtru(false), fInitialized(true), fZPlanes(zplanes),
+        fTslRuntimeHelper(ntriangles, triangles, bvh, facetSupports), fUseTslSections(useTslSections),
+        fTslSections(tslSections, static_cast<int>(ntslSections)), fSections(sections, static_cast<int>(nsections))
   {
   }
 
@@ -262,6 +287,7 @@ public:
       size_t i3 = facets[i].ind3;
       tsl_builder_struct.AddTriangularFacet(VertexToSection(i1, 0), VertexToSection(i2, 0), VertexToSection(i3, 0));
     }
+    const size_t firstLateralFacet = tsl_builder_struct.fFacets.size();
     // Sections
     for (size_t isect = 0; isect < nsections - 1; ++isect) {
       for (size_t i = 0; i < (size_t)nvertices; ++i) {
@@ -285,7 +311,11 @@ public:
     // Now close the tessellated structure
     tsl_builder_struct.Close();
     fTslHelper.FillFrom(tsl_builder_struct);
-    fTslRuntimeHelper.InitFrom(tsl_builder_struct);
+    fTslRuntimeHelper.InitFrom(tsl_builder_struct, !fIsSxtru);
+    // General Extruded navigation stores its conservative support classification in
+    // the Tessellated per-triangle array. Simple extrusions already cache the
+    // same information by side in PolygonalShell.
+    if (!fIsSxtru) CacheExitFacetSupport(firstLateralFacet);
 #ifndef VECCORE_CUDA
     if (getenv("NOTSLSECTIONS")) {
       // convenience mode to compare tsl sections against pure tessellated

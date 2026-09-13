@@ -119,7 +119,7 @@ void UnplacedTessellated::Close()
   ComputeBBox();
   fTessellated.Close();
   // we can now fill the runtime tessellated struct from fTessellated
-  fTessellatedRuntime.InitFrom(fTessellated);
+  fTessellatedRuntime.InitFrom(fTessellated, true);
 }
 
 #ifndef VECCORE_CUDA
@@ -229,8 +229,12 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::
   vecgeom::CopyToGpu((char *)this->GetStruct().fFacets, (char *)gpu_facets_ptr,
                      sizeof(TriangularTile<double>) * nfacets);
 
-  // construct the instance on the GPU using these 2 pointer data
-  auto final_gpu_ptr = CopyToGpuImpl<UnplacedTessellated>(in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr);
+  auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
+  vecgeom::CopyToGpu(this->GetStruct().fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
+
+  // construct the instance on the GPU using the pre-copied pointer data
+  auto final_gpu_ptr =
+      CopyToGpuImpl<UnplacedTessellated>(in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr, gpu_supports_ptr);
 
   // (c) finally copy the non-pointer data of TessellatedRuntimestruct (do not want to initialize on GPU)
   const auto *this_bytes              = reinterpret_cast<const char *>(this);
@@ -257,8 +261,8 @@ namespace cxx {
 
 template size_t DevicePtr<cuda::UnplacedTessellated>::SizeOf();
 template void DevicePtr<cuda::UnplacedTessellated>::Construct() const;
-template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<double> *,
-                                                              IndexedBVH<float> *) const;
+template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *,
+                                                              unsigned char *) const;
 
 template void ConstructManyOnGpu<vecgeom::cuda::SpecializedVolImplHelper<vecgeom::cuda::TessellatedImplementation>>(
     unsigned long, vecgeom::cxx::DevicePtr<vecgeom::cuda::VPlacedVolume> const *,

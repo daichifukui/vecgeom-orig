@@ -535,6 +535,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
   auto gpu_facets_ptr = AllocateOnGpu<cuda::TriangularTile<double>>(sizeof(TriangularTile<double>) * nfacets);
   vecgeom::CopyToGpu((char *)runtime.fFacets, (char *)gpu_facets_ptr, sizeof(TriangularTile<double>) * nfacets);
 
+  auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
+  vecgeom::CopyToGpu(runtime.fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
+
   const bool use_tsl_sections                                = GetStruct().fUseTslSections;
   const size_t nsections                                     = use_tsl_sections ? GetStruct().fSections.size() : 0;
   const size_t ntsl_sections                                 = use_tsl_sections ? GetStruct().fTslSections.size() : 0;
@@ -597,9 +600,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
                        sizeof(cuda::TessellatedSection<Precision> *) * ntsl_sections);
   }
 
-  auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtruded>(in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr,
-                                                       fGlobalConvexity, gpu_zplanes_ptr, gpu_sections_ptr, nsections,
-                                                       gpu_tsl_section_ptrs, ntsl_sections, use_tsl_sections);
+  auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtruded>(
+      in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr, fGlobalConvexity, gpu_zplanes_ptr, gpu_sections_ptr, nsections,
+      gpu_tsl_section_ptrs, ntsl_sections, use_tsl_sections, gpu_supports_ptr);
 
   const auto *this_bytes                  = reinterpret_cast<const char *>(this);
   const auto *runtime_bytes               = reinterpret_cast<const char *>(&runtime);
@@ -628,7 +631,8 @@ template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTil
                                                            bool) const;
 template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *, bool,
                                                            Precision *, cuda::XtruSection *, size_t,
-                                                           cuda::TessellatedSection<Precision> **, size_t, bool) const;
+                                                           cuda::TessellatedSection<Precision> **, size_t, bool,
+                                                           unsigned char *) const;
 template void DevicePtr<cuda::UnplacedExtruded>::Construct(int, Precision *, Precision *, Precision, Precision,
                                                            bool) const;
 
