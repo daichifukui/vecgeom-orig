@@ -38,6 +38,14 @@ namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
+VECCORE_ATT_HOST_DEVICE
+void BooleanStruct::UpdatePlacementFlags()
+{
+  // IsIdentity uses tolerances; tiny nonzero transforms must retain full arithmetic.
+  fIdentityMask = (*fLeftVolume->GetTransformation() == Transformation3D() ? 1 : 0) |
+                  (*fRightVolume->GetTransformation() == Transformation3D() ? 2 : 0);
+}
+
 #ifndef VECCORE_CUDA
 namespace {
 // Baseline Inside scores indexed by ESolidType. Keep already-bounded and
@@ -53,6 +61,7 @@ constexpr auto kInsideScores = [] {
 
 void BooleanStruct::UpdateScores()
 {
+  UpdatePlacementFlags();
   // Coarse Inside effort in box units, not facet count or distance-query cost.
   // Convex extrusion classification scans planes; concave classification also
   // evaluates edge safety and polygon containment. Neither starts with an XY bound.
@@ -836,7 +845,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kUnion>::CopyToGpu(
   DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
   return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore,
-                                                      fBoolean.fRightScore);
+                                                      fBoolean.fRightScore, fBoolean.fIdentityMask);
 }
 template <>
 DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kUnion>::CopyToGpu() const
@@ -858,8 +867,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kIntersection>::CopyToGpu
   DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
   DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
-  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr,
-                                                             fBoolean.fLeftScore, fBoolean.fRightScore);
+  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(
+      in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
 }
 
 template <>
@@ -882,8 +891,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kSubtraction>::CopyToGpu(
   DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
   DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
-  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr,
-                                                            fBoolean.fLeftScore, fBoolean.fRightScore);
+  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(
+      in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
 }
 
 template <>
@@ -901,23 +910,17 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kSubtraction>::CopyToGpu(
 namespace cxx {
 
 template size_t DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::Construct(BooleanOperation op,
-                                                                        DevicePtr<cuda::VPlacedVolume> left,
-                                                                        DevicePtr<cuda::VPlacedVolume> right,
-                                                                        std::uint16_t leftScore,
-                                                                        std::uint16_t rightScore) const;
+template void DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::Construct(
+    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
+    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
 template size_t DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::Construct(BooleanOperation op,
-                                                                               DevicePtr<cuda::VPlacedVolume> left,
-                                                                               DevicePtr<cuda::VPlacedVolume> right,
-                                                                               std::uint16_t leftScore,
-                                                                               std::uint16_t rightScore) const;
+template void DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::Construct(
+    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
+    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
 template size_t DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::Construct(BooleanOperation op,
-                                                                              DevicePtr<cuda::VPlacedVolume> left,
-                                                                              DevicePtr<cuda::VPlacedVolume> right,
-                                                                              std::uint16_t leftScore,
-                                                                              std::uint16_t rightScore) const;
+template void DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::Construct(
+    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
+    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
 
 } // namespace cxx
 

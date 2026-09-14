@@ -204,8 +204,10 @@ struct BooleanImplementation<kIntersection> {
     Vector3D<Real_v> leftNormal, rightNormal;
     SurfaceHitView<Real_v> leftHit{hitInfo->WantsNormal() ? &leftNormal : nullptr};
     SurfaceHitView<Real_v> rightHit{hitInfo->WantsNormal() ? &rightNormal : nullptr};
-    const Real_v leftDistance  = unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax, &leftHit);
-    const Real_v rightDistance = unplaced.fRightVolume->PlacedDistanceToOut(point, direction, stepMax, &rightHit);
+    const Real_v leftDistance  = BooleanHelper::DistanceToOutWithHit(unplaced.fLeftVolume, point, direction, stepMax,
+                                                                     unplaced.fIdentityMask & 1, &leftHit);
+    const Real_v rightDistance = BooleanHelper::DistanceToOutWithHit(unplaced.fRightVolume, point, direction, stepMax,
+                                                                     unplaced.fIdentityMask & 2, &rightHit);
     distance                   = Min(leftDistance, rightDistance);
 
     // An intersection is a subset of either operand. At a tied exit, either

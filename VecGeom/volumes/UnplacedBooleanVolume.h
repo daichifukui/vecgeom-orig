@@ -69,7 +69,7 @@ public:
   UnplacedBooleanVolume(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right
 #ifdef VECCORE_CUDA
                         ,
-                        std::uint16_t leftScore = 1, std::uint16_t rightScore = 1
+                        std::uint16_t leftScore = 1, std::uint16_t rightScore = 1, std::uint8_t identityMask = 0
 #endif
                         )
       : fBoolean(op, left, right)
@@ -81,10 +81,11 @@ public:
       throw std::runtime_error("Trying to make boolean out of assembly which is not supported\n");
     }
 #else
-    // Copy host costs without inspecting device children during construction.
-    // Direct device construction defaults to unscreened classification.
-    fBoolean.fLeftScore  = leftScore;
-    fBoolean.fRightScore = rightScore;
+    // Copy host metadata without inspecting device children during construction.
+    // Direct device construction defaults to unscreened, fully transformed queries.
+    fBoolean.fLeftScore    = leftScore;
+    fBoolean.fRightScore   = rightScore;
+    fBoolean.fIdentityMask = identityMask;
     VUnplacedVolume::ComputeBBox();
 #endif
   }
@@ -218,8 +219,16 @@ private:
 #endif
                                            VPlacedVolume *const placement = NULL) const override;
 
-  void SetLeft(VPlacedVolume const *pvol) { fBoolean.fLeftVolume = pvol; }
-  void SetRight(VPlacedVolume const *pvol) { fBoolean.fRightVolume = pvol; }
+  void SetLeft(VPlacedVolume const *pvol)
+  {
+    fBoolean.fLeftVolume = pvol;
+    fBoolean.UpdatePlacementFlags();
+  }
+  void SetRight(VPlacedVolume const *pvol)
+  {
+    fBoolean.fRightVolume = pvol;
+    fBoolean.UpdatePlacementFlags();
+  }
 
   friend class vecgeom::GeoManager;
 }; // End class

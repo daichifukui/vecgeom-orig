@@ -162,22 +162,17 @@ struct BoxImplementation {
     const Real_v pointDistance = (point.Abs() - HalfSize<Real_v>(box)).Max();
     if (pointDistance > Real_v(kTolerance)) return;
 
-    // Compute reciprocal direction, with fallback for zero
-    const Vector3D<Real_v> invDir(Real_v(1.0) / NonZero(direction[0]), Real_v(1.0) / NonZero(direction[1]),
-                                  Real_v(1.0) / NonZero(direction[2]));
-    // Sign of each direction component
-    const Vector3D<Real_v> signDir(Sign(direction[0]), Sign(direction[1]), Sign(direction[2]));
+    // Compute one complete slab expression at a time, keeping the reciprocal form.
+    const Vector3D<Real_v> slabDistance(
+        (Sign(direction[0]) * box.fDimensions[0] - point[0]) * (Real_v(1.) / NonZero(direction[0])),
+        (Sign(direction[1]) * box.fDimensions[1] - point[1]) * (Real_v(1.) / NonZero(direction[1])),
+        (Sign(direction[2]) * box.fDimensions[2] - point[2]) * (Real_v(1.) / NonZero(direction[2])));
 
-    // Compute distance to the exit surface along each axis
-    const Vector3D<Real_v> tempOut = signDir * box.fDimensions - point;
-
-    // Skip near-parallel directions (avoid div by small invDir)
+    // Skip near-parallel directions, whose exit distances are numerically unreliable.
     auto skip = direction.Abs() * box.fDimensions < Vector3D<Real_v>(kTolerance);
-    // auto skip = invDir.Abs() > InvdirNearParallel(box.fDimensions);
 
     // Compute final distance using min of unskipped axes
-    const Vector3D<Real_v> slabDistance = tempOut * invDir;
-    distance                            = slabDistance.MinSkip(skip);
+    distance = slabDistance.MinSkip(skip);
 
     // A tolerated surface start can produce a small negative slab distance.
     // Follow Inside() for hit validity instead of rejecting by distance sign.
@@ -185,11 +180,11 @@ struct BoxImplementation {
       if (hit_info->WantsNormal()) {
         Vector3D<Real_v> normal(Real_v(0.));
         if (!skip[2] && slabDistance[2] == distance) {
-          normal[2] = signDir[2];
+          normal[2] = Sign(direction[2]);
         } else if (!skip[0] && slabDistance[0] == distance) {
-          normal[0] = signDir[0];
+          normal[0] = Sign(direction[0]);
         } else {
-          normal[1] = signDir[1];
+          normal[1] = Sign(direction[1]);
         }
         hit_info->SetNormal(normal);
       }
