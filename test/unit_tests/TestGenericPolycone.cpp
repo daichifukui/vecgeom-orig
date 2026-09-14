@@ -28,6 +28,62 @@ bool TestGenericPolycone()
    *
    */
 
+  {
+    // This RZ vertex splits one smooth inner cone into two sections. Their
+    // artificial z caps must not contribute to the full solid's normal.
+    Precision seamR[] = {1., 5., 3., 4., 9., 9., 3., 3., 2., 1.};
+    Precision seamZ[] = {0., 1., 2., 3., 0., 5., 4., 3., 2., 1.};
+    for (int winding = 0; winding < 2; ++winding) {
+      for (Precision span : {vecgeom::kTwoPi, Precision(2.), Precision(3.5)}) {
+        const Precision start = 0.2;
+        GenericPolycone_t seam("SmoothSeam", start, span, 10, seamR, seamZ);
+        for (Precision phi : {start, start + 0.5 * span, start + span}) {
+          const Vec_t radial(std::cos(phi), std::sin(phi), 0.);
+          Vec_t expected = (-radial + Vec_t(0., 0., 1.)).Unit();
+          if (span < vecgeom::kTwoPi) {
+            if (phi == start) expected += Vec_t(std::sin(phi), -std::cos(phi), 0.);
+            if (phi == start + span) expected += Vec_t(-std::sin(phi), std::cos(phi), 0.);
+          }
+          // Also approach the artificial seam from both sections while staying
+          // on the smooth cone. Its split must not double-weight a phi edge.
+          for (Precision offset : {-0.25 * kTolerance, Precision(0.), 0.25 * kTolerance}) {
+            Vec_t normal;
+            VECGEOM_ASSERT(
+                seam.GetUnplacedVolume()->Normal((2. + offset) * radial + Vec_t(0., 0., 2. + offset), normal));
+            VECGEOM_ASSERT(ApproxEqual(normal, expected.Unit()));
+          }
+        }
+      }
+      for (Precision scale : {Precision(1.e-3), Precision(1.e6)}) {
+        Precision scaledR[10], scaledZ[10];
+        const Precision shift = 10. * scale;
+        for (int i = 0; i < 10; ++i) {
+          scaledR[i] = scale * seamR[i];
+          scaledZ[i] = scale * seamZ[i] + shift;
+        }
+        GenericPolycone_t scaled("ScaledSeam", 0., vecgeom::kTwoPi, 10, scaledR, scaledZ);
+        Vec_t normal;
+        VECGEOM_ASSERT(scaled.GetUnplacedVolume()->Normal(Vec_t(2. * scale, 0., 2. * scale + shift), normal));
+        VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(-1., 0., 1.).Unit()));
+      }
+      std::reverse(seamR, seamR + 10);
+      std::reverse(seamZ, seamZ + 10);
+    }
+  }
+
+  {
+    // The rotation axis is interior for full phi, but belongs to both phi
+    // faces for a sector. It is never an additional revolved lateral face.
+    Precision axisR[] = {0., 4., 4., 4., 0., 0.};
+    Precision axisZ[] = {-1., -1., 0., 1., 1., 0.};
+    GenericPolycone_t full("AxisSeam", 0., vecgeom::kTwoPi, 6, axisR, axisZ);
+    GenericPolycone_t sector("AxisSeamSector", 0., vecgeom::kHalfPi, 6, axisR, axisZ);
+    Vec_t normal;
+    VECGEOM_ASSERT(!full.GetUnplacedVolume()->Normal(Vec_t(0., 0., 0.), normal));
+    VECGEOM_ASSERT(sector.GetUnplacedVolume()->Normal(Vec_t(0., 0., 0.), normal));
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(-1., -1., 0.).Unit()));
+  }
+
   /* Creating a test Simple GenericPolycone by rotating the following contour
    *       ------------------------
    *       |                      |
@@ -41,6 +97,25 @@ bool TestGenericPolycone()
   Precision r[numRz]  = {1., 2., 4., 5., 5., 1.};
   Precision z[numRz]  = {1., 2., 2., 1., 3., 3.};
   GenericPolycone_t Simple("GenericPolycone", startPhi, deltaPhi, numRz, r, z);
+  {
+    Vec_t normal;
+    auto const *solid = Simple.GetUnplacedVolume();
+    VECGEOM_ASSERT(solid->Normal(Vec_t(1., 0., 2.), normal));
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(-1., 0., 0.)));
+    VECGEOM_ASSERT(solid->Normal(Vec_t(3., 0., 2.), normal));
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., 0., -1.)));
+    VECGEOM_ASSERT(solid->Normal(Vec_t(2., 0., 2.), normal));
+    VECGEOM_ASSERT(ApproxEqual(normal, (Vec_t(1., 0., -1.).Unit() + Vec_t(0., 0., -1.)).Unit()));
+    // A shared section cap in material is not a surface of the union.
+    VECGEOM_ASSERT(!solid->Normal(Vec_t(1.5, 0., 2.), normal));
+    VECGEOM_ASSERT(!solid->Normal(Vec_t(6., 0., 2.), normal));
+    GenericPolycone_t partial("SeamPhi", 0., 2., numRz, r, z);
+    VECGEOM_ASSERT(partial.GetUnplacedVolume()->Normal(Vec_t(1.5, 0., 2.), normal));
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., -1., 0.)));
+    VECGEOM_ASSERT(partial.GetUnplacedVolume()->Normal(Vec_t(2., 0., 2.), normal));
+    VECGEOM_ASSERT(ApproxEqual(normal, (Vec_t(1., 0., -1.).Unit() + Vec_t(0., 0., -1.) + Vec_t(0., -1., 0.)).Unit()));
+    VECGEOM_ASSERT(!partial.GetUnplacedVolume()->Normal(Vec_t(0., -1.5, 2.), normal));
+  }
   Vec_t aMin, aMax;
   Simple.GetUnplacedVolume()->Extent(aMin, aMax);
   std::cout << "Extent : " << aMin << " : " << aMax << std::endl;
