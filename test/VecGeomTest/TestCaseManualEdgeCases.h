@@ -1630,6 +1630,22 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(0., std::cos(vecgeom::kPi / 6.), -std::sin(vecgeom::kPi / 6.)), false, Vec_t(0., 0., 0.), 0.,
        "Above the hole, the sloping inner hyperboloid can be reached before the endcap rim safety."},
       // GenericTrap
+      // UV bounds need roundoff slack, but a distance tolerance in unit-square
+      // coordinates can admit an extended twisted face before a real entry.
+      {"gentrap_emec_finite_twisted_patch_entry", "gentrap_emec", "normals", ShapeSampleCategory::kOutside,
+       Vec_t(6057.002967967881, -228.49710291964706, -1419.8665755785735),
+       Vec_t(-0.96500693338811094, 0.13421833105702591, 0.22527107697425464), false, Vec_t(0.), 0.,
+       "An extended twisted-face root must not precede the finite planar entry on a long lateral face."},
+      {"gentrap_rotated_top_edge_exit", "gentrap_rotated_top", "surface_exit", ShapeSampleCategory::kEdge,
+       Vec_t(0.47409767833728811, 5.2290152851178862, 0.),
+       Vec_t(-0.15038329405834167, 0.97504128222447128, 0.16333818545037571), false, Vec_t(0.), 0.,
+       "A zero lateral-edge root must not be rejected by rounded parametric bounds, exposing a distant cap.",
+       vecgeom::kInfLength, "edge"},
+      {"gentrap_rotated_top_edge_entry", "gentrap_rotated_top", "surface", ShapeSampleCategory::kEdge,
+       Vec_t(0.47409767833728811, 5.2290152851178862, 0.),
+       Vec_t(0.15038329405834167, -0.97504128222447128, -0.16333818545037571), false, Vec_t(0.), 0.,
+       "The reverse ray enters through the same finite edge and must retain its zero entry root.", vecgeom::kInfLength,
+       "edge"},
       {"gentrap_planar_shallow_inside_exit", "gentrap_planar", "distance_to_out", ShapeSampleCategory::kInside,
        Vec_t(2.5 - std::ldexp(1., -29), -1., 0.), Vec_t(std::ldexp(1., -30), 1., 0.), false, Vec_t(0.), 0.,
        "A resolved shallow crossing must reach the x face before overshooting it at the y face."},

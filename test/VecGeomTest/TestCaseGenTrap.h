@@ -33,6 +33,17 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeGenTrapEMECTestSolid()
       new vecgeom::SimpleGenTrap("test-gentrap-emec", verticesx, verticesy, 7.08333333333333));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeGenTrapRotatedTopTestSolid()
+{
+  vecgeom::Precision x[8] = {-3., -3., 3., 3.}, y[8] = {-5., 5., 5., -5.};
+  const auto cosine = std::cos(0.9), sine = std::sin(0.9);
+  for (int i = 0; i < 4; ++i) {
+    x[i + 4] = cosine * x[i] - sine * y[i];
+    y[i + 4] = sine * x[i] + cosine * y[i];
+  }
+  return std::unique_ptr<vecgeom::VPlacedVolume>(new vecgeom::SimpleGenTrap("test-gentrap-rotated-top", x, y, 7.));
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakeGenTrapPartialHeavyTwistTestSolid()
 {
   vecgeom::Precision verticesx[8] = {-3., -3., 3., 3., -2., -2., -1.8, 3.};
