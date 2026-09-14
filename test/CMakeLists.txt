@@ -399,6 +399,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   # GenTrap
   gentrap_planar
   gentrap_twisted
+  gentrap_rotated_top
   gentrap_emec
   gentrap_partial_heavy_twist
   gentrap_mixed_planar_twisted
@@ -498,6 +499,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   gentrap_emec
   gentrap_mixed_planar_twisted
   gentrap_twisted
+  gentrap_rotated_top
   gentrap_partial_heavy_twist
   hype
   hype_hollow_cylinder

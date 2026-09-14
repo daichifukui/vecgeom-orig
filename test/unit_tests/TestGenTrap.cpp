@@ -8,6 +8,7 @@
 #include "ApproxEqual.h"
 
 #include "VecGeom/volumes/GenTrap.h"
+#include "VecGeomTest/TestCaseGenTrap.h"
 
 //.. ensure asserts are compiled in
 #undef NDEBUG
@@ -31,6 +32,43 @@ bool TestGenTrap()
   roots[0] = roots[1] = -kInfLength;
   VECGEOM_ASSERT(QuadraticSolver(Precision(1.), Precision(0.), Precision(1.), roots) == 0);
   VECGEOM_ASSERT(roots[0] == -kInfLength && roots[1] == -kInfLength);
+
+  // A lateral-edge root can recover u just beyond 0 or 1 by roundoff. Keep
+  // that zero crossing rather than reporting an intersection with a distant cap.
+  auto rotated            = vecgeom::test::MakeGenTrapRotatedTopTestSolid();
+  auto const &rotatedData = static_cast<UnplacedGenTrap const *>(rotated->GetUnplacedVolume())->GetStruct();
+  const Vec_t edgePoint(0.47409767833728811, 5.2290152851178862, 0.);
+  const Vec_t edgeDirection(-0.15038329405834167, 0.97504128222447128, 0.16333818545037571);
+  VECGEOM_ASSERT(rotated->Inside(edgePoint) == EInside::kSurface);
+  VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection)) < kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(Abs(rotated->DistanceToIn(edgePoint, -edgeDirection)) < kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(rotated->DistanceToOut(edgePoint, -edgeDirection) > 9.);
+  Vec_t edgeNormal(123., 456., 789.);
+  SurfaceHitView<Precision> edgeInfo{&edgeNormal};
+  VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection, kInfLength, &edgeInfo)) <
+                 kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(!edgeInfo.fLeftBehind && edgeNormal == Vec_t(123., 456., 789.));
+
+  // Check every twisted patch's edges/corners, together with roots clearly
+  // outside its finite bounds. Tolerant edge acceptance must not admit an
+  // intersection with an extended face. Entry exercises the full root filter.
+  for (int face = 0; face < 4; ++face) {
+    const int next = (face + 1) % 4;
+    for (Precision v : {-0.01, 0., 0.1, 0.5, 0.9, 1., 1.01}) {
+      for (Precision u : {-0.01, 0., 0.5, 1., 1.01}) {
+        const auto &vertices     = rotatedData.fVertices;
+        const Vec_t point        = (1. - v) * ((1. - u) * vertices[face] + u * vertices[next]) +
+                                   v * ((1. - u) * vertices[face + 4] + u * vertices[next + 4]);
+        const Vec_t normal       = rotatedData.fSurf[face].EvaluateGradient(point).Unit();
+        const Precision distance = GenTrapImplementation::DistanceToSurf(rotatedData, point + 0.01 * normal, -normal,
+                                                                         face, false, Precision(0.), Precision(0.02));
+        if (u >= 0. && u <= 1. && v >= 0. && v <= 1.)
+          VECGEOM_ASSERT(ApproxEqual<Precision>(distance, 0.01));
+        else
+          VECGEOM_ASSERT(distance == InfinityLength<Precision>());
+      }
+    }
+  }
 
   // Planar
   Precision verticesx1[8] = {-3, -3, 3, 3, -2, -2, 2, 2};

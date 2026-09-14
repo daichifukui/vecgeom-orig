@@ -550,12 +550,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       // If the point is inside and not starting from a boundary, this is a minimization problem
       if (in && troot > tolerance) return troot; // inside: early minimum positive root is the exit
 
-      // Validate parametric bounds via (u,v), but use implicit gradient for crossing sense
-      auto hit      = point + troot * dir;
-      auto uv       = XYZtoUV(unplaced, hit, i);
-      auto u        = uv[0];
-      auto v        = uv[1];
-      bool in_patch = (u >= Real_v(0.)) && (u <= Real_v(1.)) && (v >= Real_v(0.)) && (v <= Real_v(1.));
+      // Allow roundoff at finite-patch edges, not a geometric tolerance in
+      // dimensionless UV: the latter can admit remote hits on long faces.
+      constexpr Real_v uvTolerance = Real_v(8.) * kEpsilonT<Real_v>;
+      auto hit                     = point + troot * dir;
+      auto uv                      = XYZtoUV(unplaced, hit, i);
+      auto u                       = uv[0];
+      auto v                       = uv[1];
+      bool in_patch =
+          (u > -uvTolerance) && (u < Real_v(1.) + uvTolerance) && (v > -uvTolerance) && (v < Real_v(1.) + uvTolerance);
       if (!in_patch) continue;
       // Crossing sense from implicit gradient (cheaper than building full geometric normal)
       auto grad       = unplaced.fSurf[i].EvaluateGradient(hit);
