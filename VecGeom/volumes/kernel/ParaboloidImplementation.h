@@ -330,12 +330,13 @@ struct ParaboloidImplementation {
 
     distance = InfinityLength<Real_v>();
 
-    Real_v distZ   = InfinityLength<Real_v>();
-    Real_v dirZinv = Real_v(1.) / NonZero(direction.z());
+    Real_v distZ = InfinityLength<Real_v>();
+    // Use a positive denominator: -0 compares nonnegative when selecting the cap.
+    Real_v dirZinv = Real_v(1.) / NonZeroAbs(direction.z());
 
     bool dir_mask = direction.z() < 0;
     if (dir_mask) {
-      distZ = -(paraboloid.fDz + point.z()) * dirZinv;
+      distZ = (paraboloid.fDz + point.z()) * dirZinv;
     } else {
       distZ = (paraboloid.fDz - point.z()) * dirZinv;
     }
