@@ -314,6 +314,156 @@ void TestBooleanLeafScores()
   BooleanStruct simpleScore(kSubtraction, simplePlaced.get(), host.get());
   VECGEOM_ASSERT(simple.GetStruct().fIsSxtru && simpleScore.fLeftScore == 8);
 }
+void TestIntersectionEntryProgress()
+{
+  // Zero entries must stay on the physical boundary, for either operand order
+  // and across coordinate scales. Internal walking progress is not a hit.
+  for (Precision scale : {Precision(0.001), Precision(1.), Precision(1000.)}) {
+    UnplacedBox left(5. * scale, 3. * scale, 5. * scale), right(3. * scale, 5. * scale, 4. * scale);
+    LogicalVolume leftLogical(&left), rightLogical(&right);
+    std::unique_ptr<VPlacedVolume> a(leftLogical.Place()), b(rightLogical.Place());
+    const Vec3D_t halfSize(3. * scale, 3. * scale, 4. * scale);
+    for (bool swap : {false, true}) {
+      UnplacedBooleanVolume<kIntersection> solid(kIntersection, swap ? b.get() : a.get(), swap ? a.get() : b.get());
+      for (int x : {-1, 0, 1}) {
+        for (int y : {-1, 0, 1}) {
+          for (int z : {-1, 0, 1}) {
+            const Vec3D_t signs(x, y, z);
+            if (signs.Mag2() == 0.) continue;
+            const Vec3D_t direction = -signs.Unit();
+            for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance}) {
+              const Vec3D_t point = signs * (halfSize + Vec3D_t(offset));
+              VECGEOM_ASSERT(solid.Inside(point) == kSurface);
+              const auto distance = solid.DistanceToIn(point, direction);
+              VECGEOM_ASSERT(distance >= 0. && distance < 2. * kTolerance);
+              VECGEOM_ASSERT(solid.Inside(point + distance * direction) == kSurface);
+              VECGEOM_ASSERT(solid.DistanceToIn(point, -direction) >= kInfLength);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+void TestSubtractionPositiveEntryProgress()
+{
+  // Coincident cap entries cancel, but a later cutter exit still enters material.
+  // A positive distance below the overlap tolerance must not be treated as zero.
+  for (Precision scale : {Precision(0.001), Precision(1.), Precision(1000.)}) {
+    UnplacedBox host(10. * scale, 10. * scale, 10. * scale), cutter(2. * scale, 2. * scale, 10. * scale);
+    LogicalVolume hostLogical(&host), cutterLogical(&cutter);
+    for (bool rotate : {false, true}) {
+      Transformation3D transform(0., 0., 0., rotate ? 20. : 0., rotate ? 30. : 0., rotate ? 37. : 0.);
+      std::unique_ptr<VPlacedVolume> a(hostLogical.Place(&transform)), b(cutterLogical.Place(&transform));
+      UnplacedBooleanVolume<kSubtraction> solid(kSubtraction, a.get(), b.get());
+      const auto direction = transform.InverseTransformDirection(Vec3D_t(1., 0.2, -0.5).Unit());
+      for (int x : {-1, 0, 1}) {
+        for (int y : {-1, 0, 1}) {
+          const auto cap      = transform.InverseTransform(scale * Vec3D_t(x, y, 10.));
+          const auto expected = b->PlacedDistanceToOut(cap, direction);
+          for (Precision backoff : {Precision(0.), 0.2 * kTolerance, 2. * kTolerance, 10. * kTolerance,
+                                    0.5 * kConeTolerance, 2. * kConeTolerance, 10. * kConeTolerance}) {
+            const auto point    = cap - backoff * direction;
+            const auto distance = solid.DistanceToIn(point, direction);
+            VECGEOM_ASSERT(std::abs(distance - (expected + backoff)) < 2. * kTolerance);
+            VECGEOM_ASSERT(solid.Inside(point + distance * direction) == kSurface);
+            VECGEOM_ASSERT(solid.DistanceToIn(point, -direction) == kInfLength);
+          }
+        }
+      }
+      // A ray confined to the removed column never enters the subtraction.
+      const auto cap   = transform.InverseTransform(Vec3D_t(0., 0., 10. * scale));
+      const auto axial = transform.InverseTransformDirection(Vec3D_t(0., 0., -1.));
+      for (Precision backoff : {Precision(0.), 10. * kTolerance, 10. * kConeTolerance})
+        VECGEOM_ASSERT(solid.DistanceToIn(cap - backoff * axial, axial) == kInfLength);
+    }
+  }
+}
+
+void TestBooleanExitNormal()
+{
+  auto check = [](VUnplacedVolume const &solid, Vec3D_t const &point, Vec3D_t const &direction, bool support,
+                  Vec3D_t const &expectedNormal) {
+    Vec3D_t normal(42.);
+    SurfaceHitView<Precision> hit{&normal}, flag;
+    hit.SetLeftBehind(true);
+    flag.SetLeftBehind(true);
+    const auto distance = solid.DistanceToOut(point, direction);
+    VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &hit)));
+    VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &flag)));
+    VECGEOM_ASSERT(hit.fLeftBehind == support && flag.fLeftBehind == support);
+    VECGEOM_ASSERT(ApproxEqual(normal, support ? expectedNormal : Vec3D_t(42.)));
+  };
+
+  UnplacedBox box(5., 5., 5.);
+  GenericUnplacedTube tube(2., 4., 6., 0., kTwoPi);
+  LogicalVolume boxLogical(&box), tubeLogical(&tube);
+  // Both operand orders catch losing supporting exits overwriting an invalid
+  // winning normal. Rotate the operands together to check the output frame.
+  for (auto const &frame : {Transformation3D(), Transformation3D(3., -4., 1., 20., 30., 37.)}) {
+    std::unique_ptr<VPlacedVolume> a(boxLogical.Place(&frame)), b(tubeLogical.Place(&frame));
+    for (bool swap : {false, true}) {
+      UnplacedBooleanVolume<kIntersection> solid(kIntersection, swap ? b.get() : a.get(), swap ? a.get() : b.get());
+      auto test = [&](Vec3D_t p, Vec3D_t d, bool support, Vec3D_t normal) {
+        check(solid, frame.InverseTransform(p), frame.InverseTransformDirection(d), support,
+              frame.InverseTransformDirection(normal));
+      };
+      test(Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+      test(Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+      test(Vec3D_t(3., 0., 0.), Vec3D_t(0., 0., 1.), true, Vec3D_t(0., 0., 1.));
+      test(Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 5.).Unit(), true, Vec3D_t(0., 0., 1.));
+      test(Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+      test(Vec3D_t(7., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+      for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance}) {
+        test(Vec3D_t(4. + offset, 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+        test(Vec3D_t(2. + offset, 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+      }
+      test(Vec3D_t(4., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+      test(Vec3D_t(2., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+    }
+
+    UnplacedBooleanVolume<kSubtraction> subtraction(kSubtraction, a.get(), b.get());
+    check(subtraction, frame.InverseTransform(Vec3D_t(0.)), frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)), true,
+          frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)));
+    check(subtraction, frame.InverseTransform(Vec3D_t(0.)), frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false,
+          Vec3D_t(0.));
+    check(subtraction, frame.InverseTransform(Vec3D_t(3., 0., 0.)),
+          frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)), false, Vec3D_t(0.));
+    for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance}) {
+      check(subtraction, frame.InverseTransform(Vec3D_t(5. + offset, 0., 0.)),
+            frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), true,
+            frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)));
+      check(subtraction, frame.InverseTransform(Vec3D_t(2. + offset, 0., 0.)),
+            frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false, Vec3D_t(0.));
+    }
+    check(subtraction, frame.InverseTransform(Vec3D_t(7., 0., 0.)),
+          frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false, Vec3D_t(0.));
+  }
+
+  std::unique_ptr<VPlacedVolume> a(boxLogical.Place()), b(tubeLogical.Place());
+  UnplacedBooleanVolume<kUnion> united(kUnion, a.get(), b.get());
+  check(united, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(united, Vec3D_t(5., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(united, Vec3D_t(8., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+
+  // Support propagates through nested intersections, but an unsupported union
+  // winner must not inherit a farther clipping operand's normal.
+  LogicalVolume unitedLogical(&united);
+  std::unique_ptr<VPlacedVolume> u(unitedLogical.Place());
+  UnplacedBooleanVolume<kIntersection> clipped(kIntersection, u.get(), b.get());
+  check(clipped, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+  check(clipped, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+  UnplacedBox bigBox(10., 10., 10.);
+  LogicalVolume bigLogical(&bigBox), clippedLogical(&clipped);
+  std::unique_ptr<VPlacedVolume> big(bigLogical.Place()), c(clippedLogical.Place());
+  UnplacedBooleanVolume<kIntersection> nested(kIntersection, c.get(), big.get());
+  check(nested, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
+  check(nested, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+  UnplacedBooleanVolume<kIntersection> unionWinner(kIntersection, u.get(), big.get());
+  check(unionWinner, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+}
+
 void TestMultiUnionExitNormal()
 {
   auto check = [](UnplacedMultiUnion const &solid, Vec3D_t const &point, Vec3D_t const &direction, bool expectedSupport,
@@ -527,6 +677,9 @@ int TestBooleans()
   TestBooleanLeafScores();
   TestMultiUnionInternalContact();
   TestMultiUnionExitNormal();
+  TestBooleanExitNormal();
+  TestIntersectionEntryProgress();
+  TestSubtractionPositiveEntryProgress();
   TestScaledBooleanUnlimitedStep();
   TestBooleanFactory();
   double L = 10.; // global scale

@@ -82,6 +82,17 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeBooleanUnionDisjointTubesTest
       new vecgeom::UnplacedBooleanVolume<vecgeom::kUnion>(vecgeom::kUnion, left, right));
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeBooleanIntersectionBoxesTestSolid()
+{
+  auto *left =
+      MakeLeakedStandalonePlacedVolume("test-bool-intersection-box-left", new vecgeom::UnplacedBox(5., 3., 5.));
+  auto *right =
+      MakeLeakedStandalonePlacedVolume("test-bool-intersection-box-right", new vecgeom::UnplacedBox(3., 5., 4.));
+  return MakeStandalonePlacedTestSolid(
+      "test-boolean-intersection-boxes",
+      new vecgeom::UnplacedBooleanVolume<vecgeom::kIntersection>(vecgeom::kIntersection, left, right));
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakeBooleanIntersectionBoxTubeTestSolid()
 {
   auto *left  = MakeLeakedStandalonePlacedVolume("test-bool-intersection-left", new vecgeom::UnplacedBox(5., 5., 5.));

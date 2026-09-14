@@ -134,22 +134,23 @@ struct BooleanImplementation<kIntersection> {
 
     // main loop
     while (1) {
-      d1 = d2 = 0;
+      d1 = d2          = 0;
+      Real_v boundary1 = 0., boundary2 = 0.;
       if (!inleft) {
-        d1 = unplaced.fLeftVolume->DistanceToIn(hitpoint, dir);
-        // Use only half tolerance for artificial zero-hit progress: it is
-        // positive for outside-entry contracts but keeps the reported Boolean
-        // entry point on the surface.
-        d1 = Max(d1, Real_v(kHalfTolerance));
+        boundary1 = unplaced.fLeftVolume->DistanceToIn(hitpoint, dir);
+        // The half-tolerance push ensures progress, but is not part of the
+        // physical entry distance. At a zero entry it can round a surface point
+        // strictly inside, so retain the unpushed boundary separately.
+        d1 = Max(boundary1, Real_v(kHalfTolerance));
         if (d1 > 1E20) {
           distance = kInfLength;
           return;
         }
       }
       if (!inright) {
-        d2 = unplaced.fRightVolume->DistanceToIn(hitpoint, dir);
+        boundary2 = unplaced.fRightVolume->DistanceToIn(hitpoint, dir);
         // Keep the same small progress convention for either constituent.
-        d2 = Max(d2, Real_v(kHalfTolerance));
+        d2 = Max(boundary2, Real_v(kHalfTolerance));
         if (d2 > 1E20) {
           distance = kInfLength;
           return;
@@ -158,6 +159,7 @@ struct BooleanImplementation<kIntersection> {
 
       if (d1 > d2) {
         // propagate to left shape
+        const Real_v boundaryDistance = snext + Max(boundary1, Real_v(0.));
         snext += d1;
         inleft = true;
         hitpoint += d1 * dir;
@@ -166,12 +168,13 @@ struct BooleanImplementation<kIntersection> {
         // check is done with a little push
         inright = unplaced.fRightVolume->Contains(hitpoint + kTolerance * dir);
         if (inright) {
-          distance = snext;
+          distance = boundaryDistance;
           return;
         }
         // here inleft=true, inright=false
       } else {
         // propagate to right shape
+        const Real_v boundaryDistance = snext + Max(boundary2, Real_v(0.));
         snext += d2;
         inright = true;
         hitpoint += d2 * dir;
@@ -179,7 +182,7 @@ struct BooleanImplementation<kIntersection> {
         // check if propagated point is inside left shape
         inleft = unplaced.fLeftVolume->Contains(hitpoint + kTolerance * dir);
         if (inleft) {
-          distance = snext;
+          distance = boundaryDistance;
           return;
         }
       }
@@ -189,17 +192,57 @@ struct BooleanImplementation<kIntersection> {
     return;
   }
 
+  // Collect both operands during their distance calls. Normal storage remains
+  // local until the winner is known, so a losing operand cannot overwrite it.
+  // Ordinary inlining breaks the forced-inline chain for nested Boolean hits.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStruct const &unplaced, Vector3D<Real_v> const &point,
+                                                           Vector3D<Real_v> const &direction, Real_v const &stepMax,
+                                                           Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+  {
+    hitInfo->Clear();
+    Vector3D<Real_v> leftNormal, rightNormal;
+    SurfaceHitView<Real_v> leftHit{hitInfo->WantsNormal() ? &leftNormal : nullptr};
+    SurfaceHitView<Real_v> rightHit{hitInfo->WantsNormal() ? &rightNormal : nullptr};
+    const Real_v leftDistance  = unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax, &leftHit);
+    const Real_v rightDistance = unplaced.fRightVolume->PlacedDistanceToOut(point, direction, stepMax, &rightHit);
+    distance                   = Min(leftDistance, rightDistance);
+
+    // An intersection is a subset of either operand. At a tied exit, either
+    // supporting incident plane suffices. Do not promote a negative invalid
+    // operand answer (which may be a wrong-side sentinel) through the tie rule.
+    const bool tied     = distance >= Real_v(0.) && Abs(leftDistance - rightDistance) <= Real_v(kTolerance);
+    const bool useLeft  = leftHit.fLeftBehind && (leftDistance <= rightDistance || tied);
+    const bool useRight = rightHit.fLeftBehind && (rightDistance <= leftDistance || tied);
+    if (useLeft || useRight) {
+      hitInfo->SetLeftBehind(true);
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(useLeft ? leftNormal : rightNormal);
+    }
+  }
+
   /**
    * @brief Compute the distance from inside the intersection to leave it.
-   * @details Leaving either constituent leaves the intersection, so the result
-   * is the minimum of the two constituent DistanceToOut answers.
+   * @param unplaced Boolean operands.
+   * @param point Point in the Boolean frame.
+   * @param direction Unit direction in the Boolean frame.
+   * @param stepMax Distance limit forwarded to the operands.
+   * @param[out] distance Minimum of the two operand exit distances.
+   * @param[out] hitInfo Optional supporting-plane flag and Boolean-frame unit normal.
+   * @details Leaving either constituent leaves the intersection. A winning
+   * supporting operand normal also supports the intersection. Invalid results
+   * leave normal storage untouched.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) {
+      DistanceToOutWithHit(unplaced, point, direction, stepMax, distance, hitInfo);
+      return;
+    }
     distance = Min(unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax),
                    unplaced.fRightVolume->PlacedDistanceToOut(point, direction, stepMax));
   }

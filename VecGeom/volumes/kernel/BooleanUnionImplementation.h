@@ -111,18 +111,27 @@ struct BooleanImplementation<kUnion> {
 
   /**
    * @brief Compute the distance from inside the union to leave it.
+   * @param unplaced Boolean operands.
+   * @param point Point in the Boolean frame.
+   * @param dir Unit direction in the Boolean frame.
+   * @param stepMax Retained for interface compatibility; traversal does not clip to it.
+   * @param[out] distance Exit distance with the final traversal push removed.
+   * @param[out] hitInfo Optional output, cleared conservatively without changing normal storage.
    * @details The ray may pass from one constituent into the other before
    * leaving the union. The algorithm advances through connected constituents
    * with small pushes across boundaries, then subtracts the final push so the
    * returned distance corresponds to the physical boundary. Cached operand scores
-   * gate bounds screening for initial and handoff classifications.
+   * gate bounds screening for initial and handoff classifications. An operand's
+   * supporting plane need not support the union; no global support is claimed.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &dir,
-                                                                         Real_v const &stepMax, Real_v &distance)
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
   {
+    if (hitInfo) hitInfo->Clear();
     VPlacedVolume const *const ptrSolidA = unplaced.fLeftVolume;
     VPlacedVolume const *const ptrSolidB = unplaced.fRightVolume;
 
