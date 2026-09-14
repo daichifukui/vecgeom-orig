@@ -121,7 +121,6 @@ void UnplacedGenericPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precisi
   aMax.z() = fAMax.z();*/
 }
 
-/* Borrowed the definition from Polycone and made the required modifications*/
 VECCORE_ATT_HOST_DEVICE
 bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
@@ -135,41 +134,70 @@ bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<
     return valid;
   }
   GenericPolyconeSection const &sec = fGenericPolycone.GetSection(index);
-  valid                             = sec.fCoaxialCones->Normal(point - Vector3D<Precision>(0, 0, sec.fShift), norm);
-
-  // if point is within tolerance of a Z-plane between 2 sections, get normal from other section too
+  // At a section seam, only original contour edges are physical boundaries.
+  // Adding normalized cone normals cannot cancel their artificial z caps.
   if (size_t(index + 1) < fGenericPolycone.fSections.size() &&
       Abs(point.z() - fGenericPolycone.fZs[index + 1]) < kTolerance) {
-    GenericPolyconeSection const &sec2 = fGenericPolycone.GetSection(index + 1);
-    bool valid2                        = false;
-    Vector3D<Precision> norm2;
-    valid2 = sec2.fCoaxialCones->Normal(point - Vector3D<Precision>(0, 0, sec2.fShift), norm2);
+    auto const &cone  = *sec.fCoaxialCones->fConeStructVector[0];
+    auto const &wedge = cone.fPhiWedge;
+    norm.Set(0., 0., 0.);
+    if (!cone.IsFullPhi() && !wedge.ContainsWithBoundary(point)) return false;
 
-    if (!valid && valid2) {
-      norm  = norm2;
-      valid = valid2;
-    }
+    const Precision rho = point.Perp();
+    Precision area = 0., radial = 0., axial = 0.;
+    Precision previousRadial = 0., previousAxial = 0.;
+    bool insideRZ = false, onRZ = false;
+    for (int i = 0, j = fNumRZ - 1; i < fNumRZ; j = i++) {
+      const Precision dr = fR[i] - fR[j], dz = fZ[i] - fZ[j];
+      const Precision rr = rho - fR[j], zz = point.z() - fZ[j];
+      // Signed area determines contour winding; translation reduces cancellation.
+      area += (fR[j] - fR[0]) * (fZ[i] - fZ[0]) - (fR[i] - fR[0]) * (fZ[j] - fZ[0]);
+      const Precision cross = rr * dz - zz * dr;
+      // Half-open crossings locate phi-only surface points in the RZ polygon.
+      if (!cone.IsFullPhi() && ((fZ[j] > point.z()) != (fZ[i] > point.z())) && (dz > 0. ? cross < 0. : cross > 0.))
+        insideRZ = !insideRZ;
 
-    // if both valid && valid2 true, norm and norm2 should be added...
-    if (valid && valid2) {
-
-      // discover exiting direction by moving point a bit (it would be good to have track direction here)
-      // if(sec.fSolid->Contains(point + kTolerance*10*norm - Vector3D<Precision>(0, 0, sec.fShift))){
-
-      //}
-      bool c2;
-      using CI = CoaxialConesImplementation; // ConeImplementation<ConeTypes::UniversalCone>;
-      CI::Contains(*sec2.fCoaxialCones, point + kTolerance * 10 * norm2 - Vector3D<Precision>(0, 0, sec2.fShift), c2);
-      if (c2) {
-        norm = norm2;
-      } else {
-        norm = norm + norm2;
-        // but we might be in the interior of the polycone, and norm2=(0,0,-1) and norm1=(0,0,1) --> norm=(0,0,0)
-        // quick fix:  set a normal pointing to the input point, but setting its z=0 (radial)
-        if (norm.Mag2() < kTolerance) norm = Vector3D<Precision>(point.x(), point.y(), 0);
+      const Precision length2 = dr * dr + dz * dz;
+      if (length2 == 0.) continue;
+      const Precision tolerance = dz == 0. ? kHalfTolerance : kConeTolerance;
+      const Precision along     = rr * dr + zz * dz;
+      // Squared distance to the finite segment, without a division per edge.
+      if (along < 0.) {
+        if (rr * rr + zz * zz >= tolerance * tolerance) continue;
+      } else if (along > length2) {
+        if ((rr - dr) * (rr - dr) + (zz - dz) * (zz - dz) >= tolerance * tolerance) continue;
+      } else if (cross * cross >= tolerance * tolerance * length2) {
+        continue;
+      }
+      onRZ = true;
+      // A contour segment on the rotation axis is not an exposed lateral face.
+      if (fR[i] == 0. && fR[j] == 0.) continue;
+      const Precision inverseLength = 1. / Sqrt(length2);
+      const Precision nr = dz * inverseLength, nz = -dr * inverseLength;
+      // Collinear incident edges describe one face, including at a phi edge.
+      if (Abs(nr - previousRadial) + Abs(nz - previousAxial) > 16. * kEpsilon) {
+        radial += nr;
+        axial += nz;
+        previousRadial = nr;
+        previousAxial  = nz;
       }
     }
+    if (area < 0.) {
+      radial = -radial;
+      axial  = -axial;
+    }
+    const Precision inverseRho = 1. / NonZero(rho);
+    norm.Set(radial * point.x() * inverseRho, radial * point.y() * inverseRho, axial);
+    if (!cone.IsFullPhi() && (insideRZ || onRZ)) {
+      if (wedge.IsOnSurface1(point)) norm -= wedge.GetNormal1();
+      if (wedge.IsOnSurface2(point)) norm -= wedge.GetNormal2();
+    }
+    const Precision magnitude2 = norm.Mag2();
+    if (magnitude2 == 0.) return false;
+    norm /= Sqrt(magnitude2);
+    return true;
   }
+  valid = sec.fCoaxialCones->Normal(point - Vector3D<Precision>(0, 0, sec.fShift), norm);
   if (valid) norm /= Sqrt(norm.Mag2());
   return valid;
 }
