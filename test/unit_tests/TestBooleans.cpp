@@ -462,6 +462,31 @@ void TestBooleanExitNormal()
   check(nested, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
   UnplacedBooleanVolume<kIntersection> unionWinner(kIntersection, u.get(), big.get());
   check(unionWinner, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+
+  // Transformation3D::IsIdentity admits tiny nonzero transforms. At large coordinates
+  // even a sub-tolerance rotation has a measurable effect and must not be skipped.
+  UnplacedBox longBox(1.e6, 3., 4.);
+  LogicalVolume longLogical(&longBox);
+  for (auto const &frame : {Transformation3D(), Transformation3D(0., 0.2 * kTolerance, 0., 0., 0., 0.),
+                            Transformation3D(0., 0., 0., 0., 0., 1.e-8)}) {
+    VECGEOM_ASSERT(frame.IsIdentity());
+    std::unique_ptr<VPlacedVolume> operand(longLogical.Place(&frame));
+    UnplacedBooleanVolume<kIntersection> solid(kIntersection, operand.get(), operand.get());
+    VECGEOM_ASSERT(solid.GetStruct().fIdentityMask == (frame == Transformation3D() ? 3 : 0));
+    const Vec3D_t point(5.e5, 0., 0.), direction(0., 1., 0.);
+    Vec3D_t expectedNormal(42.), normal(42.);
+    SurfaceHitView<Precision> expected{&expectedNormal}, hit{&normal};
+    const auto distance = operand->PlacedDistanceToOut(point, direction, kInfLength, &expected);
+    VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &hit) == distance);
+    VECGEOM_ASSERT(hit.fLeftBehind == expected.fLeftBehind && normal == expectedNormal);
+    BooleanStruct replaced(kIntersection, a.get(), a.get());
+    replaced.fRightVolume = operand.get();
+    replaced.UpdateScores();
+    VECGEOM_ASSERT(replaced.fIdentityMask == (frame == Transformation3D() ? 3 : 1));
+    replaced.fLeftVolume = operand.get();
+    replaced.UpdatePlacementFlags();
+    VECGEOM_ASSERT(replaced.fIdentityMask == solid.GetStruct().fIdentityMask);
+  }
 }
 
 void TestMultiUnionExitNormal()

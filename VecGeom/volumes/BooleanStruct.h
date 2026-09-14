@@ -23,6 +23,7 @@ struct BooleanStruct {
   BooleanOperation const fOp;
   std::uint16_t fLeftScore       = 1; ///< Cached left Inside cost in approximate box units, saturated at 65535.
   std::uint16_t fRightScore      = 1; ///< Cached right Inside cost in approximate box units, saturated at 65535.
+  std::uint8_t fIdentityMask     = 0; ///< Exact identity placements: bit 0 left, bit 1 right; zero disables shortcuts.
   mutable Precision fCapacity    = -1;
   mutable Precision fSurfaceArea = -1;
 
@@ -36,11 +37,15 @@ struct BooleanStruct {
   }
 
 #ifndef VECCORE_CUDA
-  /// @brief Refresh operand costs from immediate children after construction or a subtree rewrite.
+  /// @brief Refresh operand costs and placement flags after construction or a subtree rewrite.
   /// @details Children must already be updated. Adds cached child costs without traversing the Boolean tree.
   /// Leaves with existing bounds checks retain unit cost; polygon scans and polycone lookup get coarse weights.
   void UpdateScores();
 #endif
+
+  /// @brief Refresh exact-identity flags after operand replacement; placements must be finalized.
+  VECCORE_ATT_HOST_DEVICE
+  void UpdatePlacementFlags();
 }; // End struct
 
 } // namespace VECGEOM_IMPL_NAMESPACE

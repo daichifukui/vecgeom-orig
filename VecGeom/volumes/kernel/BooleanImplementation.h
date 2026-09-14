@@ -23,6 +23,27 @@ class UnplacedBooleanVolume;
 
 namespace BooleanHelper {
 /**
+ * @brief Query an operand exit without transforms for an exact identity placement.
+ * @param volume Operand placed in the Boolean frame.
+ * @param point Point in the Boolean frame.
+ * @param direction Unit direction in the Boolean frame.
+ * @param stepMax Distance limit forwarded to the operand.
+ * @param identity Cached exact-identity placement flag.
+ * @param[out] hitInfo Requested supporting normal and flag in the Boolean frame.
+ * @return Operand exit distance with its existing boundary conventions.
+ */
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutWithHit(VPlacedVolume const *volume,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v stepMax, bool identity,
+                                                                         SurfaceHitView<Real_v> *hitInfo)
+{
+  if (identity) return volume->GetUnplacedVolume()->DistanceToOut(point, direction, stepMax, hitInfo);
+  return volume->PlacedDistanceToOut(point, direction, stepMax, hitInfo);
+}
+
+/**
  * @brief Classify a costly operand after a conservative cached-bounds check.
  * @param volume Constituent placed in the Boolean-local frame.
  * @param score Cached Inside cost estimate; bounds screening starts at eight.
@@ -344,7 +365,8 @@ struct BooleanImplementation<kSubtraction> {
     SurfaceHitView<Real_v> leftHit;
     if constexpr (RecordHitInfo) leftHit.fNormal = hitInfo->WantsNormal() ? &leftNormal : nullptr;
     const auto distancel  = RecordHitInfo
-                                ? unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax, &leftHit)
+                                ? BooleanHelper::DistanceToOutWithHit(unplaced.fLeftVolume, point, direction, stepMax,
+                                                                      unplaced.fIdentityMask & 1, &leftHit)
                                 : unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax);
     const Real_v dinright = unplaced.fRightVolume->DistanceToIn(point, direction, stepMax);
     Real_v rightEntry     = dinright;
