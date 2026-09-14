@@ -1003,6 +1003,96 @@ inline void AppendMultiUnionExitNormalCases(std::vector<ManualEdgeCase> &cases)
                                      "The exposed component plane cuts through components extending to larger y."));
 }
 
+/** @brief Append Boolean exit topologies with independently known supporting planes. */
+inline void AppendBooleanExitNormalCases(std::vector<ManualEdgeCase> &cases)
+{
+  static std::vector<std::string> names;
+  names.reserve(52);
+  // Exhaust the six outer faces, twelve edges and eight vertices, including
+  // intersection boundaries selected from different operands.
+  for (bool subtraction : {false, true}) {
+    const char *profile = subtraction ? "boolean_subtraction_box_tube" : "boolean_intersection_boxes";
+    const Vec_t size    = subtraction ? Vec_t(10.) : Vec_t(3., 3., 4.);
+    for (int x : {-1, 0, 1}) {
+      for (int y : {-1, 0, 1}) {
+        for (int z : {-1, 0, 1}) {
+          const int count = (x != 0) + (y != 0) + (z != 0);
+          if (!count) continue;
+          names.push_back(std::string(profile) + "_exit_" + std::to_string(x) + "_" + std::to_string(y) + "_" +
+                          std::to_string(z));
+          const Vec_t hit(size.x() * x, size.y() * y, size.z() * z);
+          auto entry =
+              MakeExitNormalCase(names.back().c_str(), profile,
+                                 count == 1   ? "surface"
+                                 : count == 2 ? "edge"
+                                              : "vertex",
+                                 "outer_box", subtraction ? 0.99 * hit : Vec_t(0.), hit, ExitNormalValidity::kRequired,
+                                 {}, "Every incident outer plane supports the complete Boolean result.");
+          if (x) entry.acceptable_exit_normals[entry.acceptable_exit_normal_count++] = Vec_t(x, 0., 0.);
+          if (y) entry.acceptable_exit_normals[entry.acceptable_exit_normal_count++] = Vec_t(0., y, 0.);
+          if (z) entry.acceptable_exit_normals[entry.acceptable_exit_normal_count++] = Vec_t(0., 0., z);
+          cases.push_back(entry);
+        }
+      }
+    }
+  }
+  const Vec_t positiveX(1., 0., 0.), positiveY(0., 1., 0.), positiveZ(0., 0., 1.);
+  // Union support is deliberately optional; an exposed plane cutting through
+  // the other operand is forbidden.
+  cases.push_back(MakeExitNormalCase("boolean_union_offset_boxes_left_xmax_surface", "boolean_union_offset_boxes",
+                                     "surface", "left_xmax", Vec_t(0., 4., 0.), Vec_t(5., 4., 0.),
+                                     ExitNormalValidity::kOptional, {positiveX},
+                                     "The left +x plane supports both operands of the union."));
+  cases.push_back(MakeExitNormalCase("boolean_union_offset_boxes_left_xmax_ymax_edge", "boolean_union_offset_boxes",
+                                     "edge", "left_xmax+left_ymax", Vec_t(0.), Vec_t(5., 5., 0.),
+                                     ExitNormalValidity::kOptional, {positiveX, positiveY},
+                                     "Both incident planes support the complete union."));
+  cases.push_back(MakeExitNormalCase("boolean_union_offset_boxes_right_ymax_surface", "boolean_union_offset_boxes",
+                                     "surface", "right_ymax", Vec_t(-2.5, 0., 10.), Vec_t(-2.5, 2., 10.),
+                                     ExitNormalValidity::kForbidden, {},
+                                     "The exposed right +y plane cuts through the left operand."));
+  cases.push_back(MakeExitNormalCase("boolean_union_offset_boxes_right_ymax_zmax_edge", "boolean_union_offset_boxes",
+                                     "edge", "right_ymax+right_zmax", Vec_t(-2.5, 0., 3.5), Vec_t(-2.5, 2., 13.5),
+                                     ExitNormalValidity::kOptional, {positiveZ},
+                                     "The right +z plane supports the union at this mixed-validity edge."));
+  cases.push_back(MakeExitNormalCase("boolean_union_offset_boxes_right_vertex", "boolean_union_offset_boxes", "vertex",
+                                     "right_xmax+right_ymax+right_zmax", Vec_t(-2.5, 0., 3.5), Vec_t(-0.5, 2., 13.5),
+                                     ExitNormalValidity::kOptional, {positiveZ},
+                                     "Only the incident +z plane supports the whole union."));
+  cases.push_back(MakeExitNormalCase("boolean_intersection_box_tube_outer_surface", "boolean_intersection_box_tube",
+                                     "surface", "tube_outer", Vec_t(3., 0., 0.), Vec_t(4., 0., 0.),
+                                     ExitNormalValidity::kRequired, {positiveX},
+                                     "The tube outer tangent plane supports the intersection."));
+  cases.push_back(MakeExitNormalCase("boolean_intersection_box_tube_inner_surface", "boolean_intersection_box_tube",
+                                     "surface", "tube_inner", Vec_t(3., 0., 0.), Vec_t(2., 0., 0.),
+                                     ExitNormalValidity::kForbidden, {},
+                                     "The inner tangent plane does not support the intersection."));
+  for (int sign : {-1, 1}) {
+    // Each disconnected cap/rim is covered, including tied mixed-validity exits.
+    const char *cap    = sign > 0 ? "boolean_intersection_cap_top" : "boolean_intersection_cap_bottom";
+    const char *outer  = sign > 0 ? "boolean_intersection_outer_top_rim" : "boolean_intersection_outer_bottom_rim";
+    const char *inner  = sign > 0 ? "boolean_intersection_inner_top_rim" : "boolean_intersection_inner_bottom_rim";
+    const Vec_t normal = sign * positiveZ;
+    cases.push_back(MakeExitNormalCase(cap, "boolean_intersection_box_tube", "surface", "box_cap", Vec_t(3., 0., 0.),
+                                       Vec_t(3., 0., 5. * sign), ExitNormalValidity::kRequired, {normal},
+                                       "The clipping cap supports the intersection."));
+    cases.push_back(MakeExitNormalCase(outer, "boolean_intersection_box_tube", "edge", "tube_outer+box_cap",
+                                       Vec_t(3., 0., 0.), Vec_t(4., 0., 5. * sign), ExitNormalValidity::kRequired,
+                                       {positiveX, normal}, "Either incident plane supports this outer rim."));
+    cases.push_back(MakeExitNormalCase(inner, "boolean_intersection_box_tube", "edge", "tube_inner+box_cap",
+                                       Vec_t(3., 0., 0.), Vec_t(2., 0., 5. * sign), ExitNormalValidity::kRequired,
+                                       {normal}, "The cap remains supporting at the non-supporting inner rim."));
+    cases.push_back(MakeExitNormalCase(
+        sign > 0 ? "boolean_subtraction_opening_top" : "boolean_subtraction_opening_bottom",
+        "boolean_subtraction_box_tube", "edge", "cavity+box_cap", Vec_t(0., -2.5, 0.), Vec_t(-0.25, -2.5, 10. * sign),
+        ExitNormalValidity::kRequired, {normal}, "The host cap supports the solid at either cavity opening."));
+  }
+  cases.push_back(MakeExitNormalCase("boolean_subtraction_box_tube_cavity_surface", "boolean_subtraction_box_tube",
+                                     "surface", "right_outer_inverted", Vec_t(0., -2.5, 0.), Vec_t(-0.25, -2.5, 0.),
+                                     ExitNormalValidity::kForbidden, {},
+                                     "A cylindrical cavity tangent does not support the subtraction."));
+}
+
 /**
  * @brief Return the full curated manual edge-case registry.
  */
@@ -1841,6 +1931,14 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          "Neither incident surface supports this wide-sector inner rim."),
 
       // Boolean
+      {"boolean_intersection_boxes_zero_entry_progress", "boolean_intersection_boxes", "normals",
+       ShapeSampleCategory::kOutside, Vec_t(-8.2717340528801095, -0.41914818243773888, 3.9995114753887915),
+       Vec_t(0.99999999552524566, -3.4928005825921575e-05, 8.7917819721024517e-05), false, Vec_t(0.), 0.,
+       "Artificial zero-entry progress must not move the reported boundary strictly inside."},
+      {"boolean_subtraction_box_tube_positive_canceled_entry", "boolean_subtraction_box_tube", "distance_to_in",
+       ShapeSampleCategory::kOutside, Vec_t(-1.6380535441588933, -0.43670648845704818, 10.000000004029097), Vec_t(0.),
+       true, Vec_t(-1.2173242263559312, 0.376097391464442, 9.597089723785932), 0.,
+       "Positive coincident cap entries below the overlap tolerance must advance to the later cutter exit."},
       {"boolean_intersection_rotated_boxes_rotated_face_normal", "boolean_intersection_rotated_boxes", "normals",
        ShapeSampleCategory::kSurface, Vec_t(0.20710678118654757, -0.79289321881345243, 0.),
        Vec_t(0.70710678118654757, 0.70710678118654757, 0.), false, Vec_t(0., 0., 0.), 0.,
@@ -2746,6 +2844,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
     scaledBoxStrings.reserve(52); // Two stable strings per topological case.
     AppendScaledBoxExitNormalCases(result, scaledBoxStrings);
     AppendMultiUnionExitNormalCases(result);
+    AppendBooleanExitNormalCases(result);
     const Vec_t localPoint = Vec_t(1., 1., 1.).Unit() * 5.;
     const Vec_t scaledPoint(2. * localPoint.x(), 0.5 * localPoint.y(), 1.5 * localPoint.z());
     const Vec_t scaledNormal = Vec_t(localPoint.x() / 2., localPoint.y() / 0.5, localPoint.z() / 1.5).Unit();

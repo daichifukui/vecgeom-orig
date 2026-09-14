@@ -430,6 +430,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   boolean_union_rotated_touching_boxes
   boolean_union_overlapping_tube_cone
   boolean_union_disjoint_tubes
+  boolean_intersection_boxes
   boolean_intersection_box_tube
   boolean_intersection_rotated_boxes
   boolean_intersection_rotated_tube_cone
@@ -462,6 +463,10 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   multiunion_boxes
   scaled_box
   scaled_orb
+  boolean_union_offset_boxes
+  boolean_intersection_boxes
+  boolean_intersection_box_tube
+  boolean_subtraction_box_tube
   boolean_intersection_rotated_boxes
   boolean_nested_transformed_subtraction
   boolean_subtraction_box_halfspace

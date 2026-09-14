@@ -7,6 +7,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/BooleanStruct.h"
+#include "VecGeom/volumes/SurfaceHitView.h"
 #include <VecCore/VecCore>
 
 namespace vecgeom {
@@ -297,10 +298,11 @@ struct BooleanImplementation<kSubtraction> {
             (hasPushedBoundary && dist_left <= overlapTolerance) ? lastBoundaryDistance : workDistance + dist_left;
         return;
       }
-      if (dist_right <= overlapTolerance) {
+      if (dist_right <= Real_v(0.)) {
         // A zero-distance B touch that is not preceded by A is a grazing or
         // canceled A/B boundary; walking it would not make progress, and a
-        // later A hit may still be hidden by B.
+        // later A hit may still be hidden by B. A positive entry, even below
+        // overlapTolerance, must advance to B's exit rather than reject the ray.
         distance = kInfLength;
         return;
       }
@@ -330,13 +332,20 @@ struct BooleanImplementation<kSubtraction> {
    * constituent or by entering the removed right constituent, so the result is
    * the smaller of those two distances.
    */
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &direction,
-                                                                         Real_v const &stepMax, Real_v &distance)
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(BooleanStruct const &unplaced,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
   {
-    const auto distancel  = unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax);
+    if constexpr (RecordHitInfo) hitInfo->Clear();
+    Vector3D<Real_v> leftNormal;
+    SurfaceHitView<Real_v> leftHit;
+    if constexpr (RecordHitInfo) leftHit.fNormal = hitInfo->WantsNormal() ? &leftNormal : nullptr;
+    const auto distancel  = RecordHitInfo
+                                ? unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax, &leftHit)
+                                : unplaced.fLeftVolume->PlacedDistanceToOut(point, direction, stepMax);
     const Real_v dinright = unplaced.fRightVolume->DistanceToIn(point, direction, stepMax);
     Real_v rightEntry     = dinright;
     if (dinright < Real_v(0.)) {
@@ -360,7 +369,47 @@ struct BooleanImplementation<kSubtraction> {
       rightEntry = Real_v(kInfLength);
     }
     distance = Min(distancel, rightEntry);
+    if constexpr (RecordHitInfo) {
+      // A-B is a subset of A: an A exit's supporting plane also supports A-B.
+      // Entering B bounds a cavity; its plane is not assumed globally supporting.
+      if (leftHit.fLeftBehind && distancel <= rightEntry + Real_v(kTolerance)) {
+        hitInfo->SetLeftBehind(true);
+        if (hitInfo->WantsNormal()) hitInfo->SetNormal(leftNormal);
+      }
+    }
     return;
+  }
+
+  // Keep the recursive operand hit calls outside the forced-inline chain.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStruct const &unplaced, Vector3D<Real_v> const &point,
+                                                           Vector3D<Real_v> const &direction, Real_v const &stepMax,
+                                                           Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+  {
+    DistanceToOutImpl<Real_v, true>(unplaced, point, direction, stepMax, distance, hitInfo);
+  }
+
+  /**
+   * @brief Compute the subtraction exit and optionally inherit a supporting left-operand normal.
+   * @param unplaced Boolean operands.
+   * @param point Point in the Boolean frame.
+   * @param direction Unit direction in the Boolean frame.
+   * @param stepMax Distance limit forwarded to the operands.
+   * @param[out] distance Exit distance, preserving operand wrong-side conventions.
+   * @param[out] hitInfo Optional supporting-plane flag and Boolean-frame unit normal.
+   * @details Cavity entries remain conservative. Invalid results leave normal storage untouched.
+   */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutWithHit(unplaced, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(unplaced, point, direction, stepMax, distance, nullptr);
   }
 
   /**
