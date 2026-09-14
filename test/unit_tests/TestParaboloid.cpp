@@ -21,6 +21,41 @@
 #define PI 3.14159265358979323846
 
 template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
+bool TestParaboloidSignedZero()
+{
+  using Precision = vecgeom::Precision;
+  for (Precision rlo : {Precision(0.), Precision(2.)}) {
+    for (Precision rhi : {Precision(5.), Precision(2.0001)}) {
+      Paraboloid_t solid("signed-zero", rlo, rhi, 7.);
+      const Precision slope = (rhi * rhi - rlo * rlo) / 14.;
+      for (Precision z : {Precision(-3.), Precision(0.), Precision(3.)}) {
+        const Precision radius = std::sqrt(0.5 * (rhi * rhi + rlo * rlo) + slope * z);
+        for (Precision fraction : {Precision(-1.), Precision(0.), Precision(0.5)}) {
+          const Vec_t point(fraction * radius, 0., z);
+          const Precision expected = (1. - fraction) * radius;
+          // Both zero signs and small nonzero axial components must retain
+          // the forward lateral root, with and without exit information.
+          for (Precision vz : {Precision(0.), Precision(-0.), Precision(1.e-20), Precision(-1.e-20)}) {
+            const Vec_t direction(1., 0., vz);
+            const Precision ordinary = solid.DistanceToOut(point, direction);
+            VECGEOM_ASSERT(ApproxEqual(ordinary, expected));
+            vecgeom::SurfaceHitView<Precision> flag;
+            const Precision flagDistance = solid.DistanceToOut(point, direction, vecgeom::kInfLength, &flag);
+            VECGEOM_ASSERT(ApproxEqual(flagDistance, expected) && flag.fLeftBehind);
+            Vec_t normal(0.);
+            vecgeom::SurfaceHitView<Precision> hit{&normal};
+            const Precision distance = solid.DistanceToOut(point, direction, vecgeom::kInfLength, &hit);
+            VECGEOM_ASSERT(ApproxEqual(distance, expected) && hit.fLeftBehind);
+            VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(radius, 0., -0.5 * slope).Unit()));
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
+template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestParaboloid()
 {
   Paraboloid_t p1("testPara", 6., 9., 10.);
@@ -132,6 +167,7 @@ bool TestParaboloid()
 
 int main(int argc, char *argv[])
 {
+  VECGEOM_ASSERT(TestParaboloidSignedZero<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloid<vecgeom::SimpleParaboloid>());
   std::cout << "VecGeomParaboloid passed\n";
 

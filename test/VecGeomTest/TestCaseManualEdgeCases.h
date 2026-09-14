@@ -1749,6 +1749,25 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          "Exit at the lower apex where the cap degenerates to a point."),
 
       // Existing Paraboloid boundary regressions.
+      [] {
+        auto c = MakeExitNormalCase("paraboloid_negative_zero_inside_exit", "paraboloid", "surface", "parabolic_side",
+                                    Vec_t(0.), Vec_t(std::sqrt(68.), 0., 0.), ExitNormalValidity::kRequired,
+                                    {Vec_t(std::sqrt(68.), 0., -1.6)},
+                                    "A negative-zero axial direction must not select a backward cap distance.");
+        c.direction = Vec_t(1., 0., -0.);
+        return c;
+      }(),
+      {"paraboloid_negative_zero_surface_inward", "paraboloid", "contracts", ShapeSampleCategory::kSurface,
+       Vec_t(-std::sqrt(68.), 0., 0.), Vec_t(1., 0., -0.), false, Vec_t(0.), 0.,
+       "An inward surface ray with negative-zero vz must cross the parabolic section."},
+      [] {
+        auto c = MakeExitNormalCase("paraboloid_apex_negative_zero_inside_exit", "paraboloid_apex", "surface",
+                                    "parabolic_side", Vec_t(0.), Vec_t(std::sqrt(50.), 0., 0.),
+                                    ExitNormalValidity::kRequired, {Vec_t(std::sqrt(50.), 0., -2.5)},
+                                    "The zero-lower-radius profile also retains a forward exit for negative-zero vz.");
+        c.direction = Vec_t(1., 0., -0.);
+        return c;
+      }(),
       {"paraboloid_side_surface_normal", "paraboloid", "normals", ShapeSampleCategory::kSurface,
        Vec_t(-5.4537221697500797, -5.8275575265773867, -1.3426524280024168),
        Vec_t(-0.38200388098470184, -0.89699774286683653, 0.2224142176310373), false, Vec_t(0., 0., 0.), 0.,
