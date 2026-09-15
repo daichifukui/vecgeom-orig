@@ -1768,6 +1768,9 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          "Exit at the lower apex where the cap degenerates to a point."),
 
       // Existing Paraboloid boundary regressions.
+      {"paraboloid_apex_point_normal", "paraboloid_apex", "normals", ShapeSampleCategory::kSurface, Vec_t(0., 0., -10.),
+       Vec_t(0., 0., -1.), false, Vec_t(0.), 0.,
+       "At the lower apex, the side and cap normals must reinforce rather than cancel to a zero vector."},
       [] {
         auto c = MakeExitNormalCase("paraboloid_negative_zero_inside_exit", "paraboloid", "surface", "parabolic_side",
                                     Vec_t(0.), Vec_t(std::sqrt(68.), 0., 0.), ExitNormalValidity::kRequired,
