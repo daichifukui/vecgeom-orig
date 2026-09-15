@@ -381,9 +381,63 @@ struct TessellatedImplementation {
     DistanceToInNoConv<Real_v>(tessellated, point, direction, stepMax, distance, allow_surface_zero);
   }
 
+  // An outward facet at a concave edge need not bound the forward material
+  // interval. Resolve only such edge hits, using an interval bounded by the
+  // next distinct facet intersection rather than a fixed-length push.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsNearFacetEdge(TriangularTile<Precision> const &facet,
+                                                                           Vector3D<Real_v> const &hit)
+  {
+    bool onEdge = false;
+    for (int i = 0; i < 3; ++i) {
+      const auto edge = facet.fVertices[(i + 1) % 3] - facet.fVertices[i];
+      const auto side = edge.Cross(facet.fNormal).Dot(hit - facet.fVertices[i]);
+      onEdge |= side * side < kToleranceDistSquared<Real_v> * edge.Mag2();
+    }
+    return onEdge;
+  }
+
+  // Keep the rare extra traversals separate from the ordinary facet reduction.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static void ResolveEdgeExit(UnplacedStruct_t const &tessellated,
+                                                                             Vector3D<Real_v> hit,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v &distance, int &facetIndex)
+  {
+    do {
+      Real_v next   = InfinityLength<Real_v>();
+      int nextFacet = -1;
+      VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, hit, direction, next, [&](int primID, float &bvhStep, float) {
+        const auto &other = tessellated.fFacets[primID];
+        // Incident facets contain only the current root. In shallow directions
+        // their plane roundoff can otherwise look like a distinct positive root.
+        if (Abs((hit - other.fVertices[0]).Dot(other.fNormal)) < kToleranceDist<Real_v> &&
+            other.template SafetySq<Real_v>(hit) < kToleranceDistSquared<Real_v>)
+          return false;
+        const auto candidate = other.Distance(hit, direction, Real_v(0.));
+        if (candidate < next) {
+          next      = candidate;
+          nextFacet = primID;
+          bvhStep   = static_cast<float>(candidate);
+        }
+        return false;
+      });
+      if (next == InfinityLength<Real_v>()) return;
+      // No facet crossing lies inside this interval, so its midpoint decides
+      // whether the current edge is an exit or only a touch.
+      Inside_t inside;
+      Inside<Real_v>(tessellated, hit + (Real_v(0.5) * next) * direction, inside);
+      if (inside != kInside) return;
+      distance += next;
+      facetIndex = nextFacet;
+      hit += next * direction;
+    } while (!tessellated.FacetSupports(facetIndex) && IsNearFacetEdge(tessellated.fFacets[facetIndex], hit));
+  }
+
   /// @brief Compute exit distance without wrong-side classification.
   /// @details The BVH traversal considers outward-facing facets and accepts
-  /// tolerated tangent/outward starts as zero exits on the current facet.
+  /// tolerated tangent/outward starts as zero-exit candidates. Concave edge
+  /// candidates with forward material continuation are skipped.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local start point.
@@ -400,7 +454,8 @@ struct TessellatedImplementation {
                                                                                Real_v const &stepMax, Real_v &distance,
                                                                                int *hitFacet = nullptr)
   {
-    distance = InfinityLength<Real_v>();
+    distance         = InfinityLength<Real_v>();
+    int nearestFacet = -1;
     if constexpr (RecordFacet) *hitFacet = -1;
 
     VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, direction, stepMax, [&](int primID, float &bvhStep, float) {
@@ -414,9 +469,9 @@ struct TessellatedImplementation {
       if (AllowSurfaceZero && sp >= -kToleranceDist<Real_v> && Abs(plane_dist) < kToleranceDist<Real_v>) {
         const auto safety_sq = facet.template SafetySq<Real_v>(point);
         if (safety_sq < kToleranceDistSquared<Real_v>) {
-          distance = Real_v(0.);
-          bvhStep  = 0.f;
-          if constexpr (RecordFacet) *hitFacet = primID;
+          distance     = Real_v(0.);
+          bvhStep      = 0.f;
+          nearestFacet = primID;
           return true;
         }
       }
@@ -425,12 +480,26 @@ struct TessellatedImplementation {
       const auto this_dist = facet.Distance(point, direction, -kHalfTolerance); // /*, CAN GIVE EPSILON*/);
       if (this_dist < distance) {
         // update stuff
-        distance = Max(this_dist, Real_v(0.));
-        bvhStep  = static_cast<float>(this_dist); // prune later boxes in BVH precision
-        if constexpr (RecordFacet) *hitFacet = primID;
+        distance     = Max(this_dist, Real_v(0.));
+        bvhStep      = static_cast<float>(this_dist); // prune later boxes in BVH precision
+        nearestFacet = primID;
       }
       return false;
     });
+    if (nearestFacet >= 0 && !tessellated.FacetSupports(nearestFacet)) {
+      const auto hit = point + distance * direction;
+      if (IsNearFacetEdge(tessellated.fFacets[nearestFacet], hit)) {
+        const auto originalDistance = distance;
+        ResolveEdgeExit(tessellated, hit, direction, distance, nearestFacet);
+        // Preserve the finite-limit fallback if rejecting a touch moved the
+        // first real exit beyond the original search window.
+        if (distance > stepMax && distance > originalDistance) {
+          distance     = stepMax;
+          nearestFacet = -1;
+        }
+      }
+    }
+    if constexpr (RecordFacet) *hitFacet = nearestFacet;
     if (distance == InfinityLength<Real_v>() && stepMax < InfinityLength<Real_v>()) {
       distance = stepMax;
     }

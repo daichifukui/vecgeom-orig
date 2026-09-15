@@ -518,6 +518,25 @@ void TestConcaveScaledExtrusion()
   CheckNoHit(solid.DistanceToIn(Vec_t(4., 4., 6.), Vec_t(0., 0., -1.)));
 
   CheckSampledSurface(solid, 66005);
+
+  // A concave bottom-section vertex belongs to two lateral planes and the
+  // cap. Leaving one lateral plane still enters material through the other.
+  const XtruVertex2 notch[]  = {{-4., -4.}, {-4., 4.}, {-1., 4.}, {-1., -1.}, {4., -1.}, {4., -4.}};
+  const XtruSection layers[] = {{{-.5, .3, -7.}, .8}, {{.7, -.2, -2.}, 1.2}, {{-.2, .5, 3.}, .6}, {{.3, -.4, 7.}, 1.}};
+  UnplacedExtruded layered(6, notch, 4, layers);
+  const Vec_t point(-1.3, -.5, -7.);
+  const Vec_t direction(-.44143707079305639, .73676529179866823, .51216229588917339);
+  // The first actual exit is the outer x face of the bottom interval:
+  // x = -3.7 - .08 * (z + 7). It occurs before reaching the next section.
+  const Precision expected = -2.4 / (direction.x() + .08 * direction.z());
+  VECGEOM_ASSERT(point.z() + expected * direction.z() < -2.);
+  Vec_t normal(42.);
+  vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+  VECGEOM_ASSERT(ApproxEqual(layered.DistanceToOut(point, direction), expected));
+  VECGEOM_ASSERT(ApproxEqual(layered.DistanceToOut(point, direction, kInfLength, &flag), expected));
+  VECGEOM_ASSERT(ApproxEqual(layered.DistanceToOut(point, direction, kInfLength, &hit), expected));
+  VECGEOM_ASSERT(flag.fLeftBehind && hit.fLeftBehind);
+  VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(-1., 0., -.08).Normalized()));
 }
 
 void TestPlacedExtrusion()

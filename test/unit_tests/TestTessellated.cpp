@@ -14,6 +14,83 @@
 bool testvecgeom = true;
 using namespace vecgeom;
 
+void TestConcaveCornerExits()
+{
+  using Vec_t = Vector3D<Precision>;
+  // Occupied octants form closed voxel meshes. In particular mask 27 has a
+  // saddle vertex that cannot be classified from one adjoining facet pair.
+  for (unsigned mask : {1u, 23u, 27u, 119u, 127u, 254u}) {
+    for (Precision scale : {Precision(.01), Precision(1.), Precision(1000.)}) {
+      for (bool rotated : {false, true}) {
+        const auto transform = [&](Vec_t const &v) {
+          if (!rotated) return v;
+          const Vec_t aroundZ(std::cos(.37) * v.x() - std::sin(.37) * v.y(),
+                              std::sin(.37) * v.x() + std::cos(.37) * v.y(), v.z());
+          return Vec_t(aroundZ.x(), std::cos(.53) * aroundZ.y() - std::sin(.53) * aroundZ.z(),
+                       std::sin(.53) * aroundZ.y() + std::cos(.53) * aroundZ.z());
+        };
+        const Vec_t offset = rotated ? scale * Vec_t(.31, -.27, .43) : Vec_t(0.);
+        UnplacedTessellated solid;
+        for (int cell = 0; cell < 8; ++cell) {
+          if (!(mask & (1u << cell))) continue;
+          for (int axis = 0; axis < 3; ++axis) {
+            for (int upper = 0; upper < 2; ++upper) {
+              const bool positive = (cell & (1 << axis)) != 0;
+              if (upper != positive && (mask & (1u << (cell ^ (1 << axis))))) continue;
+              const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+              Vec_t vertices[4];
+              for (int corner = 0; corner < 4; ++corner) {
+                vertices[corner][axis] = scale * ((positive ? 0. : -1.) + upper);
+                vertices[corner][u]    = scale * (((cell >> u) & 1) - 1. + (corner == 1 || corner == 2));
+                vertices[corner][v]    = scale * (((cell >> v) & 1) - 1. + (corner >= 2));
+              }
+              if (!upper) std::swap(vertices[1], vertices[3]);
+              for (auto &vertex : vertices)
+                vertex = offset + transform(vertex);
+              solid.AddQuadrilateralFacet(vertices[0], vertices[1], vertices[2], vertices[3]);
+            }
+          }
+        }
+        solid.Close();
+        for (int octant = 0; octant < 8; ++octant) {
+          const Vec_t direction =
+              Vec_t((octant & 1) ? 1. : -1., (octant & 2) ? 2. : -2., (octant & 4) ? 3. : -3.).Normalized();
+          const Precision exit = (mask & (1u << octant)) ? scale / Abs(direction.z()) : 0.;
+          for (Precision approach : {Precision(0.), Precision(.1) * scale}) {
+            if (approach > 0. && !(mask & (1u << (octant ^ 7)))) continue;
+            const Vec_t ray   = transform(direction);
+            const Vec_t point = offset - approach * ray;
+            Vec_t normal(42.);
+            SurfaceHitView<Precision> hit{&normal}, flag;
+            const Precision distance = solid.DistanceToOut(point, ray);
+            if (!ApproxEqual(distance, approach + exit))
+              std::cerr << "mask=" << mask << " scale=" << scale << " octant=" << octant << " approach=" << approach
+                        << " distance=" << distance << " expected=" << approach + exit << '\n';
+            VECGEOM_ASSERT(ApproxEqual(distance, approach + exit));
+            VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, ray, kInfLength, &flag)));
+            VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, ray, kInfLength, &hit)));
+            VECGEOM_ASSERT(flag.fLeftBehind == hit.fLeftBehind);
+            if (exit > 0.) VECGEOM_ASSERT(hit.fLeftBehind);
+            if (hit.fLeftBehind) {
+              VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+              VECGEOM_ASSERT(normal.Dot(ray) > 0.);
+            } else {
+              VECGEOM_ASSERT(normal == Vec_t(42.));
+            }
+          }
+        }
+        if (mask == 119u) {
+          // Moving just past the reentrant vertex opens a real, narrow vacuum
+          // interval. It must not be skipped along with an exact corner touch.
+          const Vec_t point = offset + transform(Vec_t(.5 * scale + 10. * kTolerance, -.5 * scale, .2 * scale));
+          const Vec_t ray   = transform(Vec_t(-1., 1., 0.).Normalized());
+          VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray), .5 * scale * std::sqrt(Precision(2.))));
+        }
+      }
+    }
+  }
+}
+
 template <class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 vecgeom::SimpleTessellated *CreateTrdLikeTessellated(const char *name, double x1, double x2, double y1, double y2,
                                                      double z)
@@ -526,6 +603,7 @@ int main(int argc, char *argv[])
   TestTessellated<vecgeom::SimpleTessellated>();
   TestShiftedSafetyToIn();
   TestSurfaceBandClassification();
+  TestConcaveCornerExits();
   TestShallowConcaveSupport();
   TestBoundedSupportCertification();
   std::cout << "VecGeom Tessellated passed\n";
