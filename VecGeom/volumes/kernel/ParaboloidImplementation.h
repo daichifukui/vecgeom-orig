@@ -515,7 +515,9 @@ struct ParaboloidImplementation {
 
     if (isOnParabolicSurface) {
       // The interface is scalar, so treat points on the axis of symmetry explicitly.
-      Vector3D<Real_v> normParabolic(0., 0., Sign(-paraboloid.fA));
+      // This inward vector is subtracted below; its axial limit is +z,
+      // so the outward side contribution reinforces the lower-cap normal.
+      Vector3D<Real_v> normParabolic(0., 0., 1.);
       Real_v r = Sqrt(rho2);
       if (r > kTolerance) {
         Real_v talf   = -2 * paraboloid.fA * r;

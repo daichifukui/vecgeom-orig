@@ -21,6 +21,33 @@
 #define PI 3.14159265358979323846
 
 template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
+bool TestParaboloidApexNormal()
+{
+  using Precision = vecgeom::Precision;
+  for (Precision scale : {Precision(.01), Precision(1.), Precision(1000.)}) {
+    Paraboloid_t solid("apex-normal", 0., 5. * scale, 7. * scale);
+    // Cover the apex and both sides of the axis-normal shortcut, including
+    // points in the cap/side tolerance band. Both contributions point down.
+    for (Precision radius : {Precision(0.), .5 * vecgeom::kTolerance, 2. * vecgeom::kTolerance}) {
+      for (Precision offset : {-.25 * vecgeom::kTolerance, Precision(0.), .25 * vecgeom::kTolerance}) {
+        const Vec_t point(radius, 0., -7. * scale + offset);
+        Vec_t normal;
+        VECGEOM_ASSERT(solid.Normal(point, normal));
+        VECGEOM_ASSERT(std::isfinite(normal.x()) && std::isfinite(normal.y()) && std::isfinite(normal.z()));
+        VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+        VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., 0., -1.)));
+      }
+    }
+    Vec_t normal;
+    vecgeom::SurfaceHitView<Precision> hit{&normal};
+    VECGEOM_ASSERT(
+        ApproxEqual(solid.DistanceToOut(Vec_t(0.), Vec_t(0., 0., -1.), vecgeom::kInfLength, &hit), 7. * scale));
+    VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal, Vec_t(0., 0., -1.)));
+  }
+  return true;
+}
+
+template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestParaboloidSignedZero()
 {
   using Precision = vecgeom::Precision;
@@ -167,6 +194,7 @@ bool TestParaboloid()
 
 int main(int argc, char *argv[])
 {
+  VECGEOM_ASSERT(TestParaboloidApexNormal<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidSignedZero<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloid<vecgeom::SimpleParaboloid>());
   std::cout << "VecGeomParaboloid passed\n";
