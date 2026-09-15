@@ -423,7 +423,26 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // Check inner shell first, as it would always be the correct result
   if (TreatInner<innerRadiiT>(segment.hasInnerRadius())) {
     int face = -1;
-    distance = segment.inner.DistanceToIn<Real_v, false>(point, direction, hit ? &face : nullptr);
+    distance = segment.inner.DistanceToIn<Real_v, false>(point, direction, &face);
+    if (distance < kTolerance) {
+      const int count    = segment.inner.size();
+      const int previous = face ? face - 1 : count - 1;
+      const int next     = face + 1 == count ? 0 : face + 1;
+      // Smooth-face starts need no scan. At an axial tip all planes are
+      // incident, so the neighboring-plane test retains the full check.
+      const bool nearEdge =
+          Abs(point.Dot(segment.inner.GetNormal(previous)) + segment.inner.GetDistance(previous)) < kTolerance ||
+          Abs(point.Dot(segment.inner.GetNormal(next)) + segment.inner.GetDistance(next)) < kTolerance;
+      // Entering one inner facet at a shared edge need not enter the hole.
+      // Reject a zero crossing if another incident hole plane is moving out.
+      for (int i = 0; nearEdge && i < count; ++i) {
+        auto const normal = segment.inner.GetNormal(i);
+        if (Abs(point.Dot(normal) + segment.inner.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance) {
+          distance = InfinityLength<Real_v>();
+          break;
+        }
+      }
+    }
     if (hit && distance < InfinityLength<Real_v>()) *hit = {ExitSurface::kInner, face};
     // Even if an inner surface is hit, there may be a phi hit before if there is no large phi cut
     if (unplaced.fHasLargePhiCutout) {
