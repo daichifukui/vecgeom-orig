@@ -802,6 +802,12 @@ struct SphereImplementation {
       const bool onFace          = (nearest == distPhi1) ? sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(hit)
                                                          : sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(hit);
       if (onFace) {
+        // At the shared axis, leaving one half-space need not leave the wide wedge.
+        // Motion into the other half-space excludes this and any later phi exit.
+        if (hit.Perp2() < Real_v(kTolerance * kTolerance)) {
+          const auto other = nearest == distPhi1 ? sphere.fPhiWedge.GetNormal2() : sphere.fPhiWedge.GetNormal1();
+          if (localDir.x() * other.x() + localDir.y() * other.y() > Real_v(1.e-12)) return;
+        }
         distance = nearest;
         if constexpr (RecordHitInfo) *hitSurface = distPhi1 < distPhi2 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
         return;
