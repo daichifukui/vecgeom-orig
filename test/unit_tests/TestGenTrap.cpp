@@ -564,6 +564,36 @@ bool TestGenTrap()
   VECGEOM_ASSERT(ApproxEqual(maxExtent, Vec_t(3, 3, 5)));
   VECGEOM_ASSERT(ApproxEqual(minExtent, minBBox));
   VECGEOM_ASSERT(ApproxEqual(maxExtent, maxBBox));
+
+  // Regression: a planar (uniformly-scaled, untwisted) frustum whose input
+  // vertices need clockwise reordering must still report the correct
+  // lateral face normal. GenTrapStruct::Initialize used to compute fT/fMidXY
+  // (and everything FillVerticesAtZ-derived, including the bounding-box
+  // pre-cull used by NormalKernel) *before* reordering non-clockwise input
+  // vertices, while fSurf (via ComputeTwistedFaces, called after reorder)
+  // used the corrected order. The two ended up indexed against different
+  // vertex orderings for the same face index, so NormalKernel's primary
+  // face-matching loop silently checked the wrong plane against the right
+  // bounding box (and vice versa) for every face, always missing, and fell
+  // through to picking the geometrically nearest edge by projection instead
+  // (right edge) while still reading its normal from the mismatched fSurf
+  // (wrong face) -- returning an adjacent face's normal.
+  {
+    // Bottom is double the top, same aspect ratio and center: a genuine
+    // (non-twisted) frustum, and given here in a winding that
+    // GenTrapStruct::Initialize must reorder to clockwise.
+    constexpr Precision vx[8] = {-40., 40., 40., -40., -20., 20., 20., -20.};
+    constexpr Precision vy[8] = {-30., -30., 30., 30., -15., -15., 15., 15.};
+    SimpleGenTrap wedge("planar_reordered_trap", vx, vy, 80.);
+    VECGEOM_ASSERT(wedge.GetUnplacedVolume()->IsPlanar());
+
+    const Vec_t p(-5.7841484619143824, -25.415278554081816, -31.096304576872672);
+    Vec_t normal;
+    const bool valid = wedge.Normal(p, normal);
+    VECGEOM_ASSERT(valid);
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., -0.99563422605928820, 0.093340708693058272)));
+  }
+
   return true;
 }
 
