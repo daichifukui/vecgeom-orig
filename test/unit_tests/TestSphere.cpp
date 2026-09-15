@@ -21,6 +21,53 @@
 using vecgeom::kInfLength;
 using vecgeom::Precision;
 
+void TestWidePhiAxisExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  SimpleSphere original("wide-phi-axis", 2., 5., .2, 4.2, 0., kPi);
+  const Vec direction(.21124118160815894, .32498745961385855, .92182444873550584);
+  assert(std::abs(original.DistanceToOut(Vec(0., 0., 2.), direction) - 3.0958896697583285) < 1.e-12);
+
+  // At the common phi axis, a wide wedge retains either inward half-space.
+  // Include narrow/full controls, both poles, and radial/phi edge starts.
+  for (Precision scale : {.01, 1., 1000.}) {
+    for (Precision start : {-.7, .2, 2.3}) {
+      for (Precision width : {1.2, kPi, kPi + .2, 4.2, kTwoPi - 1.e-4, kTwoPi}) {
+        SimpleSphere sphere("axis-family", 2 * scale, 5 * scale, start, width, 0., kPi);
+        for (Precision z : {-3., -2., 2., 3.}) {
+          Vec p(0., 0., z * scale);
+          for (Precision fraction : {.1, .5, .9}) {
+            Precision angle    = start + fraction * width;
+            Vec d              = Vec(std::cos(angle), std::sin(angle), std::copysign(.3, z)).Unit();
+            Precision pd       = p.Dot(d);
+            Precision expected = -pd + std::sqrt(pd * pd + 25 * scale * scale - p.Mag2());
+            Vec normal(11., 22., 33.);
+            SurfaceHitView<Precision> hit{&normal}, flag;
+            assert(std::abs(sphere.DistanceToOut(p, d) - expected) < 1.e-10 * scale);
+            assert(std::abs(sphere.DistanceToOut(p, d, kInfLength, &hit) - expected) < 1.e-10 * scale);
+            assert(std::abs(sphere.DistanceToOut(p, d, kInfLength, &flag) - expected) < 1.e-10 * scale);
+            assert(hit.fLeftBehind && flag.fLeftBehind);
+            assert((normal - (p + expected * d) / (5 * scale)).Mag() < 1.e-12);
+          }
+          if (width < kTwoPi) {
+            Precision excluded = start + .5 * (width + kTwoPi);
+            assert(std::abs(sphere.DistanceToOut(p, Vec(std::cos(excluded), std::sin(excluded), 0.))) < kTolerance);
+          }
+        }
+      }
+    }
+    // Crossing the axis is not an exit when both ray halves stay in material.
+    // A nearby ray through the missing wedge must still exit before the axis.
+    SimpleSphere crossing("axis-crossing", 0., 5 * scale, -3 * kPi / 4, 3 * kPi / 2, 0., kPi);
+    for (Precision x : {-1.e-4, 0., 1.e-4}) {
+      const Vec p(x * scale, -scale, 3 * scale), d(0., 1., 0.);
+      const Precision expected = scale * (x < 0. ? 1. + x : 1. + std::sqrt(16. - x * x));
+      assert(std::abs(crossing.DistanceToOut(p, d) - expected) < 1.e-10 * scale);
+    }
+  }
+}
+
 bool TestWrongSidePoint(double Dist, std::string msg)
 {
   bool verbose = false;
@@ -1140,6 +1187,7 @@ bool TestSphere()
 
 int main(int argc, char *argv[])
 {
+  TestWidePhiAxisExit();
   VECGEOM_ASSERT(TestSphere<vecgeom::SimpleSphere>());
   std::cout << "VecGeomSphere passed\n";
 
