@@ -17,6 +17,96 @@
 using vecgeom::kPi;
 using vecgeom::Precision;
 
+void TestInnerEdgeExit()
+{
+  using namespace vecgeom;
+  using Vec     = Vector3D<Precision>;
+  Precision z[] = {-7., 7.}, inner[] = {1., 2.}, outer[] = {4., 6.};
+  SimplePolyhedron solid("inner-edge", .2, kTwoPi, 3, 2, z, inner, outer);
+  const Vec point(-2.6483439053679909, 2.9977115536522541, 7.);
+  const Vec direction(-0.0049696404292296492, 0.97042087377345454, -0.24136824650058905);
+  // The ray leaves one inner facet's finite edge, but does not enter the hole.
+  // Its first material exit is the outer shell, not the starting inner vertex.
+  assert(std::abs(solid.DistanceToOut(point, direction) - 4.1974732313405552) < 1.e-12);
+
+  // Both directions around each inner edge, including its endcap vertices.
+  // The expected exit is obtained from the analytical outer half-spaces.
+  for (int sides : {3, 8, 32}) {
+    for (Precision phi : {1.2, 4.2, kTwoPi}) {
+      const Precision half = phi / (2 * sides);
+      // At an axial tip more than two inner planes meet. A sideward ray
+      // enters material, whereas an axial ray goes straight into the hole.
+      Precision tipZ[] = {0., 7.}, tipInner[] = {0., 2.}, tipOuter[] = {4., 6.};
+      SimplePolyhedron tip("inner-tip", .2, phi, sides, 2, tipZ, tipInner, tipOuter);
+      Vec tipDirection(std::cos(.2 + phi / 2), std::sin(.2 + phi / 2), .05);
+      tipDirection.Normalize();
+      Precision tipExit = 7. / tipDirection.z();
+      for (int face = 0; face < sides; ++face) {
+        Precision a          = .2 + (2 * face + 1) * half;
+        Precision projection = Vec(std::cos(a), std::sin(a), -2. / 7.).Dot(tipDirection);
+        if (projection > 0.) tipExit = Min(tipExit, 4. / projection);
+      }
+      assert(std::abs(tip.DistanceToOut(Vec(0.), tipDirection) - tipExit) < 1.e-10);
+      assert(std::abs(tip.DistanceToOut(Vec(0.), Vec(0., 0., 1.))) < kTolerance);
+      for (Precision scale : {0.001, 1., 1000.}) {
+        Precision zs[] = {-7 * scale, 7 * scale};
+        Precision ri[] = {scale, 2 * scale}, ro[] = {4 * scale, 6 * scale};
+        SimplePolyhedron shape("inner-edge-family", .2, phi, sides, 2, zs, ri, ro);
+        for (int edge = 1; edge < sides; ++edge) {
+          Precision angle = .2 + 2 * half * edge;
+          Vec radial(std::cos(angle), std::sin(angle), 0.);
+          Vec tangent(-radial.y(), radial.x(), 0.);
+          for (Precision height : {-7., 0., 7.}) {
+            Vec p = scale * (1.5 + height / 14.) / std::cos(half) * radial;
+            p.z() = height * scale;
+            for (Precision sense : {-1., 1.}) {
+              Vec d              = (sense * tangent + Vec(0., 0., -.05 * height / 7.)).Unit();
+              Precision expected = kInfLength;
+              for (int face = 0; face < sides; ++face) {
+                Precision a = .2 + (2 * face + 1) * half;
+                Vec plane(std::cos(a), std::sin(a), -1. / 7.);
+                Precision projection = plane.Dot(d);
+                if (projection > 0.) expected = Min(expected, (5 * scale - plane.Dot(p)) / projection);
+              }
+              if (d.z() != 0.) expected = Min(expected, (std::copysign(7 * scale, d.z()) - p.z()) / d.z());
+              // Partial-phi shapes can exit through a cut before the outer shell.
+              if (phi < kTwoPi) {
+                for (Precision cut : {.2, .2 + phi}) {
+                  Vec n(-std::sin(cut), std::cos(cut), 0.);
+                  Precision proj = n.Dot(d);
+                  if (proj == 0.) continue;
+                  Precision t = -n.Dot(p) / proj;
+                  Vec q       = p + t * d;
+                  if (t > kTolerance && q.x() * std::cos(cut) + q.y() * std::sin(cut) > 0.) expected = Min(expected, t);
+                }
+              }
+              assert(expected > 100 * kTolerance);
+              for (Precision shift : {0., 1.e-7 * scale}) {
+                Vec start = p + shift * d;
+                assert(std::abs(shape.DistanceToOut(start, d) - (expected - shift)) < 1.e-8 * scale);
+                Vec normal(11., 22., 33.);
+                SurfaceHitView<Precision> hit{&normal}, flag;
+                assert(std::abs(shape.DistanceToOut(start, d, kInfLength, &hit) - (expected - shift)) < 1.e-8 * scale);
+                assert(std::abs(shape.DistanceToOut(start, d, kInfLength, &flag) - (expected - shift)) < 1.e-8 * scale);
+                assert(hit.fLeftBehind == flag.fLeftBehind);
+                if (hit.fLeftBehind) {
+                  assert(std::abs(normal.Mag2() - 1.) < 1.e-12);
+                  assert(normal.Dot(d) > 0.);
+                } else {
+                  assert(normal == Vec(11., 22., 33.));
+                }
+              }
+              // A radial inward direction really enters the hole at this edge.
+              Vec intoHole = (-radial + Vec(0., 0., -.05 * height / 7.)).Unit();
+              assert(std::abs(shape.DistanceToOut(p, intoHole)) < kTolerance);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 template <class Polyhedra_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestPolyhedra()
 {
@@ -524,6 +614,7 @@ bool TestPolyhedra()
 
 int main(int argc, char *argv[])
 {
+  TestInnerEdgeExit();
   VECGEOM_ASSERT(TestPolyhedra<vecgeom::SimplePolyhedron>());
   std::cout << "VecGeom Polyhedron passed\n";
 

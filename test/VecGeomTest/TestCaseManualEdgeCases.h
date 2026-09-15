@@ -2436,6 +2436,14 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
       // Polyhedron DistanceToOut exit-normal contract. The stepped narrow
       // sector covers every face family, pairwise edge family, and triple-face
       // vertex family, including the polygon-specific facet seams.
+      {"polyhedron_inner_edge_continue_to_phi_start", "polyhedron_narrow_sector", "contracts",
+       ShapeSampleCategory::kSurface, PolyhedronCornerPoint(5., polyhedronSeamPhi, 10., polyhedronHalfSidePhi),
+       Vec_t(std::sin(polyhedronSeamPhi), -std::cos(polyhedronSeamPhi), 0.), false, Vec_t(0.), 0.,
+       "An inner-edge ray moving towards start phi enters material, not the hole."},
+      {"polyhedron_inner_edge_continue_to_phi_end", "polyhedron_narrow_sector", "contracts",
+       ShapeSampleCategory::kSurface, PolyhedronCornerPoint(5., polyhedronSeamPhi, 10., polyhedronHalfSidePhi),
+       Vec_t(-std::sin(polyhedronSeamPhi), std::cos(polyhedronSeamPhi), 0.), false, Vec_t(0.), 0.,
+       "An inner-edge ray moving towards end phi enters material, not the hole."},
       MakeExitNormalCase("polyhedron_exit_normal_bottom_surface", "polyhedron_narrow_sector", "surface", "zmin",
                          polyhedronInterior, ConeTopologyPoint(10., polyhedronFacetPhi, -20.),
                          ExitNormalValidity::kRequired, {lowerNormal}, "Exit through the global bottom cap."),
