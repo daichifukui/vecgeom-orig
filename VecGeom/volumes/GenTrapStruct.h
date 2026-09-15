@@ -522,6 +522,38 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
       fVertices[i + 4].Set(verticesx[i + 4], verticesy[i + 4], fDz);
     }
 
+    // Make sure vertices are defined clockwise on both z-planes. This must
+    // happen before any per-face quantity is derived from fVertices (fT,
+    // fMidXY below, the hybrid coefficients, and later fSurf/fMesh built
+    // from the final vertex order in ComputeTwistedFaces): reordering only
+    // fVertices here and leaving already-computed per-face arrays indexed
+    // against the old order desyncs face index i between the vert[]-based
+    // callers (e.g. NormalKernel's bounding-box pre-cull) and fSurf[i].
+    Precision sum1 = 0.;
+    Precision sum2 = 0.;
+    for (int i = 0; i < 4; ++i) {
+      int j = (i + 1) % 4;
+      sum1 += fVertices[i].CrossZ(fVertices[j]);
+      sum2 += fVertices[i + 4].CrossZ(fVertices[j + 4]);
+    }
+
+    // We should generate an exception here
+    if (sum1 * sum2 < -kTolerance) Print();
+    VECGEOM_VALIDATE(sum1 * sum2 > -kTolerance, << "Unplaced generic trap defined with opposite clockwise in XY");
+
+    // Revert sequence of vertices to have them clockwise if needed (bottom/top simultaneously)
+    if (sum1 > kTolerance) {
+      printf("INFO: Reverting to clockwise vertices of GenTrap shape:\n");
+      Print();
+      auto swap = [](auto &a, auto &b) {
+        auto t = a;
+        a      = b;
+        b      = t;
+      };
+      swap(fVertices[1], fVertices[3]);
+      swap(fVertices[5], fVertices[7]);
+    }
+
     // Compute degenerated faces, generator connections and midpoints
     for (int i = 0; i < 4; ++i) {
       int j          = (i + 1) % 4;
@@ -565,32 +597,6 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
       fG1[i]        = D - C; // z=+2Dz
     }
 #endif
-
-    // Make sure vertices are defined clockwise on both z-planes
-    Precision sum1 = 0.;
-    Precision sum2 = 0.;
-    for (int i = 0; i < 4; ++i) {
-      int j = (i + 1) % 4;
-      sum1 += fVertices[i].CrossZ(fVertices[j]);
-      sum2 += fVertices[i + 4].CrossZ(fVertices[j + 4]);
-    }
-
-    // We should generate an exception here
-    if (sum1 * sum2 < -kTolerance) Print();
-    VECGEOM_VALIDATE(sum1 * sum2 > -kTolerance, << "Unplaced generic trap defined with opposite clockwise in XY");
-
-    // Revert sequence of vertices to have them clockwise if needed (bottom/top simultaneously)
-    if (sum1 > kTolerance) {
-      printf("INFO: Reverting to clockwise vertices of GenTrap shape:\n");
-      Print();
-      auto swap = [](auto &a, auto &b) {
-        auto t = a;
-        a      = b;
-        b      = t;
-      };
-      swap(fVertices[1], fVertices[3]);
-      swap(fVertices[5], fVertices[7]);
-    }
 
     // Check that opposite segments are not crossing -> fatal exception
     bool xing0123 = SegmentsCrossing(fVertices[0], fVertices[1], fVertices[3], fVertices[2]);
