@@ -417,6 +417,73 @@ void TestConcaveRightExtrusion()
   CheckSampledSurface(solid, 66004);
 }
 
+void TestConcaveVertexContinuation()
+{
+  // Leaving one side plane at a reentrant vertex need not leave the polygon.
+  // Test both a surface start and a positive-distance touch, across winding,
+  // scale and rotation, with the cap and convex-corner cases kept distinct.
+  const XtruVertex2 polygon[] = {{-4., -4.}, {-4., 4.}, {-1., 4.}, {-1., -1.}, {4., -1.}, {4., -4.}};
+  for (Precision scale : {Precision(.01), Precision(1.), Precision(1000.)}) {
+    for (Precision angle : {Precision(0.), Precision(.37)}) {
+      const Precision cosine = std::cos(angle), sine = std::sin(angle);
+      const auto rotate = [&](Vec_t const &v) {
+        return Vec_t(cosine * v.x() - sine * v.y(), sine * v.x() + cosine * v.y(), v.z());
+      };
+      for (bool reverse : {false, true}) {
+        XtruVertex2 vertices[6];
+        for (int i = 0; i < 6; ++i) {
+          const auto &p = polygon[reverse ? 5 - i : i];
+          const auto v  = scale * rotate(Vec_t(p.x, p.y, 0.));
+          vertices[i]   = {v.x(), v.y()};
+        }
+        const XtruSection sections[] = {{{0., 0., -7. * scale}, 1.}, {{0., 0., 7. * scale}, 1.}};
+        UnplacedExtruded solid(6, vertices, 2, sections);
+        for (Vec_t raw : {Vec_t(-1., 1., 0.), Vec_t(1., -1., 0.), Vec_t(-1., -1., 0.), Vec_t(1., 1., 0.),
+                          Vec_t(-.44143707079305639, .73676529179866823, .51216229588917339)}) {
+          const Vec_t direction = raw.Normalized();
+          for (Precision z : {Precision(-7.), Precision(0.), Precision(7.)}) {
+            const Vec_t vertex(-1., -1., z);
+            Precision expected = kInfLength;
+            if (direction.x() != 0.) expected = std::min(expected, (direction.x() > 0. ? 5. : -3.) / direction.x());
+            if (direction.y() != 0.) expected = std::min(expected, (direction.y() > 0. ? 5. : -3.) / direction.y());
+            if (direction.z() != 0.)
+              expected = std::min(expected, ((direction.z() > 0. ? 7. : -7.) - z) / direction.z());
+            if (direction.x() > 0. && direction.y() > 0.) expected = 0.;
+            for (Precision approach : {Precision(0.), Precision(1.)}) {
+              const Vec_t start = vertex - approach * direction;
+              // Only the transverse corner touch has material on both sides.
+              if (approach > 0. && (direction.x() * direction.y() >= 0. || z != 0.)) continue;
+              const Vec_t point = scale * rotate(start), dir = rotate(direction);
+              Vec_t normal(42.);
+              vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+              const Precision distance = solid.DistanceToOut(point, dir);
+              VECGEOM_ASSERT(ApproxEqual(distance, scale * (expected + approach)));
+              VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, dir, kInfLength, &flag)));
+              VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, dir, kInfLength, &hit)));
+              VECGEOM_ASSERT(flag.fLeftBehind == hit.fLeftBehind);
+              if (expected > 0.) VECGEOM_ASSERT(hit.fLeftBehind);
+              if (hit.fLeftBehind) {
+                VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+                VECGEOM_ASSERT(normal.Dot(dir) > 0.);
+              } else {
+                VECGEOM_ASSERT(normal == Vec_t(42.));
+              }
+            }
+          }
+        }
+        // Exiting both planes at a convex corner must still return zero.
+        VECGEOM_ASSERT(ApproxEqual(
+            solid.DistanceToOut(scale * rotate(Vec_t(-4., -4., 0.)), rotate(Vec_t(-1., -1., 0.).Normalized())),
+            Precision(0.)));
+        // A nearby ray really enters the notch: do not discard its finite exit.
+        const Vec_t nearVertex = scale * rotate(Vec_t(100. * vecgeom::kTolerance / scale, -2., 0.));
+        VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(nearVertex, rotate(Vec_t(-1., 1., 0.).Normalized())),
+                                   scale * std::sqrt(Precision(2.))));
+      }
+    }
+  }
+}
+
 void TestConcaveScaledExtrusion()
 {
   const XtruVertex2 vertices[] = {
@@ -502,6 +569,7 @@ int main()
   TestScaledOffsetExtrusion();
   TestMultiSectionExtrusion();
   TestConcaveRightExtrusion();
+  TestConcaveVertexContinuation();
   TestConcaveScaledExtrusion();
   TestPlacedExtrusion();
 

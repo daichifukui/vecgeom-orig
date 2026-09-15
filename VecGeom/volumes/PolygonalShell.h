@@ -27,6 +27,36 @@ private:
   Precision fUpperZ;         // upper z plane
   Vector<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
 
+  /// @brief Clip an outward side-plane hit to its segment and forward material ownership.
+  /// @details The caller establishes plane membership. Unit side tangents test
+  /// segment bounds in length units, without repeating a cancellation-prone
+  /// plane test after propagation. At a concave vertex the inward half-spaces form a union.
+  /// Leaving this side is not an exit when the ray enters the adjoining side.
+  /// Convex vertices and the interior of a side retain their ordinary ownership.
+  /// @param side Side index with an outward-directed crossing.
+  /// @param x,y Hit coordinates in the side's plane tolerance band.
+  /// @param dir Local ray direction.
+  /// @return Whether this finite side owns the exit.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE bool IsExitOnSide(size_t side, Real_v x, Real_v y, Vector3D<Real_v> const &dir) const
+  {
+    const size_t count = fPolygon.GetNVertices();
+    const Real_v along =
+        (x - fPolygon.fVertices.x()[side]) * fPolygon.fB[side] - (y - fPolygon.fVertices.y()[side]) * fPolygon.fA[side];
+    const Real_v beyond =
+        (x - fPolygon.fShiftedXJ[side]) * fPolygon.fB[side] - (y - fPolygon.fShiftedYJ[side]) * fPolygon.fA[side];
+    if (along < -kToleranceDist<Real_v> || beyond > kToleranceDist<Real_v>) return false;
+    for (int end = 0; end < 2; ++end) {
+      if (Abs(end ? along : beyond) >= kToleranceDist<Real_v>) continue;
+      const size_t vertex = end ? side : (side ? side - 1 : count - 1);
+      const size_t next   = vertex + 1 == count ? 0 : vertex + 1;
+      if (fPolygon.fA[vertex] * fPolygon.fB[next] - fPolygon.fB[vertex] * fPolygon.fA[next] <= 0.) continue;
+      const size_t other = end ? next : vertex;
+      if (fPolygon.fA[other] * dir.x() + fPolygon.fB[other] * dir.y() > kToleranceDist<Real_v>) return false;
+    }
+    return true;
+  }
+
   /// @brief Cache whether each side plane leaves the complete polygon behind.
   VECCORE_ATT_HOST_DEVICE
   void CacheSideSupport()
@@ -333,7 +363,7 @@ public:
       const bool surfaceExit = (Abs(pdist) <= kToleranceDist<Real_v>) && (proj < Real_v(0.)) &&
                                (point.z() <= fUpperZ + kToleranceDist<Real_v>) &&
                                (point.z() >= fLowerZ - kToleranceDist<Real_v>) &&
-                               fPolygon.OnSegment<Real_v, Precision, bool>(i, point.x(), point.y());
+                               IsExitOnSide(i, point.x(), point.y(), dir);
       if (surfaceExit) {
         if (hitSide) *hitSide = static_cast<int>(i);
         return Real_v(0.);
@@ -358,8 +388,7 @@ public:
         const Real_v yInters(point.y() + dist * dir.y());
 
         // we could already check if intersection within the known extent
-        const bool intersects =
-            fPolygon.OnSegment<Real_v, Precision, bool>(i, xInters, yInters) && (dist >= -Real_v(kTolerance));
+        const bool intersects = (dist >= -Real_v(kTolerance)) && IsExitOnSide(i, xInters, yInters, dir);
 
         // Accepted negative roots are tolerated surface starts, not backward exits.
         if (intersects) {

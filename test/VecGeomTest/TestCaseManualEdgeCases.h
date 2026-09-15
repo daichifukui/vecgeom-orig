@@ -1699,6 +1699,9 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Tolerated side-surface point moving outward must clamp the near-zero side hit to zero, not return a "
        "negative backward step."},
       // Extruded
+      MakeExitNormalCase("extruded_simple_concave_vertex_touch", "extruded_simple_concave", "surface", "outer_y",
+                         Vec_t(2.5, .5, 0.), Vec_t(0., 3., 0.), ExitNormalValidity::kRequired, {Vec_t(0., 1., 0.)},
+                         "Touching a reentrant vertex from inside must not truncate a material path."),
       {"extruded_simple_concave_shallow_outward_entry_rejection", "extruded_simple_concave", "surface",
        ShapeSampleCategory::kSurface, Vec_t(-2.2735414240903964, 3., 3.0347859408612203),
        Vec_t(0.43057180263161565, 6.5505855040084672e-10, -0.90255632665145114), false, Vec_t(0., 0., 0.), 0.,
