@@ -287,13 +287,18 @@ public:
 
     // Generate a random direction non-parallel to any of the surfaces
     constexpr T tolerance(1.e-8);
-    while (1) {
+    while (true) {
       RandomDirection(fTestDir);
+      bool degenerate = false;
       // Loop over triangles and check that dot product is not close to 0
       for (auto facet : fFacets) {
-        if (Abs(facet->fNormal.Dot(fTestDir)) < tolerance) break;
+        if (Abs(facet->fNormal.Dot(fTestDir)) < tolerance) {
+          degenerate = true;
+          break;
+        }
       }
-      break;
+      // Reject the direction, not just the rest of the facet scan.
+      if (!degenerate) break;
     }
     fSolidClosed = true;
   }

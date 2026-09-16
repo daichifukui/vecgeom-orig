@@ -51,6 +51,97 @@ struct TriangularTile {
 
   TriangularTile() = default;
 
+  /// @brief Test a parity crossing with half-open projected edges.
+  /// @param origin Ray origin.
+  /// @param dir Nonzero ray direction.
+  /// @param rayEPS Exclusive lower bound on the ray parameter.
+  /// @return Whether this triangle owns a crossing beyond rayEPS.
+  /// @details Shared vertices are projected identically in a ray-aligned plane.
+  /// Canonical edge evaluation and a top-left tie rule give adjoining triangles
+  /// consistent ownership, including when the ray passes exactly through a vertex.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool OwnsParityCrossing(Vector3D<T> const &origin,
+                                                                       Vector3D<T> const &dir, T rayEPS) const
+  {
+    int z = Abs(dir.x()) > Abs(dir.y()) ? 0 : 1;
+    if (Abs(dir.z()) > Abs(dir[z])) z = 2;
+    const int x = (z + 1) % 3, y = (x + 1) % 3;
+    const T sx = dir[x] / dir[z], sy = dir[y] / dir[z];
+    Vector3D<T> p[3];
+    for (int i = 0; i < 3; ++i) {
+      const auto v = fVertices[i] - origin;
+      p[i]         = Vector3D<T>(v[x] - sx * v[z], v[y] - sy * v[z], v[z]);
+    }
+    T edge[3];
+    for (int i = 0; i < 3; ++i) {
+      const auto &a = p[(i + 1) % 3], &b = p[(i + 2) % 3];
+      // Evaluate a shared edge in one endpoint order, even with FMA contraction.
+      const bool forward = a.x() < b.x() || (a.x() == b.x() && a.y() < b.y());
+      edge[i]            = forward ? a.x() * b.y() - a.y() * b.x() : -(b.x() * a.y() - b.y() * a.x());
+    }
+    const T det = edge[0] + edge[1] + edge[2];
+    if (det == T(0.)) return false;
+    for (int i = 0; i < 3; ++i) {
+      if (det > T(0.) ? edge[i] < T(0.) : edge[i] > T(0.)) return false;
+      if (edge[i] == T(0.)) {
+        const auto &a = p[(i + 1) % 3], &b = p[(i + 2) % 3];
+        const T dx = det > T(0.) ? b.x() - a.x() : a.x() - b.x();
+        const T dy = det > T(0.) ? b.y() - a.y() : a.y() - b.y();
+        if (!(dy > T(0.) || (dy == T(0.) && dx < T(0.)))) return false;
+      }
+    }
+    const T numerator = edge[0] * p[0].z() + edge[1] * p[1].z() + edge[2] * p[2].z();
+    const T bound     = rayEPS * dir[z] * det;
+    return (det > T(0.)) == (dir[z] > T(0.)) ? numerator > bound : numerator < bound;
+  }
+
+  /// @brief Test a forward parity crossing without computing its distance.
+  /// @param origin Ray origin.
+  /// @param dir Nonzero ray direction.
+  /// @param rayEPS Exclusive lower ray-parameter bound.
+  /// @param[out] ambiguous Set, never cleared, when half-open ownership is needed.
+  /// @param parityError Absolute roundoff bound for the scalar triple products.
+  /// @return Whether the ordinary test counts a crossing; discard the whole
+  /// query count and use OwnsParityCrossing if any triangle sets ambiguous.
+  /// @details Compare signed barycentric numerators directly. Parity only
+  /// needs the sign of the ray-parameter bound, so no reciprocal is required.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool ParityCrossing(Vector3D<T> const &origin, Vector3D<T> const &dir,
+                                                                   T rayEPS, bool &ambiguous, float parityError) const
+  {
+    const auto e1       = fVertices[1] - fVertices[0];
+    const auto e2       = fVertices[2] - fVertices[0];
+    const auto p        = dir.Cross(e2);
+    const T determinant = e1.Dot(p);
+    const T det         = Abs(determinant);
+    if (det <= kToleranceDist<T>) {
+      ambiguous = true;
+      return false;
+    }
+    const auto offset = origin - fVertices[0];
+    const T rawU      = offset.Dot(p);
+    const T u         = determinant > T(0.) ? rawU : -rawU;
+    const float fd = static_cast<float>(det), fu = static_cast<float>(u);
+    // The edge margins are u, det-u, v and det-u-v. The last combines three
+    // uncertain triple products: 4*parityError covers these with headroom.
+    // Near a triangle edge their magnitudes are O(det); 16*epsilon_float*det
+    // covers narrowing det/u/v and the two float subtractions. Far-outside
+    // numerators cannot change membership without approaching an edge first.
+    // This only flags uncertain ownership; it never expands the triangle.
+    const float edgeError = 16.f * kEpsilonT<float> * fd + 4.f * parityError;
+    ambiguous |= !(Abs(fu) > edgeError && Abs(fd - fu) > edgeError);
+    if (u < T(0.) || u > det) return false;
+
+    const auto q   = offset.Cross(e1);
+    const T rawV   = dir.Dot(q);
+    const T v      = determinant > T(0.) ? rawV : -rawV;
+    const float fv = static_cast<float>(v);
+    ambiguous |= !(Abs(fv) > edgeError && Abs(fd - fu - fv) > edgeError);
+    if (v < T(0.) || u + v > det) return false;
+
+    const T rawT      = e2.Dot(q);
+    const T numerator = determinant > T(0.) ? rawT : -rawT;
+    return numerator > rayEPS * det;
+  }
+
   /// @brief Ray-triangle intersection with an optional barycentric roundoff allowance.
   /// @tparam TolerateSharedEdges Allow a small edge overlap; disable it for parity counts.
   /// @param origin Ray origin.
