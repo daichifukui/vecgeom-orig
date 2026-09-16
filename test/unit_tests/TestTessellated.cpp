@@ -14,6 +14,262 @@
 bool testvecgeom = true;
 using namespace vecgeom;
 
+void TestParityUncertaintyMargins()
+{
+  using Vec_t    = Vector3D<Precision>;
+  size_t checked = 0, certainHits = 0, certainMisses = 0, uncertainEdges = 0, uncertainParallel = 0;
+  size_t roundedProducts = 0;
+  // Independent analytic oracle: (0,0), (s,0), (s/2,h) in the z=0 plane.
+  // All coordinates, shears and ray parameters are dyadic and fit exactly in
+  // Precision. Check that the stored ray still reaches the intended target;
+  // this avoids relying on a second floating-point triangle intersection.
+  // The parameter is well away from rayEPS: this tests barycentric uncertainty,
+  // not the separate distance-bound or surface-band conventions.
+  for (int scalePower : {-10, 0, 10}) {
+    const Precision scale = std::ldexp(Precision(1), scalePower);
+    for (int aspectPower : {0, 6, 12}) {
+      const Precision height = std::ldexp(scale, -aspectPower);
+      for (int translation : {-64, 0, 64}) {
+        for (bool shear : {false, true}) {
+          for (int axis = 0; axis < 3; ++axis) {
+            const Vec_t shift = translation * scale * Vec_t(1, -2, 1);
+            const auto rotate = [axis](Vec_t const &p) { return Vec_t(p[axis], p[(axis + 1) % 3], p[(axis + 2) % 3]); };
+            const auto transform = [&](Vec_t const &p) {
+              return rotate(shear ? Vec_t(p.x() + p.y(), p.y() + p.z(), p.z() + p.x() + p.y()) : p);
+            };
+            const auto inverse = [&](Vec_t const &p) {
+              Vec_t q;
+              for (int i = 0; i < 3; ++i)
+                q[(axis + i) % 3] = p[i];
+              if (!shear) return q;
+              const Precision z = q.z() - q.x(), y = q.y() - z;
+              return Vec_t(q.x() - y, y, z);
+            };
+            for (bool reversed : {false, true}) {
+              Vec_t vertices[3] = {shift, shift + transform(Vec_t(scale, 0, 0)),
+                                   shift + transform(Vec_t(scale / 2, height, 0))};
+              if (reversed) std::swap(vertices[1], vertices[2]);
+              TriangularTile<Precision> facet(vertices[0], vertices[1], vertices[2]);
+              for (int grazingPower : {0, 12, 24}) {
+                const Vec_t localDir(Precision(.25), Precision(-.125), std::ldexp(Precision(1), -grazingPower));
+                const Vec_t direction = transform(localDir);
+                for (int sign : {-1, 1}) {
+                  const Precision parameter = sign * scale;
+                  for (Vec_t bary : {Vec_t(0, 0, 0), Vec_t(1, 0, 0), Vec_t(0, 1, 0), Vec_t(.5, 0, 0), Vec_t(0, .5, 0),
+                                     Vec_t(.5, .5, 0), Vec_t(.25, .25, 0)}) {
+                    // Approach every edge/vertex from both sides, including
+                    // float-margin-sized offsets and much smaller offsets.
+                    const Precision small = std::ldexp(Precision(1), -46 + aspectPower + (translation ? 8 : 0));
+                    for (Precision delta : {Precision(0), -small, small, -Precision(0x1p-24), Precision(0x1p-24),
+                                            -Precision(0x1p-16), Precision(0x1p-16)}) {
+                      for (int perturb = 0; perturb < 3; ++perturb) {
+                        const Precision u = bary.x() + (perturb != 1 ? delta : 0);
+                        const Precision v = bary.y() + (perturb != 0 ? delta : 0);
+                        const Vec_t target(scale * (u + v / 2), height * v, 0);
+                        const Vec_t origin          = shift + transform(target - parameter * localDir);
+                        const Vec_t localOrigin     = inverse(origin - shift);
+                        const Vec_t recoveredDir    = inverse(direction);
+                        const Vec_t recoveredTarget = localOrigin + parameter * localDir;
+                        for (int i = 0; i < 3; ++i) {
+                          VECGEOM_ASSERT(recoveredDir[i] == localDir[i]);
+                          VECGEOM_ASSERT(recoveredTarget[i] == target[i]);
+                        }
+                        const bool inTriangle = u >= 0 && v >= 0 && u + v <= 1;
+                        const bool onEdge     = inTriangle && (u == 0 || v == 0 || u + v == 1);
+                        // Model a root enclosing both the facet and the query,
+                        // as required by Contains/Inside before parity traversal.
+                        Vec_t lo = origin, hi = origin;
+                        for (auto const &vertex : vertices)
+                          for (int i = 0; i < 3; ++i) {
+                            lo[i] = Min(lo[i], vertex[i]);
+                            hi[i] = Max(hi[i], vertex[i]);
+                          }
+                        IndexedBVHNode<float> root;
+                        root.SetBounds(AABB<float>(Vector3D<float>(lo), Vector3D<float>(hi)));
+                        auto const &b      = root.bounds;
+                        const float extent = Max(b[1] - b[0], Max(b[3] - b[2], b[5] - b[4])) + float(kTolerance);
+                        const float error  = 256.f * float(kEpsilonT<Precision>) * extent * extent *
+                                             Vector3D<float>(direction).Abs().Max();
+                        // Verify the triple-product budget against exact dyadic
+                        // values, independently of the filter's hit decision.
+                        const Vec_t e1 = vertices[1] - vertices[0], e2 = vertices[2] - vertices[0];
+                        const Vec_t offset = origin - vertices[0], p = direction.Cross(e2), q = offset.Cross(e1);
+                        const Precision exactDet  = (reversed ? 1 : -1) * scale * height * localDir.z();
+                        const Precision actual[3] = {e1.Dot(p), offset.Dot(p), direction.Dot(q)};
+                        const Precision exact[3]  = {exactDet, (reversed ? v : u) * exactDet,
+                                                     (reversed ? u : v) * exactDet};
+                        for (int i = 0; i < 3; ++i) {
+                          VECGEOM_ASSERT(Abs(actual[i] - exact[i]) <= error);
+                          roundedProducts += actual[i] != exact[i];
+                        }
+                        const bool parallel = scale * height * localDir.z() <= kToleranceDist<Precision>;
+                        for (Precision rayEPS : {Precision(1.e-8), Precision(-kHalfTolerance)}) {
+                          bool ambiguous = false;
+                          const bool hit = facet.ParityCrossing(origin, direction, rayEPS, ambiguous, error);
+                          ++checked;
+                          if (parallel || onEdge) VECGEOM_ASSERT(ambiguous);
+                          uncertainEdges += onEdge && ambiguous;
+                          uncertainParallel += parallel && ambiguous;
+                          if (!ambiguous) {
+                            VECGEOM_ASSERT(hit == (inTriangle && parameter > rayEPS));
+                            certainHits += hit;
+                            certainMisses += !hit;
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  VECGEOM_ASSERT(certainHits && certainMisses && uncertainEdges && uncertainParallel && roundedProducts);
+  std::cout << "Parity uncertainty: " << checked << " analytic queries, " << certainHits << " certain hits, "
+            << certainMisses << " certain misses, " << uncertainEdges << " edge and " << uncertainParallel
+            << " parallel flags, " << roundedProducts << " rounded triple products\n";
+}
+
+void TestSharedFeatureParity()
+{
+  using Vec_t = Vector3D<Precision>;
+  // Occupied octants form closed voxel meshes. In particular mask 27 has a
+  // saddle vertex that cannot be classified from one adjoining facet pair.
+  for (unsigned mask : {1u, 23u, 27u, 119u, 127u, 254u}) {
+    for (Precision scale : {Precision(.01), Precision(1.), Precision(1000.)}) {
+      for (bool rotated : {false, true}) {
+        const auto transform = [&](Vec_t const &v) {
+          if (!rotated) return v;
+          const Vec_t aroundZ(std::cos(.37) * v.x() - std::sin(.37) * v.y(),
+                              std::sin(.37) * v.x() + std::cos(.37) * v.y(), v.z());
+          return Vec_t(aroundZ.x(), std::cos(.53) * aroundZ.y() - std::sin(.53) * aroundZ.z(),
+                       std::sin(.53) * aroundZ.y() + std::cos(.53) * aroundZ.z());
+        };
+        const Vec_t offset = rotated ? scale * Vec_t(.31, -.27, .43) : Vec_t(0.);
+        // Transform each shared vertex once. Separate evaluations per face
+        // can contract differently with FMA and open roundoff-sized cracks;
+        // half-open parity ownership requires identical shared endpoints.
+        Vec_t grid[3][3][3];
+        for (int x = 0; x < 3; ++x)
+          for (int y = 0; y < 3; ++y)
+            for (int z = 0; z < 3; ++z)
+              grid[x][y][z] = offset + transform(scale * Vec_t(x - 1, y - 1, z - 1));
+        UnplacedTessellated solid;
+        for (int cell = 0; cell < 8; ++cell) {
+          if (!(mask & (1u << cell))) continue;
+          for (int axis = 0; axis < 3; ++axis) {
+            for (int upper = 0; upper < 2; ++upper) {
+              const bool positive = (cell & (1 << axis)) != 0;
+              if (upper != positive && (mask & (1u << (cell ^ (1 << axis))))) continue;
+              const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+              Vec_t vertices[4];
+              for (int corner = 0; corner < 4; ++corner) {
+                int index[3];
+                index[axis]      = (positive ? 1 : 0) + upper;
+                index[u]         = ((cell >> u) & 1) + (corner == 1 || corner == 2);
+                index[v]         = ((cell >> v) & 1) + (corner >= 2);
+                vertices[corner] = grid[index[0]][index[1]][index[2]];
+              }
+              if (!upper) std::swap(vertices[1], vertices[3]);
+              solid.AddQuadrilateralFacet(vertices[0], vertices[1], vertices[2], vertices[3]);
+            }
+          }
+        }
+        solid.Close();
+        // Aim parity rays through the common vertex. Express the cached
+        // direction in the voxel frame so rotated fixtures remain aligned.
+        const auto testDir = solid.GetStruct().fTestDir;
+        const Vec_t localTestDir(testDir.Dot(transform(Vec_t(1., 0., 0.))), testDir.Dot(transform(Vec_t(0., 1., 0.))),
+                                 testDir.Dot(transform(Vec_t(0., 0., 1.))));
+        for (bool aligned : {false, true}) {
+          for (int octant = 0; octant < 8; ++octant) {
+            const Vec_t magnitudes = aligned ? localTestDir.Abs() : Vec_t(1., 2., 3.);
+            const Vec_t direction =
+                (magnitudes * Vec_t((octant & 1) ? 1. : -1., (octant & 2) ? 1. : -1., (octant & 4) ? 1. : -1.))
+                    .Normalized();
+            const Precision outer = scale / direction.Abs().Max();
+            const bool occupied   = (mask & (1u << octant)) != 0;
+            for (Precision fraction : {Precision(.25), Precision(.5), Precision(.75)}) {
+              const Vec_t point = offset + transform((fraction * outer) * direction);
+              VECGEOM_ASSERT(solid.Inside(point) == (occupied ? kInside : kOutside));
+              VECGEOM_ASSERT(solid.Contains(point) == occupied);
+            }
+          }
+        }
+        // Query points are away from the surface, but their cached parity ray
+        // hits a triangle vertex or edge. Analytic voxel membership remains
+        // unambiguous on both sides of small roundoff-scale ray perturbations.
+        const Vec_t basis[3] = {transform(Vec_t(1., 0., 0.)), transform(Vec_t(0., 1., 0.)),
+                                transform(Vec_t(0., 0., 1.))};
+        auto const &runtime  = solid.GetStruct();
+        for (size_t i = 0; i < runtime.fNFacets; ++i) {
+          auto const &facet = runtime.fFacets[i];
+          for (int feature = 0; feature < 6; ++feature) {
+            const Vec_t target = feature < 3 ? facet.fVertices[feature]
+                                             : .5 * (facet.fVertices[feature - 3] + facet.fVertices[(feature - 2) % 3]);
+            for (Precision t : {Precision(.137), Precision(.413), Precision(.817), Precision(1.731)}) {
+              for (int jitter : {-64, -8, 0, 8, 64}) {
+                const Vec_t point =
+                    target - t * scale * testDir + jitter * kEpsilonT<Precision> * scale * Vec_t(.3, -.7, .2);
+                const Vec_t relative = point - offset;
+                const Vec_t local(relative.Dot(basis[0]), relative.Dot(basis[1]), relative.Dot(basis[2]));
+                bool nearGridPlane = false;
+                for (int axis = 0; axis < 3; ++axis)
+                  for (int plane = -1; plane <= 1; ++plane)
+                    nearGridPlane |= Abs(local[axis] - plane * scale) < 32 * kTolerance;
+                if (nearGridPlane) continue; // This regression does not prescribe surface-band conventions.
+                const int cell      = (local.x() > 0 ? 1 : 0) + (local.y() > 0 ? 2 : 0) + (local.z() > 0 ? 4 : 0);
+                const bool occupied = local.Abs().Max() < scale && (mask & (1u << cell));
+                VECGEOM_ASSERT(solid.Inside(point) == (occupied ? kInside : kOutside));
+                VECGEOM_ASSERT(solid.Contains(point) == occupied);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+void TestNonParallelTestDirection()
+{
+  using Vec_t = Vector3D<Precision>;
+  TessellatedStruct<3, Precision> builder;
+  // Arrange a box edge along the first seeded draw. Four of its face normals
+  // are then perpendicular to that direction, so Close must draw again.
+  RNG::Instance().seed(66051);
+  Vec_t first;
+  builder.RandomDirection(first);
+  const Vec_t second   = first.Cross(Vec_t(0., 0., 1.)).Normalized();
+  const Vec_t third    = first.Cross(second).Normalized();
+  const auto transform = [&](Vec_t const &v) { return v.x() * first + v.y() * second + v.z() * third; };
+  for (int axis = 0; axis < 3; ++axis) {
+    for (int upper = 0; upper < 2; ++upper) {
+      const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+      Vec_t vertices[4];
+      for (int corner = 0; corner < 4; ++corner) {
+        vertices[corner][axis] = upper ? 1. : -1.;
+        vertices[corner][u]    = (corner == 1 || corner == 2) ? 1. : -1.;
+        vertices[corner][v]    = corner >= 2 ? 1. : -1.;
+        vertices[corner]       = transform(vertices[corner]);
+      }
+      if (!upper) std::swap(vertices[1], vertices[3]);
+      builder.AddQuadrilateralFacet(vertices[0], vertices[1], vertices[2], vertices[3]);
+    }
+  }
+  bool firstIsDegenerate = false;
+  for (auto facet : builder.fFacets)
+    firstIsDegenerate |= Abs(facet->fNormal.Dot(first)) < 1.e-8;
+  VECGEOM_ASSERT(firstIsDegenerate);
+  RNG::Instance().seed(66051);
+  builder.Close();
+  for (auto facet : builder.fFacets)
+    VECGEOM_ASSERT(Abs(facet->fNormal.Dot(builder.fTestDir)) >= 1.e-8);
+}
+
 template <class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 vecgeom::SimpleTessellated *CreateTrdLikeTessellated(const char *name, double x1, double x2, double y1, double y2,
                                                      double z)
@@ -525,9 +781,12 @@ int main(int argc, char *argv[])
 {
   TestTessellated<vecgeom::SimpleTessellated>();
   TestShiftedSafetyToIn();
+  TestSharedFeatureParity();
+  TestParityUncertaintyMargins();
   TestSurfaceBandClassification();
   TestShallowConcaveSupport();
   TestBoundedSupportCertification();
+  TestNonParallelTestDirection();
   std::cout << "VecGeom Tessellated passed\n";
 
   return 0;

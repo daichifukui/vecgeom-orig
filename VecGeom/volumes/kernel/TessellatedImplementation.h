@@ -35,7 +35,8 @@ class UnplacedTessellated;
 static constexpr bool kCheckFacetBB = true;
 
 /// @brief Implements tessellated-solid navigation using BVH facet queries.
-/// @details Point classification uses a fixed test ray and parity counting.
+/// @details Point classification uses a fixed test ray and parity counting,
+/// with half-open ownership for ambiguous shared-edge/vertex crossings.
 /// Distance and safety helpers query the runtime facet BVH and leave public
 /// wrong-side sentinels to the wrapper methods.
 struct TessellatedImplementation {
@@ -189,9 +190,26 @@ struct TessellatedImplementation {
     return FacetBVH_t::FinalizeSafetySqr(safetySqr);
   }
 
+  // Repeat only an ambiguous parity query with consistent half-open ownership.
+  // Inline the Boolean fallback so register lifetimes can be reused between
+  // the ordinary traversal and this rarely executed ownership calculation.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool ResolveParity(UnplacedStruct_t const &tessellated,
+                                                                         Vector3D<Real_v> const &point, Real_v rayEPS)
+  {
+    int count = 0;
+    VisitRayBoxes<kCheckFacetBB>(
+        *tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(), [&](int primID, float &, float) {
+          if (tessellated.fFacets[primID].OwnsParityCrossing(point, tessellated.fTestDir, rayEPS)) ++count;
+          return false;
+        });
+    return count % 2 == 1;
+  }
+
   /// @brief Test whether a point is inside the closed tessellated shell.
   /// @details A bounding-box rejection is followed by a parity count of facet
-  /// intersections along the cached test direction.
+  /// intersections along the cached test direction. Uncertain edge crossings
+  /// trigger a repeat with consistent half-open triangle ownership.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local point to test.
@@ -209,16 +227,32 @@ struct TessellatedImplementation {
 
     // More expensive parity check over facet boxes crossed by the test ray.
     int parity_counter = 0;
+    bool ambiguous     = false;
+    const auto &bounds = tessellated.fBVH->GetNodes()[0].bounds;
+    const float extent =
+        Max(bounds[1] - bounds[0], Max(bounds[3] - bounds[2], bounds[5] - bounds[4])) + float(kTolerance);
+    // Let L bound vertex-vertex and vertex-point component differences, and
+    // d = max(abs(testDir)). The preceding box check and outward-rounded root
+    // give L = extent (including the surface allowance used by Inside).
+    // A scalar triple product has six terms bounded by L^2*d, with at most
+    // eight roundings per term including input differences and accumulation:
+    // 6*gamma(8)*L^2*d < 49*epsilon*L^2*d, gamma(n)=n*epsilon/(1-n*epsilon).
+    // 256 leaves headroom for computing L, d and this bound in float. This
+    // assumes finite normal-range arithmetic and round-to-nearest; it is a
+    // rejection-only barycentric uncertainty bound, not a spatial tolerance
+    // or a bound on the final ray-parameter comparison.
+    const float parityError =
+        256.f * float(kEpsilonT<Real_v>) * extent * extent * Vector3D<float>(tessellated.fTestDir).Abs().Max();
     VisitRayBoxes<kCheckFacetBB>(
         *tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(), [&](int primID, float &, float) {
           const auto &facet = tessellated.fFacets[primID];
           // Keep the existing unexpanded parity test: extending adjacent
           // facets across a shared edge can add a spurious crossing.
-          const auto this_dist = facet.template Distance<false>(point, tessellated.fTestDir /*, CAN GIVE EPSILON*/);
-          if (this_dist < InfinityLength<Real_v>()) ++parity_counter;
+          if (facet.ParityCrossing(point, tessellated.fTestDir, Real_v(1.e-8), ambiguous, parityError))
+            ++parity_counter;
           return false;
         });
-    contains = (parity_counter % 2 == 1);
+    contains = ambiguous ? ResolveParity(tessellated, point, Real_v(1.e-8)) : (parity_counter % 2 == 1);
   }
 
   /// @brief Test the spatial surface band of a finite triangle.
@@ -264,6 +298,13 @@ struct TessellatedImplementation {
 
     int parity_counter = 0;
     bool onSurface     = false;
+    bool ambiguous     = false;
+    const auto &bounds = tessellated.fBVH->GetNodes()[0].bounds;
+    const float extent =
+        Max(bounds[1] - bounds[0], Max(bounds[3] - bounds[2], bounds[5] - bounds[4])) + float(kTolerance);
+    // Same triple-product error budget as Contains, with the surface allowance.
+    const float parityError =
+        256.f * float(kEpsilonT<Real_v>) * extent * extent * Vector3D<float>(tessellated.fTestDir).Abs().Max();
     const Vector3D<float> bvhPoint(point);
     const Vector3D<float> invDirection(1.f / NonZero(tessellated.fTestDir[0]), 1.f / NonZero(tessellated.fTestDir[1]),
                                        1.f / NonZero(tessellated.fTestDir[2]));
@@ -275,25 +316,25 @@ struct TessellatedImplementation {
     // surfaceProbe / min(abs(direction)). Near-zero components only loosen
     // this rejection, so grazing test rays retain the exact surface check.
     const float surfaceApproach = surfaceProbe * invDirection.Abs().Max();
-    VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(),
-                                 [&](int primID, float &, float approach) {
-                                   const auto &facet = tessellated.fFacets[primID];
-                                   if (approach < surfaceApproach && IsOnFiniteFacet(facet, point)) {
-                                     onSurface = true;
-                                     return true;
-                                   }
-                                   // Keep parity strict even though physical
-                                   // distance queries tolerate shared edges.
-                                   const auto this_dist =
-                                       facet.template Distance<false>(point, tessellated.fTestDir, -kHalfTolerance);
-                                   if (this_dist < InfinityLength<Real_v>()) ++parity_counter;
-                                   return false;
-                                 });
+    VisitRayBoxes<kCheckFacetBB>(
+        *tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(),
+        [&](int primID, float &, float approach) {
+          const auto &facet = tessellated.fFacets[primID];
+          if (approach < surfaceApproach && IsOnFiniteFacet(facet, point)) {
+            onSurface = true;
+            return true;
+          }
+          // Keep parity strict even though physical
+          // distance queries tolerate shared edges.
+          if (facet.ParityCrossing(point, tessellated.fTestDir, Real_v(-kHalfTolerance), ambiguous, parityError))
+            ++parity_counter;
+          return false;
+        });
     if (onSurface) {
       inside = kSurface;
       return;
     }
-    contains = (parity_counter % 2 == 1);
+    contains = ambiguous ? ResolveParity(tessellated, point, Real_v(-kHalfTolerance)) : (parity_counter % 2 == 1);
     inside   = contains ? Inside_t(kInside) : Inside_t(kOutside);
   }
 
