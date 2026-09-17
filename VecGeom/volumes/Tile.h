@@ -143,45 +143,94 @@ struct TriangularTile {
   }
 
   /// @brief Ray-triangle intersection with an optional barycentric roundoff allowance.
-  /// @tparam TolerateSharedEdges Allow a small edge overlap; disable it for parity counts.
+  /// @tparam TolerateSharedEdges Allow a small roundoff overlap at triangle edges.
+  /// @tparam CrossingSign Expected determinant sign: +1 for entry, -1 for exit,
+  /// or 0 when the caller has not already filtered by facet orientation.
   /// @param origin Ray origin.
   /// @param dir Ray direction (unit length for a distance in length units).
   /// @param rayEPS Lower, exclusive bound on the accepted ray parameter.
+  /// @param error Conservative absolute error bound for the barycentric triple
+  /// products and their differences. The default resolves every barycentric
+  /// rejection; navigation callers supply a bound to avoid recomputing clear misses.
   /// @return Ray parameter at the intersection, or infinity for a miss.
-  template <bool TolerateSharedEdges = true>
-  VECCORE_ATT_HOST_DEVICE T Distance(Vector3D<T> const &origin, Vector3D<T> const &dir, T rayEPS = 1e-8) const
+  /// @details Ordinary hits use Moeller-Trumbore numerators. A rejected hit
+  /// within the error bound is recomputed with consistently projected edges;
+  /// the bound does not expand the accepted triangle.
+  /// A zero bound disables recovery of rounded shared-edge crossings; it does
+  /// not preserve the former fixed barycentric roundoff allowance.
+  template <bool TolerateSharedEdges = true, int CrossingSign = 0>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T Distance(Vector3D<T> const &origin, Vector3D<T> const &dir,
+                                                          T rayEPS = 1e-8, T error = InfinityLength<T>()) const
   {
-    // Moeller-Trumbore ray-triangle intersection
-    using Vertex_t = Vector3D<T>;
-    // Keep shallow but real facet crossings out of the "parallel" bucket.
-    constexpr T EPS = kToleranceDist<T>;
-    // Leave room for scalar and device roundoff at shared section edges.
-    constexpr T BARY_TOL = TolerateSharedEdges ? T(16.) * kEpsilonT<T> : T(0.);
-    const auto &v0       = fVertices[0];
-    const auto &v1       = fVertices[1];
-    const auto &v2       = fVertices[2];
-    const T INF          = InfinityLength<T>();
-    const Vertex_t e1    = v1 - v0; //
-    const Vertex_t e2    = v2 - v0;
-    auto p               = dir.Cross(e2);
-    auto det             = e1.Dot(p);
-    if (Abs(det) <= EPS) {
-      return INF;
+    static_assert(CrossingSign >= -1 && CrossingSign <= 1, "Invalid crossing sign");
+    const auto e1 = fVertices[1] - fVertices[0], e2 = fVertices[2] - fVertices[0];
+    const auto p        = dir.Cross(e2);
+    const T determinant = e1.Dot(p);
+    const T det         = CrossingSign == 0 ? Abs(determinant) : T(CrossingSign) * determinant;
+    // Preserve the existing cutoff for shallow, nonparallel facet crossings.
+    if (det <= kToleranceDist<T>) {
+      // Near grazing, rounded normal and determinant signs can disagree.
+      // Resolve that case instead of treating the orientation hint as exact.
+      if (CrossingSign != 0 && Abs(determinant) > kToleranceDist<T>)
+        return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
+      return InfinityLength<T>();
     }
+    const auto offset = origin - fVertices[0];
+    const T rawU      = offset.Dot(p);
+    const T u         = CrossingSign == 0 ? (determinant > T(0.) ? rawU : -rawU) : T(CrossingSign) * rawU;
+    if (u < T(0.) || u > det) {
+      if (u < -error || u > det + error) return InfinityLength<T>();
+      return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
+    }
+    const auto q = offset.Cross(e1);
+    const T rawV = dir.Dot(q);
+    const T v    = CrossingSign == 0 ? (determinant > T(0.) ? rawV : -rawV) : T(CrossingSign) * rawV;
+    if (v < T(0.) || u + v > det) {
+      if (v < -error || u + v > det + error) return InfinityLength<T>();
+      return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
+    }
+    const T distance = e2.Dot(q) * (T(1.) / determinant);
+    return distance > rayEPS ? distance : InfinityLength<T>();
+  }
 
-    const auto tvec = origin - v0;
-    auto invDet     = 1.0 / det;
-    auto u          = tvec.Dot(p) * invDet;
-    if (u < -BARY_TOL || u > T(1.0) + BARY_TOL) {
-      return INF;
+  /// @brief Resolve a triangle crossing with shared-vertex-consistent projection.
+  /// @param origin Ray origin.
+  /// @param dir Nonzero ray direction.
+  /// @param rayEPS Exclusive lower bound on the accepted ray parameter.
+  /// @return Crossing parameter, or infinity for a miss.
+  /// @details Unlike parity ownership, physical distance accepts a shared edge
+  /// from either neighbour. Keep this uncommon calculation out of the fast path.
+  template <bool TolerateSharedEdges = true>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE T ProjectedDistance(Vector3D<T> const &origin, Vector3D<T> const &dir,
+                                                                     T rayEPS) const
+  {
+    int z = Abs(dir.x()) > Abs(dir.y()) ? 0 : 1;
+    if (Abs(dir.z()) > Abs(dir[z])) z = 2;
+    if (dir[z] == T(0.)) return InfinityLength<T>();
+    const int x = (z + 1) % 3, y = (x + 1) % 3;
+    const T sx = dir[x] / dir[z], sy = dir[y] / dir[z];
+    Vector3D<T> p[3];
+    for (int i = 0; i < 3; ++i) {
+      const auto v = fVertices[i] - origin;
+      p[i]         = Vector3D<T>(v[x] - sx * v[z], v[y] - sy * v[z], v[z]);
     }
-    auto q = tvec.Cross(e1);
-    auto v = dir.Dot(q) * invDet;
-    if (v < -BARY_TOL || u + v > T(1.0) + BARY_TOL) {
-      return INF;
+    T edge[3];
+    for (int i = 0; i < 3; ++i) {
+      const auto &a = p[(i + 1) % 3], &b = p[(i + 2) % 3];
+      // Adjoining triangles evaluate the same projected edge in the same
+      // endpoint order. Physical distance accepts shared edges on both sides.
+      const bool forward = a.x() < b.x() || (a.x() == b.x() && a.y() < b.y());
+      edge[i]            = forward ? a.x() * b.y() - a.y() * b.x() : -(b.x() * a.y() - b.y() * a.x());
     }
-    auto t = e2.Dot(q) * invDet;
-    return (t > rayEPS) ? t : INF;
+    const T det         = edge[0] + edge[1] + edge[2];
+    const T denominator = det * dir[z];
+    if (Abs(denominator) <= kToleranceDist<T>) return InfinityLength<T>();
+    const T margin = TolerateSharedEdges ? T(16.) * kEpsilonT<T> * Abs(det) : T(0.);
+    for (int i = 0; i < 3; ++i)
+      if (det > T(0.) ? edge[i] < -margin : edge[i] > margin) return InfinityLength<T>();
+    const T numerator = edge[0] * p[0].z() + edge[1] * p[1].z() + edge[2] * p[2].z();
+    const T distance  = numerator / denominator;
+    return distance > rayEPS ? distance : InfinityLength<T>();
   }
 
   // calculate squared safety, possibly in a different precision that the storage precision
