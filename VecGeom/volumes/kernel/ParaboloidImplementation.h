@@ -296,11 +296,17 @@ struct ParaboloidImplementation {
     done |= outsideZ;
     if (done) return;
 
-    // Outside Parabolic surface
+    // Outside Parabolic surface. Use the same kTolerance band as
+    // GenericKernelForContainsAndInside (Inside/Contains) and DistanceToIn's
+    // analogous check below, not the tighter kHalfTolerance: a point this
+    // function bails out of as "definitely outside" must not be a point
+    // Inside() still classifies as kSurface, or a legitimate boundary start
+    // gets rejected with the -1 "wrong side" sentinel instead of a real
+    // distance.
     Real_v rho2                                = point.Perp2();
     Real_v paraRho2                            = paraboloid.fK1 * point.z() + paraboloid.fK2;
     Real_v value                               = rho2 - paraRho2;
-    bool outsideParabolicSurfaceOuterTolerance = (value > kHalfTolerance);
+    bool outsideParabolicSurfaceOuterTolerance = (value > kTolerance);
     done |= outsideParabolicSurfaceOuterTolerance;
     if (done) return;
 
@@ -376,9 +382,11 @@ struct ParaboloidImplementation {
     bool done(false);
     bool insideZ = absZ < paraboloid.fDz - kTolerance;
 
+    // Same kTolerance band as GenericKernelForContainsAndInside and
+    // DistanceToOut's analogous check, not kHalfTolerance -- see there.
     Real_v rho2                               = point.Perp2();
     Real_v value                              = paraboloid.fA * rho2 + paraboloid.fB - point.z();
-    bool insideParabolicSurfaceOuterTolerance = (value < -kHalfTolerance);
+    bool insideParabolicSurfaceOuterTolerance = (value < -kTolerance);
     done |= (insideZ && insideParabolicSurfaceOuterTolerance);
     if (done) return;
 
@@ -444,9 +452,11 @@ struct ParaboloidImplementation {
     done |= outsideZ;
     if (done) return;
 
+    // Same kTolerance band as GenericKernelForContainsAndInside and
+    // DistanceToOut's analogous check, not kHalfTolerance -- see there.
     Real_v rho2                                = point.Perp2();
     Real_v value                               = paraboloid.fA * rho2 + paraboloid.fB - point.z();
-    bool outsideParabolicSurfaceOuterTolerance = (value > kHalfTolerance);
+    bool outsideParabolicSurfaceOuterTolerance = (value > kTolerance);
     done |= outsideParabolicSurfaceOuterTolerance;
     if (done) return;
 
