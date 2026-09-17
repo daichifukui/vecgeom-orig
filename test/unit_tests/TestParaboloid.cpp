@@ -21,6 +21,32 @@
 #define PI 3.14159265358979323846
 
 template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
+bool TestParaboloidOuterTolerance()
+{
+  using Precision = vecgeom::Precision;
+  // DistanceToOut/SafetyToIn/SafetyToOut used kHalfTolerance for their
+  // "point is definitely outside the parabolic surface, bail with -1"
+  // check, while Contains/Inside/DistanceToIn use the (twice as generous)
+  // full kTolerance for the same predicate on the same squared-radius
+  // residual. A genuine surface point can land in that gap -- classified
+  // as not-outside by Inside(), but rejected as the wrong side by
+  // DistanceToOut -- because the residual's magnitude near the surface
+  // grows with radius (it is a squared quantity), so points with a large
+  // enough side radius easily exceed kHalfTolerance from ordinary
+  // roundoff alone. Found via the Geant4 USolids A/B validation harness
+  // ("paraboloid" fixture): a real corpus ray from a surface point going
+  // into the solid got DistanceToOut = -1 -> (via the G4 wrapper's -1 ->
+  // 0 convention) an immediate exit, instead of the correct 106.38 mm.
+  Paraboloid_t solid("outer-tolerance", 20., 70., 80.);
+  const Vec_t point(16.154625679469749, 52.453462771559991, 12.883117780290185);
+  const Vec_t direction(-0.17557567492807752, -0.97746928743512562, -0.11716217177322141);
+  VECGEOM_ASSERT(solid.Inside(point) == vecgeom::EInside::kSurface || solid.Inside(point) == vecgeom::EInside::kInside);
+  const Precision distance = solid.DistanceToOut(point, direction, vecgeom::kInfLength);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(distance, Precision(106.38112122809504)));
+  return true;
+}
+
+template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestParaboloidApexNormal()
 {
   using Precision = vecgeom::Precision;
@@ -194,6 +220,7 @@ bool TestParaboloid()
 
 int main(int argc, char *argv[])
 {
+  VECGEOM_ASSERT(TestParaboloidOuterTolerance<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidApexNormal<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidSignedZero<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloid<vecgeom::SimpleParaboloid>());
