@@ -115,6 +115,18 @@ void TestParityUncertaintyMargins()
                             certainHits += hit;
                             certainMisses += !hit;
                           }
+                          const auto distance = facet.Distance(origin, direction, rayEPS, Precision(error));
+                          if (parallel || parameter <= rayEPS) {
+                            VECGEOM_ASSERT(distance == kInfLength);
+                          } else if (!ambiguous && inTriangle) {
+                            // Check unambiguous individual triangles here.
+                            // Shared features are checked on closed meshes below:
+                            // roundoff may assign a crossing to either neighbour,
+                            // but it must not disappear from all incident facets.
+                            VECGEOM_ASSERT(ApproxEqual(distance, parameter));
+                          } else if (!inTriangle && delta != 0. && Abs(delta) >= Precision(0x1p-16)) {
+                            VECGEOM_ASSERT(distance == kInfLength);
+                          }
                         }
                       }
                     }
@@ -138,7 +150,7 @@ void TestSharedFeatureParity()
   using Vec_t = Vector3D<Precision>;
   // Occupied octants form closed voxel meshes. In particular mask 27 has a
   // saddle vertex that cannot be classified from one adjoining facet pair.
-  for (unsigned mask : {1u, 23u, 27u, 119u, 127u, 254u}) {
+  for (unsigned mask : {1u, 23u, 27u, 119u, 127u, 204u, 254u}) {
     for (Precision scale : {Precision(.01), Precision(1.), Precision(1000.)}) {
       for (bool rotated : {false, true}) {
         const auto transform = [&](Vec_t const &v) {
@@ -179,6 +191,23 @@ void TestSharedFeatureParity()
           }
         }
         solid.Close();
+        if (mask == 204u) {
+          // This is a subdivided half-box (y >= 0). A shallow exit through
+          // its central shared vertex used to miss every incident triangle:
+          // independently evaluated barycentric coordinates rounded outside.
+          // Keep the reproduced world direction independent of random draws.
+          const Vec_t ray = rotated ? Vec_t(.7071078047770476, .56487526278731048, -.42534044001758398)
+                                    : Vec_t(.7577435678907842, -.0017774558787332917, -.6525500179838661);
+          for (Precision fraction : {Precision(.01), Precision(.1), Precision(.5)}) {
+            const Precision expected = fraction * scale;
+            const Vec_t point        = offset - expected * ray;
+            VECGEOM_ASSERT(solid.Inside(point) == kInside);
+            VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray), expected));
+            const Vec_t outside = offset + expected * ray;
+            VECGEOM_ASSERT(solid.Inside(outside) == kOutside);
+            VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(outside, -ray), expected));
+          }
+        }
         // Aim parity rays through the common vertex. Express the cached
         // direction in the voxel frame so rotated fixtures remain aligned.
         const auto testDir = solid.GetStruct().fTestDir;
@@ -192,6 +221,31 @@ void TestSharedFeatureParity()
                     .Normalized();
             const Precision outer = scale / direction.Abs().Max();
             const bool occupied   = (mask & (1u << octant)) != 0;
+            // A non-supporting outward facet at this feature can be a touch,
+            // not an exit. Check both a surface start and an inside approach.
+            for (Precision approach : {Precision(0.), Precision(.1) * scale}) {
+              if (approach > 0. && !(mask & (1u << (octant ^ 7)))) continue;
+              const Vec_t ray = transform(direction), point = offset - approach * ray;
+              const Precision expected = approach + (occupied ? outer : 0.);
+              Vec_t normal(42.);
+              SurfaceHitView<Precision> hit{&normal}, flag;
+              const auto distance = solid.DistanceToOut(point, ray);
+              if (!ApproxEqual(distance, expected))
+                std::cerr << "corner mask=" << mask << " scale=" << scale << " rotated=" << rotated
+                          << " aligned=" << aligned << " octant=" << octant << " approach=" << approach
+                          << " distance=" << distance << " expected=" << expected << '\n';
+              VECGEOM_ASSERT(ApproxEqual(distance, expected));
+              VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray, kInfLength, &flag), expected));
+              VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray, kInfLength, &hit), expected));
+              VECGEOM_ASSERT(flag.fLeftBehind == hit.fLeftBehind);
+              if (occupied) VECGEOM_ASSERT(hit.fLeftBehind);
+              if (hit.fLeftBehind) {
+                VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+                VECGEOM_ASSERT(normal.Dot(ray) > 0.);
+              } else {
+                VECGEOM_ASSERT(normal == Vec_t(42.));
+              }
+            }
             for (Precision fraction : {Precision(.25), Precision(.5), Precision(.75)}) {
               const Vec_t point = offset + transform((fraction * outer) * direction);
               VECGEOM_ASSERT(solid.Inside(point) == (occupied ? kInside : kOutside));
@@ -228,6 +282,12 @@ void TestSharedFeatureParity()
               }
             }
           }
+        }
+        if (mask == 119u) {
+          // A nearby real vacuum interval must not be skipped as a corner touch.
+          const Vec_t point = offset + transform(Vec_t(.5 * scale + 10. * kTolerance, -.5 * scale, .2 * scale));
+          const Vec_t ray   = transform(Vec_t(-1., 1., 0.).Normalized());
+          VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray), .5 * scale * std::sqrt(Precision(2.))));
         }
       }
     }

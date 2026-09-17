@@ -1348,6 +1348,10 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          trdInterior, Vec_t(-10., -20., -40.), ExitNormalValidity::kRequired,
                          {trdNegativeX, trdNegativeY, boxNegativeZ}, "Exit on the -X/-Y/lower-cap vertex."),
       // Tessellated
+      MakeExitNormalCase("tessellated_concave_vertex_touch", "tessellated_indented_tetrahedron", "surface", "outer_ca",
+                         -.1 * Vec_t(1., 2., -3.).Unit(), Vec_t(1., 2., -3.) / 6., ExitNormalValidity::kRequired,
+                         {Vec_t(1., 1., -1.).Unit()},
+                         "Crossing a recessed vertex from inside must continue to the outer supporting face."),
       {"tessellated_orb_inside_finite_step_exit", "tessellated_orb", "finite_distance_to_out",
        ShapeSampleCategory::kInside, Vec_t(0., 0., 0.), Vec_t(1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
        "Inside ray whose tessellated exit is beyond the finite step limit; finite DistanceToOut must return stepMax.",
@@ -1699,6 +1703,10 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Tolerated side-surface point moving outward must clamp the near-zero side hit to zero, not return a "
        "negative backward step."},
       // Extruded
+      MakeExitNormalCase("extruded_multilayer_concave_vertex_touch", "extruded_multilayer", "edge",
+                         "outer_y_section_seam", Vec_t(1.25, .25, 1.), Vec_t(0., 1.5, 1.),
+                         ExitNormalValidity::kForbidden, {},
+                         "The ray touches the notch vertex before exiting at the outer section seam."),
       MakeExitNormalCase("extruded_simple_concave_vertex_touch", "extruded_simple_concave", "surface", "outer_y",
                          Vec_t(2.5, .5, 0.), Vec_t(0., 3., 0.), ExitNormalValidity::kRequired, {Vec_t(0., 1., 0.)},
                          "Touching a reentrant vertex from inside must not truncate a material path."),
