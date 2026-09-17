@@ -18,6 +18,8 @@ namespace test {
 
 using NFRKind = NavFindResultKind;
 
+inline constexpr double sqrt_half{1.41421356237309504880 / 2};
+
 TEST(NavFindResult, default_ctor)
 {
   NavFindResult nfr;
@@ -388,10 +390,91 @@ TEST_F(BoxCrossBoundary, with_movement)
   EXPECT_TRUE(view.IsOnBoundary());
 }
 
-// TODO: test edge cases:
-// - backscatter after boundary
-// - perpendicular scatter on boundary
-// - crossing and back again
+//! Demonstrate direction change after boundary crossing
+TEST_F(BoxCrossBoundary, backscatter_on_face)
+{
+  // Initialize
+  auto view = data_.make_view();
+  view.Initialize(unknown_path, {0, 0, 0}, {1, 0, 0});
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // Move rightward to other volume
+  auto nfr = view.FindNextBoundary(40);
+  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_DOUBLE_EQ(20, nfr.GetDistance());
+  view.MoveToBoundary(nfr.GetDistance());
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  view.CrossBoundary();
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+  EXPECT_TRUE(view.IsOnBoundary());
+
+  // Scatter toward face (upper-leftward)
+  view.ChangeDirection({-sqrt_half, sqrt_half, 0});
+  nfr = view.FindNextBoundary(2);
+  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+
+  // Cross back into old volume without changing position
+  view.CrossBoundary();
+  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+  EXPECT_TRUE(view.IsOnBoundary());
+
+  // Head back into face again (upper-rightward)
+  view.ChangeDirection({sqrt_half, sqrt_half, 0});
+  nfr = view.FindNextBoundary(2);
+  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+
+  // Cross and continue
+  view.CrossBoundary();
+  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+  EXPECT_TRUE(view.IsOnBoundary());
+
+  nfr = view.FindNextBoundary(200);
+  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_DOUBLE_EQ((100 - 20) / sqrt_half, nfr.GetDistance());
+}
+
+//! Demonstrate direction change after boundary crossing
+TEST_F(BoxCrossBoundary, along_face)
+{
+  // Initialize near right boundary
+  auto view = data_.make_view();
+  view.Initialize(unknown_path, {19, 0, 0}, {1, 0, 0});
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // Move rightward to other volume
+  auto nfr = view.FindNextBoundary(2);
+  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_DOUBLE_EQ(1, nfr.GetDistance());
+  view.MoveToBoundary(nfr.GetDistance());
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  view.CrossBoundary();
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+
+  // Scatter *nearly* tangent vertically with slight rightward drift
+  constexpr double dx = 1e-8;
+  view.ChangeDirection({dx, 1, 0});
+  nfr = view.FindNextBoundary(10);
+  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  view.MoveInternal(5);
+  EXPECT_LT((Real3(20 + 5 * dx, 5, 0) - view.GetPosition()).Mag(), 1e-12) << view.GetPosition();
+
+  // Scatter back toward face (-x)
+  view.ChangeDirection({-1, 0, 0});
+  nfr = view.FindNextBoundary(10);
+  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_NEAR(5 * dx, nfr.GetDistance(), 1e-12);
+  view.MoveToBoundary(nfr.GetDistance());
+  view.CrossBoundary();
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+}
 
 } // namespace test
 } // namespace vecgeom
