@@ -28,6 +28,18 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyhedronNarrowSectorTestSol
       new vecgeom::SimplePolyhedron("test-polyhedron-narrow-sector", 0.2, 1.2, 4, nplanes, zplanes, rinner, router));
 }
 
+// Full phi (no cutout): exercises PolyhedronImplementation's RZ-outline
+// safety fast path, not reached by either sectioned case above.
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyhedronFullPhiTestSolid()
+{
+  constexpr int nplanes               = 3;
+  vecgeom::Precision zplanes[nplanes] = {-8., 0., 8.};
+  vecgeom::Precision rinner[nplanes]  = {1., 1., 1.};
+  vecgeom::Precision router[nplanes]  = {5., 6., 5.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(new vecgeom::SimplePolyhedron(
+      "test-polyhedron-full-phi", 0., 360. * vecgeom::kDegToRad, 6, nplanes, zplanes, rinner, router));
+}
+
 } // namespace test
 } // namespace vecgeom
 
