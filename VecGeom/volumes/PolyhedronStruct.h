@@ -63,32 +63,49 @@ struct ZSegment {
   }
 };
 
+/// One phi side's cached mid-angle cos/sin, colocated so a query needs one
+/// memory access instead of two (its index varies per query point).
+struct PhiMidTrig {
+  Precision cosMid, sinMid;
+};
+
+/// One RZ-outline corner plus its outgoing edge's precomputed geometry,
+/// colocated so the safety fast path needs one memory access per corner
+/// instead of five.
+struct RZOutlineEntry {
+  Precision r, z, edgeLength, edgeRS, edgeZS;
+};
+
 // a plain and lightweight struct to encapsulate data members of a polyhedron
 template <typename T = double>
 struct PolyhedronStruct {
-  size_t fSize{0};                ///< Size of the buffer to hold the object, including alignment
-  int fSideCount{0};              ///< Number of segments along phi.
-  bool fHasInnerRadii{false};     ///< Has any Z-segments with an inner radius != 0.
-  bool fHasPhiCutout{false};      ///< Has a cutout angle along phi.
-  bool fHasLargePhiCutout{false}; ///< Phi cutout is larger than pi.
-  T fPhiStart{0.};                ///< Phi start in radians (input to constructor)
-  T fPhiDelta{0.};                ///< Phi delta in radians (input to constructor)
-  evolution::Wedge fPhiWedge;     ///< Phi wedge
-  Array<ZSegment> fZSegments;     ///< AOS'esque collections of quadrilaterals
-  Array<T> fZPlanes;              ///< Z-coordinate of each plane separating segments
-  Array<T> fRMin;                 ///< Inner radii as specified in constructor.
-  Array<T> fRMax;                 ///< Outer radii as specified in constructor.
-  Array<bool> fSameZ;             ///< Array of flags marking that the following plane is at same Z
-  SOA3D<T> fPhiSections;          ///< Unit vectors marking the bounds between
-                                  ///  phi segments, represented by planes
-                                  ///  through the origin with the normal
-                                  ///  point along the positive phi direction.
-  TubeStruct<T> fBoundingTube;    ///< Tube enclosing the outer bounds of the
-                                  ///  polyhedron. Used in Contains, Inside and
-                                  ///  DistanceToIn.
-  T fBoundingTubeOffset{0.};      ///< Offset in Z of the center of the bounding
-                                  ///  tube. Used as a quick substitution for
-                                  ///  running a full transformation.
+  size_t fSize{0};                  ///< Size of the buffer to hold the object, including alignment
+  int fSideCount{0};                ///< Number of segments along phi.
+  bool fHasInnerRadii{false};       ///< Has any Z-segments with an inner radius != 0.
+  bool fHasPhiCutout{false};        ///< Has a cutout angle along phi.
+  bool fHasLargePhiCutout{false};   ///< Phi cutout is larger than pi.
+  T fPhiStart{0.};                  ///< Phi start in radians (input to constructor)
+  T fPhiDelta{0.};                  ///< Phi delta in radians (input to constructor)
+  evolution::Wedge fPhiWedge;       ///< Phi wedge
+  Array<ZSegment> fZSegments;       ///< AOS'esque collections of quadrilaterals
+  Array<T> fZPlanes;                ///< Z-coordinate of each plane separating segments
+  Array<T> fRMin;                   ///< Inner radii as specified in constructor.
+  Array<T> fRMax;                   ///< Outer radii as specified in constructor.
+  Array<bool> fSameZ;               ///< Array of flags marking that the following plane is at same Z
+  SOA3D<T> fPhiSections;            ///< Unit vectors marking the bounds between
+                                    ///  phi segments, represented by planes
+                                    ///  through the origin with the normal
+                                    ///  point along the positive phi direction.
+  Array<PhiMidTrig> fPhiMid;        ///< Cached mid-phi cos/sin per side (safety fast path).
+  Array<RZOutlineEntry> fRZOutline; ///< Closed (r,z) outline + edge geometry, safety
+                                    ///  fast path (at most 2*fZPlanes.size(); set in
+                                    ///  Initialize(), colocated for GPU locality).
+  TubeStruct<T> fBoundingTube;      ///< Tube enclosing the outer bounds of the
+                                    ///  polyhedron. Used in Contains, Inside and
+                                    ///  DistanceToIn.
+  T fBoundingTubeOffset{0.};        ///< Offset in Z of the center of the bounding
+                                    ///  tube. Used as a quick substitution for
+                                    ///  running a full transformation.
 
   /// Internal structure to cache component surface areas per Z segment
   struct AreaStruct {
@@ -178,8 +195,8 @@ struct PolyhedronStruct {
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
         fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(zPlaneCount - 1),
         fZPlanes(zPlaneCount), fRMin(zPlaneCount), fRMax(zPlaneCount), fSameZ(zPlaneCount), fPhiSections(sideCount + 1),
-        fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true), fConvexityPossible(true),
-        fEqualRmax(true)
+        fPhiMid(sideCount), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true),
+        fConvexityPossible(true), fEqualRmax(true)
   {
     // initialize polyhedron internals
     Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
@@ -192,8 +209,8 @@ struct PolyhedronStruct {
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
         fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(zPlaneCount - 1, a),
         fZPlanes(zPlaneCount, a), fRMin(zPlaneCount, a), fRMax(zPlaneCount, a), fSameZ(zPlaneCount, a),
-        fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true),
-        fConvexityPossible(true), fEqualRmax(true)
+        fPhiSections(sideCount + 1), fPhiMid(sideCount), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
+        fContinuousInSlope(true), fConvexityPossible(true), fEqualRmax(true)
   {
     // initialize polyhedron internals
     Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax, a);
@@ -204,8 +221,9 @@ struct PolyhedronStruct {
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
         fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(), fZPlanes(), fRMin(),
-        fRMax(), fSameZ(), fPhiSections(sideCount + 1), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
-        fContinuousInSlope(true), fConvexityPossible(true), fEqualRmax(true)
+        fRMax(), fSameZ(), fPhiSections(sideCount + 1), fPhiMid(sideCount),
+        fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true), fConvexityPossible(true),
+        fEqualRmax(true)
   {
     if (verticesCount < 3) throw std::runtime_error("A Polyhedron needs at least 3 (rz) vertices");
 
@@ -450,6 +468,56 @@ struct PolyhedronStruct {
     printf("\n");
   }
 
+  /// Build the safety outline, omitting redundant vertices on straight radial
+  /// or axial runs. Exact coordinate equality preserves thin steps and corners.
+  VECCORE_ATT_HOST_DEVICE
+  void InitializeSafetyCaches(Precision phiStart, Precision sidePhi)
+  {
+    for (int i = 0; i < fSideCount; ++i) {
+      const Precision mid = phiStart + (Precision(i) + Precision(0.5)) * sidePhi;
+      fPhiMid[i].cosMid   = Cos(mid);
+      fPhiMid[i].sinMid   = Sin(mid);
+    }
+    const int nz = fZPlanes.size(), count = 2 * nz;
+    auto radius = [&](int k) { return k == 0 ? fRMin[0] : (k <= nz ? fRMax[k - 1] : fRMin[count - k]); };
+    auto height = [&](int k) { return k == 0 ? fZPlanes[0] : (k <= nz ? fZPlanes[k - 1] : fZPlanes[count - k]); };
+    auto keep   = [&](int k) {
+      const int prev     = k == 0 ? count - 1 : k - 1;
+      int next           = k + 1 == count ? 0 : k + 1;
+      const Precision r0 = radius(prev), r = radius(k);
+      const Precision z0 = height(prev), z = height(k);
+      // Retain one representative of coincident corners before checking
+      // collinearity; dropping both would cut off a real apex or step.
+      if (r0 == r && z0 == z) return false;
+      while (next != k && radius(next) == r && height(next) == z)
+        next = next + 1 == count ? 0 : next + 1;
+      const Precision r1 = radius(next), z1 = height(next);
+      // Only remove a vertex between its neighbours, never a reversal.
+      const bool axial  = r0 == r && r == r1 && z >= Min(z0, z1) && z <= Max(z0, z1);
+      const bool radial = z0 == z && z == z1 && r >= Min(r0, r1) && r <= Max(r0, r1);
+      return !(axial || radial);
+    };
+    int size = 0;
+    for (int k = 0; k < count; ++k)
+      if (keep(k)) ++size;
+    fRZOutline.Allocate(size);
+    int j = 0;
+    for (int k = 0; k < count; ++k) {
+      if (!keep(k)) continue;
+      fRZOutline[j].r   = radius(k);
+      fRZOutline[j++].z = height(k);
+    }
+    for (int k = 0; k < size; ++k) {
+      const int next           = k + 1 == size ? 0 : k + 1;
+      const Precision dr       = fRZOutline[next].r - fRZOutline[k].r;
+      const Precision dz       = fRZOutline[next].z - fRZOutline[k].z;
+      const Precision length   = Sqrt(dr * dr + dz * dz);
+      fRZOutline[k].edgeLength = length;
+      fRZOutline[k].edgeRS     = length > 0 ? dr / length : Precision(0.);
+      fRZOutline[k].edgeZS     = length > 0 ? dz / length : Precision(0.);
+    }
+  }
+
   // This method does the proper construction of planes and segments.
   // Used by multiple constructors.
   VECCORE_ATT_HOST_DEVICE
@@ -533,6 +601,8 @@ struct PolyhedronStruct {
       Vector3D<Precision> cornerVector = Vec_t::FromCylindrical(1., getPhi(i), 0).Normalized().FixZeroes();
       fPhiSections.set(i, cornerVector.Normalized().Cross(Vector3D<Precision>(0, 0, -1)));
     }
+
+    InitializeSafetyCaches(phiStart, sidePhi);
 
     // Specified radii are to the sides, not to the corners. Change these values,
     // as corners and not sides are used to build the structure
@@ -704,6 +774,8 @@ struct PolyhedronStruct {
       Vector3D<Precision> cornerVector = Vec_t::FromCylindrical(1., getPhi(i), 0).Normalized().FixZeroes();
       fPhiSections.set(i, cornerVector.Normalized().Cross(Vector3D<Precision>(0, 0, -1)));
     }
+
+    InitializeSafetyCaches(phiStart, sidePhi);
 
     // Specified radii are to the sides, not to the corners. Change these values,
     // as corners and not sides are used to build the structure

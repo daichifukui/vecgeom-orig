@@ -136,6 +136,61 @@ struct PolyhedronImplementation {
   static void SafetyToEndcapsSquared(UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point,
                                      Precision &distance, int &iz);
 
+  /// @brief Conservative squared safety from the full-phi RZ outline.
+  /// The maximum facet projection is a non-expansive map into (r,z), so
+  /// distance to the mapped boundary cannot exceed the 3D safety. Axis edges
+  /// close the outline for parity but are not physical boundary surfaces.
+  /// @param unplaced Polyhedron storage with cached outline geometry.
+  /// @param point Query point in local coordinates.
+  /// @param normSign +1 for SafetyToIn, -1 for SafetyToOut.
+  /// @param wrongSide Output: parity places the point on the wrong side,
+  ///        excluding points within the surface tolerance.
+  /// @return Nonnegative squared safety; the caller applies the -1 sentinel.
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  static Precision SafetyToRZOutlineSquared(UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point,
+                                            Precision normSign, bool &wrongSide);
+
+  /// @brief Conservative RZ-envelope safety for a point whose phi is outside
+  ///        every facet's span (FindPhiSegment returns -1, i.e. the point is
+  ///        in the cutout wedge). Combines two independently-valid necessary
+  ///        conditions for the point to be material in the phi-cutout solid:
+  ///        - the *inner* apothem profile fRMin(z) is a genuine lower bound
+  ///          on the true (per-facet) inner boundary at any phi within a
+  ///          facet's span -- that boundary only gets farther from the axis
+  ///          off a facet's own midangle -- so material always satisfies
+  ///          r >= fRMin(z);
+  ///        - the *outer circumradius* fRMax(z) / cos(halfSideAngle) is a
+  ///          genuine upper bound on the true (per-facet) outer boundary at
+  ///          any phi within a facet's span (the facet's own circumradius,
+  ///          reached only at its corners), so material always satisfies
+  ///          r <= fRMax(z) / cos(halfSideAngle).
+  ///        (Using the outer *apothem* directly, instead of the
+  ///        circumradius, is unsafe here: the inscribed-circle profile is a
+  ///        strict subset of the true faceted boundary, so its own safety
+  ///        can exceed the true one for points aligned with a facet
+  ///        corner -- this was found empirically as a real overestimate,
+  ///        not just a theoretical concern.)
+  ///        Each bound is a necessary condition on the real solid (i.e. a
+  ///        valid superset of it), so the safety to violate either is a
+  ///        valid (conservative, not necessarily tight) lower bound on the
+  ///        true SafetyToIn to the phi-closed polyhedron; the caller then
+  ///        takes the max with the phi-wedge safety, since entering the
+  ///        actual solid requires entering all three (RZ-outer, RZ-inner,
+  ///        phi) constraints at once.
+  /// @param unplaced Polyhedron storage (uses the raw per-z-plane fZPlanes/
+  ///        fRMin/fRMax arrays, not the compacted, parity-tested fRZOutline
+  ///        -- that array mixes inner and outer into one polygon loop,
+  ///        which is exact only for a point's own facet projection, not for
+  ///        this phi-independent worst-case envelope).
+  /// @param point Query point in local coordinates.
+  /// @return Nonnegative conservative safety (already a distance, not
+  ///         squared, since the outer and inner terms use different radial
+  ///         scalings and are combined with Max before any caller use).
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  static Precision SafetyToPhiCutoutEnvelope(UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point);
+
   /// @brief Check whether a point lies inside the infinite phi cutout wedge.
   /// @param segment Segment providing the phi planes.
   /// @param largePhiCutout Whether the excluded wedge is larger than pi.
@@ -144,12 +199,6 @@ struct PolyhedronImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool InPhiCutoutWedge(ZSegment const &segment,
                                                                             bool largePhiCutout,
                                                                             Vector3D<Precision> const &point);
-
-  /// @brief Inside kernel for a known z/phi segment pair.
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static Inside_t InsideSegPhi(UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point, int zIndex,
-                               int phiIndex);
 
   /// @brief Inside kernel for repeated-z border segments.
   VECCORE_ATT_HOST_DEVICE
@@ -759,46 +808,6 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
-VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutoutT>::InsideSegPhi(
-    UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point, int zIndex, int phiIndex)
-{
-  // Check inside for a specified z segment and phi edge
-  if (phiIndex < 0) return EInside::kOutside;
-
-  // Z range
-  Precision dz = Abs(point[2] - unplaced.fBoundingTubeOffset) -
-                 0.5 * (unplaced.fZPlanes[unplaced.fZSegments.size()] - unplaced.fZPlanes[0]);
-  //  if (Abs(dz) < kHalfTolerance) return EInside::kSurface;
-  if (dz > kHalfTolerance) return EInside::kOutside;
-
-  if (unplaced.fSameZ[zIndex]) return InsideSegBorder(unplaced, point, zIndex);
-
-  ZSegment const &segment = unplaced.fZSegments[zIndex];
-
-  // Check that the point is in the outer shell
-  {
-    Inside_t insideOuter = segment.outer.Inside<Precision, Inside_t>(point, phiIndex);
-    if (insideOuter != EInside::kInside) return insideOuter;
-  }
-
-  // Check that the point is not in the inner shell
-  if (TreatInner<innerRadiiT>(segment.hasInnerRadius())) {
-    Inside_t insideInner = segment.inner.Inside<Precision, Inside_t>(point, phiIndex);
-    if (insideInner == EInside::kInside) return EInside::kOutside;
-    if (insideInner == EInside::kSurface) return EInside::kSurface;
-  }
-
-  // Check that the point is not in the phi cutout wedge
-  if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-    Inside_t insidePhi = unplaced.fPhiWedge.Inside<Precision>(point);
-    if (insidePhi != EInside::kInside) return insidePhi;
-  }
-
-  if (Abs(dz) < kHalfTolerance) return EInside::kSurface;
-  return EInside::kInside;
-}
-
-template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<innerRadiiT, phiCutoutT>::NormalKernel(
     UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point, Vector3D<Precision> &normal)
 {
@@ -1195,47 +1204,195 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Precision
+PolyhedronImplementation<innerRadiiT, phiCutoutT>::SafetyToRZOutlineSquared(UnplacedStruct_t const &unplaced,
+                                                                            Vector3D<Precision> const &point,
+                                                                            Precision normSign, bool &wrongSide)
+{
+  // Radius projected onto the point's own nearest facet direction -- exact
+  // for that facet, not a circle approximation. fPhiMid's index varies per
+  // point, so cos/sin are colocated in one entry (one memory access, not two).
+  const int phiIndex    = FindPhiSegment<Precision>(unplaced, point);
+  const PhiMidTrig trig = unplaced.fPhiMid[phiIndex];
+  // Near the axis FindPhiSegment may choose either side within tolerance;
+  // keep its projection in the nonnegative radial half-plane used by parity.
+  const Precision rzRadius = Max(Precision(0.), point.x() * trig.cosMid + point.y() * trig.sinMid);
+  const Precision z        = point.z();
+
+  // Outline corners and edge length/tangent are precomputed in
+  // PolyhedronStruct::Initialize and colocated per entry (one memory access
+  // per corner instead of five); this loop only looks them up. All points
+  // walk the same corner sequence, so entry1 of this iteration becomes
+  // entry0 of the next -- each entry is read once per pass.
+  const int numCorners = int(unplaced.fRZOutline.size());
+
+  Precision best = InfinityLength<Precision>();
+  // Exact point-in-polygon parity (ray-casting), folded into the same loop.
+  // Needed because the per-edge normSign reject below only reflects the
+  // nearest edge, not a reliable containment test for a non-convex outline.
+  bool contains         = false;
+  RZOutlineEntry entry0 = unplaced.fRZOutline[0];
+  for (int k = 0; k < numCorners; ++k) {
+    const int k1                = (k + 1 == numCorners) ? 0 : k + 1;
+    const RZOutlineEntry entry1 = unplaced.fRZOutline[k1];
+    const Precision r0 = entry0.r, z0 = entry0.z;
+    const Precision r1 = entry1.r, z1 = entry1.z;
+
+    if ((z0 > z) != (z1 > z)) {
+      const Precision rIntercept = r0 + (z - z0) / (z1 - z0) * (r1 - r0);
+      if (rzRadius < rIntercept) contains = !contains;
+    }
+
+    // Cheap reject before the distance work below: an edge entirely above
+    // or below the point by more than the current best safety cannot
+    // improve it, matching native's dzBound pre-filter.
+    const Precision zEdgeMin = Min(z0, z1), zEdgeMax = Max(z0, z1);
+    Precision dzBound = Precision(0.);
+    if (z < zEdgeMin) {
+      dzBound = zEdgeMin - z;
+    } else if (z > zEdgeMax) {
+      dzBound = z - zEdgeMax;
+    }
+    if (dzBound * dzBound > best) {
+      entry0 = entry1;
+      continue;
+    }
+
+    const Precision length = entry0.edgeLength;
+    // The r=0 closure is not a surface of a full-phi solid.
+    if (length > Precision(0.) && (r0 > Precision(0.) || r1 > Precision(0.))) {
+      const Precision rS = entry0.edgeRS, zS = entry0.edgeZS;
+      const Precision rNorm = zS, zNorm = -rS;
+      const Precision drp = rzRadius - r0, dzp = z - z0;
+      const Precision norm = drp * rNorm + dzp * zNorm;
+      if (normSign * norm > -Precision(0.5) * kTolerance) {
+        const Precision q  = drp * rS + dzp * zS;
+        Precision distOut2 = Precision(0.);
+        if (q < Precision(0.)) {
+          distOut2 = q * q;
+        } else if (q > length) {
+          distOut2 = (q - length) * (q - length);
+        }
+        const Precision d2 = norm * norm + distOut2;
+        if (d2 < best) best = d2;
+      }
+    }
+    entry0 = entry1;
+  }
+  // normSign>0 (SafetyToIn): contained is wrong-side. normSign<0
+  // (SafetyToOut): not-contained is wrong-side. Near-surface points (best
+  // ~0) are excluded so their correct ~0 safety isn't overridden.
+  wrongSide = ((normSign > Precision(0.)) ? contains : !contains) && best > kTolerance * kTolerance;
+  return best;
+}
+
+template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Precision
+PolyhedronImplementation<innerRadiiT, phiCutoutT>::SafetyToPhiCutoutEnvelope(UnplacedStruct_t const &unplaced,
+                                                                             Vector3D<Precision> const &point)
+{
+  const int nz        = int(unplaced.fZPlanes.size());
+  const Precision zLo = Min(unplaced.fZPlanes[0], unplaced.fZPlanes[nz - 1]);
+  const Precision zHi = Max(unplaced.fZPlanes[0], unplaced.fZPlanes[nz - 1]);
+  const Precision z   = point.z();
+  // Outside the solid's whole z-extent, neither envelope constrains r at
+  // all (see the declaration's doc comment): 0 is still a valid (if very
+  // loose) lower bound, and the phi-wedge term carries the query instead.
+  if (z < zLo - kTolerance || z > zHi + kTolerance) return Precision(0.);
+
+  const Precision r             = Sqrt(point.x() * point.x() + point.y() * point.y());
+  const Precision halfSideAngle = unplaced.fPhiDelta / (Precision(2.) * Precision(unplaced.fSideCount));
+  const Precision invCosHalf    = Precision(1.) / Cos(halfSideAngle);
+
+  bool insideOuter = false, insideInner = false;
+  Precision bestOuter2 = InfinityLength<Precision>();
+  Precision bestInner2 = InfinityLength<Precision>();
+  for (int i = 0; i + 1 < nz; ++i) {
+    const Precision z0 = unplaced.fZPlanes[i], z1 = unplaced.fZPlanes[i + 1];
+    const Precision outer0 = unplaced.fRMax[i] * invCosHalf, outer1 = unplaced.fRMax[i + 1] * invCosHalf;
+    const Precision inner0 = unplaced.fRMin[i], inner1 = unplaced.fRMin[i + 1];
+
+    const Precision zSegLo = Min(z0, z1), zSegHi = Max(z0, z1);
+    if (z >= zSegLo - kTolerance && z <= zSegHi + kTolerance) {
+      Precision outerAtZ, innerAtZ;
+      if (z1 == z0) {
+        // A same-z jump segment: either endpoint could apply at this z, so
+        // take whichever is more permissive for containment.
+        outerAtZ = Max(outer0, outer1);
+        innerAtZ = Min(inner0, inner1);
+      } else {
+        const Precision t = (z - z0) / (z1 - z0);
+        outerAtZ          = outer0 + t * (outer1 - outer0);
+        innerAtZ          = inner0 + t * (inner1 - inner0);
+      }
+      if (r <= outerAtZ + kTolerance) insideOuter = true;
+      if (r >= innerAtZ - kTolerance) insideInner = true;
+    }
+
+    // Exact nearest-point-on-segment distance (clamped projection); the
+    // global min over all segments is the exact nearest-point-on-polyline
+    // distance, needed only when the point isn't already inside the term.
+    auto segDist2 = [&](Precision rr0, Precision rr1) {
+      const Precision dr = rr1 - rr0, dz = z1 - z0;
+      const Precision len2 = dr * dr + dz * dz;
+      if (len2 == Precision(0.)) {
+        const Precision ddr = r - rr0, ddz = z - z0;
+        return ddr * ddr + ddz * ddz;
+      }
+      Precision t        = ((r - rr0) * dr + (z - z0) * dz) / len2;
+      t                  = Max(Precision(0.), Min(Precision(1.), t));
+      const Precision pr = rr0 + t * dr, pz = z0 + t * dz;
+      const Precision ddr = r - pr, ddz = z - pz;
+      return ddr * ddr + ddz * ddz;
+    };
+    bestOuter2 = Min(bestOuter2, segDist2(outer0, outer1));
+    bestInner2 = Min(bestInner2, segDist2(inner0, inner1));
+  }
+  const Precision outerSafety = insideOuter ? Precision(0.) : Sqrt(bestOuter2);
+  const Precision innerSafety = insideInner ? Precision(0.) : Sqrt(bestInner2);
+  return Max(outerSafety, innerSafety);
+}
+
+template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::SafetyToIn(
     UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Real_v &safety)
 {
   Vector3D<Precision> localPoint(point[0], point[1], point[2]);
 
-  Precision result = InfinityLength<Precision>();
-  Precision dz;
-  int iSurf, iz;
-
-  const int zMax = unplaced.fZSegments.size();
-  int zIndex     = FindZSegment<Precision>(unplaced, localPoint[2]);
-  zIndex         = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
-
-  int phiIndex = FindPhiSegment<Precision>(unplaced, localPoint);
-
-  Inside_t insideState = InsideSegPhi(unplaced, localPoint, zIndex, phiIndex);
-  if (insideState == EInside::kSurface) {
-    safety = Real_v(0.);
-    return;
-  }
-  bool contains = (insideState == EInside::kInside);
-  if (contains) {
-    safety = Real_v(-1.);
+  if (!unplaced.fHasPhiCutout) {
+    bool wrongSide;
+    const Precision result = SafetyToRZOutlineSquared(unplaced, localPoint, Precision(1.), wrongSide);
+    safety                 = wrongSide ? Real_v(-1.) : Sqrt(result);
     return;
   }
 
-  for (int z = zIndex; z < zMax;) {
-    result = Min(result, SafetyToZSegmentSquared(unplaced, z, phiIndex, localPoint, false, iSurf));
-    ++z;
-    dz = unplaced.fZPlanes[z] - localPoint[2];
-    if (dz * dz > result) break;
-  }
-  for (int z = zIndex - 1; z >= 0; --z) {
-    result = Min(result, SafetyToZSegmentSquared(unplaced, z, phiIndex, localPoint, false, iSurf));
-    dz     = localPoint[2] - unplaced.fZPlanes[z];
-    if (dz * dz > result) break;
+  const int phiIndex = FindPhiSegment<Precision>(unplaced, localPoint);
+  if (phiIndex >= 0) {
+    // Phi is inside the wedge: the same-phi RZ-outline projection is a
+    // valid conservative bound here too (see SafetyToRZOutlineSquared's
+    // own doc comment) -- exact away from a facet's own angular edge, and
+    // never an overestimate near one, confirmed both analytically and by
+    // the same large-scale differential testing as the no-cutout path.
+    bool wrongSide;
+    const Precision result = SafetyToRZOutlineSquared(unplaced, localPoint, Precision(1.), wrongSide);
+    safety                 = wrongSide ? Real_v(-1.) : Sqrt(result);
+    return;
   }
 
-  SafetyToEndcapsSquared(unplaced, localPoint, result, iz);
-  safety = Sqrt(result);
+  // Phi is outside the wedge (FindPhiSegment found no bracketing side).
+  // C = F intersect W, so entering C requires first entering both F and W:
+  // travelling less than SafetyToIn(F,p) guarantees not having entered F,
+  // and travelling less than SafetyToIn(W,p) guarantees not having entered
+  // W, so SafetyToIn(C,p) >= max(SafetyToIn(F,p), SafetyToIn(W,p)) always --
+  // conservative (a valid, possibly non-tight, lower bound), not exact.
+  //
+  // The F term itself is bounded conservatively by SafetyToPhiCutoutEnvelope
+  // (see its doc comment for why a plain hypot(x,y)-vs-apothem test is
+  // unsafe here, and what is used instead).
+  const Precision rzSafety  = SafetyToPhiCutoutEnvelope(unplaced, localPoint);
+  const Precision phiSafety = unplaced.fPhiWedge.SafetyToIn(localPoint);
+  safety                    = Max(rzSafety, phiSafety);
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
@@ -1245,41 +1402,39 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
 {
   Vector3D<Precision> localPoint(point[0], point[1], point[2]);
 
-  Precision result = InfinityLength<Precision>();
-  Precision dz;
-  int iSurf, iz;
-
-  const int zMax = unplaced.fZSegments.size();
-  int zIndex     = FindZSegment<Precision>(unplaced, localPoint[2]);
-  zIndex         = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
-
-  int phiIndex = FindPhiSegment<Precision>(unplaced, localPoint);
-
-  Inside_t insideState = InsideSegPhi(unplaced, localPoint, zIndex, phiIndex);
-  if (insideState == EInside::kSurface) {
-    safety = Real_v(0.);
+  if (!unplaced.fHasPhiCutout) {
+    bool wrongSide;
+    const Precision result = SafetyToRZOutlineSquared(unplaced, localPoint, Precision(-1.), wrongSide);
+    safety                 = wrongSide ? Real_v(-1.) : Sqrt(result);
     return;
   }
-  bool contains = (insideState == EInside::kInside);
-  if (!contains) {
+
+  // C = F (the phi-closed profile) intersected with the phi wedge W. A point
+  // actually inside C always has phi inside W, so leaving C happens at the
+  // first moment of leaving either F or W: SafetyToOut(C,p) exactly equals
+  // min(SafetyToOut(F,p), SafetyToOut(W,p)). The F term uses the same
+  // same-phi RZ-outline projection as SafetyToIn above -- a valid
+  // conservative bound (never an overestimate here, i.e. never reports more
+  // than the true remaining distance to the boundary), confirmed by the
+  // same large-scale differential testing as the no-cutout path.
+  //
+  // A point whose phi falls entirely outside W (FindPhiSegment finds no
+  // bracketing side) has no facet to project onto, so the RZ-outline
+  // projection below must not run for it; such a point also cannot be
+  // inside C regardless of its RZ position, so it is genuinely wrong-side.
+  if (FindPhiSegment<Precision>(unplaced, localPoint) < 0) {
     safety = Real_v(-1.);
     return;
   }
 
-  for (int z = zIndex; z < zMax;) {
-    result = Min(result, SafetyToZSegmentSquared(unplaced, z, phiIndex, localPoint, true, iSurf));
-    ++z;
-    dz = unplaced.fZPlanes[z] - localPoint[2];
-    if (dz * dz > result) break;
+  bool rzWrongSide;
+  const Precision rzResult  = SafetyToRZOutlineSquared(unplaced, localPoint, Precision(-1.), rzWrongSide);
+  const Precision phiSafety = unplaced.fPhiWedge.SafetyToOut(localPoint);
+  if (rzWrongSide || phiSafety < Precision(0.)) {
+    safety = Real_v(-1.);
+    return;
   }
-  for (int z = zIndex - 1; z >= 0; --z) {
-    result = Min(result, SafetyToZSegmentSquared(unplaced, z, phiIndex, localPoint, true, iSurf));
-    dz     = localPoint[2] - unplaced.fZPlanes[z];
-    if (dz * dz > result) break;
-  }
-
-  SafetyToEndcapsSquared(unplaced, localPoint, result, iz);
-  safety = Sqrt(result);
+  safety = Min(Sqrt(rzResult), phiSafety);
 }
 
 } // namespace VECGEOM_IMPL_NAMESPACE

@@ -393,6 +393,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   torus2_ring_wire
 
   # Polyhedron
+  polyhedron_full_phi
   polyhedron_phi_section
   polyhedron_narrow_sector
 
