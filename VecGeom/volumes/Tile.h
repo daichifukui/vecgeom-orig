@@ -94,18 +94,23 @@ struct TriangularTile {
     return (det > T(0.)) == (dir[z] > T(0.)) ? numerator > bound : numerator < bound;
   }
 
-  /// @brief Test a forward parity crossing without computing its distance.
+  /// @brief Test a forward parity crossing, optionally recording its distance.
+  /// @tparam RecordDistance Write the ray parameter for an accepted crossing.
   /// @param origin Ray origin.
   /// @param dir Nonzero ray direction.
   /// @param rayEPS Exclusive lower ray-parameter bound.
   /// @param[out] ambiguous Set, never cleared, when half-open ownership is needed.
   /// @param parityError Absolute roundoff bound for the scalar triple products.
+  /// @param[out] distance Non-null when RecordDistance is true; written only on a hit.
   /// @return Whether the ordinary test counts a crossing; discard the whole
   /// query count and use OwnsParityCrossing if any triangle sets ambiguous.
   /// @details Compare signed barycentric numerators directly. Parity only
-  /// needs the sign of the ray-parameter bound, so no reciprocal is required.
+  /// needs the sign of the ray-parameter bound; division is performed only
+  /// for an accepted hit when RecordDistance is enabled.
+  template <bool RecordDistance = false>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool ParityCrossing(Vector3D<T> const &origin, Vector3D<T> const &dir,
-                                                                   T rayEPS, bool &ambiguous, float parityError) const
+                                                                   T rayEPS, bool &ambiguous, float parityError,
+                                                                   T *distance = nullptr) const
   {
     const auto e1       = fVertices[1] - fVertices[0];
     const auto e2       = fVertices[2] - fVertices[0];
@@ -139,7 +144,11 @@ struct TriangularTile {
 
     const T rawT      = e2.Dot(q);
     const T numerator = determinant > T(0.) ? rawT : -rawT;
-    return numerator > rayEPS * det;
+    const bool hit    = numerator > rayEPS * det;
+    if constexpr (RecordDistance) {
+      if (hit) *distance = numerator / det;
+    }
+    return hit;
   }
 
   /// @brief Ray-triangle intersection with an optional barycentric roundoff allowance.

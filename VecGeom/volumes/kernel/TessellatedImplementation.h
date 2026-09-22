@@ -35,8 +35,8 @@ class UnplacedTessellated;
 static constexpr bool kCheckFacetBB = true;
 
 /// @brief Implements tessellated-solid navigation using BVH facet queries.
-/// @details Point classification uses a fixed test ray and parity counting,
-/// with half-open ownership for ambiguous shared-edge/vertex crossings.
+/// @details Point classification uses the first oriented crossing of a fixed
+/// test ray, with half-open parity for ambiguous shared-edge/vertex crossings.
 /// Distance and safety helpers query the runtime facet BVH and leave public
 /// wrong-side sentinels to the wrapper methods.
 struct TessellatedImplementation {
@@ -49,7 +49,8 @@ struct TessellatedImplementation {
    * @brief Traverse ray-intersected facet boxes near-first.
    * @details The visitor receives a mutable traversal bound initialized from
    * @p step. Reducing it prunes later nodes and boxes; returning true skips the
-   * remaining facets in the current leaf.
+   * remaining facets in the current leaf, or ends traversal when stop_at_hit.
+   * @tparam stop_at_hit End the entire traversal on a true visitor result.
    * @tparam check_leaf_bb Retest each facet AABB within an accepted leaf.
    * @tparam Real_v Query scalar type.
    * @tparam LeafFunction Facet visitor type.
@@ -61,7 +62,7 @@ struct TessellatedImplementation {
    *              it may reduce the ray bound by reference. The approach is a
    *              conservative distance to the facet box (zero when not tested).
    */
-  template <bool check_leaf_bb, typename Real_v, typename LeafFunction>
+  template <bool check_leaf_bb, bool stop_at_hit = false, typename Real_v, typename LeafFunction>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void VisitRayBoxes(FacetBVH_t const &bvh,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction, Real_v step,
@@ -111,7 +112,10 @@ struct TessellatedImplementation {
         const int facetId = primId[nodes[top].first + i];
         approach          = 0.f;
         if (check_leaf_bb && !bvh.IntersectBox(facetId, bvhPoint, invDirection, bvhStep, approach)) continue;
-        if (visit(facetId, bvhStep, approach)) break;
+        if (visit(facetId, bvhStep, approach)) {
+          if constexpr (stop_at_hit) return;
+          break;
+        }
       }
 
     pop:
@@ -207,60 +211,28 @@ struct TessellatedImplementation {
   }
 
   /// @brief Test whether a point is inside the closed tessellated shell.
-  /// @details A bounding-box rejection is followed by a parity count of facet
-  /// intersections along the cached test direction. Uncertain edge crossings
-  /// trigger a repeat with consistent half-open triangle ownership.
+  /// @details Uses the shared first-crossing classifier without a surface-band
+  /// exclusion. Retains the original extent and positive crossing cutoff.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local point to test.
-  /// @param[out] contains True when the parity count indicates containment.
+  /// @param[out] contains Containment decision, including accepted surface-band points.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &tessellated,
                                                                     Vector3D<Real_v> const &point, bool &contains)
   {
-    // quick check against bounding box
-    contains = false;
-    ABBoxImplementation::ABBoxContainsKernel(tessellated.fMinExtent, tessellated.fMaxExtent, point, contains);
-    if (!contains) {
-      return;
-    }
-
-    // More expensive parity check over facet boxes crossed by the test ray.
-    int parity_counter = 0;
-    bool ambiguous     = false;
-    const auto &bounds = tessellated.fBVH->GetNodes()[0].bounds;
-    const float extent =
-        Max(bounds[1] - bounds[0], Max(bounds[3] - bounds[2], bounds[5] - bounds[4])) + float(kTolerance);
-    // Let L bound vertex-vertex and vertex-point component differences, and
-    // d = max(abs(testDir)). The preceding box check and outward-rounded root
-    // give L = extent (including the surface allowance used by Inside).
-    // A scalar triple product has six terms bounded by L^2*d, with at most
-    // eight roundings per term including input differences and accumulation:
-    // 6*gamma(8)*L^2*d < 49*epsilon*L^2*d, gamma(n)=n*epsilon/(1-n*epsilon).
-    // 256 leaves headroom for computing L, d and this bound in float. This
-    // assumes finite normal-range arithmetic and round-to-nearest; it is a
-    // rejection-only barycentric uncertainty bound, not a spatial tolerance
-    // or a bound on the final ray-parameter comparison.
-    const float parityError =
-        256.f * float(kEpsilonT<Real_v>) * extent * extent * Vector3D<float>(tessellated.fTestDir).Abs().Max();
-    VisitRayBoxes<kCheckFacetBB>(
-        *tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(), [&](int primID, float &, float) {
-          const auto &facet = tessellated.fFacets[primID];
-          // Keep the existing unexpanded parity test: extending adjacent
-          // facets across a shared edge can add a spurious crossing.
-          if (facet.ParityCrossing(point, tessellated.fTestDir, Real_v(1.e-8), ambiguous, parityError))
-            ++parity_counter;
-          return false;
-        });
-    contains = ambiguous ? ResolveParity(tessellated, point, Real_v(1.e-8)) : (parity_counter % 2 == 1);
+    bool unused = false, outside = false;
+    GenericKernelForContainsAndInside<Real_v, false>(tessellated, point, unused, outside);
+    contains = !outside;
   }
 
   /// @brief Test the spatial surface band of a finite triangle.
   /// @details Keep this check out of line on CUDA for the measured distance-query benefit.
+  /// @tparam check_edge_band Also resolve exterior projections near finite edges.
   /// @param facet Triangle with a unit normal.
   /// @param point Local point to classify.
-  /// @return True within the half-tolerance band of the finite triangle.
-  template <typename Real_v>
+  /// @return True for a certified point in the finite triangle's half-tolerance band.
+  template <typename Real_v, bool check_edge_band = true>
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
   VECCORE_FORCE_NOINLINE
 #else
@@ -270,14 +242,31 @@ struct TessellatedImplementation {
                                                           Vector3D<Real_v> const &point)
   {
     const auto planeDistance = (point - facet.fVertices[0]).Dot(facet.fNormal);
-    return Abs(planeDistance) < kHalfTolerance &&
-           facet.template SafetySq<Real_v>(point) < Real_v(kHalfTolerance * kHalfTolerance);
+    if (Abs(planeDistance) >= kHalfTolerance) return false;
+    for (int i = 0; i < 3; ++i) {
+      const auto edge = facet.fVertices[(i + 1) % 3] - facet.fVertices[i];
+      const auto side = edge.Cross(facet.fNormal).Dot(point - facet.fVertices[i]);
+      if (side > Real_v(0.)) {
+        if constexpr (!check_edge_band) return false;
+        if (side * side >= Real_v(kHalfTolerance * kHalfTolerance) * edge.Mag2()) return false;
+        // An exterior projection is nearest to the boundary. Expanded edge
+        // planes overestimate its band at acute vertices; check finite edges.
+        for (int j = 0; j < 3; ++j) {
+          if (DistanceToLineSegmentSquared<Real_v>(facet.fVertices[j], facet.fVertices[(j + 1) % 3], point) <
+              Real_v(kHalfTolerance * kHalfTolerance))
+            return true;
+        }
+        return false;
+      }
+    }
+    return true;
   }
 
-  /// @brief Classify a local point as inside, outside, or surface.
-  /// @details Uses the same parity count as `Contains`, but with a
-  /// tolerance-expanded bounding box and an early surface test based on the
-  /// distance to the finite triangle, independently of the test-ray crossing.
+  /// @brief Classify a point by its first oriented ray crossing.
+  /// @details Any finite-facet surface hit completes classification immediately.
+  /// Otherwise the first unambiguous outward crossing starts inside; an inward
+  /// crossing or no crossing starts outside. Uncertain edge ownership, tangency
+  /// or tied opposite crossings fall back to the full parity classifier.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local point to classify.
@@ -286,17 +275,50 @@ struct TessellatedImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &tessellated,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
-    // quick check against (tolerance enlarged) bounding box
-    bool contains = false;
-    ABBoxImplementation::ABBoxContainsKernel(tessellated.fMinExtent - Vector3D<Real_v>(kHalfTolerance),
-                                             tessellated.fMaxExtent + Vector3D<Real_v>(kHalfTolerance), point,
-                                             contains);
-    if (!contains) {
-      inside = kOutside;
-      return;
-    }
+    bool completelyinside = false, completelyoutside = false;
+    GenericKernelForContainsAndInside<Real_v, true>(tessellated, point, completelyinside, completelyoutside);
+    inside = completelyoutside ? kOutside : (completelyinside ? kInside : kSurface);
+  }
 
-    int parity_counter = 0;
+  /// @brief Shared extent rejection and first-crossing classification.
+  /// @tparam Real_v Floating-point scalar type.
+  /// @tparam ForInside Resolve the surface band; otherwise retain Contains' crossing convention.
+  /// @param tessellated Runtime tessellated data.
+  /// @param point Local query point.
+  /// @param[out] completelyinside True for a classified interior point.
+  /// @param[out] completelyoutside True when the selected query rejects the point.
+  template <typename Real_v, bool ForInside>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
+      UnplacedStruct_t const &tessellated, Vector3D<Real_v> const &point, bool &completelyinside,
+      bool &completelyoutside)
+  {
+    constexpr Real_v margin = ForInside ? Real_v(kHalfTolerance) : Real_v(0.);
+    bool contains           = false;
+    ABBoxImplementation::ABBoxContainsKernel(tessellated.fMinExtent - Vector3D<Real_v>(margin),
+                                             tessellated.fMaxExtent + Vector3D<Real_v>(margin), point, contains);
+    completelyinside  = false;
+    completelyoutside = !contains;
+    if (!contains) return;
+
+    Inside_t inside;
+    ClassifyInside<Real_v, ForInside>(tessellated, point, inside);
+    completelyinside  = inside == kInside;
+    completelyoutside = inside == kOutside;
+  }
+
+  /// @brief Classify a point accepted by the extent check.
+  /// @details Separate traversal state from the bounding-box fast path and let
+  /// the compiler decide whether to inline the shared classifier.
+  /// @param tessellated Runtime tessellated data.
+  /// @tparam ForInside Enable the finite surface band and Inside crossing cutoff.
+  /// @param point Local point accepted by the selected extent check.
+  /// @param[out] inside Classification; Contains mode produces only kInside or kOutside.
+  template <typename Real_v, bool ForInside>
+  VECCORE_ATT_HOST_DEVICE static void ClassifyInside(UnplacedStruct_t const &tessellated, Vector3D<Real_v> const &point,
+                                                     Inside_t &inside)
+  {
+    Real_v nearest     = InfinityLength<Real_v>();
+    Real_v orientation = 0.;
     bool onSurface     = false;
     bool ambiguous     = false;
     const auto &bounds = tessellated.fBVH->GetNodes()[0].bounds;
@@ -305,37 +327,64 @@ struct TessellatedImplementation {
     // Same triple-product error budget as Contains, with the surface allowance.
     const float parityError =
         256.f * float(kEpsilonT<Real_v>) * extent * extent * Vector3D<float>(tessellated.fTestDir).Abs().Max();
-    const Vector3D<float> bvhPoint(point);
-    const Vector3D<float> invDirection(1.f / NonZero(tessellated.fTestDir[0]), 1.f / NonZero(tessellated.fTestDir[1]),
-                                       1.f / NonZero(tessellated.fTestDir[2]));
-    // A surface point must also be close to the enclosing facet box. Include
-    // the point's float-rounding error in this rejection-only bound; retain
-    // the exact finite-triangle test and its original tolerance below.
-    const float surfaceProbe = Max(float(kTolerance), 4.f * kEpsilonT<float> * bvhPoint.Abs().Max());
-    // A point within surfaceProbe of a box cannot approach it later than
-    // surfaceProbe / min(abs(direction)). Near-zero components only loosen
-    // this rejection, so grazing test rays retain the exact surface check.
-    const float surfaceApproach = surfaceProbe * invDirection.Abs().Max();
-    VisitRayBoxes<kCheckFacetBB>(
-        *tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(),
-        [&](int primID, float &, float approach) {
-          const auto &facet = tessellated.fFacets[primID];
-          if (approach < surfaceApproach && IsOnFiniteFacet(facet, point)) {
-            onSurface = true;
-            return true;
-          }
-          // Keep parity strict even though physical
-          // distance queries tolerate shared edges.
-          if (facet.ParityCrossing(point, tessellated.fTestDir, Real_v(-kHalfTolerance), ambiguous, parityError))
-            ++parity_counter;
-          return false;
-        });
-    if (onSurface) {
-      inside = kSurface;
+    // Contains preserves its original positive ray cutoff and never removes
+    // the inner surface band merely because Inside would return kSurface.
+    constexpr Real_v rayEPS = ForInside ? Real_v(-kHalfTolerance) : Real_v(1.e-8);
+    float surfaceApproach   = 0.f;
+    if constexpr (ForInside) {
+      const Vector3D<float> bvhPoint(point);
+      const Vector3D<float> invDirection(1.f / NonZero(tessellated.fTestDir[0]), 1.f / NonZero(tessellated.fTestDir[1]),
+                                         1.f / NonZero(tessellated.fTestDir[2]));
+      // A surface point must also be close to the enclosing facet box. Include
+      // the point's float-rounding error in this rejection-only bound; retain
+      // the exact finite-triangle test and its original tolerance below.
+      const float surfaceProbe = Max(float(kTolerance), 4.f * kEpsilonT<float> * bvhPoint.Abs().Max());
+      // A point within surfaceProbe of a box cannot approach it later than
+      // surfaceProbe / min(abs(direction)). Near-zero components only loosen
+      // this rejection, so grazing test rays retain the exact surface check.
+      surfaceApproach = surfaceProbe * invDirection.Abs().Max();
+    }
+    VisitRayBoxes<false, true>(*tessellated.fBVH, point, tessellated.fTestDir, InfinityLength<Real_v>(),
+                               [&](int primID, float &bvhStep, float approach) {
+                                 const auto &facet = tessellated.fFacets[primID];
+                                 if constexpr (ForInside) {
+                                   if (approach < surfaceApproach && IsOnFiniteFacet(facet, point)) {
+                                     onSurface = true;
+                                     return true;
+                                   }
+                                 }
+                                 Real_v distance;
+                                 if (facet.template ParityCrossing<true>(point, tessellated.fTestDir, rayEPS, ambiguous,
+                                                                         parityError, &distance)) {
+                                   const Real_v crossing = facet.fNormal.Dot(tessellated.fTestDir);
+                                   if (Abs(distance - nearest) < kTolerance && crossing * orientation < 0.)
+                                     ambiguous = true;
+                                   if (distance < nearest) {
+                                     nearest     = distance;
+                                     orientation = crossing;
+                                     // Retain nearby boxes needed for the independent surface test,
+                                     // as well as tied crossings and float traversal roundoff.
+                                     bvhStep = Max(surfaceApproach,
+                                                   static_cast<float>(Max(distance, Real_v(0.)) + kTolerance) *
+                                                       (1.f + 16.f * kEpsilonT<float>));
+                                   }
+                                 }
+                                 return false;
+                               });
+    if constexpr (ForInside) {
+      if (onSurface) {
+        inside = kSurface;
+        return;
+      }
+    }
+    if (ambiguous ||
+        (nearest < InfinityLength<Real_v>() && (nearest < kTolerance || Abs(orientation) < 32. * kEpsilonT<Real_v>))) {
+      // The traversal retained every surface-probe box. Only crossing ownership
+      // remains unresolved, so reuse the existing half-open parity pass.
+      inside = ResolveParity(tessellated, point, rayEPS) ? Inside_t(kInside) : Inside_t(kOutside);
       return;
     }
-    contains = ambiguous ? ResolveParity(tessellated, point, Real_v(-kHalfTolerance)) : (parity_counter % 2 == 1);
-    inside   = contains ? Inside_t(kInside) : Inside_t(kOutside);
+    inside = orientation > 0. ? Inside_t(kInside) : Inside_t(kOutside);
   }
 
   /// @brief Bound roundoff in a ray's barycentric triple products.
@@ -921,11 +970,13 @@ struct TessellatedImplementation {
     SafetyToOutNoConv<Real_v>(tessellated, point, safety);
   }
 
-  /// @brief Compute the normal of the closest tessellated facet.
+  /// @brief Compute a surface-facet normal, falling back to the closest facet.
+  /// @details Accept a contained plane projection within the surface band;
+  /// unresolved edge bands and off-surface points use the closest facet.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local point.
-  /// @param[out] valid True when a closest facet was identified.
+  /// @param[out] valid True when a facet normal was identified.
   /// @return Facet normal, or zero when @p valid is false.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Vector3D<Real_v> NormalKernel(UnplacedStruct_t const &tessellated,
@@ -935,7 +986,43 @@ struct TessellatedImplementation {
     // Computes the normal on a surface and returns it as a unit vector
     int isurf = -1;
 
-    // TODO: should constrain search space !
+    // A contained plane projection in the surface band fixes a valid normal.
+    // Query-box overlap prunes nodes; unresolved edge bands retain the nearest
+    // search below without burdening the ordinary face test.
+    // Round outward so narrowing cannot shrink the query surface band.
+    Vector3D<float> lower(point - Vector3D<Real_v>(kHalfTolerance));
+    Vector3D<float> upper(point + Vector3D<Real_v>(kHalfTolerance));
+    for (int axis = 0; axis < 3; ++axis) {
+      lower[axis] = std::nextafter(lower[axis], -InfinityLength<float>());
+      upper[axis] = std::nextafter(upper[axis], InfinityLength<float>());
+    }
+    const auto *nodes  = tessellated.fBVH->GetNodes();
+    const auto *primId = tessellated.fBVH->GetPrimId();
+    unsigned int stack[FacetBVH_t::kTraversalStackSize];
+    const auto overlaps = [&](unsigned int index) {
+      const auto &bounds = nodes[index].bounds;
+      return (upper[0] >= bounds[0]) & (lower[0] <= bounds[1]) & (upper[1] >= bounds[2]) & (lower[1] <= bounds[3]) &
+             (upper[2] >= bounds[4]) & (lower[2] <= bounds[5]);
+    };
+    int size = 0;
+    if (overlaps(0)) stack[size++] = 0;
+    while (size) {
+      const auto &node = nodes[stack[--size]];
+      if (node.IsLeaf()) {
+        for (int i = 0; i < node.count; ++i) {
+          const auto &facet = tessellated.fFacets[primId[node.first + i]];
+          if (IsOnFiniteFacet<Real_v, false>(facet, point)) {
+            valid = true;
+            return facet.fNormal;
+          }
+        }
+      } else {
+        // Reject children before stacking to avoid divergent visits to misses.
+        if (overlaps(node.first + 1)) stack[size++] = node.first + 1;
+        if (overlaps(node.first)) stack[size++] = node.first;
+      }
+    }
+
     SafetySq<Real_v, false, double>(tessellated, point, isurf);
     if (isurf != -1) {
       valid = true;

@@ -539,6 +539,22 @@ void TestConcaveScaledExtrusion()
   VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(-1., 0., -.08).Normalized()));
 }
 
+void TestContainsSurfaceBand()
+{
+  const XtruVertex2 vertices[] = {{-4., -4.}, {4., -4.}, {4., -1.}, {1., -1.}, {1., 4.}, {-4., 4.}};
+  const XtruSection sections[] = {{{0., 0., -5.}, 1.}, {{0., 0., 5.}, 2.}};
+  UnplacedExtruded solid(6, vertices, 2, sections);
+  VECGEOM_ASSERT(!solid.GetStruct().fIsSxtru && !solid.GetStruct().fUseTslSections);
+  auto &runtime = const_cast<vecgeom::TessellatedRuntimeStruct<Precision> &>(solid.GetStruct().fTslRuntimeHelper);
+  for (int sign : {-1, 1}) {
+    runtime.fTestDir = (sign * Vec_t(1, 2, 3)).Normalized();
+    const Vec_t point(.2, .3, -sign * (5. - .25 * vecgeom::kTolerance));
+    VECGEOM_ASSERT(solid.Inside(point) == EInside::kSurface);
+    VECGEOM_ASSERT(solid.Contains(point));
+    VECGEOM_ASSERT(!solid.Contains(Vec_t(.2, .3, -sign * (5. + .25 * vecgeom::kTolerance))));
+  }
+}
+
 void TestPlacedExtrusion()
 {
   UnplacedExtruded solid(4, kDiamondVertices, 2, kDiamondSections);
@@ -590,6 +606,7 @@ int main()
   TestConcaveRightExtrusion();
   TestConcaveVertexContinuation();
   TestConcaveScaledExtrusion();
+  TestContainsSurfaceBand();
   TestPlacedExtrusion();
 
   std::cout << "VecGeom Extruded passed\n";
