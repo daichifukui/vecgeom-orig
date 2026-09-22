@@ -106,6 +106,13 @@ void TestParityUncertaintyMargins()
                         for (Precision rayEPS : {Precision(1.e-8), Precision(-kHalfTolerance)}) {
                           bool ambiguous = false;
                           const bool hit = facet.ParityCrossing(origin, direction, rayEPS, ambiguous, error);
+                          Precision recordedDistance = -kInfLength;
+                          bool distanceAmbiguous     = false;
+                          const bool distanceHit     = facet.ParityCrossing<true>(
+                              origin, direction, rayEPS, distanceAmbiguous, error, &recordedDistance);
+                          VECGEOM_ASSERT(distanceHit == hit && distanceAmbiguous == ambiguous);
+                          if (hit && !ambiguous) VECGEOM_ASSERT(ApproxEqual(recordedDistance, parameter));
+                          if (!hit) VECGEOM_ASSERT(recordedDistance == -kInfLength);
                           ++checked;
                           if (parallel || onEdge) VECGEOM_ASSERT(ambiguous);
                           uncertainEdges += onEdge && ambiguous;
@@ -289,6 +296,126 @@ void TestSharedFeatureParity()
           const Vec_t ray   = transform(Vec_t(-1., 1., 0.).Normalized());
           VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray), .5 * scale * std::sqrt(Precision(2.))));
         }
+      }
+    }
+  }
+}
+
+void TestContainsSurfaceBand()
+{
+  using Vec = Vector3D<Precision>;
+  UnplacedTessellated solid;
+  for (int axis = 0; axis < 3; ++axis) {
+    const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+    for (int sign : {-1, 1}) {
+      Vec vertices[4];
+      for (int corner = 0; corner < 4; ++corner) {
+        vertices[corner][axis] = sign;
+        vertices[corner][u]    = (corner == 1 || corner == 2) ? 1. : -1.;
+        vertices[corner][v]    = corner >= 2 ? 1. : -1.;
+      }
+      if (sign < 0) std::swap(vertices[1], vertices[3]);
+      VECGEOM_ASSERT(solid.AddQuadrilateralFacet(vertices[0], vertices[1], vertices[2], vertices[3]));
+    }
+  }
+  solid.Close();
+  auto &runtime = const_cast<TessellatedRuntimeStruct<Precision> &>(solid.GetStruct());
+  for (int sign : {-1, 1}) {
+    runtime.fTestDir = (sign * Vec(1, 2, 3)).Normalized();
+    for (int axis = 0; axis < 3; ++axis) {
+      Vec point(.2, .2, .3);
+      point[axis] = -sign * (1. - .25 * kTolerance);
+      // Contains keeps the inward side even when Inside resolves the surface band.
+      VECGEOM_ASSERT(solid.Inside(point) == kSurface);
+      VECGEOM_ASSERT(solid.Contains(point));
+      point[axis] = -sign * (1. + .25 * kTolerance);
+      VECGEOM_ASSERT(!solid.Contains(point));
+      // Preserve the legacy positive crossing cutoff on an outgoing face too.
+      point[axis] = sign * (1. - .25 * kTolerance);
+      VECGEOM_ASSERT(solid.Inside(point) == kSurface);
+      VECGEOM_ASSERT(!solid.Contains(point));
+    }
+  }
+  runtime.fTestDir = Vec(1, 1, 1).Normalized();
+  VECGEOM_ASSERT(solid.Contains(Vec(0))); // Shared-vertex parity fallback.
+}
+
+void TestAcuteFacetSurfaceBand()
+{
+  using Vec             = Vector3D<Precision>;
+  const Vec vertices[4] = {Vec(0, 0, 0), Vec(1, -1.e-4, 0), Vec(1, 1.e-4, 0), Vec(-1, 0, 1)};
+  UnplacedTessellated solid;
+  for (int opposite = 0; opposite < 4; ++opposite) {
+    int face[3], count = 0;
+    for (int i = 0; i < 4; ++i)
+      if (i != opposite) face[count++] = i;
+    if ((vertices[face[1]] - vertices[face[0]])
+            .Cross(vertices[face[2]] - vertices[face[0]])
+            .Dot(vertices[opposite] - vertices[face[0]]) > 0.)
+      std::swap(face[1], face[2]);
+    VECGEOM_ASSERT(solid.AddTriangularFacet(vertices[face[0]], vertices[face[1]], vertices[face[2]]));
+  }
+  solid.Close();
+  // A legal coarse leaf, as at the BVH depth limit, must not let an expanded
+  // acute corner claim points far beyond the finite triangle's surface band.
+  auto &root = const_cast<FacetBVH_t::Node &>(solid.GetStruct().fBVH->GetNodes()[0]);
+  root.first = 0;
+  root.count = 4;
+  for (Precision displacement : {Precision(1.e-8), Precision(1.e-7), Precision(1.e-6)}) {
+    const Vec point(-displacement, 0, 0);
+    VECGEOM_ASSERT(solid.Inside(point) == kOutside);
+  }
+  VECGEOM_ASSERT(solid.Inside(Vec(-.25 * kTolerance, 0, 0)) == kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec(1.e-6, 0, 0)) == kSurface);
+}
+
+// An analytic material oracle for first-crossing orientation: an inner shell
+// bounds a cavity, while separated boxes require crossing empty gaps correctly.
+void TestMultipleShellClassification()
+{
+  using Vec = Vector3D<Precision>;
+  for (bool cavity : {false, true}) {
+    for (Precision scale : {Precision(0x1p-6), Precision(1), Precision(0x1p10)}) {
+      const Vec shift = scale * Vec(123, -45, 67);
+      UnplacedTessellated solid;
+      auto addBox = [&](Vec const &center, Precision half, bool inward) {
+        for (int axis = 0; axis < 3; ++axis) {
+          for (int upper = 0; upper < 2; ++upper) {
+            const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+            Vec vertices[4];
+            for (int corner = 0; corner < 4; ++corner) {
+              Vec point;
+              point[axis]      = upper ? half : -half;
+              point[u]         = (corner == 1 || corner == 2) ? half : -half;
+              point[v]         = corner >= 2 ? half : -half;
+              vertices[corner] = shift + scale * (center + point);
+            }
+            if ((!upper) != inward) std::swap(vertices[1], vertices[3]);
+            VECGEOM_ASSERT(solid.AddQuadrilateralFacet(vertices[0], vertices[1], vertices[2], vertices[3]));
+          }
+        }
+      };
+      if (cavity) {
+        addBox(Vec(0), 3., false);
+        addBox(Vec(0), 1., true);
+      } else {
+        addBox(Vec(-2, 0, 0), 1., false);
+        addBox(Vec(2, 0, 0), 1., false);
+      }
+      solid.Close();
+      auto &runtime = const_cast<TessellatedRuntimeStruct<Precision> &>(solid.GetStruct());
+      for (Vec direction : {Vec(1, 2, 3), Vec(-2, 3, -1), Vec(1, 1, 1)}) {
+        runtime.fTestDir = direction.Normalized();
+        for (int x = -8; x <= 8; ++x)
+          for (int y = -6; y <= 6; ++y)
+            for (int z = -6; z <= 6; ++z) {
+              const Vec p(.5 * x, .5 * y, .5 * z);
+              const Precision radius      = p.Abs().Max();
+              const Precision boxDistance = Min((p - Vec(-2, 0, 0)).Abs().Max(), (p - Vec(2, 0, 0)).Abs().Max());
+              const bool surface          = cavity ? (radius == 1. || radius == 3.) : boxDistance == 1.;
+              const bool material         = cavity ? (radius > 1. && radius < 3.) : boxDistance < 1.;
+              VECGEOM_ASSERT(solid.Inside(shift + scale * p) == (surface ? kSurface : (material ? kInside : kOutside)));
+            }
       }
     }
   }
@@ -847,6 +974,9 @@ int main(int argc, char *argv[])
   TestShallowConcaveSupport();
   TestBoundedSupportCertification();
   TestNonParallelTestDirection();
+  TestMultipleShellClassification();
+  TestContainsSurfaceBand();
+  TestAcuteFacetSurfaceBand();
   std::cout << "VecGeom Tessellated passed\n";
 
   return 0;
