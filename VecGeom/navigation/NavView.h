@@ -171,7 +171,7 @@ private:
  *   view.Initialize(unknown_path, pos_span, dir_span);
  *   NavView::FindResult prop = view.FindNextBoundary(max_dist);
  *   if (prop.boundary) {
- *     Real3 norm = view.CalcNormal();   // cache before crossing if needed
+ *     Real3 norm = view.CalcExitingNormal();   // cache before crossing if needed
  *     view.MoveToBoundary(prop.distance);
  *     view.CrossBoundary();
  *   } else {
@@ -234,11 +234,11 @@ public:
   // Move along the current direction without reaching a boundary
   inline VECGEOM_FUNCTION void MoveInternal(Real step);
 
-  // Advance to the boundary at the exact distance returned b
+  // Advance to the boundary at the exact distance returned by FindNextBoundary
   inline VECGEOM_FUNCTION void MoveToBoundary(Real step);
 
-  // Compute the surface normal at the current boundary
-  inline VECGEOM_FUNCTION Real3 CalcNormal() const;
+  // Compute the surface normal at a boundary before exiting
+  inline VECGEOM_FUNCTION Real3 CalcExitingNormal() const;
 
   // Cross the current boundary and update the navigation state
   inline VECGEOM_FUNCTION void CrossBoundary();
@@ -558,10 +558,10 @@ VECGEOM_FUNCTION void NavView::MoveToBoundary(Real step)
 /*!
  * Compute the surface normal at the current boundary.
  *
- * Calculates the outward-facing normal of the solid being \c exited without
+ * Calculates the outward-facing normal of the solid <em>being exited</em> without
  * requiring extra storage or an expensive search, because both the current
  * and next navigation states are available.  The application must cache
- * the result before calling \c CrossBoundary if the normal is needed
+ * the result \em before calling \c CrossBoundary if the normal is needed
  * afterwards.
  *
  * The sign of the returned vector is \em not guaranteed: it may point out
@@ -574,13 +574,13 @@ VECGEOM_FUNCTION void NavView::MoveToBoundary(Real step)
  *
  * \return Surface normal direction (sign unspecified).
  */
-VECGEOM_FUNCTION auto NavView::CalcNormal() const -> Real3
+VECGEOM_FUNCTION auto NavView::CalcExitingNormal() const -> Real3
 {
   VECGEOM_NAV_VALIDATE(nxt_state_.IsOnBoundary(), << "FindNextBoundary not yet called");
   VECGEOM_NAV_VALIDATE(cur_state_.IsOnBoundary(), << "MoveToBoundary not yet called");
 
   // TODO: need to select current or child volume?
-  VECGEOM_NOT_IMPLEMENTED("CalcNormal");
+  VECGEOM_NOT_IMPLEMENTED("CalcExitingNormal");
 }
 
 /*!
