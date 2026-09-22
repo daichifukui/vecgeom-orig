@@ -60,7 +60,6 @@ vecgeom_add_gdml_test(navigation NavView FourLevels)
 ################################################################################
 # Helper Macros/Functions
 ################################################################################
-# - Build and CTest a GTest-based VecGeom test
 function(vecgeom_add_test EXECUTABLE)
   get_filename_component(TARGET_NAME ${EXECUTABLE} NAME_WE)
   add_executable(${TARGET_NAME} ${EXECUTABLE})
@@ -202,6 +201,7 @@ endif()
 # - Core Tests
 vecgeom_add_test(core/TestVector.cpp)
 vecgeom_add_test(core/TestVoxelHashMap.cpp)
+vecgeom_add_test(unit_tests/TestNavState.cpp)
 
 set(TEST_EXECUTABLES_CORE
   core/RNGTest.cpp
@@ -224,7 +224,6 @@ set(TEST_EXECUTABLES_CORE
   core/BooleanConvexityTest.cpp
   unit_tests/TestEstimateSurfaceArea.cpp
   unit_tests/TestVecGeomPolycone.cpp
-  unit_tests/TestNavStateIndex.cpp
   core/TestSExtru.cpp
   unit_tests/TestExtruded.cpp
   core/TestExtrudedMesh.cpp

@@ -7,6 +7,7 @@
 
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Global.h"
+#include "VecGeom/base/Assert.h"
 
 #include <ostream>
 
