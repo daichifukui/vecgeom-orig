@@ -9,28 +9,28 @@
 #include "VecGeom/base/Config.h"
 
 #ifdef VECGEOM_USE_NAVTUPLE
-#define NavigationStateImpl NavStateTuple
+#define VECGEOM_NAV_STATE_IMPL NavStateTuple
 #else
-#define NavigationStateImpl NavStateIndex
+#define VECGEOM_NAV_STATE_IMPL NavStateIndex
 #endif
 namespace vecgeom {
 
-VECGEOM_HOST_FORWARD_DECLARE(class NavigationStateImpl;);
-VECGEOM_HOST_FORWARD_DECLARE(using NavigationState = NavigationStateImpl;);
+VECGEOM_HOST_FORWARD_DECLARE(class VECGEOM_NAV_STATE_IMPL;);
+VECGEOM_HOST_FORWARD_DECLARE(using NavigationState = VECGEOM_NAV_STATE_IMPL;);
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class NavigationStateImpl;);
-VECGEOM_DEVICE_FORWARD_DECLARE(using NavigationState = NavigationStateImpl;);
+VECGEOM_DEVICE_FORWARD_DECLARE(class VECGEOM_NAV_STATE_IMPL;);
+VECGEOM_DEVICE_FORWARD_DECLARE(using NavigationState = VECGEOM_NAV_STATE_IMPL;);
 
 class NavStateTuple;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class NavStateIndex;
-using NavigationState = NavigationStateImpl;
+using NavigationState = VECGEOM_NAV_STATE_IMPL;
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 
-#undef NavigationStateImpl
+#undef VECGEOM_NAV_STATE_IMPL
 
 #endif // VECGEOM_NAVIGATION_NAVSTATEFWD_H_
