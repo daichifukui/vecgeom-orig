@@ -112,9 +112,16 @@ bool ReducedPolycone::GetLineIntersection(Precision p0_x, Precision p0_y, Precis
     if (i_x != NULL) *i_x = p0_x + (t * s1_x);
     if (i_y != NULL) *i_y = p0_y + (t * s1_y);
 
-    if (p0_x == p1_x && p2_y == p3_y) {
-      *i_x = p0_x;
-      *i_y = p2_y;
+    // Preserve the exact section plane: recomputing it by interpolation can
+    // introduce nearby Z values that no longer match FindLinesInASection.
+    if (p2_y == p3_y) {
+      if (i_y != NULL) *i_y = p2_y;
+      if (p0_x == p1_x && i_x != NULL) *i_x = p0_x;
+    }
+    // An intersection at a segment endpoint must return that vertex exactly.
+    if (t == 1) {
+      if (i_x != NULL) *i_x = p1_x;
+      if (i_y != NULL) *i_y = p1_y;
     }
     return true;
   }
@@ -435,6 +442,8 @@ void ReducedPolycone::ProcessGenericContour(Vector<Precision> const &z)
   for (unsigned int i = 0; (i + 1) < z.size(); i++) {
     Vector<Line2D> sortedLinesVect;
     sortedLinesVect = GetVectorOfSortedLinesByHorizontalDistance(i);
+    VECGEOM_VALIDATE(sortedLinesVect.size() > 0 && sortedLinesVect.size() % 2 == 0,
+                     << "Expected paired contour edges in Z section " << i << ", got " << sortedLinesVect.size());
     Vector<Section> coaxialCones;
     for (unsigned int j = 0; j < sortedLinesVect.size();) {
 

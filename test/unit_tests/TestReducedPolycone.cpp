@@ -6,8 +6,10 @@
  */
 
 #include <iostream>
+#include <vector>
 #include "VecGeom/volumes/ReducedPolycone.h"
 #include "VecGeom/volumes/UnplacedPolycone.h"
+#include "VecGeom/volumes/UnplacedGenericPolycone.h"
 #include "VecGeom/base/Vector2D.h"
 #include <iostream>
 #include "VecGeom/management/GeoManager.h"
@@ -215,9 +217,79 @@ bool TestReducedPolycone()
   return true;
 }
 
+// Splitting a contour must preserve Z planes and endpoint radii exactly.
+// Roundoff previously introduced extra planes or tiny horizontal edges.
+void TestGenericContourRounding()
+{
+  struct ContourCase {
+    std::vector<Precision> r, z, expectedZ;
+    std::vector<unsigned int> expectedSectionEdges;
+    unsigned int expectedContourEdges;
+    Precision deltaPhi;
+    Vector3D<Precision> inside;
+  };
+  const ContourCase cases[] = {// Z interpolation can introduce extra section planes.
+                               {{0.3, 0.0, 0.45, 0.7, 0.75, 0.8, 1.1, 1.2, 1.5, 1.3, 0.4, 0.35},
+                                {-0.5, 0.5, 0.0, 0.2, 0.1, 0.2, -0.1, 0.7, 0.0, -0.5, -0.5, -0.49},
+                                {-0.5, -0.49, -0.1, 0.0, 0.1, 0.2, 0.5, 0.7},
+                                {4, 2, 4, 6, 8, 4, 2},
+                                31,
+                                kHalfPi,
+                                {0.5, 0.5, 0.}},
+                               // R interpolation can introduce tiny horizontal edges at endpoints.
+                               {{0.1, 0.45, 0.6, 1.0, 0.9, 0.2},
+                                {0.0, 1.0, 1.5, 1.0, 0.0, -0.5},
+                                {-0.5, 0.0, 1.0, 1.5},
+                                {2, 2, 2},
+                                6,
+                                kTwoPi,
+                                {0.5, 0., 0.}}};
+
+  for (auto const &test : cases) {
+    const int size = test.r.size();
+    // The starting vertex and winding must not change the reduced solid.
+    for (int winding : {1, -1}) {
+      for (int start = 0; start < size; ++start) {
+        std::vector<Precision> r(size), z(size);
+        Vector<Vector2D<Precision>> vertices;
+        for (int i = 0; i < size; ++i) {
+          int index = (start + winding * i + size) % size;
+          r[i]      = test.r[index];
+          z[i]      = test.z[index];
+          vertices.push_back(Vector2D<Precision>(r[i], z[i]));
+        }
+
+        ReducedPolycone reduced(vertices);
+        reduced.CreateNewContour();
+        Vector<Precision> planes;
+        reduced.GetUniqueZVector(planes);
+        VECGEOM_VALIDATE(planes.size() == test.expectedZ.size(), << "Contour splitting introduced extra Z planes");
+        for (unsigned int i = 0; i < planes.size(); ++i) {
+          VECGEOM_VALIDATE(planes[i] == test.expectedZ[i], << "Contour splitting changed a Z plane");
+          if (i + 1 < planes.size()) {
+            VECGEOM_VALIDATE(reduced.FindLinesInASection(i).size() == test.expectedSectionEdges[i],
+                             << "Incorrect number of contour edges in section " << i);
+          }
+        }
+        Vector<Line2D> edges;
+        reduced.GetLineVector(edges);
+        VECGEOM_VALIDATE(edges.size() == test.expectedContourEdges, << "Contour splitting introduced extra edges");
+        VECGEOM_VALIDATE(reduced.ContourGeneric(planes), << "Roundoff invalidated the contour");
+
+        UnplacedGenericPolycone solid(0., test.deltaPhi, size, r.data(), z.data());
+        VECGEOM_VALIDATE(solid.Inside(test.inside) == EInside::kInside, << "Lost the interior of the generic polycone");
+        VECGEOM_VALIDATE(solid.Inside(Vector3D<Precision>(1.4539713858639094, 0.39469867285885682,
+                                                          0.44100684346798334)) == EInside::kOutside,
+                         << "Point beyond the maximum radius is inside the generic polycone");
+      }
+    }
+  }
+}
+
 int main()
 {
 
+  TestGenericContourRounding();
   TestReducedPolycone();
   std::cout << "**********************************************************************************" << std::endl;
   std::cout << "Reduced Polycone Passed..." << std::endl;
