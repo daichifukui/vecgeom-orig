@@ -348,18 +348,16 @@ struct EllipsoidImplementation {
     Real_v px   = point.x();
     Real_v py   = point.y();
     Real_v pz   = point.z();
-    Real_v A    = ellipsoid.fDx;
-    Real_v B    = ellipsoid.fDy;
-    Real_v C    = ellipsoid.fDz;
     Real_v x    = px * ellipsoid.fSx;
     Real_v y    = py * ellipsoid.fSy;
     Real_v z    = pz * ellipsoid.fSz;
     Real_v mag2 = x * x + y * y + z * z;
 
+    // The scaled gradient differs by the positive factor fR squared, removed by Unit().
     // Check lateral surface
     Real_v distR = ellipsoid.fQ1 * mag2 - ellipsoid.fQ2;
     if (Abs(distR) <= kHalfTolerance) {
-      normal = Vector3D<Real_v>(px / (A * A), py / (B * B), pz / (C * C)).Unit();
+      normal = Vector3D<Real_v>(x * ellipsoid.fSx, y * ellipsoid.fSy, z * ellipsoid.fSz).Unit();
     }
 
     // Check z cuts
@@ -380,7 +378,7 @@ struct EllipsoidImplementation {
     normal[2] = Sign(z - ellipsoid.fScZMidCut);
     distR     = Sqrt(mag2) - ellipsoid.fR;
     if (distR > distZ && mag2 > Real_v(0.)) {
-      normal = Vector3D<Real_v>(px / (A * A), py / (B * B), pz / (C * C)).Unit();
+      normal = Vector3D<Real_v>(x * ellipsoid.fSx, y * ellipsoid.fSy, z * ellipsoid.fSz).Unit();
     }
     return normal;
   }
