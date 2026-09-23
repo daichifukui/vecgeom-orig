@@ -162,11 +162,12 @@ struct TetImplementation {
       const Real_v proj = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
       const Real_v safe = Vector3D<Real_v>(tet.fPlane[i].n).Dot(point) + tet.fPlane[i].d;
       safety            = Max(safety, safe);
-      Real_v crossing   = -safe / NonZero(proj);
-      if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
-        crossing = Real_v(0.);
-      }
+      // Only planes with a positive projection can provide an exit crossing.
       if (proj > Real_v(0.)) {
+        Real_v crossing = -safe / NonZero(proj);
+        if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
+          crossing = Real_v(0.);
+        }
         if (hitInfo) {
           if (crossing < distance) {
             distance = crossing;
