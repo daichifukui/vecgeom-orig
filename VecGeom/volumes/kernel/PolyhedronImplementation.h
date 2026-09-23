@@ -1079,7 +1079,23 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   // checked even when the start point is outside the nominal Z range.
   zIndex = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
 
-  bool goingRight = localDirection[2] >= 0;
+  bool goingRight                     = localDirection[2] >= 0;
+  constexpr Precision boundsTolerance = 1E-6;
+  if (zMax > 2 && tubeDistance > boundsTolerance) {
+    // No accepted hit precedes the bounding-tube entry beyond the final check's tolerance.
+    // Keep the neighboring segment as well to preserve section-boundary ownership.
+    const Precision boundsZ = localPoint[2] + (tubeDistance - boundsTolerance) * localDirection[2];
+    const int initialIndex  = zIndex;
+    if (goingRight) {
+      while (zIndex + 1 < zMax && unplaced.fZPlanes[zIndex + 1] < boundsZ - kTolerance)
+        ++zIndex;
+      if (zIndex > initialIndex) --zIndex;
+    } else {
+      while (zIndex > 0 && unplaced.fZPlanes[zIndex] > boundsZ + kTolerance)
+        --zIndex;
+      if (zIndex < initialIndex) ++zIndex;
+    }
+  }
 
   Precision result = InfinityLength<Precision>();
   if (goingRight) {
@@ -1102,7 +1118,7 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   // explicitly. The final tube comparison is only a sanity check against the
   // coarse bounding volume, not the geometry algorithm that finds the entry.
   DistanceToEndcaps<false>(unplaced, goingRight, localPoint, localDirection, result);
-  result   = (result >= tubeDistance - 1E-6) ? result : vecgeom::InfinityLength<Precision>();
+  result   = (result >= tubeDistance - boundsTolerance) ? result : vecgeom::InfinityLength<Precision>();
   distance = result;
 }
 
