@@ -141,14 +141,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
                                                                                       Real_v &distance)
 {
   Vector3D<Real_v> point = pointT;
-  const Real_v ptDist    = point.Mag();
+  const Real_v ptDistSq  = point.Mag2();
   Real_v distToMove(0.);
   const Precision order = 100.;
 
   // Move very distant points closer before calling the hot kernel to avoid
   // unnecessary work on huge coordinates.
-  if (ptDist > order * unplaced.fMaxVal) {
-    distToMove = ptDist - Real_v(order * unplaced.fMaxVal);
+  if (ptDistSq > Real_v(order * unplaced.fMaxVal) * Real_v(order * unplaced.fMaxVal)) {
+    const Real_v ptDist = Sqrt(ptDistSq);
+    distToMove          = ptDist - Real_v(order * unplaced.fMaxVal);
     point += distToMove * dir;
   }
 
@@ -178,11 +179,11 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   }
 
   Inside_t tube_state = EInside::kOutside;
-  TubeImplementation<TubeTypes::UniversalTube>::Inside<Real_v>(unplaced.GetTubeStruct(), point, tube_state);
+  // Outside either cut plane, the tube classification cannot change the result.
+  if (cutplane_state != EInside::kOutside)
+    TubeImplementation<TubeTypes::UniversalTube>::Inside<Real_v>(unplaced.GetTubeStruct(), point, tube_state);
 
-  if (cutplane_state == EInside::kOutside) {
-    tube_state = cutplane_state;
-  } else if (cutplane_state == EInside::kSurface && tube_state != EInside::kOutside) {
+  if (cutplane_state == EInside::kSurface && tube_state != EInside::kOutside) {
     if ((Abs(pdist0) < Real_v(kTolerance) && pdist1 < Real_v(kTolerance) && ndd0 < Real_v(0.)) ||
         (Abs(pdist1) < Real_v(kTolerance) && pdist0 < Real_v(kTolerance) && ndd1 < Real_v(0.))) {
       distance = Real_v(0.);
