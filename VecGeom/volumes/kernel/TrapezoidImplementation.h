@@ -130,25 +130,32 @@ struct TrapezoidImplementation {
     if (ForInside) {
       completelyInside = Abs(point[2]) < MakeMinusTolerant<true>(unplaced.fDz);
     }
+    if (ForInside && completelyOutside) return;
 
+    Real_v dist[4];
 #ifdef VECGEOM_PLANESHELL
-    unplaced.GetPlanes()->GenericKernelForContainsAndInside<Real_v, true>(point, completelyInside, completelyOutside);
+    if (!ForInside) {
+      unplaced.GetPlanes()->GenericKernelForContainsAndInside<Real_v, true>(point, completelyInside, completelyOutside);
+      return;
+    }
+    unplaced.GetPlanes()->DistanceToPoint(point, dist);
 #else
     // here for PLANESHELL=OFF (disabled)
     TrapSidePlane const *fPlanes = unplaced.GetPlanes();
-    Real_v dist[4];
     for (unsigned int i = 0; i < 4; ++i) {
       dist[i] = fPlanes[i].fA * point.x() + fPlanes[i].fB * point.y() + fPlanes[i].fC * point.z() + fPlanes[i].fD;
     }
 
-    for (unsigned int i = 0; i < 4; ++i) {
-      // is it outside of this side plane?
-      completelyOutside = completelyOutside || dist[i] > Real_v(MakePlusTolerant<true>(0.));
-      if (ForInside) {
-        completelyInside = completelyInside && dist[i] < Real_v(MakeMinusTolerant<true>(0.));
-      }
-    }
 #endif
+    if (ForInside) {
+      // The largest signed side-plane distance decides both classification bounds.
+      const Real_v maxSide = Max(Max(dist[0], dist[1]), Max(dist[2], dist[3]));
+      completelyOutside    = maxSide > Real_v(MakePlusTolerant<true>(0.));
+      completelyInside     = completelyInside && maxSide < Real_v(MakeMinusTolerant<true>(0.));
+    } else {
+      for (unsigned int i = 0; i < 4; ++i)
+        completelyOutside = completelyOutside || dist[i] > Real_v(MakePlusTolerant<true>(0.));
+    }
   }
 
   /// @brief Compute the first entry distance from outside the trapezoid.
