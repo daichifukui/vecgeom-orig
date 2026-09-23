@@ -304,24 +304,17 @@ bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &
 
   distz = Abs(Abs(point[2]) - fTrd.fDZ);
 
-  Precision xnorm = 1.0 / sqrt(4 * fTrd.fDZ * fTrd.fDZ + (fTrd.fDX2 - fTrd.fDX1) * (fTrd.fDX2 - fTrd.fDX1));
-  Precision ynorm = 1.0 / sqrt(4 * fTrd.fDZ * fTrd.fDZ + (fTrd.fDY2 - fTrd.fDY1) * (fTrd.fDY2 - fTrd.fDY1));
-
-  Precision distmx =
-      -2.0 * fTrd.fDZ * point[0] - (fTrd.fDX2 - fTrd.fDX1) * point[2] - fTrd.fDZ * (fTrd.fDX1 + fTrd.fDX2);
-  distmx *= xnorm;
-
-  Precision distpx =
-      2.0 * fTrd.fDZ * point[0] - (fTrd.fDX2 - fTrd.fDX1) * point[2] - fTrd.fDZ * (fTrd.fDX1 + fTrd.fDX2);
-  distpx *= xnorm;
-
-  Precision distmy =
-      -2.0 * fTrd.fDZ * point[1] - (fTrd.fDY2 - fTrd.fDY1) * point[2] - fTrd.fDZ * (fTrd.fDY1 + fTrd.fDY2);
-  distmy *= ynorm;
-
-  Precision distpy =
-      2.0 * fTrd.fDZ * point[1] - (fTrd.fDY2 - fTrd.fDY1) * point[2] - fTrd.fDZ * (fTrd.fDY1 + fTrd.fDY2);
-  distpy *= ynorm;
+  // Reuse the cached unit-plane coefficients for distances and face normals.
+  Precision nx     = fTrd.fCalfX;
+  Precision ny     = fTrd.fCalfY;
+  Precision zx     = fTrd.fFx * nx;
+  Precision zy     = fTrd.fFy * ny;
+  Precision dx     = (fTrd.fFx * point[2] - fTrd.fHalfX1plusX2) * nx;
+  Precision dy     = (fTrd.fFy * point[2] - fTrd.fHalfY1plusY2) * ny;
+  Precision distmx = dx - point[0] * nx;
+  Precision distpx = dx + point[0] * nx;
+  Precision distmy = dy - point[1] * ny;
+  Precision distpy = dy + point[1] * ny;
 
   Precision safmin = Min(Abs(distmx), Abs(distpx));
   safmin           = Min(safmin, Min(Abs(distmy), Abs(distpy)));
@@ -330,19 +323,19 @@ bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &
 
   if (Abs(distmx) - safmin <= kHalfTolerance) {
     noSurfaces++;
-    sumnorm += Vector3D<Precision>(-2.0 * fTrd.fDZ, 0.0, -(fTrd.fDX2 - fTrd.fDX1)) * xnorm;
+    sumnorm += Vector3D<Precision>(-nx, 0.0, zx);
   }
   if (Abs(distpx) - safmin <= kHalfTolerance) {
     noSurfaces++;
-    sumnorm += Vector3D<Precision>(2.0 * fTrd.fDZ, 0.0, -(fTrd.fDX2 - fTrd.fDX1)) * xnorm;
+    sumnorm += Vector3D<Precision>(nx, 0.0, zx);
   }
   if (Abs(distpy) - safmin <= kHalfTolerance) {
     noSurfaces++;
-    sumnorm += Vector3D<Precision>(0.0, 2.0 * fTrd.fDZ, -(fTrd.fDY2 - fTrd.fDY1)) * ynorm;
+    sumnorm += Vector3D<Precision>(0.0, ny, zy);
   }
   if (Abs(distmy) - safmin <= kHalfTolerance) {
     noSurfaces++;
-    sumnorm += Vector3D<Precision>(0.0, -2.0 * fTrd.fDZ, -(fTrd.fDY2 - fTrd.fDY1)) * ynorm;
+    sumnorm += Vector3D<Precision>(0.0, -ny, zy);
   }
 
   if (Abs(distz) - safmin <= kHalfTolerance) {
