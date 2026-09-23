@@ -368,14 +368,17 @@ struct SphereImplementation {
 
     Real_v c = rad2 - sphere.fRmax * sphere.fRmax;
 
-    if (SphereUtilities::IsCompletelyInside<Real_v>(sphere, point)) {
-      distance = Real_v(-1.0);
-      return;
-    }
+    // Beyond the outer radial tolerance, neither an inside nor a surface start is possible.
+    if (rad2 <= MakePlusTolerantSquare<true>(sphere.fRmax)) {
+      if (SphereUtilities::IsCompletelyInside<Real_v>(sphere, point)) {
+        distance = Real_v(-1.0);
+        return;
+      }
 
-    if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, false>(sphere, point, direction)) {
-      distance = Real_v(0.0);
-      return;
+      if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, false>(sphere, point, direction)) {
+        distance = Real_v(0.0);
+        return;
+      }
     }
 
     Real_v sd1(kInfLength);
