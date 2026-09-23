@@ -1001,8 +1001,11 @@ struct TessellatedImplementation {
     unsigned int stack[FacetBVH_t::kTraversalStackSize];
     const auto overlaps = [&](unsigned int index) {
       const auto &bounds = nodes[index].bounds;
-      return (upper[0] >= bounds[0]) & (lower[0] <= bounds[1]) & (upper[1] >= bounds[2]) & (lower[1] <= bounds[3]) &
-             (upper[2] >= bounds[4]) & (lower[2] <= bounds[5]);
+      // Combine the six slab tests as integers: branchless, and free of the
+      // clang -Wbitwise-instead-of-logical warning raised by '&' on booleans.
+      return (static_cast<int>(upper[0] >= bounds[0]) & static_cast<int>(lower[0] <= bounds[1]) &
+              static_cast<int>(upper[1] >= bounds[2]) & static_cast<int>(lower[1] <= bounds[3]) &
+              static_cast<int>(upper[2] >= bounds[4]) & static_cast<int>(lower[2] <= bounds[5])) != 0;
     };
     int size = 0;
     if (overlaps(0)) stack[size++] = 0;
