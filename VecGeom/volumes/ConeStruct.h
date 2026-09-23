@@ -238,14 +238,18 @@ struct ConeStruct {
         distSPhi = 0.;
         distEPhi = 0.;
       }
-      nPs = Vector3D<Precision>(Sin(fSPhi), -Cos(fSPhi), 0);
-      nPe = Vector3D<Precision>(-Sin(fSPhi + fDPhi), Cos(fSPhi + fDPhi), 0);
+      nPs = Vector3D<Precision>(fAlongPhi1y, -fAlongPhi1x, 0);
+      nPe = Vector3D<Precision>(-fAlongPhi2y, fAlongPhi2x, 0);
     }
 
     if (rho > kHalfTolerance) {
-      nR = Vector3D<Precision>(p.x() / rho / fSecRMax, p.y() / rho / fSecRMax, -fTanRMax / fSecRMax);
+      // The cone slopes are fixed; only the point's radial direction needs normalization.
+      const Precision invRho     = 1. / rho;
+      const Precision outerScale = invRho * fInvSecRMax;
+      nR                         = Vector3D<Precision>(p.x() * outerScale, p.y() * outerScale, fZNormOuter);
       if (fRmin1 || fRmin2) {
-        nr = Vector3D<Precision>(-p.x() / rho / fSecRMin, -p.y() / rho / fSecRMin, fTanRMin / fSecRMin);
+        const Precision innerScale = invRho * fInvSecRMin;
+        nr                         = Vector3D<Precision>(-p.x() * innerScale, -p.y() * innerScale, fZNormInner);
       }
     }
 
