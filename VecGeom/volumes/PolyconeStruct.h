@@ -40,13 +40,14 @@ struct PolyconeStruct {
   Vector<Vector3D<Precision>> fRMinTwoDVec;
   Vector<Vector3D<Precision>> fRMaxTwoDVec;
   Vector<Vector3D<Precision>> fTwoDVec;
+  Precision fOuterBoundSquared{0.}; ///< Squared outer radius including section entry tolerance envelopes.
 
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
   static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
 
   /**
-   * @brief Cache which outer section faces support the complete RZ contour.
+   * @brief Cache outer-face support and the tolerance-expanded radial envelope.
    *
    * Construction-time contour classification keeps the navigation query at
    * O(1) after it selects an outer section face.
@@ -54,7 +55,12 @@ struct PolyconeStruct {
   VECCORE_ATT_HOST_DEVICE
   void SetOuterFaceSupport()
   {
+    fOuterBoundSquared = 0.;
     for (size_t sectionIndex = 0; sectionIndex < fSections.size(); ++sectionIndex) {
+      const auto &cone = fSections[sectionIndex].fSolid;
+      const Precision radius =
+          Max(cone.fRmax1, cone.fRmax2) + cone.fOuterTolerance + kTolerance * Abs(cone.fOuterSlope);
+      fOuterBoundSquared               = Max(fOuterBoundSquared, radius * radius);
       const Vector3D<Precision> &start = fRMaxTwoDVec[2 * sectionIndex];
       const Vector3D<Precision> &end   = fRMaxTwoDVec[2 * sectionIndex + 1];
       const Precision dr               = end.x() - start.x();

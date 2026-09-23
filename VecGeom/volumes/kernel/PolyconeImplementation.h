@@ -507,6 +507,12 @@ struct PolyconeImplementation {
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const &stepMax, Real_v &distance)
   {
+    // Beyond the outer radial envelope, an outward ray cannot reach any section.
+    if (polycone.GetNSections() > 1 && point.Perp2() > Real_v(polycone.fOuterBoundSquared) &&
+        point.x() * direction.x() + point.y() * direction.y() >= Real_v(0.)) {
+      distance = kInfLength;
+      return;
+    }
     if (polycone.fDeltaPhi >= kTwoPi) {
       RadialDistanceToIn(polycone, point, direction, stepMax, distance);
       return;
