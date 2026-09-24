@@ -1163,20 +1163,39 @@ struct PolyconeImplementation {
     const Real_v rho = point.Perp();
     const Real_v z   = point.z();
     Real_v bestSq    = Real_v(kInfLength);
-    for (unsigned int currSegIndex = 0; currSegIndex < polycone.fTwoDVec.size(); currSegIndex++) {
-      unsigned int nextSegIndex = currSegIndex + 1;
-      if (currSegIndex == polycone.fTwoDVec.size() - 1) {
-        nextSegIndex = 0;
-      }
-
-      if ((polycone.fTwoDVec[currSegIndex].x() == 0 && polycone.fTwoDVec[nextSegIndex].x() == 0) ||
-          (polycone.fTwoDVec[currSegIndex].x() == polycone.fTwoDVec[nextSegIndex].x() &&
-           polycone.fTwoDVec[currSegIndex].y() == polycone.fTwoDVec[nextSegIndex].y()))
-        continue;
-
-      const Real_v distanceSq =
-          DistanceSquaredToRZSegment(rho, z, polycone.fTwoDVec[currSegIndex], polycone.fTwoDVec[nextSegIndex]);
+    const auto visit = [&](Vector3D<Precision> const &a, Vector3D<Precision> const &b) {
+      if ((a.x() == 0 && b.x() == 0) || (a.x() == b.x() && a.y() == b.y())) return;
+      const Real_v distanceSq = DistanceSquaredToRZSegment(rho, z, a, b);
       if (distanceSq < bestSq) bestSq = distanceSq;
+    };
+
+    const int npts = polycone.fRMaxTwoDVec.size();
+    if (npts == 2) {
+      // A single section has no contour search to prune.
+      for (unsigned int i = 0; i < polycone.fTwoDVec.size(); ++i)
+        visit(polycone.fTwoDVec[i], polycone.fTwoDVec[i + 1 == polycone.fTwoDVec.size() ? 0 : i + 1]);
+    } else {
+      // Only terminal caps are physical boundaries; intermediate section caps are not exits.
+      // Preserve the closed-contour endpoint order to avoid roundoff at exact cap surface points.
+      visit(polycone.fRMinTwoDVec[0], polycone.fRMaxTwoDVec[0]);
+      visit(polycone.fRMaxTwoDVec[npts - 1], polycone.fRMinTwoDVec[npts - 1]);
+      int index = polycone.GetSectionIndex(z);
+      if (index < 0) index = index == -1 ? 0 : polycone.GetNSections() - 1;
+      const int seedSegment = 2 * index;
+
+      // Both profiles have monotone z, including radial jumps and repeated-z connectors.
+      // Search outwards from the local section until z separation exceeds the best distance.
+      for (int profile = 0; profile < 2; ++profile) {
+        const auto &contour = profile == 0 ? polycone.fRMaxTwoDVec : polycone.fRMinTwoDVec;
+        for (int i = seedSegment; i >= 0; --i) {
+          if (SegmentMinDeltaZSquared(z, contour[i], contour[i + 1]) > bestSq) break;
+          visit(contour[i], contour[i + 1]);
+        }
+        for (int i = seedSegment + 1; i < npts - 1; ++i) {
+          if (SegmentMinDeltaZSquared(z, contour[i], contour[i + 1]) > bestSq) break;
+          visit(contour[i], contour[i + 1]);
+        }
+      }
     }
 
     safety = Sqrt(bestSq);
