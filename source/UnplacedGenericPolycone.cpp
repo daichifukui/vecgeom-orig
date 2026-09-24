@@ -45,8 +45,8 @@ bool AddGenericPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedGenericPolyc
     for (unsigned int cone_index = 0; cone_index < coaxial_cones->fConeStructVector.size(); ++cone_index) {
       ConeStruct<Precision> const *cone = coaxial_cones->fConeStructVector[cone_index];
       if (cone == nullptr) continue;
-      const Precision rmax1 = Max(cone->fRmax1, cone->fOriginalRmax1);
-      const Precision rmax2 = Max(cone->fRmax2, cone->fOriginalRmax2);
+      const Precision rmax1 = cone->fRmax1;
+      const Precision rmax2 = cone->fRmax2;
       envelope.AddLocalConicalFrustum(cone->fRmin1, rmax1, cone->fRmin2, rmax2, z1, z2, polycone.GetSPhi(),
                                       polycone.GetDPhi());
       added_piece = true;

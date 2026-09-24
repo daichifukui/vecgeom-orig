@@ -20,11 +20,6 @@ struct RadialConeStruct {
   T fRmax2{0.};
   T fDz{0.};
 
-  T _frmin1{0.};
-  T _frmin2{0.};
-  T _frmax1{0.};
-  T _frmax2{0.};
-
   Precision fInnerSlope{0.};
   Precision fOuterSlope{0.};
   Precision fInnerOffset{0.};
@@ -46,8 +41,6 @@ struct RadialConeStruct {
   Precision fTanRMax{0.};
   Precision fZNormInner{0.};
   Precision fZNormOuter{0.};
-  Precision fOriginalRmax1{0.};
-  Precision fOriginalRmax2{0.};
 
   VECCORE_ATT_HOST_DEVICE
   Precision Capacity(Precision dphi) const
@@ -59,10 +52,6 @@ struct RadialConeStruct {
   VECCORE_ATT_HOST_DEVICE
   void CalculateCached()
   {
-    fOriginalRmax1 = fRmax1;
-    fOriginalRmax2 = fRmax2;
-    if (fRmin1 == fRmax1) fRmax1 += kConeTolerance;
-    if (fRmin2 == fRmax2) fRmax2 += kConeTolerance;
 
     fSqRmin1 = fRmin1 * fRmin1;
     fSqRmax1 = fRmax1 * fRmax1;
@@ -114,15 +103,11 @@ struct RadialConeStruct {
   VECCORE_ATT_HOST_DEVICE
   void Init(T rmin1, T rmax1, T rmin2, T rmax2, T dz)
   {
-    fRmin1  = rmin1 < 0. ? 0. : rmin1;
-    fRmax1  = rmax1;
-    fRmin2  = rmin2 < 0. ? 0. : rmin2;
-    fRmax2  = rmax2;
-    fDz     = dz;
-    _frmin1 = rmin1;
-    _frmin2 = rmin2;
-    _frmax1 = rmax1;
-    _frmax2 = rmax2;
+    fRmin1 = rmin1 < 0. ? 0. : rmin1;
+    fRmax1 = rmax1;
+    fRmin2 = rmin2 < 0. ? 0. : rmin2;
+    fRmax2 = rmax2;
+    fDz    = dz;
     CalculateCached();
   }
 
@@ -146,15 +131,15 @@ struct RadialConeStruct {
 
     const Precision pRMin   = rho - p.z() * fTanRMin;
     const Precision widRMin = fRmin2 - fDz * fTanRMin;
-    if (Abs(_frmin1 - _frmin2) < fInnerTolerance)
-      distRMin = Abs(rho - _frmin2);
+    if (Abs(fRmin1 - fRmin2) < fInnerTolerance)
+      distRMin = Abs(rho - fRmin2);
     else
       distRMin = Abs((pRMin - widRMin) / fSecRMin);
 
     const Precision pRMax   = rho - p.z() * fTanRMax;
     const Precision widRMax = fRmax2 - fDz * fTanRMax;
-    if (Abs(_frmax1 - _frmax2) < fOuterTolerance)
-      distRMax = Abs(rho - _frmax2);
+    if (Abs(fRmax1 - fRmax2) < fOuterTolerance)
+      distRMax = Abs(rho - fRmax2);
     else
       distRMax = Abs((pRMax - widRMax) / fSecRMax);
 
@@ -174,7 +159,7 @@ struct RadialConeStruct {
     Vector3D<Precision> sum(0., 0., 0.);
     if (insideRadial && distZ <= kHalfTolerance) {
       const bool upper      = p.z() >= 0.;
-      const bool degenerate = upper ? Abs(_frmax2 - _frmin2) < kTolerance : Abs(_frmax1 - _frmin1) < kTolerance;
+      const bool degenerate = upper ? Abs(fRmax2 - fRmin2) < kTolerance : Abs(fRmax1 - fRmin1) < kTolerance;
       if (!degenerate) {
         sum += Vector3D<Precision>(0., 0., upper ? 1. : -1.);
         ++count;

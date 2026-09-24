@@ -181,8 +181,8 @@ struct ConeImplementation {
     if (Abs(Abs(point.z()) - cone.fDz) > Real_v(kTolerance)) return false;
 
     const bool onUpperEnd = point.z() >= Real_v(0.);
-    const Precision rmin  = onUpperEnd ? cone._frmin2 : cone._frmin1;
-    const Precision rmax  = onUpperEnd ? cone._frmax2 : cone._frmax1;
+    const Precision rmin  = onUpperEnd ? cone.fRmin2 : cone.fRmin1;
+    const Precision rmax  = onUpperEnd ? cone.fRmax2 : cone.fRmax1;
     if (Abs(rmax - rmin) >= kTolerance) return false;
 
     const Real_v rsq = point.Perp2();

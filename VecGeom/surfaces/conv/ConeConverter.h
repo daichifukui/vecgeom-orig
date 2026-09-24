@@ -35,11 +35,6 @@ bool CreateConeSurfaces(vecgeom::UnplacedCone const &cone, int logical_id, bool 
   VECGEOM_ASSERT(rmax1 - rmin1 > -vecgeom::kTolerance);
   VECGEOM_ASSERT(rmax2 - rmin2 > -vecgeom::kTolerance);
 
-  // if rmax == rmin then for safety it is set to rmax = rmin + ConeTolerance already in the solid model
-  // For using mixed precision, the compiled tolerance must be replaced by the mixed tolerance
-  if (rmax1 - rmin1 == vecgeom::kConeTolerance) rmax1 = rmin1 + vecgeom::kToleranceCone<Real_t>;
-  if (rmax2 - rmin2 == vecgeom::kConeTolerance) rmax2 = rmin2 + vecgeom::kToleranceCone<Real_t>;
-
   bool fullCirc  = ApproxEqual(dphi, vecgeom::kTwoPi);
   bool smallerPi = dphi < (vecgeom::kPi - vecgeom::kTolerance);
 
@@ -51,23 +46,30 @@ bool CreateConeSurfaces(vecgeom::UnplacedCone const &cone, int logical_id, bool 
   auto ephid = vecgeom::kRadToDeg * ephi;
   vecgeom::Transformation3DMP<Real_t> identity;
 
-  // surface at +Dz
-  isurf = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
-      builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin2, rmax2, fullCirc, sphi, ephi}),
-      vecgeom::Transformation3DMP<Precision>(0., 0., dz, 0., 0., 0.));
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
-  if (intersection) builder::GetSurface<Real_t>(isurf).fSkipConvexity = true;
-  logic.push_back(isurf);
-  // surface at -Dz
-  isurf = builder::CreateLocalSurface<Real_t>(
-      builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
-      builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin1, rmax1, fullCirc, sphi, ephi}),
-      vecgeom::Transformation3DMP<Precision>(0., 0., -dz, 0., 180., -sphid - ephid));
-  builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
-  if (intersection) builder::GetSurface<Real_t>(isurf).fSkipConvexity = true;
-  logic.push_back(land);
-  logic.push_back(isurf);
+  // Surface at +Dz. An end whose radii coincide is a line, not a surface: it is
+  // not created, and the logic does not refer to it. The lateral cones bound the
+  // solid there on their own, since past that z they cross and enclose nothing.
+  if (rmax2 - rmin2 > vecgeom::kTolerance) {
+    isurf = builder::CreateLocalSurface<Real_t>(
+        builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
+        builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin2, rmax2, fullCirc, sphi, ephi}),
+        vecgeom::Transformation3DMP<Precision>(0., 0., dz, 0., 0., 0.));
+    builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+    if (intersection) builder::GetSurface<Real_t>(isurf).fSkipConvexity = true;
+    logic.push_back(isurf);
+    logic.push_back(land);
+  }
+  // surface at -Dz, same treatment of a degenerate end
+  if (rmax1 - rmin1 > vecgeom::kTolerance) {
+    isurf = builder::CreateLocalSurface<Real_t>(
+        builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
+        builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin1, rmax1, fullCirc, sphi, ephi}),
+        vecgeom::Transformation3DMP<Precision>(0., 0., -dz, 0., 180., -sphid - ephid));
+    builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
+    if (intersection) builder::GetSurface<Real_t>(isurf).fSkipConvexity = true;
+    logic.push_back(isurf);
+    logic.push_back(land);
+  }
   // inner cone
   if (rmin2 > vecgeom::kTolerance || rmin1 > vecgeom::kTolerance) {
     surfdata[0] = 0.5 * (rmin1 + rmin2);
@@ -79,8 +81,8 @@ bool CreateConeSurfaces(vecgeom::UnplacedCone const &cone, int logical_id, bool 
         /*identity transformation*/ identity);
     builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
     if (intersection) builder::GetSurface<Real_t>(isurf).fSkipConvexity = true;
-    logic.push_back(land);
     logic.push_back(isurf);
+    logic.push_back(land);
   }
   // outer cone
   surfdata[0] = 0.5 * (rmax1 + rmax2);
@@ -92,7 +94,6 @@ bool CreateConeSurfaces(vecgeom::UnplacedCone const &cone, int logical_id, bool 
       /*identity transformation*/ identity);
   builder::AddSurfaceToShell<Real_t>(logical_id, isurf);
   if (intersection) builder::GetSurface<Real_t>(isurf).fSkipConvexity = true;
-  logic.push_back(land);
   logic.push_back(isurf);
 
   if (ApproxEqual(dphi, vecgeom::kTwoPi)) {

@@ -101,9 +101,9 @@ struct GenericPolyconeStruct {
       GenericPolyconeSection &section = fSections[sectionIndex];
       section.fOuterFaceSupports.clear();
       for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
-        const Precision startR    = cone->_frmax1;
+        const Precision startR    = cone->fRmax1;
         const Precision startZ    = section.fShift - cone->fDz;
-        const Precision endR      = cone->_frmax2;
+        const Precision endR      = cone->fRmax2;
         const Precision endZ      = section.fShift + cone->fDz;
         const Precision normalR   = endZ - startZ;
         const Precision normalZ   = startR - endR;

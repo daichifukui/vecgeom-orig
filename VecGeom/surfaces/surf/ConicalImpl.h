@@ -51,11 +51,20 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
     for (auto i = 0; i < numroots; ++i) {
       distance                = roots[i];
       Vector3D<Real_t> onsurf = point + distance * dir;
-      // Exclude solutions beyond the tip of the cone. What if the tip is included? TODO
+      // Exclude solutions beyond the tip of the cone.
       if (vecgeom::Abs(radius) + onsurf[2] * slope < 0) continue;
-      Vector3D<Real_t> normal(onsurf[0], onsurf[1],
-                              -vecgeom::Sqrt(onsurf[0] * onsurf[0] + onsurf[1] * onsurf[1]) * slope);
-      bool hit = flip_exiting ^ (dir.Dot(normal) < 0);
+      Real_t rhosurf = vecgeom::Sqrt(onsurf[0] * onsurf[0] + onsurf[1] * onsurf[1]);
+      bool entering;
+      if (rhosurf > vecgeom::kToleranceStrict<Real_t>) {
+        Vector3D<Real_t> normal(onsurf[0], onsurf[1], -rhosurf * slope);
+        entering = dir.Dot(normal) < 0;
+      } else {
+        // The intersection is the tip itself, where the normal vanishes. The ray
+        // enters iff it stays within the cone's half-angle on the side the cone
+        // opens to, which the normal test cannot express.
+        entering = slope * dir[2] > vecgeom::Sqrt(dir[0] * dir[0] + dir[1] * dir[1]);
+      }
+      bool hit = flip_exiting ^ entering;
       // First solution giving a valid hit wins
       if (hit) {
         if (distance < -vecgeom::kToleranceStrict<Real_t>) {
@@ -67,7 +76,28 @@ struct SurfaceHelper<SurfaceType::kConical, Real_t> {
         return true;
       }
     }
-    return false;
+    // A ray through the tip meets the cone in a double root, which cancellation
+    // in the discriminant can lose entirely, so look for that crossing directly.
+    return IntersectTip(point, dir, flip_exiting, distance, radius, slope);
+  }
+
+  VECGEOM_FORCE_INLINE
+  VECCORE_ATT_HOST_DEVICE
+  /// @brief Crossing of the cone tip, where the surface normal is undefined.
+  /// @return True if the ray passes through the tip and continues on the solid side
+  bool IntersectTip(Vector3D<Real_t> const &point, Vector3D<Real_t> const &dir, bool flip_exiting, Real_t &distance,
+                    Real_t radius, Real_t slope)
+  {
+    if (slope == Real_t(0)) return false;
+    // tip of the cone on the axis, where its radius vanishes
+    Vector3D<Real_t> tip(0, 0, -vecgeom::Abs(radius) / slope);
+    Vector3D<Real_t> totip = tip - point;
+    Real_t dtip            = totip.Dot(dir);
+    if ((totip - dtip * dir).Mag() > vecgeom::kToleranceStrict<Real_t>) return false;
+    bool entering = slope * dir[2] > vecgeom::Sqrt(dir[0] * dir[0] + dir[1] * dir[1]);
+    if (!(flip_exiting ^ entering)) return false;
+    distance = dtip;
+    return true;
   }
 
   VECGEOM_FORCE_INLINE
