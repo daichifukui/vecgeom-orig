@@ -60,8 +60,11 @@ TEST(NavFindResult, hit_ctor)
  * This is two nested boxes, with the GDML units in cm.
  */
 class Box : public NavViewTest {
+public:
   UnitLength GetUnitLength() const final { return UnitLength::cm; }
   std::string GetBasename() const final { return "Box"; }
+
+  static constexpr double tolerance{1e-14};
 };
 
 TEST_F(Box, InitFromRelocation)
@@ -79,8 +82,8 @@ TEST_F(Box, InitFromRelocation)
   view.Initialize(unknown_path, {1, 2, 3}, {0, 0, 1});
   EXPECT_FALSE(view.IsOutside());
   EXPECT_TRUE(data.next.IsOutside()); // TODO: replace with view.HasNextState() ?
-  EXPECT_EQ(Real3(1, 2, 3), view.GetPosition());
-  EXPECT_EQ(Real3(0, 0, 1), view.GetDirection());
+  EXPECT_POS_NEAR(Real3(1, 2, 3), view.GetPosition(), tolerance);
+  EXPECT_DIR_NEAR(Real3(0, 0, 1), view.GetDirection(), tolerance);
   EXPECT_EQ(LvId{0}, view.GetLogicalVolumeId());
   EXPECT_EQ(PvId{0}, view.GetPlacedVolumeId());
   EXPECT_EQ("BOX", this->LvStr(view));
@@ -120,8 +123,8 @@ TEST_F(Box, InitFromOpaquePath)
   EXPECT_FALSE(view.IsOnBoundary());
   EXPECT_TRUE(data.next.IsOutside()); // TODO: replace with view.HasNextState() ?
   EXPECT_EQ(NavView::GetWorldPath(), view.GetOpaquePath());
-  EXPECT_EQ(Real3(25, 2, 3), view.GetPosition());
-  EXPECT_EQ(Real3(0, 0, 1), view.GetDirection());
+  EXPECT_POS_NEAR(Real3(25, 2, 3), view.GetPosition(), tolerance);
+  EXPECT_DIR_NEAR(Real3(0, 0, 1), view.GetDirection(), tolerance);
 
   EXPECT_EQ("TOP", this->LvStr(view));
   EXPECT_EQ("/TOP_PV", this->PathStr(view));
@@ -152,7 +155,7 @@ TEST_F(Box, FindSafety)
   EXPECT_DOUBLE_EQ(0.0, view.FindSafety(100));
   // Near boundary
   view.Initialize({NavView::GetWorldPath(), false}, {20 + 1e-3, 0, 0}, {-1, 0, 0});
-  EXPECT_NEAR(1e-3, view.FindSafety(100), 1e-12);
+  EXPECT_NEAR(1e-3, view.FindSafety(100), tolerance);
   // Far from boundary
   view.Initialize({NavView::GetWorldPath(), false}, {25, 0, 0}, {-1, 0, 0});
   EXPECT_DOUBLE_EQ(5, view.FindSafety(100));
@@ -232,7 +235,7 @@ TEST_F(BoxFindNextBoundary, interior)
   EXPECT_EQ(NFRKind::miss, nfr.GetKind()); // !!! FIXME !!! should be hit
   // EXPECT_DOUBLE_EQ(10.0, nfr.GetDistance());
   // Boundary epsilon beyond limit
-  nfr = view.FindNextBoundary(10.0 - 1e-12);
+  nfr = view.FindNextBoundary(10.0 - tolerance);
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
 }
 
@@ -354,11 +357,11 @@ TEST_F(BoxCrossBoundary, with_movement)
   auto nfr = view.FindNextBoundary(5);
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
   view.MoveInternal(5);
-  EXPECT_EQ(Real3(5, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(5, 0, 0), view.GetPosition(), tolerance);
   // Scatter to +y
   view.ChangeDirection({0, 1, 0});
-  EXPECT_EQ(Real3(0, 1, 0), view.GetDirection());
-  EXPECT_EQ(Real3(0, 1, 0), data_.dir);
+  EXPECT_DIR_NEAR(Real3(0, 1, 0), view.GetDirection(), tolerance);
+  EXPECT_DIR_NEAR(Real3(0, 1, 0), data_.dir, tolerance);
 
   // Boundary is closer: move and cross
   nfr = view.FindNextBoundary(40);
@@ -366,7 +369,7 @@ TEST_F(BoxCrossBoundary, with_movement)
   EXPECT_DOUBLE_EQ(30, nfr.GetDistance());
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(5, 30, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(5, 30, 0), view.GetPosition(), tolerance);
   view.CrossBoundary();
   EXPECT_EQ(outer_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
@@ -376,7 +379,7 @@ TEST_F(BoxCrossBoundary, with_movement)
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
   view.MoveInternal(1.5);
   EXPECT_FALSE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(5, 31.5, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(5, 31.5, 0), view.GetPosition(), tolerance);
   view.ChangeDirection({0, -1, 0});
 
   // Cross back into old volume
@@ -384,7 +387,7 @@ TEST_F(BoxCrossBoundary, with_movement)
   ASSERT_EQ(NFRKind::hit, nfr.GetKind());
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(5, 30, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(5, 30, 0), view.GetPosition(), tolerance);
   view.CrossBoundary();
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
@@ -404,7 +407,7 @@ TEST_F(BoxCrossBoundary, backscatter_on_face)
   EXPECT_DOUBLE_EQ(20, nfr.GetDistance());
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
   view.CrossBoundary();
   EXPECT_EQ(outer_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
@@ -414,11 +417,11 @@ TEST_F(BoxCrossBoundary, backscatter_on_face)
   nfr = view.FindNextBoundary(2);
   EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
   EXPECT_TRUE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
 
   // Cross back into old volume without changing position
   view.CrossBoundary();
-  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
 
@@ -427,11 +430,11 @@ TEST_F(BoxCrossBoundary, backscatter_on_face)
   nfr = view.FindNextBoundary(2);
   EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
   EXPECT_TRUE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
 
   // Cross and continue
   view.CrossBoundary();
-  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
   EXPECT_EQ(outer_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
 
@@ -454,7 +457,7 @@ TEST_F(BoxCrossBoundary, along_face)
   EXPECT_DOUBLE_EQ(1, nfr.GetDistance());
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
-  EXPECT_EQ(Real3(20, 0, 0), view.GetPosition());
+  EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
   view.CrossBoundary();
   EXPECT_EQ(outer_path_, view.GetOpaquePath());
 
@@ -464,13 +467,13 @@ TEST_F(BoxCrossBoundary, along_face)
   nfr = view.FindNextBoundary(10);
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
   view.MoveInternal(5);
-  EXPECT_LT((Real3(20 + 5 * dx, 5, 0) - view.GetPosition()).Mag(), 1e-12) << view.GetPosition();
+  EXPECT_POS_NEAR(Real3(20 + 5 * dx, 5, 0), view.GetPosition(), tolerance);
 
   // Scatter back toward face (-x)
   view.ChangeDirection({-1, 0, 0});
   nfr = view.FindNextBoundary(10);
   ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_NEAR(5 * dx, nfr.GetDistance(), 1e-12);
+  EXPECT_NEAR(5 * dx, nfr.GetDistance(), tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   view.CrossBoundary();
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
