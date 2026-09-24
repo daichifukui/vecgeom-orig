@@ -200,6 +200,8 @@ endif()
 
 ################################################################################
 # - Core Tests
+vecgeom_add_test(TestMacros.test.cpp)
+
 vecgeom_add_test(core/TestVector.cpp)
 vecgeom_add_test(core/TestVoxelHashMap.cpp)
 

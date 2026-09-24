@@ -6,6 +6,7 @@
 //---------------------------------------------------------------------------//
 #include "VecGeom/navigation/NavView.h"
 #include "TestBase.h"
+#include "TestMacros.h" // IWYU pragma: export
 
 namespace vecgeom {
 namespace test {
