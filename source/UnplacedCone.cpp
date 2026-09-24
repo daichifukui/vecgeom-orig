@@ -126,8 +126,8 @@ bool UnplacedCone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, 
   if (cone.fDz <= kTolerance || cone.fDPhi <= 0.)
     return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
-  const Precision rmax1 = Max(cone.fRmax1, cone.fOriginalRmax1);
-  const Precision rmax2 = Max(cone.fRmax2, cone.fOriginalRmax2);
+  const Precision rmax1 = cone.fRmax1;
+  const Precision rmax2 = cone.fRmax2;
   BoundingEnvelope envelope;
   envelope.AddLocalConicalFrustum(cone.fRmin1, rmax1, cone.fRmin2, rmax2, -cone.fDz, cone.fDz, cone.fSPhi, cone.fDPhi);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
@@ -164,8 +164,8 @@ void UnplacedCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
 {
   // most general case
 
-  Precision max = fCone._frmax1 > fCone._frmax2 ? fCone._frmax1 : fCone._frmax2;
-  Precision min = fCone._frmin1 > fCone._frmin2 ? fCone._frmin2 : fCone._frmin1;
+  Precision max = fCone.fRmax1 > fCone.fRmax2 ? fCone.fRmax1 : fCone.fRmax2;
+  Precision min = fCone.fRmin1 > fCone.fRmin2 ? fCone.fRmin2 : fCone.fRmin1;
 
   aMin = Vector3D<Precision>(-max, -max, -fCone.fDz);
   aMax = Vector3D<Precision>(max, max, fCone.fDz);

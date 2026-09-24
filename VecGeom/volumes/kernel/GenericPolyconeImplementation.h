@@ -135,8 +135,8 @@ struct GenericPolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Precision StrictOuterSurfaceDistance(
       ConeStruct<Precision> const &cone, Vector3D<Precision> const &point, Precision rho)
   {
-    if (Abs(cone._frmax1 - cone._frmax2) < cone.fOuterTolerance) {
-      return rho - cone._frmax2;
+    if (Abs(cone.fRmax1 - cone.fRmax2) < cone.fOuterTolerance) {
+      return rho - cone.fRmax2;
     }
 
     const Precision projectedRadius = rho - point.z() * cone.fTanRMax;
@@ -156,8 +156,8 @@ struct GenericPolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Precision StrictInnerSurfaceDistance(
       ConeStruct<Precision> const &cone, Vector3D<Precision> const &point, Precision rho)
   {
-    if (Abs(cone._frmin1 - cone._frmin2) < cone.fInnerTolerance) {
-      return rho - cone._frmin2;
+    if (Abs(cone.fRmin1 - cone.fRmin2) < cone.fInnerTolerance) {
+      return rho - cone.fRmin2;
     }
 
     const Precision projectedRadius = rho - point.z() * cone.fTanRMin;
@@ -180,8 +180,8 @@ struct GenericPolyconeImplementation {
                                                                                     bool upperPlane, Precision rho)
   {
     const Precision planeZ      = upperPlane ? cone.fDz : -cone.fDz;
-    const Precision surfaceRMin = upperPlane ? cone._frmin2 : cone._frmin1;
-    const Precision surfaceRMax = upperPlane ? cone._frmax2 : cone._frmax1;
+    const Precision surfaceRMin = upperPlane ? cone.fRmin2 : cone.fRmin1;
+    const Precision surfaceRMax = upperPlane ? cone.fRmax2 : cone.fRmax1;
     return Abs(point.z() - planeZ) < kTolerance && rho > (surfaceRMin - kTolerance) && rho < (surfaceRMax + kTolerance);
   }
 
@@ -210,7 +210,7 @@ struct GenericPolyconeImplementation {
       return true;
     }
 
-    if ((cone._frmin1 > Precision(0.) || cone._frmin2 > Precision(0.)) &&
+    if ((cone.fRmin1 > Precision(0.) || cone.fRmin2 > Precision(0.)) &&
         Abs(StrictInnerSurfaceDistance(cone, point, rho)) < kTolerance) {
       return true;
     }
@@ -373,8 +373,8 @@ struct GenericPolyconeImplementation {
       const bool onPlane     = Abs(localPoint.z() - planeZ) < kTolerance;
       if (!onPlane) continue;
 
-      const Precision rmin      = lowerPlane ? cone->_frmin1 : cone->_frmin2;
-      const Precision rmax      = lowerPlane ? cone->_frmax1 : cone->_frmax2;
+      const Precision rmin      = lowerPlane ? cone->fRmin1 : cone->fRmin2;
+      const Precision rmax      = lowerPlane ? cone->fRmax1 : cone->fRmax2;
       const Precision minRadius = Max(Precision(0.), rmin - kTolerance);
       const Precision maxRadius = rmax + kTolerance;
       const bool aboveInner     = rmin < kTolerance || r2 > minRadius * minRadius;
@@ -441,15 +441,15 @@ struct GenericPolyconeImplementation {
     for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
       if (Abs(localPoint.z()) > cone->fDz + kTolerance) continue;
 
-      const Precision outerRadius = Abs(cone->_frmax1 - cone->_frmax2) < cone->fOuterTolerance
-                                        ? cone->_frmax2
+      const Precision outerRadius = Abs(cone->fRmax1 - cone->fRmax2) < cone->fOuterTolerance
+                                        ? cone->fRmax2
                                         : cone->fRmax2 - cone->fDz * cone->fTanRMax + localPoint.z() * cone->fTanRMax;
       const Precision outerLimit  = outerRadius + kConeTolerance * cone->fSecRMax;
       if (r2 > outerLimit * outerLimit) continue;
 
-      if (cone->_frmin1 > Precision(0.) || cone->_frmin2 > Precision(0.)) {
-        const Precision innerRadius = Abs(cone->_frmin1 - cone->_frmin2) < cone->fInnerTolerance
-                                          ? cone->_frmin2
+      if (cone->fRmin1 > Precision(0.) || cone->fRmin2 > Precision(0.)) {
+        const Precision innerRadius = Abs(cone->fRmin1 - cone->fRmin2) < cone->fInnerTolerance
+                                          ? cone->fRmin2
                                           : cone->fRmin2 - cone->fDz * cone->fTanRMin + localPoint.z() * cone->fTanRMin;
         const Precision innerLimit  = Max(Precision(0.), innerRadius - kConeTolerance * cone->fSecRMin);
         if (r2 < innerLimit * innerLimit) continue;
@@ -465,7 +465,7 @@ struct GenericPolyconeImplementation {
       Precision coneSafety = -StrictOuterSurfaceDistance(*cone, localPoint, r);
       if (coneSafety < -kConeTolerance) continue;
 
-      if (cone->_frmin1 > Precision(0.) || cone->_frmin2 > Precision(0.)) {
+      if (cone->fRmin1 > Precision(0.) || cone->fRmin2 > Precision(0.)) {
         const Precision innerSafety = StrictInnerSurfaceDistance(*cone, localPoint, r);
         if (innerSafety < -kConeTolerance) continue;
         coneSafety = Min(coneSafety, innerSafety);

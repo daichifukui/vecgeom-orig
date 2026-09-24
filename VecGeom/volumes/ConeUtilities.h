@@ -152,8 +152,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v GetRadiusOfConeAtPoin
     }
 
   } else {
-    if (cone.fOriginalRmax1 == cone.fOriginalRmax2) {
-      return cone.fOriginalRmax1;
+    if (cone.fRmax1 == cone.fRmax2) {
+      return cone.fRmax1;
     } else {
       return cone.fOuterSlope * pointZ + cone.fOuterOffset;
     }
@@ -489,15 +489,15 @@ public:
 
     } else {
 
-      if (cone.fOriginalRmax1 == cone.fOriginalRmax2) {
+      if (cone.fRmax1 == cone.fRmax2) {
         b = pDotV2D;
         a = direction.Perp2();
-        c = point.Perp2() - cone.fOriginalRmax2 * cone.fOriginalRmax2;
+        c = point.Perp2() - cone.fRmax2 * cone.fRmax2;
       } else {
 
         Precision t = cone.fTanOuterApexAngle;
         Real_v newPz(0.);
-        if (cone.fOriginalRmax2 > cone.fOriginalRmax1)
+        if (cone.fRmax2 > cone.fRmax1)
           newPz = (point.z() + fDz + cone.fOuterConeApex) * t;
         else
           newPz = (point.z() - fDz - cone.fOuterConeApex) * t;
@@ -572,8 +572,8 @@ public:
     Real_v rmax(0.);
     Real_v r2 = point.x() * point.x() + point.y() * point.y();
     // calculate cone radius at the z-height of position
-    if (cone.fOriginalRmax1 == cone.fOriginalRmax2)
-      rmax = Real_v(cone.fOriginalRmax1);
+    if (cone.fRmax1 == cone.fRmax2)
+      rmax = Real_v(cone.fRmax1);
     else
       rmax = cone.fOuterSlope * point.z() + cone.fOuterOffset;
 
@@ -773,15 +773,15 @@ public:
 
     } else {
 
-      if (cone.fOriginalRmax1 == cone.fOriginalRmax2) {
+      if (cone.fRmax1 == cone.fRmax2) {
 
         a = direction.Perp2();
         b = pDotV2D;
-        c = (point.Perp2() - cone.fOriginalRmax2 * cone.fOriginalRmax2);
+        c = (point.Perp2() - cone.fRmax2 * cone.fRmax2);
       } else {
 
         Precision newPz(0.);
-        if (cone.fOriginalRmax2 > cone.fOriginalRmax1)
+        if (cone.fRmax2 > cone.fRmax1)
           newPz = (point.z() + cone.fDz + cone.fOuterConeApex) * cone.fTanOuterApexAngle;
         else
           newPz = (point.z() - cone.fDz - cone.fOuterConeApex) * cone.fTanOuterApexAngle;
@@ -862,8 +862,8 @@ public:
     Precision r2 = point.x() * point.x() + point.y() * point.y();
     // calculate cone radius at the z-height of position
     Precision rmax = 0.;
-    if (cone.fOriginalRmax1 == cone.fOriginalRmax2)
-      rmax = cone.fOriginalRmax1;
+    if (cone.fRmax1 == cone.fRmax2)
+      rmax = cone.fRmax1;
     else
       rmax = cone.fOuterSlope * point.z() + cone.fOuterOffset;
 

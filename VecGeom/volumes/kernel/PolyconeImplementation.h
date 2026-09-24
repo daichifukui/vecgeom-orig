@@ -577,8 +577,8 @@ struct PolyconeImplementation {
               const Real_v rho2          = hit.x() * hit.x() + hit.y() * hit.y();
 
               const PolyconeSection &nextSec = polycone.GetSection(nextIndex);
-              const Precision nextRMin       = increment > 0 ? nextSec.fSolid._frmin1 : nextSec.fSolid._frmin2;
-              const Precision nextRMax       = increment > 0 ? nextSec.fSolid._frmax1 : nextSec.fSolid._frmax2;
+              const Precision nextRMin       = increment > 0 ? nextSec.fSolid.fRmin1 : nextSec.fSolid.fRmin2;
+              const Precision nextRMax       = increment > 0 ? nextSec.fSolid.fRmax1 : nextSec.fSolid.fRmax2;
 
               const Real_v nextMin   = Max(Real_v(0.), Real_v(nextRMin) - Real_v(kTolerance));
               const Real_v nextMax   = Real_v(nextRMax) + Real_v(kTolerance);
@@ -675,8 +675,8 @@ struct PolyconeImplementation {
                                                                                Vector3D<Real_v> const &point,
                                                                                Real_v const &rho2, bool upperEnd)
   {
-    const Precision rmin = upperEnd ? section.fSolid._frmin2 : section.fSolid._frmin1;
-    const Precision rmax = upperEnd ? section.fSolid._frmax2 : section.fSolid._frmax1;
+    const Precision rmin = upperEnd ? section.fSolid.fRmin2 : section.fSolid.fRmin1;
+    const Precision rmax = upperEnd ? section.fSolid.fRmax2 : section.fSolid.fRmax1;
 
     const Real_v minRadius = Max(Real_v(0.), Real_v(rmin) - Real_v(kTolerance));
     const Real_v maxRadius = Real_v(rmax) + Real_v(kTolerance);
@@ -705,8 +705,8 @@ struct PolyconeImplementation {
     const bool entersFromUpper = upperEnd && dir.z() < -Real_v(kTolerance);
     if (!(entersFromLower || entersFromUpper)) return false;
 
-    const Real_v rmin = upperEnd ? Real_v(section.fSolid._frmin2) : Real_v(section.fSolid._frmin1);
-    const Real_v rmax = upperEnd ? Real_v(section.fSolid._frmax2) : Real_v(section.fSolid._frmax1);
+    const Real_v rmin = upperEnd ? Real_v(section.fSolid.fRmin2) : Real_v(section.fSolid.fRmin1);
+    const Real_v rmax = upperEnd ? Real_v(section.fSolid.fRmax2) : Real_v(section.fSolid.fRmax1);
     bool nearInner    = false;
 
     if (ConeTypes::checkRminTreatment<polyconeTypeT>(section.fSolid)) {

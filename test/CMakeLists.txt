@@ -321,6 +321,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   cone_almost_cylinder
   cone_narrow_phi
   cone_almost_full_phi
+  cone_closing_ring
 
   # Ellipsoid
   ellipsoid

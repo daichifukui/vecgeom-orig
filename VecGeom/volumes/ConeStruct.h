@@ -29,16 +29,6 @@ struct ConeStruct {
   T fSPhi{0.};
   T fDPhi{0.};
 
-  /* These new data members are introduced to store the original parameters of
-   * Cone, which may change in the case where rmin is equal to rmax.
-   * These are basically required by the Extent functions to do more accurate
-   * bounding box calculations.
-   */
-  T _frmin1{0.};
-  T _frmin2{0.};
-  T _frmax1{0.};
-  T _frmax2{0.};
-
   evolution::Wedge fPhiWedge;
 
   // vectors characterizing the normals of phi planes
@@ -76,12 +66,6 @@ struct ConeStruct {
   Precision fZNormInner{0.};
   Precision fZNormOuter{0.};
 
-  /* Some additional variable to store original Rmax
-   * for the cases when Rmax is modified because of Rmin==Rmax
-   */
-  Precision fOriginalRmax1{0.};
-  Precision fOriginalRmax2{0.};
-
   VECCORE_ATT_HOST_DEVICE
   Precision Capacity() const
   {
@@ -92,16 +76,6 @@ struct ConeStruct {
   VECCORE_ATT_HOST_DEVICE
   void CalculateCached()
   {
-    fOriginalRmax1 = fRmax1;
-    fOriginalRmax2 = fRmax2;
-
-    if (fRmin1 == fRmax1) {
-      fRmax1 += kConeTolerance;
-    }
-    if (fRmin2 == fRmax2) {
-      fRmax2 += kConeTolerance;
-    }
-
     fSqRmin1 = fRmin1 * fRmin1;
     fSqRmax1 = fRmax1 * fRmax1;
     fSqRmin2 = fRmin2 * fRmin2;
@@ -193,15 +167,15 @@ struct ConeStruct {
 
     pRMin   = rho - p.z() * fTanRMin;
     widRMin = fRmin2 - fDz * fTanRMin;
-    if (Abs(_frmin1 - _frmin2) < fInnerTolerance)
-      distRMin = (rho - _frmin2);
+    if (Abs(fRmin1 - fRmin2) < fInnerTolerance)
+      distRMin = (rho - fRmin2);
     else
       distRMin = (pRMin - widRMin) / fSecRMin;
 
     pRMax   = rho - p.z() * fTanRMax;
     widRMax = fRmax2 - fDz * fTanRMax;
-    if (Abs(_frmax1 - _frmax2) < fOuterTolerance)
-      distRMax = (rho - _frmax2);
+    if (Abs(fRmax1 - fRmax2) < fOuterTolerance)
+      distRMax = (rho - fRmax2);
     else
       distRMax = (pRMax - widRMax) / fSecRMax;
 
@@ -256,7 +230,7 @@ struct ConeStruct {
     if (inside && distZ <= kHalfTolerance) {
       const bool onUpperEnd = p.z() >= 0.;
       const bool degenerateEndRing =
-          onUpperEnd ? (Abs(_frmax2 - _frmin2) < kTolerance) : (Abs(_frmax1 - _frmin1) < kTolerance);
+          onUpperEnd ? (Abs(fRmax2 - fRmin2) < kTolerance) : (Abs(fRmax1 - fRmin1) < kTolerance);
       if (!degenerateEndRing) {
         noSurfaces++;
         if (onUpperEnd)
@@ -426,17 +400,13 @@ struct ConeStruct {
   VECCORE_ATT_HOST_DEVICE
   void Init(T const &rmin1, T const &rmax1, T const &rmin2, T const &rmax2, T const &z, T const &sphi, T const &dphi)
   {
-    fRmin1  = rmin1 < 0.0 ? 0.0 : rmin1;
-    fRmax1  = rmax1;
-    fRmin2  = rmin2 < 0.0 ? 0.0 : rmin2;
-    fRmax2  = rmax2;
-    fDz     = z;
-    fSPhi   = sphi;
-    fDPhi   = dphi;
-    _frmin1 = rmin1;
-    _frmin2 = rmin2;
-    _frmax1 = rmax1;
-    _frmax2 = rmax2;
+    fRmin1 = rmin1 < 0.0 ? 0.0 : rmin1;
+    fRmax1 = rmax1;
+    fRmin2 = rmin2 < 0.0 ? 0.0 : rmin2;
+    fRmax2 = rmax2;
+    fDz    = z;
+    fSPhi  = sphi;
+    fDPhi  = dphi;
     fPhiWedge.Init(dphi, sphi);
     SetAndCheckDPhiAngle(dphi);
     SetAndCheckSPhiAngle(sphi);

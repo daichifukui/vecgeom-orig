@@ -79,11 +79,6 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
     VECGEOM_ASSERT(rmax1 - rmin1 > -vecgeom::kTolerance);
     VECGEOM_ASSERT(rmax2 - rmin2 > -vecgeom::kTolerance);
 
-    // if rmax == rmin then for safety it is set to rmax = rmin + ConeTolerance already in the solid model
-    // For using mixed precision, the compiled tolerance must be replaced by the mixed tolerance
-    if (rmax1 - rmin1 == vecgeom::kConeTolerance) rmax1 = rmin1 + vecgeom::kToleranceCone<Real_t>;
-    if (rmax2 - rmin2 == vecgeom::kConeTolerance) rmax2 = rmin2 + vecgeom::kToleranceCone<Real_t>;
-
     // construct top and bottom surfaces:
     // if there are previous or following sections, the top and bottom surface consist
     // of up to two rings (inner and outer ring). All of those are real surfaces
@@ -192,8 +187,8 @@ bool CreatePolyconeSurfaces(vecgeom::UnplacedPolycone const &polycone, int logic
 
     // last section has the full initial ring as top surface
     if (i == nSect - 1) {
-      // real surface at z2
-      if (rmax1 - rmin1 > vecgeom::kTolerance) {
+      // real surface at z2, unless that end is degenerate and carries no surface
+      if (rmax2 - rmin2 > vecgeom::kTolerance) {
         isurf = builder::CreateLocalSurface<Real_t>(
             builder::CreateUnplacedSurface<Real_t>(SurfaceType::kPlanar),
             builder::CreateFrame<Real_t>(FrameType::kRing, RingMask_t{rmin2, rmax2, fullCirc, sphi, ephi}),

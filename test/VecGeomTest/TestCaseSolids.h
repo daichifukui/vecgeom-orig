@@ -121,6 +121,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"cone_almost_full_phi", &MakeConeAlmostFullPhiTestSolid,
        "ConeImplementation<vecgeom::cxx::ConeTypes::UniversalCone>", MakeFastContractSampling(10000, 58, 36, 4., 25.),
        MakeMediumContractSampling(100000, 58, 36, 4., 25.), {}, false, false, kSecondOrderTolerance},
+      {"cone_closing_ring", &MakeConeClosingRingTestSolid,
+       "ConeImplementation<vecgeom::cxx::ConeTypes::UniversalCone>", MakeFastContractSampling(10000, 59, 37, 4., 25.),
+       MakeMediumContractSampling(100000, 59, 37, 4., 25.), {}, false, false, kSecondOrderTolerance},
 
       // Ellipsoid
       {"ellipsoid", &MakeEllipsoidTestSolid, "EllipsoidImplementation",

@@ -60,8 +60,8 @@ bool AddPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedPolycone const &pol
 
     const Precision z1    = section.fShift - dz;
     const Precision z2    = section.fShift + dz;
-    const Precision rmax1 = Max(cone.fRmax1, cone.fOriginalRmax1);
-    const Precision rmax2 = Max(cone.fRmax2, cone.fOriginalRmax2);
+    const Precision rmax1 = cone.fRmax1;
+    const Precision rmax2 = cone.fRmax2;
     envelope.AddLocalConicalFrustum(cone.fRmin1, rmax1, cone.fRmin2, rmax2, z1, z2, polycone.GetStartPhi(),
                                     polycone.GetDeltaPhi());
     added_piece = true;
@@ -323,9 +323,7 @@ SolidMesh *UnplacedPolycone::CreateMesh3D(Transformation3D const &trans, size_t 
   for (size_t i = 0; i < nPlanes; i++) {
     z[i]    = GetZAtPlane(i);
     rmin[i] = GetRminAtPlane(i);
-    rmax[i] = GetRmaxAtPlane(i) - GetRminAtPlane(i) <= kConeTolerance
-                  ? GetRminAtPlane(i)
-                  : GetRmaxAtPlane(i); // rmin==rmax results in rmax+=1e-7, revert
+    rmax[i] = GetRmaxAtPlane(i);
   }
 
   sm->ResetMesh(2 * nPlanes * (nSegments + 1), 2 * (nPlanes - 1) * nSegments + 2 * nSegments + 2 * (nPlanes - 1));
@@ -870,8 +868,8 @@ void UnplacedPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
 
   for (int i = 0; i < GetNSections(); i++) {
     PolyconeSection const &sec = GetSection(i);
-    maxR                       = Max(maxR, Max(sec.fSolid._frmax1, sec.fSolid._frmax2));
-    minR                       = Min(minR, Min(sec.fSolid._frmin1, sec.fSolid._frmin2));
+    maxR                       = Max(maxR, Max(sec.fSolid.fRmax1, sec.fSolid.fRmax2));
+    minR                       = Min(minR, Min(sec.fSolid.fRmin1, sec.fSolid.fRmin2));
   }
 
   if (fPolycone->fZs[0] > fPolycone->fZs[GetNSections()]) {
