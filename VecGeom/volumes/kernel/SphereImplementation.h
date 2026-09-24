@@ -1123,6 +1123,7 @@ struct SphereImplementation {
     bool isPointInside = false;
     GenericKernelForContainsAndInside<Real_v, true>(sphere, point, isPointInside, isPointOutside);
     if (isPointInside || isPointOutside) normal = ApproxSurfaceNormalKernel<Real_v>(sphere, point);
+    bool needsNormalization = isPointInside || isPointOutside;
 
     valid = false;
 
@@ -1150,6 +1151,7 @@ struct SphereImplementation {
     if (!sphere.fFullThetaSphere) {
       bool isPointOnStartTheta = SphereUtilities::IsPointOnStartTheta<Real_v>(sphere, point);
       bool isPointOnEndTheta   = SphereUtilities::IsPointOnEndTheta<Real_v>(sphere, point);
+      needsNormalization |= isPointOnStartTheta || isPointOnEndTheta;
 
       if (isPointOnStartTheta) ++noSurfaces;
       if (!isPointOutside && isPointOnStartTheta) normal += sphere.fThetaCone.GetNormal1<Real_v>(point);
@@ -1165,7 +1167,8 @@ struct SphereImplementation {
         normal = tempNormal2;
     }
 
-    normal.Normalize();
+    // A unique radial or phi contribution is already unit length.
+    if (needsNormalization || noSurfaces != 1) normal.Normalize();
 
     valid = (noSurfaces > 0);
 
