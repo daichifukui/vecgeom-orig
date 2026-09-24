@@ -812,6 +812,24 @@ VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   int iz       = 0;
   int phiIndex = FindPhiSegment<Precision>(unplaced, point);
 
+  if (zMax == 1 && phiIndex >= 0 && !TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout) &&
+      !TreatInner<innerRadiiT>(unplaced.fZSegments[0].hasInnerRadius()) && unplaced.fRMax[0] == unplaced.fRMax[1] &&
+      point[2] >= unplaced.fZPlanes[0] && point[2] <= unplaced.fZPlanes[1]) {
+    const auto &outer                    = unplaced.fZSegments[0].outer;
+    const auto faceNormal                = outer.GetNormal(phiIndex);
+    const Precision planeDistance        = point.Dot(faceNormal) + outer.GetDistance(phiIndex);
+    const Vector3D<Precision> projection = point - planeDistance * faceNormal;
+    const auto &sides                    = outer.GetSideVectors();
+    // A prism's radial projection preserves z; only its two vertical sides need checking.
+    if (faceNormal.z() == 0. && projection.Dot(sides[1].GetNormal(phiIndex)) + sides[1].GetDistance(phiIndex) >= 0. &&
+        projection.Dot(sides[3].GetNormal(phiIndex)) + sides[3].GetDistance(phiIndex) >= 0.) {
+      safety = planeDistance * planeDistance;
+      SafetyToEndcapsSquared(unplaced, point, safety, iz);
+      normal = iz ? Vector3D<Precision>(0., 0., iz) : faceNormal;
+      return true;
+    }
+  }
+
   // Right
   for (int z = zIndex; z < zMax;) {
     int iSurfCrt        = -1;

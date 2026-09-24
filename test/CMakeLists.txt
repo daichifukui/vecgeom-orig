@@ -396,6 +396,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
 
   # Polyhedron
   polyhedron_full_phi
+  polyhedron_prism
   polyhedron_phi_section
   polyhedron_narrow_sector
 

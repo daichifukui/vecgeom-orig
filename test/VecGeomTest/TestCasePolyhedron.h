@@ -40,6 +40,16 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyhedronFullPhiTestSolid()
       "test-polyhedron-full-phi", 0., 360. * vecgeom::kDegToRad, 6, nplanes, zplanes, rinner, router));
 }
 
+// A full solid prism exercises the local-face normal path.
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakePolyhedronPrismTestSolid()
+{
+  vecgeom::Precision zplanes[2] = {-80., 80.};
+  vecgeom::Precision rinner[2]  = {0., 0.};
+  vecgeom::Precision router[2]  = {60., 60.};
+  return std::unique_ptr<vecgeom::VPlacedVolume>(
+      new vecgeom::SimplePolyhedron("test-polyhedron-prism", 0., vecgeom::kTwoPi, 8, 2, zplanes, rinner, router));
+}
+
 } // namespace test
 } // namespace vecgeom
 

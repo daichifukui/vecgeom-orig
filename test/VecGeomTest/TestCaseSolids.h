@@ -308,6 +308,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"polyhedron_full_phi", &MakePolyhedronFullPhiTestSolid, "PolyhedronImplementation",
        MakeFastContractSampling(10000, 95, 73, 4., 25.), MakeMediumContractSampling(100000, 95, 73, 4., 25.),
        MakeSlowContractSampling(10000000, 95, 73, 4., 25.), false, true, kPlanarTolerance},
+      {"polyhedron_prism", &MakePolyhedronPrismTestSolid, "PolyhedronImplementation",
+       MakeFastContractSampling(10000, 201, 179, 4., 25.), MakeMediumContractSampling(100000, 201, 179, 4., 25.),
+       MakeSlowContractSampling(10000000, 201, 179, 4., 25.), false, true, kPlanarTolerance},
 
       // GenTrap
       {"gentrap_planar", &MakeGenTrapPlanarTestSolid, "GenTrapImplementation",
