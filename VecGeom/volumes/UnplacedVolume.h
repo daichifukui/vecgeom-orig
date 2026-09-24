@@ -144,7 +144,10 @@ public:
   /*!
    * Returns the estimated minimum distance from an internal or surface space point pos to the
    * boundary of the shape. The estimate will be strictly smaller or equal to the true value.
-   * Calling it with an outside point might result in undefined behaviour.
+   * Away from the tolerance band it must also remain a uniform, macroscopic fraction of the
+   * true distance: zero or arbitrarily small relative safety is not a valid approximation.
+   * The preferred minimum fraction is 1/sqrt(2). See docs/shape_testing.md, Safety Rules.
+   * A wrong-side query may return zero or a negative value; no exact sentinel is required.
    */
   VECCORE_ATT_HOST_DEVICE
   virtual Precision SafetyToOut(Vector3D<Precision> const &pos) const = 0;
@@ -168,7 +171,10 @@ public:
   /*!
    * Returns the estimated minimum distance from an outside or surface space point pos to the
    * boundary of the shape. The estimate will be strictly smaller or equal to the true value.
-   * Calling it with an inside point is undefined behaviour.
+   * Away from the tolerance band it must also remain a uniform, macroscopic fraction of the
+   * true distance: zero or arbitrarily small relative safety is not a valid approximation.
+   * The preferred minimum fraction is 1/sqrt(2). See docs/shape_testing.md, Safety Rules.
+   * A wrong-side query may return zero or a negative value; no exact sentinel is required.
    */
   VECCORE_ATT_HOST_DEVICE
   virtual Precision SafetyToIn(Vector3D<Precision> const &pos) const = 0;

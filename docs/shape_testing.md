@@ -105,10 +105,40 @@ curvature-driven material continuation.
 | `SafetyToIn(point)` from outside | positive |
 | positive safety from the correct side | does not exceed the corresponding distance within tolerance |
 | safety sphere grown from the correct side | does not cross the boundary |
+| either safety queried from the wrong side | zero or negative; no exact sentinel required |
 
 For surface points, the helper checks keep the historical upper-bound rule:
 surface safety must not exceed `solid_tolerance`. The checks do not require an
 exact zero just to prove a surface classification.
+
+#### Conservative safety must remain useful
+
+For a query on the correct side, let `d` be the true shortest Euclidean
+distance to the boundary and `s` the returned safety. Away from the tolerance
+band, implementations must satisfy both `alpha * d <= s` and `s <= d`, up to
+floating-point error. The lower bound must use a uniform, macroscopic factor
+`alpha > 0`: it must not tend to zero with query position, direction, distance,
+or supported shape parameters. Aim for `alpha >= 1/sqrt(2)`; a weaker bound
+requires an explicit quantitative justification and review.
+
+Zero or tolerance-scale safety far from the boundary is a defect even when
+the upper bound is respected. In particular, separate necessary constraints
+must not leave "blind" regions where all their distances vanish outside the
+actual solid. This requirement also applies to composed solids. Wrong-side
+queries and points within the boundary tolerance are excluded from the
+relative bound. Wrong-side safety may be zero or naturally negative; do not
+add classification or clamping solely to manufacture a particular sentinel.
+Checks needed to prevent positive wrong-side bounds in consumers still apply.
+
+The generic safety-sphere and directional-distance checks above primarily
+verify the upper bound. They do **not** prove this quality requirement: use an
+analytic distance, an independent closest-boundary oracle, or a proven lower
+bound on `d` for quality regressions. A ray distance alone is an upper bound
+on `d` and cannot be used as the denominator of a required safety ratio.
+Exercise limiting sequences as well as sampled points, including far axial
+queries, cap/phi corners, holes, and extreme supported facet angles. Existing
+implementations are not certified by this statement; each changed algorithm
+must provide the relevant bound and validation evidence.
 
 ### 4. Normal Rules
 

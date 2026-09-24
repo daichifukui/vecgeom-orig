@@ -627,12 +627,12 @@ bool TestPolyhedra()
 // DistanceToRZSections/ProjectToRZRadius approach for the distance
 // itself. Unlike native (confirmed empirically: G4Polyhedra::DistanceToOut
 // on a genuinely-outside point returns a plausible-looking finite value,
-// not a detectable sentinel), this keeps an exact wrong-side sentinel:
+// not a detectable sentinel), this keeps a nonpositive wrong-side result:
 // the same edge loop also runs a standard ray-casting point-in-polygon
 // parity test against the same closed outline (cheap -- comparisons and,
 // for edges that straddle the point's z, one division -- and needs no
 // early-exit, unlike the distance sweep, so it costs little extra), and
-// SafetyToIn/SafetyToOut return exactly -1 when that parity test proves
+// SafetyToIn/SafetyToOut reject the query when that parity test proves
 // the point is genuinely on the wrong side, not the near-arbitrary
 // finite value the unified distance formula alone would produce. Zero on
 // a genuine surface point still falls out of the same formula with no
@@ -641,8 +641,8 @@ bool TestPolyhedra()
 // verified separately across 2,000,000 points spanning 5 varied
 // polyhedron configurations, with zero violations; the median point
 // matches the old exact value exactly, and even the worst near-corner
-// case retains a still-useful, real bound (~50% of exact, never near
-// zero, never negative).
+// case retains a useful bound. Facets spanning more than pi/2 now use
+// finite-face distances to keep the entry ratio at least 1/sqrt(2).
 void TestSafetyRZOutline()
 {
   using namespace vecgeom;
@@ -653,23 +653,47 @@ void TestSafetyRZOutline()
   SimplePolyhedron solid("safety-rz-outline", 0., 360., 6, 3, z, rMin, rMax);
 
   // Far outside, away from any facet corner: matches the exact answer.
-  // Wrong-side SafetyToOut for the same point is exactly -1.
+  // Wrong-side SafetyToOut must not provide a usable positive radius.
   assert(ApproxEqual<Precision>(solid.SafetyToIn(Vec_t(200., 100., 0.)), 163.20508075688775));
-  assert(solid.SafetyToOut(Vec_t(200., 100., 0.)) == Precision(-1.));
+  assert(solid.SafetyToOut(Vec_t(200., 100., 0.)) <= Precision(0.));
   // Far outside in z, on-axis (facet choice cannot matter at rho=0).
   assert(ApproxEqual<Precision>(solid.SafetyToIn(Vec_t(0., 0., 500.)), 420.11903075200007));
-  assert(solid.SafetyToOut(Vec_t(0., 0., 500.)) == Precision(-1.));
+  assert(solid.SafetyToOut(Vec_t(0., 0., 500.)) <= Precision(0.));
   // Radius 66.5mm at phi=0 (a corner direction) is within the corner-
   // inclusive radius (~69.3mm) and genuinely contained, even though it
   // exceeds the flat side's 60mm apothem -- a wrong-side SafetyToIn call,
-  // exactly -1; SafetyToOut for the same (correct-side) point is real.
-  assert(solid.SafetyToIn(Vec_t(66.5, 0., 0.)) == Precision(-1.));
+  // allowing zero or negative; SafetyToOut on the correct side is real.
+  assert(solid.SafetyToIn(Vec_t(66.5, 0., 0.)) <= Precision(0.));
   assert(ApproxEqual<Precision>(solid.SafetyToOut(Vec_t(66.5, 0., 0.)), 2.390705654473309));
   // On the slanted lateral facet found by the USolids A/B campaign: both
   // safety directions must read (numerically) zero from the same formula.
   const Vec_t onFacet(-62.613087528378458, -6.7837098230650339, 19.068965436104989);
   assert(std::fabs(solid.SafetyToIn(onFacet)) < 1.e-6);
   assert(std::fabs(solid.SafetyToOut(onFacet)) < 1.e-6);
+
+  // Projection must not lose an arbitrarily large factor as a facet span
+  // approaches pi. Its worst ratio is cos(halfSideAngle) on a corner ray.
+  const Precision caps[] = {-20., 20.}, zero[] = {0., 0.}, outer[] = {10., 10.};
+  for (int sides : {1, 2, 3, 4}) {
+    const Precision span = sides < 3 ? sides * (kPi - 1.e-4) : kTwoPi;
+    SimplePolyhedron coarse("safety-wide-facet", 0., span, sides, 2, caps, zero, outer);
+    const Precision radius = 10. / Cos(span / (2. * sides));
+    const Precision safety = coarse.SafetyToIn(Vec_t(2. * radius, 0., 0.));
+    // The nearest point is the outer vertex at (radius, 0, 0).
+    assert(safety >= radius / Sqrt(Precision(2.)) - 1.e-9 * radius);
+    assert(safety <= radius + 1.e-9 * radius);
+  }
+
+  // Inside a triangular shell, the nearest inner edge changes slope at z=0.
+  // The projected outline underestimates its 3D distance by more than sqrt(2).
+  const Precision exitZ[]     = {-4., -1., 0., 1., 4.};
+  const Precision exitInner[] = {1., .75, .5, .75, 1.}, exitOuter[] = {1.5, 1.5, 1.5, 1.5, 1.5};
+  SimplePolyhedron hollow("safety-wide-facet-exit", 0., kTwoPi, 3, 5, exitZ, exitInner, exitOuter);
+  const Vec_t interior(1.25, 0., 0.);
+  const Precision exact = .25 / Sqrt(Precision(1.25));
+  assert(hollow.SafetyToIn(interior) <= Precision(0.));
+  assert(hollow.SafetyToOut(interior) >= exact / Sqrt(Precision(2.)) - 10. * kTolerance);
+  assert(hollow.SafetyToOut(interior) <= exact + 10. * kTolerance);
 }
 
 // The RZ outline closes along the axis, which is not a physical surface.
@@ -680,14 +704,14 @@ void TestSafetyWithoutInnerSurface()
   SimplePolyhedron solid("safety-axis", 0., kTwoPi, 6, 3, z, rMin, rMax);
   for (Precision x : {Precision(0.), Precision(-1.e-12), Precision(1.e-12), Precision(1.)}) {
     const Vector3D<Precision> p(x, 0., 0.);
-    assert(solid.SafetyToIn(p) == Precision(-1.));
+    assert(solid.SafetyToIn(p) <= Precision(0.));
     const Precision expected = (6. - x * Cos(kPi / 6.)) / Sqrt(1. + 1. / 64.);
     assert(ApproxEqual<Precision>(solid.SafetyToOut(p), expected));
   }
   // Coincident outline corners at an apex must survive compaction.
   const Precision za[] = {0., 4., 8.}, ra[] = {0., 2., 4.};
   SimplePolyhedron apex("safety-apex", 0., kTwoPi, 6, 3, za, rMin, ra);
-  assert(apex.SafetyToIn(Vector3D<Precision>(0., 0., 4.)) == Precision(-1.));
+  assert(apex.SafetyToIn(Vector3D<Precision>(0., 0., 4.)) <= Precision(0.));
   assert(ApproxEqual<Precision>(apex.SafetyToOut(Vector3D<Precision>(0., 0., 4.)), 2. / Sqrt(1.25)));
   assert(Abs(apex.SafetyToOut(Vector3D<Precision>(0., 0., 0.))) < kTolerance);
   // Redundant vertices on a straight wall must not alter its distance.
@@ -696,10 +720,8 @@ void TestSafetyWithoutInnerSurface()
   assert(ApproxEqual<Precision>(hollow.SafetyToOut(Vector3D<Precision>(3., 0., 0.)), 3. * Cos(kPi / 6.) - 1.));
 }
 
-// A point whose phi falls entirely outside a phi-cutout solid's wedge (no
-// bracketing side, i.e. FindPhiSegment returns -1) must return the
-// wrong-side sentinel directly, without invoking the same-phi RZ-outline
-// projection -- there is no facet to project onto for such a point.
+// A point outside the phi wedge must return a nonpositive exit safety.
+// The angular rejection must precede any lookup requiring a valid facet.
 void TestSafetyOutsidePhiWedge()
 {
   using namespace vecgeom;
@@ -708,7 +730,55 @@ void TestSafetyOutsidePhiWedge()
   const Precision rMin[2] = {1., 1.};
   const Precision rMax[2] = {4., 4.};
   SimplePolyhedron solid("safety-outside-phi-wedge", 0., kPi / 2., 3, 2, z, rMin, rMax);
-  assert(solid.SafetyToOut(Vec_t(-2., -2., 0.)) == Precision(-1.));
+  assert(solid.SafetyToOut(Vec_t(-2., -2., 0.)) <= Precision(0.));
+
+  const Precision caps[] = {-20., 20.}, zero[] = {0., 0.}, outer[] = {10., 10.};
+  SimplePolyhedron quarter("safety-finite-cutout", 0., kHalfPi, 6, 2, caps, zero, outer);
+  // Opposite a shrinking cutout, the nearest angular boundary is the axis,
+  // not either cut plane's backward extension. Its exact distance is one.
+  for (Precision gap : {Precision(1.e-3), Precision(1.e-6)}) {
+    const Precision start = .37, span = kTwoPi - gap, phi = start + span / 2.;
+    SimplePolyhedron nearlyFull("safety-reflex-wedge", start, span, 6, 2, caps, zero, outer);
+    const Precision safety = nearlyFull.SafetyToOut(Vec_t(Cos(phi), Sin(phi), 0.));
+    assert(safety >= 1. / Sqrt(Precision(2.)) - 10. * kTolerance);
+    assert(safety <= 1. + 10. * kTolerance);
+  }
+  const Precision cornerRadius = 10. / Cos(kPi / 24.);
+  auto checkSafety             = [](SimplePolyhedron const &shape, Vec_t const &point, Precision exact) {
+    const Precision safety = shape.SafetyToIn(point);
+    assert(safety >= exact / Sqrt(Precision(2.)) - 10. * kTolerance);
+    assert(safety <= exact + 10. * kTolerance);
+  };
+  for (Precision sign : {Precision(-1.), Precision(1.)}) {
+    // Safety must grow with the axial gap, even arbitrarily close to the axis.
+    for (Precision height : {Precision(25.), Precision(100.), Precision(10000.)}) {
+      const Precision gap = height - 20.;
+      const Vec_t point(-0.035, 0.035, sign * height);
+      checkSafety(quarter, point, Sqrt(gap * gap + 0.035 * 0.035));
+    }
+    // Keeping only the axial gap still collapses just beyond a cap when
+    // the closest point is the outer corner of either finite phi face.
+    for (Precision epsilon : {Precision(1.e-3), Precision(1.e-6)}) {
+      const Precision radialGap = 20. - cornerRadius;
+      const Precision expected  = Sqrt(radialGap * radialGap + 2. * epsilon * epsilon);
+      checkSafety(quarter, Vec_t(-epsilon, 20., sign * (20. + epsilon)), expected);
+      checkSafety(quarter, Vec_t(20., -epsilon, sign * (20. + epsilon)), expected);
+    }
+  }
+
+  // The circular inner envelope includes empty space beside a faceted hole.
+  // Here the closest point lies inside an inner facet, not on the phi face.
+  const Precision inner[] = {9., 9.};
+  SimplePolyhedron hollow("safety-cutout-hole", 0., 1.5 * kPi, 3, 2, caps, inner, outer);
+  for (Precision height : {Precision(-20.000001), Precision(0.), Precision(20.000001)}) {
+    const Precision axialGap = Max(Precision(0.), Abs(height) - 20.);
+    for (Precision epsilon : {Precision(1.e-3), Precision(1.e-6)}) {
+      const Precision normalGap = 9. - (9.1 - epsilon) / Sqrt(Precision(2.));
+      const Precision expected  = Sqrt(normalGap * normalGap + axialGap * axialGap);
+      checkSafety(hollow, Vec_t(9.1, -epsilon, height), expected);
+      checkSafety(hollow, Vec_t(epsilon, -9.1, height), expected);
+    }
+  }
 }
 
 int main(int argc, char *argv[])

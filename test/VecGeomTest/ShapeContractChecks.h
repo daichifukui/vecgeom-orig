@@ -1623,10 +1623,10 @@ bool EvaluateInsideConventionSample(
 
   dist = volume->SafetyToIn(point);
   if (replay) replay->safety_to_in = dist;
-  if (!(dist < 0.)) {
+  if (!(dist <= 0.)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kInsideSafetyToIn},
-                   "SafetyToIn for Inside Point should be Negative (-1.) (Wrong side, VecGeom convention)", dist);
+                   "SafetyToIn for Inside Point should be nonpositive (Wrong side)", dist);
   }
 
   dist = volume->SafetyToOut(point);
@@ -1729,10 +1729,10 @@ bool EvaluateOutsideConventionSample(
 
   dist = volume->SafetyToOut(point);
   if (replay) replay->safety_to_out = dist;
-  if (!(dist < 0.)) {
+  if (!(dist <= 0.)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kOutsideSafetyToOut},
-                   "SafetyToOut for Outside Point should be Negative (-1) (Wrong side)", dist);
+                   "SafetyToOut for Outside Point should be nonpositive (Wrong side)", dist);
   }
 
   return passed;
