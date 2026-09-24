@@ -396,8 +396,9 @@ struct SphereImplementation {
     } else {
       if (sd1 > Real_v(kTolerance) && sd1 < Real_v(kInfLength)) {
         Vector3D<Real_v> tmpPt = point + sd1 * direction;
-        if (sphere.fPhiWedge.Inside<Real_v>(tmpPt) != EInside::kOutside &&
-            sphere.fThetaCone.Inside<Real_v>(tmpPt) != EInside::kOutside)
+        // Only active angular cuts can reject a radial entry candidate.
+        if ((fullPhiSphere || sphere.fPhiWedge.Inside<Real_v>(tmpPt) != EInside::kOutside) &&
+            (fullThetaSphere || sphere.fThetaCone.Inside<Real_v>(tmpPt) != EInside::kOutside))
           outerDist = sd1;
       }
     }
@@ -420,8 +421,8 @@ struct SphereImplementation {
         if (innerTangentContinuation || (sd2 > Real_v(kTolerance) && sd2 < Real_v(kInfLength))) {
           const Real_v innerCandidate = innerTangentContinuation ? Real_v(0.) : sd2;
           Vector3D<Real_v> tmpPt      = point + innerCandidate * direction;
-          if (sphere.fPhiWedge.Inside<Real_v>(tmpPt) != EInside::kOutside &&
-              sphere.fThetaCone.Inside<Real_v>(tmpPt) != EInside::kOutside)
+          if ((fullPhiSphere || sphere.fPhiWedge.Inside<Real_v>(tmpPt) != EInside::kOutside) &&
+              (fullThetaSphere || sphere.fThetaCone.Inside<Real_v>(tmpPt) != EInside::kOutside))
             innerDist = innerCandidate;
         }
       }
