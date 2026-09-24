@@ -278,9 +278,8 @@ struct SphereImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &sphere,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside)
   {
-
     bool completelyinside = false, completelyoutside = false;
-    GenericKernelForContainsAndInside<Real_v, true>(sphere, point, completelyinside, completelyoutside);
+    GenericKernelForContainsAndInside<Real_v, true, true>(sphere, point, completelyinside, completelyoutside);
     inside = EInside::kSurface;
     if (completelyoutside) inside = Inside_t(EInside::kOutside);
     if (completelyinside) inside = Inside_t(EInside::kInside);
@@ -290,11 +289,12 @@ struct SphereImplementation {
   /// @details Combines the radial interval with active phi and theta clips.
   /// Points in tolerance regions can leave both outputs false.
   /// @tparam ForInside Enables complete-inside updates used by `Inside`.
+  /// @tparam EarlyReturn Skips angular work after definite rejection in standalone classification.
   /// @param sphere Sphere parameters and cached angular state.
   /// @param localPoint Local point to classify.
   /// @param completelyinside Set when all active predicates are safely inside.
   /// @param completelyoutside Set when any active predicate is safely outside.
-  template <typename Real_v, bool ForInside>
+  template <typename Real_v, bool ForInside, bool EarlyReturn = false>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
       UnplacedStruct_t const &sphere, Vector3D<Real_v> const &localPoint, bool &completelyinside,
       bool &completelyoutside)
@@ -317,6 +317,10 @@ struct SphereImplementation {
 
     // Phi boundaries  : Do not check if it has no phi boundary!
     if (!sphere.fFullPhiSphere) {
+      // Only Inside opts in; overlapping rounded tolerance bounds still need angular checks.
+      if constexpr (EarlyReturn) {
+        if (completelyoutside && !completelyinside) return;
+      }
 
       bool completelyoutsidephi = false;
       bool completelyinsidephi  = false;
@@ -330,6 +334,9 @@ struct SphereImplementation {
 
     // Theta bondaries
     if (!sphere.fFullThetaSphere) {
+      if constexpr (EarlyReturn) {
+        if (completelyoutside && !completelyinside) return;
+      }
 
       bool completelyoutsidetheta = false;
       bool completelyinsidetheta  = false;
