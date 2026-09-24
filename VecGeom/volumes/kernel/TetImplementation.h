@@ -240,18 +240,26 @@ struct TetImplementation {
     valid = true;
 
     Real_v dist[4];
-    Vector3D<Real_v> n = tet.fPlane[0].n;
-    dist[0]            = n.Dot(point) + tet.fPlane[0].d;
-    if (Abs(dist[0]) <= kHalfTolerance) normal = normal + tet.fPlane[0].n;
-    n       = tet.fPlane[1].n;
-    dist[1] = n.Dot(point) + tet.fPlane[1].d;
-    if (Abs(dist[1]) <= kHalfTolerance) normal = normal + tet.fPlane[1].n;
-    n       = tet.fPlane[2].n;
-    dist[2] = n.Dot(point) + tet.fPlane[2].d;
-    if (Abs(dist[2]) <= kHalfTolerance) normal = normal + tet.fPlane[2].n;
-    n       = tet.fPlane[3].n;
-    dist[3] = n.Dot(point) + tet.fPlane[3].d;
-    if (Abs(dist[3]) <= kHalfTolerance) normal = normal + tet.fPlane[3].n;
+    unsigned surfaces = 0;
+    for (int i = 0; i < 4; ++i) {
+      dist[i] = tet.fPlane[i].n.Dot(point) + tet.fPlane[i].d;
+      surfaces |= unsigned(Abs(dist[i]) <= kHalfTolerance) << i;
+    }
+    // A single incident face already supplies a cached unit normal.
+    switch (surfaces) {
+    case 1:
+      return tet.fPlane[0].n;
+    case 2:
+      return tet.fPlane[1].n;
+    case 4:
+      return tet.fPlane[2].n;
+    case 8:
+      return tet.fPlane[3].n;
+    }
+    if (surfaces & 1) normal += tet.fPlane[0].n;
+    if (surfaces & 2) normal += tet.fPlane[1].n;
+    if (surfaces & 4) normal += tet.fPlane[2].n;
+    if (surfaces & 8) normal += tet.fPlane[3].n;
     if (normal.Mag2() > Real_v(1.)) normal = normal.Unit();
 
     bool done = normal.Mag2() > Real_v(0.);
