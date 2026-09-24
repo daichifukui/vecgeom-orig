@@ -1152,16 +1152,25 @@ struct PolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(UnplacedStruct_t const &polycone,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
-    safety      = Real_v(kInfLength);
+    const Real_v z = point.z();
+    safety = Min(z - Real_v(polycone.GetZAtPlane(0)), Real_v(polycone.GetZAtPlane(polycone.GetNSections())) - z);
+    // The terminal z bounds already give a negative safety outside their tolerance band.
+    if (safety < -Real_v(kTolerance)) return;
+
+    int index   = polycone.GetSectionIndex(z);
     bool compIn = false, compOut = false;
-    GenericKernelForContainsAndInside<Real_v, true>(polycone, point, compIn, compOut);
+    // Retain radial rejection for the unsigned contour distance, reusing the local section.
+    if (index >= 0 && Abs(z - Real_v(polycone.GetZAtPlane(index))) > Real_v(kTolerance) &&
+        Abs(z - Real_v(polycone.GetZAtPlane(index + 1))) > Real_v(kTolerance))
+      GenericKernelForASection<Real_v, true>(polycone, index, point, compIn, compOut);
+    else
+      GenericKernelForContainsAndInside<Real_v, true>(polycone, point, compIn, compOut);
     if (compOut) {
       safety = Real_v(-1.);
       return;
     }
 
     const Real_v rho = point.Perp();
-    const Real_v z   = point.z();
     Real_v bestSq    = Real_v(kInfLength);
     const auto visit = [&](Vector3D<Precision> const &a, Vector3D<Precision> const &b) {
       if ((a.x() == 0 && b.x() == 0) || (a.x() == b.x() && a.y() == b.y())) return;
@@ -1179,7 +1188,6 @@ struct PolyconeImplementation {
       // Preserve the closed-contour endpoint order to avoid roundoff at exact cap surface points.
       visit(polycone.fRMinTwoDVec[0], polycone.fRMaxTwoDVec[0]);
       visit(polycone.fRMaxTwoDVec[npts - 1], polycone.fRMinTwoDVec[npts - 1]);
-      int index = polycone.GetSectionIndex(z);
       if (index < 0) index = index == -1 ? 0 : polycone.GetNSections() - 1;
       const int seedSegment = 2 * index;
 
