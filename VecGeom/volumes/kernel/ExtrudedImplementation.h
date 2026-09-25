@@ -263,8 +263,73 @@ private:
     if (runtimeInside != kOutside) inside = runtimeInside;
   }
 
+  /// @brief Share polygon projection while retaining each query's boundary convention.
+  template <typename Real_v, bool ForInside>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ClassifyRuntime(UnplacedStruct_t const &extruded,
+                                                                           Vector3D<Real_v> const &point,
+                                                                           Inside_t &inside)
+  {
+    inside                  = kOutside;
+    const auto &runtime     = extruded.fTslRuntimeHelper;
+    constexpr Real_v margin = ForInside ? Real_v(kHalfTolerance) : Real_v(0.);
+    bool contains           = false;
+    ABBoxImplementation::ABBoxContainsKernel(runtime.fMinExtent - Vector3D<Real_v>(margin),
+                                             runtime.fMaxExtent + Vector3D<Real_v>(margin), point, contains);
+    if (!contains) return;
+
+    // A Contains cutoff displacement hidden by coordinate roundoff cannot
+    // resolve a surface point; retain the original classifier without probing.
+    constexpr Real_v rayCutoff = Real_v(1.e-8);
+    if (extruded.fProjectionSafetySqr > 0. && (ForInside || extruded.fProjectionZTolerance < rayCutoff)) {
+      // Contains counts crossings after 1.e-8 along its unit test ray. Classify
+      // beyond that cutoff, retaining the original ray test when the displaced
+      // point cannot be separated from a boundary by the cached uncertainty band.
+      const Vector3D<Real_v> query = ForInside ? point : point + rayCutoff * runtime.fTestDir;
+      if constexpr (!ForInside) {
+        if (query.z() < extruded.fSections[0].fOrigin.z() - extruded.fProjectionZTolerance ||
+            query.z() > extruded.fSections[1].fOrigin.z() + extruded.fProjectionZTolerance)
+          return;
+      }
+      if (query.z() - extruded.fSections[0].fOrigin.z() > extruded.fProjectionZTolerance &&
+          extruded.fSections[1].fOrigin.z() - query.z() > extruded.fProjectionZTolerance) {
+        const auto &lower     = extruded.fSections[0];
+        const auto &upper     = extruded.fSections[1];
+        const Real_v fraction = (query.z() - lower.fOrigin.z()) / (upper.fOrigin.z() - lower.fOrigin.z());
+        const Real_v scale    = (1. - fraction) * lower.fScale + fraction * upper.fScale;
+        const Vector3D<Real_v> projected(
+            (query.x() - ((1. - fraction) * lower.fOrigin.x() + fraction * upper.fOrigin.x())) / scale,
+            (query.y() - ((1. - fraction) * lower.fOrigin.y() + fraction * upper.fOrigin.y())) / scale, 0.);
+        int closest;
+        // A cross-section edge moves at most V per unit z. Its 2D separation d
+        // bounds 3D lateral separation below by d/sqrt(1+V^2). The cached band
+        // includes that slope bound, both endpoint scales and projection roundoff.
+        if (extruded.fPolygon.SafetySqr(projected, closest) > extruded.fProjectionSafetySqr) {
+          inside = extruded.fPolygon.Contains(projected) ? kInside : kOutside;
+          return;
+        }
+        if constexpr (ForInside) {
+          if (closest >= 0) {
+            // Polygon edge i joins vertices i and i-1. Construction stores the lower
+            // cap's N-2 triangles first, followed by two lateral triangles per edge.
+            const size_t nvertices = extruded.fPolygon.GetNVertices();
+            const size_t side      = closest == 0 ? nvertices - 1 : size_t(closest - 1);
+            const size_t facet     = nvertices - 2 + 2 * side;
+            if (TessellatedImplementation::IsOnFiniteFacet(runtime.fFacets[facet], point) ||
+                TessellatedImplementation::IsOnFiniteFacet(runtime.fFacets[facet + 1], point)) {
+              inside = kSurface;
+              return;
+            }
+          }
+        }
+      }
+    }
+    TessellatedImplementation::ClassifyInside<Real_v, ForInside>(runtime, point, inside);
+  }
+
 public:
   /// @brief Test whether a local point is inside or on the tolerated surface.
+  /// @details Supported concave extrusions project the point beyond the existing
+  /// tessellated ray cutoff. Unresolved boundaries retain the original crossing test.
   /// @tparam Real_v Floating-point scalar type.
   /// @param extruded Runtime extruded data.
   /// @param point Local point to classify.
@@ -291,7 +356,9 @@ public:
       inside = extruded.fTslSections[Min(zIndex, nseg - 1)]->Contains(point);
       return;
     }
-    TessellatedImplementation::Contains<Real_v>(extruded.fTslRuntimeHelper, point, inside);
+    Inside_t classification;
+    ClassifyRuntime<Real_v, false>(extruded, point, classification);
+    inside = classification == kInside;
   }
 
   /// @brief Classify a local point as inside, outside, or surface.
@@ -336,44 +403,7 @@ public:
       }
       return;
     }
-    const auto &runtime = extruded.fTslRuntimeHelper;
-    bool contains       = false;
-    ABBoxImplementation::ABBoxContainsKernel(runtime.fMinExtent - Vector3D<Real_v>(kHalfTolerance),
-                                             runtime.fMaxExtent + Vector3D<Real_v>(kHalfTolerance), point, contains);
-    if (!contains) return;
-
-    if (extruded.fProjectionSafetySqr > 0. &&
-        point.z() - extruded.fSections[0].fOrigin.z() > extruded.fProjectionZTolerance &&
-        extruded.fSections[1].fOrigin.z() - point.z() > extruded.fProjectionZTolerance) {
-      const auto &lower     = extruded.fSections[0];
-      const auto &upper     = extruded.fSections[1];
-      const Real_v fraction = (point.z() - lower.fOrigin.z()) / (upper.fOrigin.z() - lower.fOrigin.z());
-      const Real_v scale    = (1. - fraction) * lower.fScale + fraction * upper.fScale;
-      const Vector3D<Real_v> projected(
-          (point.x() - ((1. - fraction) * lower.fOrigin.x() + fraction * upper.fOrigin.x())) / scale,
-          (point.y() - ((1. - fraction) * lower.fOrigin.y() + fraction * upper.fOrigin.y())) / scale, 0.);
-      int closest;
-      // A cross-section edge moves at most V per unit z. Its 2D separation d
-      // bounds 3D lateral separation below by d/sqrt(1+V^2). The cached band
-      // includes that slope bound, both endpoint scales and projection roundoff.
-      if (extruded.fPolygon.SafetySqr(projected, closest) > extruded.fProjectionSafetySqr) {
-        inside = extruded.fPolygon.Contains(projected) ? kInside : kOutside;
-        return;
-      }
-      if (closest >= 0) {
-        // Polygon edge i joins vertices i and i-1. Construction stores the lower
-        // cap's N-2 triangles first, followed by two lateral triangles per edge.
-        const size_t nvertices = extruded.fPolygon.GetNVertices();
-        const size_t side      = closest == 0 ? nvertices - 1 : size_t(closest - 1);
-        const size_t facet     = nvertices - 2 + 2 * side;
-        if (TessellatedImplementation::IsOnFiniteFacet(runtime.fFacets[facet], point) ||
-            TessellatedImplementation::IsOnFiniteFacet(runtime.fFacets[facet + 1], point)) {
-          inside = kSurface;
-          return;
-        }
-      }
-    }
-    TessellatedImplementation::ClassifyInside<Real_v, true>(runtime, point, inside);
+    ClassifyRuntime<Real_v, true>(extruded, point, inside);
   }
 
   /// @brief Compute distance from an outside or surface point to enter the solid.
