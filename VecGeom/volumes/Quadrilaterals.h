@@ -471,10 +471,12 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       if (!valid) continue;
       distance /= -(directionProjection + CopySign(Real_v(1E-20), directionProjection));
       Vector3D<Real_v> intersection = point + direction * distance;
-      for (int j = 0; j < 4; ++j) {
-        valid = intersection.Dot(fSideVectors[j].GetNormal(i)) + fSideVectors[j].GetDistances()[i] >= -kTolerance;
-        if (!valid) break;
-      }
+      // On lateral polyhedron faces, bounds 1 and 3 delimit the phi span.
+      // Test these first to reject misses before evaluating the end edges.
+      valid = intersection.Dot(fSideVectors[1].GetNormal(i)) + fSideVectors[1].GetDistances()[i] >= -kTolerance &&
+              intersection.Dot(fSideVectors[3].GetNormal(i)) + fSideVectors[3].GetDistances()[i] >= -kTolerance &&
+              intersection.Dot(fSideVectors[0].GetNormal(i)) + fSideVectors[0].GetDistances()[i] >= -kTolerance &&
+              intersection.Dot(fSideVectors[2].GetNormal(i)) + fSideVectors[2].GetDistances()[i] >= -kTolerance;
       if (!valid) continue;
       bestDistance = distance;
       if (hitIndex) *hitIndex = i;
