@@ -197,9 +197,8 @@ bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<
     norm /= Sqrt(magnitude2);
     return true;
   }
-  valid = sec.fCoaxialCones->Normal(point - Vector3D<Precision>(0, 0, sec.fShift), norm);
-  if (valid) norm /= Sqrt(norm.Mag2());
-  return valid;
+  // CoaxialCones already normalizes the accumulated valid surface normal.
+  return sec.fCoaxialCones->Normal(point - Vector3D<Precision>(0, 0, sec.fShift), norm);
 }
 
 Vector3D<Precision> UnplacedGenericPolycone::SamplePointOnSurface() const
