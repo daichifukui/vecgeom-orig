@@ -480,9 +480,12 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
     const Real_v dMid_x_dir = xz(dMid, dirXY);
     const Real_v dMid_x_pt  = xz(dMid, pointXY);
 
-    Real_v a = dT_x_dir * dz + TT * dz * dz;
-    Real_v b = dMid_x_dir + z * dT_x_dir + (dT_x_point + (MT + Real_v(2) * z * TT)) * dz;
-    Real_v c = dMid_x_pt + z * dT_x_point + MM + z * MT + z * z * TT;
+    // Share point-dependent terms in the quadratic's Horner form.
+    const Real_v zTT        = z * TT;
+    const Real_v pointTerms = dT_x_point + MT + zTT;
+    Real_v a                = dz * (dT_x_dir + TT * dz);
+    Real_v b                = dMid_x_dir + z * dT_x_dir + (pointTerms + zTT) * dz;
+    Real_v c                = dMid_x_pt + MM + z * pointTerms;
 #else
     int j = (i + 1) % 4;
 
