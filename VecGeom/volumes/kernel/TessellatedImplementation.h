@@ -453,7 +453,13 @@ struct TessellatedImplementation {
       }
       const bool wrong_orientation = sp > 0.; // coming from outside the dot product must be negative
       if (wrong_orientation) return false;
-      const auto this_dist = facet.template Distance<true, 1>(point, direction, -kHalfTolerance, intersectionError);
+      // Match the exit tangent convention at a surface start. The triangle
+      // determinant scales with facet area and can admit an unresolved normal
+      // crossing. Exclude its zero entry with the existing root cutoff, while
+      // keeping later crossings eligible and avoiding a second hit filter.
+      const Real_v entryMin =
+          allow_surface_zero && !(sp < -kToleranceDist<Real_v>) ? kToleranceDist<Real_v> : -Real_v(kHalfTolerance);
+      const auto this_dist = facet.template Distance<true, 1>(point, direction, entryMin, intersectionError);
       if (this_dist < distance) {
         // update stuff
         distance = Max(this_dist, Real_v(0.));

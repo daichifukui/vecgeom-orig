@@ -39,6 +39,27 @@ inline std::unique_ptr<vecgeom::VPlacedVolume> MakeExtrudedSimpleConcaveTestSoli
   return MakeExtrudedSimpleTestSolid(false);
 }
 
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeExtrudedShiftedConcaveTestSolid()
+{
+  vecgeom::XtruVertex2 vertices[] = {{-50., -50.}, {-50., 50.}, {0., 50.}, {0., 0.}, {50., 0.}, {50., -50.}};
+  vecgeom::XtruSection sections[] = {{{0., 0., -80.}, 1.}, {{10., 5., 80.}, .7}};
+  return MakeStandalonePlacedTestSolid("test-extruded-shifted-concave",
+                                       new vecgeom::UnplacedExtruded(6, vertices, 2, sections));
+}
+
+inline std::unique_ptr<vecgeom::VPlacedVolume> MakeExtrudedConcaveStarTestSolid()
+{
+  vecgeom::XtruVertex2 vertices[32];
+  for (int i = 0; i < 32; ++i) {
+    const auto phi    = -vecgeom::kTwoPi * i / 32.;
+    const auto radius = i % 2 ? 35. : 60.;
+    vertices[i]       = {radius * std::cos(phi), radius * std::sin(phi)};
+  }
+  vecgeom::XtruSection sections[] = {{{0., 0., -80.}, 1.}, {{10., 5., 80.}, .7}};
+  return MakeStandalonePlacedTestSolid("test-extruded-concave-star",
+                                       new vecgeom::UnplacedExtruded(32, vertices, 2, sections));
+}
+
 inline std::unique_ptr<vecgeom::VPlacedVolume> MakeExtrudedMultiLayerTestSolid()
 {
   constexpr size_t nvert = 8;
