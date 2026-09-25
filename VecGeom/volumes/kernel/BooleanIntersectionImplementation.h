@@ -308,9 +308,9 @@ struct BooleanImplementation<kIntersection> {
   /**
    * @brief Compute an outward normal for the closest intersection surface.
    * @details The selected constituent is the one with the smaller safety to the
-   * relevant boundary. `SafetyToOut` follows the unplaced/local-coordinate
-   * convention even on placed volumes, while `SafetyToIn` and `Normal` apply
-   * the constituent placement internally.
+   * relevant boundary, with ties selecting the right constituent. Reuse the
+   * local points returned by containment for the safety and normal queries,
+   * then rotate the selected normal back to the intersection frame.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStruct const &unplaced,
@@ -321,31 +321,26 @@ struct BooleanImplementation<kIntersection> {
 
     VPlacedVolume const *const fPtrSolidA = unplaced.fLeftVolume;
     VPlacedVolume const *const fPtrSolidB = unplaced.fRightVolume;
+    Vector3D<Real_v> pointA, pointB;
     Real_v safetyA, safetyB;
 
-    if (fPtrSolidA->Contains(point)) {
-      // Placed-volume SafetyToOut expects the point already in constituent-local
-      // coordinates; only SafetyToIn and Normal apply placement internally.
-      safetyA = fPtrSolidA->SafetyToOut(fPtrSolidA->GetTransformation()->Transform(point));
+    if (fPtrSolidA->Contains(point, pointA)) {
+      // Placed-volume SafetyToOut already expects constituent-local coordinates.
+      safetyA = fPtrSolidA->SafetyToOut(pointA);
     } else {
-      safetyA = fPtrSolidA->SafetyToIn(point);
+      safetyA = fPtrSolidA->GetUnplacedVolume()->SafetyToIn(pointA);
     }
 
-    if (fPtrSolidB->Contains(point)) {
-      // Placed-volume SafetyToOut expects the point already in constituent-local
-      // coordinates; only SafetyToIn and Normal apply placement internally.
-      safetyB = fPtrSolidB->SafetyToOut(fPtrSolidB->GetTransformation()->Transform(point));
+    if (fPtrSolidB->Contains(point, pointB)) {
+      safetyB = fPtrSolidB->SafetyToOut(pointB);
     } else {
-      safetyB = fPtrSolidB->SafetyToIn(point);
+      safetyB = fPtrSolidB->GetUnplacedVolume()->SafetyToIn(pointB);
     }
-    const bool onA = safetyA < safetyB;
-    if (onA) {
-      valid = fPtrSolidA->Normal(point, normal);
-      return;
-    } else {
-      valid = fPtrSolidB->Normal(point, normal);
-      return;
-    }
+    const bool onA          = safetyA < safetyB;
+    auto const *const owner = onA ? fPtrSolidA : fPtrSolidB;
+    Vector3D<Real_v> localNormal;
+    valid = owner->GetUnplacedVolume()->Normal(onA ? pointA : pointB, localNormal);
+    owner->GetTransformation()->InverseTransformDirection(localNormal, normal);
   }
 }; // End struct BooleanImplementation
 
