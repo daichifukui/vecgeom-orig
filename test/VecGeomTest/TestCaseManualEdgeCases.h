@@ -1979,6 +1979,16 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          TorusTopologyPoint(30., 5., 4.9, 0.), ExitNormalValidity::kForbidden, {},
                          "Neither incident surface supports this wide-sector inner rim."),
 
+      // Extruded
+      {"extruded_shifted_concave_side_grazing", "extruded_shifted_concave", "surface", ShapeSampleCategory::kSurface,
+       Vec_t(45.617401372823636, -33.021039578562473, 55.831683371500219),
+       Vec_t(0.0026572123170394376, -0.99221867779315287, 0.12447905310175607), false, Vec_t(0.), 0.,
+       "A nearly tangential side ray must not accept the current facet as both a zero entry and a zero exit."},
+
+      {"extruded_shifted_concave_cap_shallow_entry", "extruded_shifted_concave", "surface",
+       ShapeSampleCategory::kSurface, Vec_t(-10., 20., 80.), Vec_t(1., 0., -1.e-9), false, Vec_t(0.), 0.,
+       "Entry and exit must agree on zero-root ownership for tolerated shallow motion on a planar cap."},
+
       // Boolean
       {"boolean_intersection_boxes_zero_entry_progress", "boolean_intersection_boxes", "normals",
        ShapeSampleCategory::kOutside, Vec_t(-8.2717340528801095, -0.41914818243773888, 3.9995114753887915),

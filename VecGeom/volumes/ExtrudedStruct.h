@@ -154,6 +154,8 @@ public:
   vector_t<XtruVertex2> fVertices;                        ///< Polygon vertices
   vector_t<XtruSection> fSections;                        ///< Vector of sections
   PlanarPolygon fPolygon;                                 ///< Planar polygon
+  Precision fProjectionSafetySqr  = 0.; ///< Squared polygon separation required for projection; zero disables it.
+  Precision fProjectionZTolerance = 0.; ///< Terminal-cap exclusion for the projected classifier.
 
 public:
   /** @brief Dummy constructor */
@@ -247,6 +249,56 @@ public:
     }
     // Create the tessellated structure in all cases
     CreateTessellated(nvertices, vertices, nsections, sections);
+    // Only a single positive-scale section has one unambiguous inverse projection.
+    // Keep ill-conditioned polygons and section stacks on the tessellated path.
+    if (!fIsSxtru && !fPolygon.IsConvex() && !degenerated && nsections == 2 && sections[0].fScale > 0. &&
+        sections[1].fScale > 0.) {
+      const auto shift           = sections[1].fOrigin - sections[0].fOrigin;
+      const Precision deltaScale = sections[1].fScale - sections[0].fScale;
+      Precision maxVelocitySqr = 0., polygonSize = 0., slopeRounding = 0.;
+      bool resolved = std::isfinite(shift.z()) && std::isfinite(deltaScale) &&
+                      fTslRuntimeHelper.fNFacets == 4 * size_t(nvertices) - 4;
+      for (int i = 0; i < nvertices; ++i) {
+        const Precision vx          = (shift.x() + deltaScale * vertices[i].x) / shift.z();
+        const Precision vy          = (shift.y() + deltaScale * vertices[i].y) / shift.z();
+        const Precision velocitySqr = vx * vx + vy * vy;
+        resolved &= std::isfinite(velocitySqr);
+        maxVelocitySqr = Max(maxVelocitySqr, velocitySqr);
+        polygonSize    = Max(polygonSize, Max(Abs(vertices[i].x), Abs(vertices[i].y)));
+      }
+      // Reserve seven binary guard bits for accumulated roundoff in vertex
+      // construction, section interpolation and finite-edge projection. The
+      // factor 128 is an engineering allowance, not a tight error bound; it
+      // rejects poorly resolved edges and widens the tessellated fallback band
+      // without changing the geometric surface tolerance.
+      const Precision projectionRoundoff = 128. * kEpsilonT<Precision>;
+      for (int i = 0; i < nvertices; ++i) {
+        const int j        = (i + 1) % nvertices;
+        const Precision dx = vertices[j].x - vertices[i].x, dy = vertices[j].y - vertices[i].y;
+        const Precision lengthSqr = dx * dx + dy * dy;
+        const Precision edgeError = projectionRoundoff * polygonSize;
+        resolved &= std::isfinite(lengthSqr) && std::isfinite(1. / lengthSqr) && lengthSqr > edgeError * edgeError;
+        // Contains stores slopes with NonZero(dy); cover its horizontal crossing
+        // displacement as well as ordinary arithmetic roundoff.
+        const Precision slopeError = dy == 0. ? 0. : Abs(dx) * Abs(NonZero(dy) / dy - 1.);
+        resolved &= std::isfinite(slopeError);
+        slopeRounding = Max(slopeRounding, slopeError);
+      }
+      // Include pre-cancellation coordinates: a large polygon and opposite section
+      // offset can produce small facets while projection still loses large-coordinate bits.
+      const Precision coordinateSize =
+          Max(Precision(1.), polygonSize * Max(sections[0].fScale, sections[1].fScale) +
+                                 Max(sections[0].fOrigin.Abs().Max(), sections[1].fOrigin.Abs().Max()));
+      const Precision rounding = projectionRoundoff * coordinateSize;
+      const Precision projectedBand =
+          (kTolerance * Sqrt(1. + maxVelocitySqr) + rounding * (1. + Sqrt(maxVelocitySqr))) /
+              Min(sections[0].fScale, sections[1].fScale) +
+          slopeRounding;
+      if (resolved && std::isfinite(projectedBand * projectedBand) && projectedBand > 0.) {
+        fProjectionSafetySqr  = projectedBand * projectedBand;
+        fProjectionZTolerance = kTolerance + rounding;
+      }
+    }
     fInitialized = true;
   }
 

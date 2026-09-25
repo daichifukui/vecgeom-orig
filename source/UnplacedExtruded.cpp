@@ -538,23 +538,26 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
   auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
   vecgeom::CopyToGpu(runtime.fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
 
-  const bool use_tsl_sections                                = GetStruct().fUseTslSections;
-  const size_t nsections                                     = use_tsl_sections ? GetStruct().fSections.size() : 0;
-  const size_t ntsl_sections                                 = use_tsl_sections ? GetStruct().fTslSections.size() : 0;
-  Precision *gpu_zplanes_ptr                                 = nullptr;
-  cuda::XtruSection *gpu_sections_ptr                        = nullptr;
+  const bool use_tsl_sections         = GetStruct().fUseTslSections;
+  const bool use_projection           = GetStruct().fProjectionSafetySqr > 0.;
+  const size_t nsections              = (use_tsl_sections || use_projection) ? GetStruct().fSections.size() : 0;
+  const size_t ntsl_sections          = use_tsl_sections ? GetStruct().fTslSections.size() : 0;
+  Precision *gpu_zplanes_ptr          = nullptr;
+  cuda::XtruSection *gpu_sections_ptr = nullptr;
   cuda::TessellatedSection<Precision> **gpu_tsl_section_ptrs = nullptr;
 
-  if (use_tsl_sections) {
-    VECGEOM_VALIDATE(nsections > 1 && ntsl_sections == nsections - 1,
-                     << "Extruded tessellated section helper has inconsistent section counts");
-
+  if (nsections > 0) {
     gpu_zplanes_ptr = AllocateOnGpu<Precision>(sizeof(Precision) * nsections);
     vecgeom::CopyToGpu(GetStruct().fZPlanes, gpu_zplanes_ptr, sizeof(Precision) * nsections);
 
     gpu_sections_ptr = AllocateOnGpu<cuda::XtruSection>(sizeof(XtruSection) * nsections);
     vecgeom::CopyToGpu((char *)GetStruct().fSections.begin(), (char *)gpu_sections_ptr,
                        sizeof(XtruSection) * nsections);
+  }
+
+  if (use_tsl_sections) {
+    VECGEOM_VALIDATE(nsections > 1 && ntsl_sections == nsections - 1,
+                     << "Extruded tessellated section helper has inconsistent section counts");
 
     size_t total_section_facets = 0;
     for (size_t isect = 0; isect < ntsl_sections; ++isect)
@@ -604,6 +607,28 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
       in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr, fGlobalConvexity, gpu_zplanes_ptr, gpu_sections_ptr, nsections,
       gpu_tsl_section_ptrs, ntsl_sections, use_tsl_sections, gpu_supports_ptr);
 
+  if (use_projection) {
+    const auto &vertices   = GetStruct().fPolygon.GetVertices();
+    const int polygon_size = GetStruct().fPolygon.GetNVertices();
+    auto *polygon_x        = AllocateOnGpu<Precision>(sizeof(Precision) * polygon_size);
+    auto *polygon_y        = AllocateOnGpu<Precision>(sizeof(Precision) * polygon_size);
+    vecgeom::CopyToGpu(vertices.x(), polygon_x, sizeof(Precision) * polygon_size);
+    vecgeom::CopyToGpu(vertices.y(), polygon_y, sizeof(Precision) * polygon_size);
+    // Reuse the polygon's existing device constructor in its empty member slot.
+    // The constructor owns its copies, so temporary coordinate buffers can be freed.
+    const auto *host_bytes    = reinterpret_cast<const char *>(this);
+    auto *device_bytes        = reinterpret_cast<char *>(in_gpu_ptr.GetPtr());
+    const auto polygon_offset = reinterpret_cast<const char *>(&GetStruct().fPolygon) - host_bytes;
+    DevicePtr<cuda::PlanarPolygon> gpu_polygon(static_cast<void *>(device_bytes + polygon_offset));
+    gpu_polygon.Construct(polygon_size, polygon_x, polygon_y);
+    const auto safety_offset = reinterpret_cast<const char *>(&GetStruct().fProjectionSafetySqr) - host_bytes;
+    const auto z_offset      = reinterpret_cast<const char *>(&GetStruct().fProjectionZTolerance) - host_bytes;
+    vecgeom::CopyToGpu(host_bytes + safety_offset, device_bytes + safety_offset, sizeof(Precision));
+    vecgeom::CopyToGpu(host_bytes + z_offset, device_bytes + z_offset, sizeof(Precision));
+    FreeFromGpu(polygon_x);
+    FreeFromGpu(polygon_y);
+  }
+
   const auto *this_bytes                  = reinterpret_cast<const char *>(this);
   const auto *runtime_bytes               = reinterpret_cast<const char *>(&runtime);
   const std::size_t runtime_struct_offset = static_cast<std::size_t>(runtime_bytes - this_bytes);
@@ -633,6 +658,7 @@ template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTil
                                                            Precision *, cuda::XtruSection *, size_t,
                                                            cuda::TessellatedSection<Precision> **, size_t, bool,
                                                            unsigned char *) const;
+template void DevicePtr<cuda::PlanarPolygon>::Construct(int, Precision *, Precision *) const;
 template void DevicePtr<cuda::UnplacedExtruded>::Construct(int, Precision *, Precision *, Precision, Precision,
                                                            bool) const;
 

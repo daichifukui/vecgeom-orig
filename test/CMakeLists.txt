@@ -418,6 +418,8 @@ set(SHAPE_CONTRACT_SOLID_CASES
   extruded_simple_concave
   extruded_multilayer
   extruded_convex_multilayer
+  extruded_shifted_concave
+  extruded_concave_star
 
   # Tessellated
   tessellated_orb
@@ -464,6 +466,7 @@ if(VECGEOM_TEST_STATIC_ANALYSIS)
 endif()
 
 set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
+  extruded_shifted_concave
   box
   multiunion_single_box
   multiunion_boxes
