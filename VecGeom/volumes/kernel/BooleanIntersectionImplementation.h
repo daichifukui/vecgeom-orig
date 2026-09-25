@@ -278,34 +278,30 @@ struct BooleanImplementation<kIntersection> {
 
   /**
    * @brief Compute the safety from inside the intersection to leave it.
-   * @details A point outside either constituent is outside the intersection and
-   * therefore on the wrong side for SafetyToOut. Otherwise, leaving the closest
-   * constituent surface leaves the intersection. Negative constituent values
-   * are clamped to zero for the historical inside-side convention.
+   * @details Leaving either constituent leaves the intersection, so the smaller
+   * constituent safety bounds the exit. A wrong-side constituent already returns
+   * a non-positive safety; no separate classification is needed. Negative values
+   * are clamped to zero, including on the wrong side. Builds that disable signed
+   * constituent safeties retain explicit wrong-side classification.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStruct const &unplaced,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
-    const auto insideA = unplaced.fLeftVolume->Inside(point);
-    if (insideA == kOutside) {
-      // Outside either constituent is outside the intersection, which is the
-      // wrong side for SafetyToOut.
-      safety = Real_v(-1.0);
+#ifdef VECGEOM_NO_WRONGSIDE_CONV
+    // Some constituent kernels return unsigned distances in this configuration.
+    if (unplaced.fLeftVolume->Inside(point) == kOutside || unplaced.fRightVolume->Inside(point) == kOutside) {
+      safety = Real_v(0.);
       return;
     }
-    const auto insideB = unplaced.fRightVolume->Inside(point);
-    if (insideB == kOutside) {
-      // Outside either constituent is outside the intersection, which is the
-      // wrong side for SafetyToOut.
-      safety = Real_v(-1.0);
-      return;
-    }
-
+#endif
     // Placed-volume SafetyToOut expects constituent-local coordinates for both
     // operands; do not assume the left operand has identity placement.
-    safety = Min(unplaced.fLeftVolume->SafetyToOut(unplaced.fLeftVolume->GetTransformation()->Transform(point)),
-                 unplaced.fRightVolume->SafetyToOut(unplaced.fRightVolume->GetTransformation()->Transform(point)));
+    safety = unplaced.fLeftVolume->SafetyToOut(unplaced.fLeftVolume->GetTransformation()->Transform(point));
+    // A non-positive left safety already fixes the clamped minimum at zero.
+    if (safety > Real_v(0.))
+      safety =
+          Min(safety, unplaced.fRightVolume->SafetyToOut(unplaced.fRightVolume->GetTransformation()->Transform(point)));
     if (safety < Real_v(0.)) safety = Real_v(0.);
   }
 
