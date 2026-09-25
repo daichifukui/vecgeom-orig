@@ -447,12 +447,14 @@ struct BooleanImplementation<kSubtraction> {
     VPlacedVolume const *const fPtrSolidA = unplaced.fLeftVolume;
     VPlacedVolume const *const fPtrSolidB = unplaced.fRightVolume;
 
-    // very approximate
-    if ((fPtrSolidA->Contains(point)) && // case 1
-        (fPtrSolidB->Contains(point))) {
+    // A cheap cutter miss avoids classifying the larger left subtree before
+    // descending into it again for SafetyToIn.
+    const bool inBoth = unplaced.fRightScore < unplaced.fLeftScore
+                            ? fPtrSolidB->Contains(point) && fPtrSolidA->Contains(point)
+                            : fPtrSolidA->Contains(point) && fPtrSolidB->Contains(point);
+    if (inBoth) {
       safety = fPtrSolidB->SafetyToOut(fPtrSolidB->GetTransformation()->Transform(point));
     } else {
-      // po
       safety = fPtrSolidA->SafetyToIn(point);
     }
   }
