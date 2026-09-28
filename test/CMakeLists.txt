@@ -512,6 +512,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   hype
   hype_hollow_cylinder
   hype_inner_apex
+  hype_solid_stereo
   orb
   paraboloid
   paraboloid_apex
