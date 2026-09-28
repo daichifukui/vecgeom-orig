@@ -100,13 +100,17 @@ VPlacedVolume const *LocateGlobalPointExclVolume(VPlacedVolume const *vol, VPlac
     Vector<Daughter> const *daughters = lvol->GetDaughtersp();
 
     bool godeeper = true;
+    // Only the daughters of the start volume, or of assemblies directly below it, can be the one just left.
+    bool firstlevel = true;
     while (daughters->size() > 0 && godeeper) {
       godeeper = false;
       // returns nextvolume; and transformedpoint; modified path
       VLevelLocator const *locator = lvol->GetLevelLocator();
       if (locator != nullptr) { // if specialized/optimized technique attached to logical volume
         Vector3D<Precision> transformedpoint;
-        godeeper = locator->LevelLocateExclVol(lvol, excludedvolume, currentpoint, candvolume, transformedpoint);
+        godeeper = firstlevel
+                       ? locator->LevelLocateExclVol(lvol, excludedvolume, currentpoint, candvolume, transformedpoint)
+                       : locator->LevelLocate(lvol, currentpoint, candvolume, transformedpoint);
         if (godeeper) {
           lvol         = candvolume->GetLogicalVolume();
           daughters    = lvol->GetDaughtersp();
@@ -116,7 +120,7 @@ VPlacedVolume const *LocateGlobalPointExclVolume(VPlacedVolume const *vol, VPlac
       } else { // otherwise do a default implementation
         for (size_t i = 0; i < daughters->size(); ++i) {
           VPlacedVolume const *nextvolume = (*daughters)[i];
-          if (nextvolume != excludedvolume) {
+          if (!firstlevel || nextvolume != excludedvolume) {
             Vector3D<Precision> transformedpoint;
             if (nextvolume->Contains(currentpoint, transformedpoint)) {
               path.Push(nextvolume);
@@ -129,6 +133,7 @@ VPlacedVolume const *LocateGlobalPointExclVolume(VPlacedVolume const *vol, VPlac
           } // end if excludedvolume
         }
       }
+      firstlevel = firstlevel && godeeper && candvolume->GetUnplacedVolume()->IsAssembly();
     }
   }
   return candvolume;
