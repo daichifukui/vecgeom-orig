@@ -116,7 +116,6 @@ public:
     for (size_t index = 0; index < ncandidates; ++index) {
       auto &hitbox                   = hitlist[index];
       VPlacedVolume const *candidate = LookupDaughter(lvol, hitbox.first);
-      if (in_state && in_state->GetLastExited() == candidate) continue;
 
       // only consider those hitboxes which are within potential reach of this step
       if (!(step < hitbox.second)) {
@@ -138,7 +137,8 @@ public:
 #ifdef VERBOSE
         std::cerr << "distance to " << candidate->GetLabel() << " is " << ddistance << "\n";
 #endif
-        const auto valid = ddistance < step;
+        // The daughter just exited is refused only where the ray leaves it; a non-convex one can be re-entered.
+        const auto valid = ddistance < step && !(ddistance <= 0. && in_state && in_state->GetLastExited() == candidate);
         hitcandidate     = valid ? candidate : hitcandidate;
         step             = valid ? ddistance : step;
       } else {
