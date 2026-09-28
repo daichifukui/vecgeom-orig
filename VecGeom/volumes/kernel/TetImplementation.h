@@ -246,15 +246,11 @@ struct TetImplementation {
       surfaces |= unsigned(Abs(dist[i]) <= kHalfTolerance) << i;
     }
     // A single incident face already supplies a cached unit normal.
-    switch (surfaces) {
-    case 1:
-      return tet.fPlane[0].n;
-    case 2:
-      return tet.fPlane[1].n;
-    case 4:
-      return tet.fPlane[2].n;
-    case 8:
-      return tet.fPlane[3].n;
+    if (surfaces != 0 && (surfaces & (surfaces - 1)) == 0) {
+      // Faces 2/3 set the high index bit; faces 1/3 set the low bit.
+      // Decode the one-hot mask without branching on the selected face.
+      const unsigned face = 2 * unsigned((surfaces & 12) != 0) + unsigned((surfaces & 10) != 0);
+      return tet.fPlane[face].n;
     }
     if (surfaces & 1) normal += tet.fPlane[0].n;
     if (surfaces & 2) normal += tet.fPlane[1].n;
