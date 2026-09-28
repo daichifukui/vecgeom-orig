@@ -323,10 +323,15 @@ struct EllipsoidImplementation {
     Real_v safeR = ellipsoid.fR - Sqrt(x * x + y * y + z * z);
     Real_v safeZ = ellipsoid.fScZDimCut - Abs(z - ellipsoid.fScZMidCut);
     safety       = Min(safeZ, safeR);
-    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
-    // Adjust safety in z direction
-    Real_v distZ = Min(ellipsoid.fZTopCut - point.z(), point.z() - ellipsoid.fZBottomCut);
-    if (safety > Real_v(0.)) safety = Min(safeR, distZ);
+    if (Abs(safety) <= kHalfTolerance) {
+      safety = Real_v(0.);
+      return;
+    }
+    // Only positive safety needs the unscaled cap correction.
+    if (safety > Real_v(0.)) {
+      Real_v distZ = Min(ellipsoid.fZTopCut - point.z(), point.z() - ellipsoid.fZBottomCut);
+      safety       = Min(safeR, distZ);
+    }
   }
 
   /// @brief Computes the outward normal on an ellipsoid boundary point.
