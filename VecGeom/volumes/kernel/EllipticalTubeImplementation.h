@@ -345,19 +345,21 @@ struct EllipticalTubeImplementation {
     Vector3D<Real_v> normal(0.);
     valid = true;
 
-    Real_v x     = point.x() * ellipticaltube.fSx;
-    Real_v y     = point.y() * ellipticaltube.fSy;
-    Real_v distR = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
-    if (Abs(distR) <= kHalfTolerance) {
+    Real_v x          = point.x() * ellipticaltube.fSx;
+    Real_v y          = point.y() * ellipticaltube.fSy;
+    Real_v distR      = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
+    const bool onSide = Abs(distR) <= kHalfTolerance;
+    if (onSide) {
       normal = Vector3D<Real_v>(point.x() * ellipticaltube.fDDy, point.y() * ellipticaltube.fDDx, 0.).Unit();
     }
 
     Real_v distZ = Abs(point.z()) - ellipticaltube.fDz;
-    if (Abs(distZ) <= kHalfTolerance) normal[2] = Sign(point[2]);
-    if (normal.Mag2() > Real_v(1.)) normal = normal.Unit();
-
-    bool done = normal.Mag2() > Real_v(0.);
-    if (done) return normal;
+    if (Abs(distZ) <= kHalfTolerance) {
+      normal[2] = Sign(point[2]);
+      // Only the side/cap edge combines two unit normals.
+      return onSide ? normal.Unit() : normal;
+    }
+    if (onSide) return normal;
 
     // Point is not on the surface - normally, this should never be
     // Return normal to the nearest surface
