@@ -534,6 +534,7 @@ set(SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES
   tessellated_orb
   tessellated_indented_tetrahedron
   tet
+  tet_sliver_like
   torus2_simple
   torus2_general
   torus2_wide_sector

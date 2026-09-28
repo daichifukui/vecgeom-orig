@@ -107,9 +107,10 @@ struct TetImplementation {
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const & /*stepMax*/, Real_v &distance)
   {
-    distance                        = -kInfLength;
-    Real_v distanceOut              = kInfLength;
-    const Real_v distanceTolerance  = kToleranceDist<Real_v>;
+    distance           = -kInfLength;
+    Real_v distanceOut = kInfLength;
+    // Match Inside's surface band so strictly inside crossings stay negative.
+    const Real_v distanceTolerance  = Real_v(kHalfTolerance);
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
     for (int i = 0; i < 4; ++i) {
       const Real_v proj = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
@@ -159,7 +160,8 @@ struct TetImplementation {
     Real_v safety = -kInfLength;
     int exitFace  = -1;
 
-    const Real_v distanceTolerance  = kToleranceDist<Real_v>;
+    // A full tolerance would snap some strictly inside exits to zero.
+    const Real_v distanceTolerance  = Real_v(kHalfTolerance);
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
     Real_v projections[4], safeties[4];
     int faces[4], count = 0;

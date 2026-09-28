@@ -2366,7 +2366,11 @@ bool EvaluateOutsideDistanceToInSample(
     replay->travel_distance = total_dist;
   }
 
-  if (!(dist_in > 0.)) {
+  // A shallow ray can reach the surface band during the bounding-box approach,
+  // even after backing off along the ray. Only such surface starts may return zero.
+  const bool valid_entry = dist_in > 0. || (dist_in == 0. && dist_bb > 0. &&
+                                            volume->Inside(approach_point) == vecgeom::EnumInside::kSurface);
+  if (!valid_entry) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kDistanceToInPositive},
                    "DistanceToIn for Outside -> Inside ray should be > 0.", dist_in);
@@ -2385,7 +2389,7 @@ bool EvaluateOutsideDistanceToInSample(
                    safe_distance);
   }
 
-  if (dist_in > 0. && dist_in < kInfLength) {
+  if (valid_entry && dist_in < kInfLength) {
     if (total_dist > target_distance + solid_tolerance) {
       passed = false;
       record_failure({context.sample_index, context.sample_group, kDistanceToInWithinTarget},
@@ -2763,7 +2767,10 @@ bool EvaluateOutsideHitConsistencySample(
     replay->travel_distance         = dist_bb + dist_in;
   }
 
-  if (!(dist_in > 0.) || !(dist_in < kInfLength)) {
+  // The bounding-box approach may already reach the surface tolerance band.
+  const bool valid_entry = dist_in > 0. || (dist_in == 0. && dist_bb > 0. &&
+                                            volume->Inside(approach_point) == vecgeom::EnumInside::kSurface);
+  if (!valid_entry || !(dist_in < kInfLength)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kHitOutsideEntryFinite},
                    "DistanceToIn for Outside consistency ray should be finite and > 0.", dist_in);
