@@ -183,6 +183,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
 }
 
 /// @brief Computes signed Trd safety from either inside or outside.
+/// @details The minimum signed distance to the supporting planes is exact for
+/// an inside point. Its negative is a conservative entry bound outside,
+/// including beyond the extrapolated apex where a local half-width is negative.
 /// @tparam Real_v Scalar floating-point type.
 /// @tparam trdTypeT Trd specialization tag controlling whether Y varies with Z.
 /// @tparam inside True for SafetyToOut sign convention, false for SafetyToIn.
@@ -200,15 +203,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Safety(TrdStruct<Precision> co
 
   Real_v distx = trd.fHalfX1plusX2 - trd.fFx * pos.z();
   Real_v safx  = (distx - Abs(pos.x())) * trd.fCalfX;
-  if (distx >= 0 && safx < dist) dist = safx;
+  dist         = Min(dist, safx);
 
   if (checkVaryingY<trdTypeT>(trd)) {
     Real_v disty = trd.fHalfY1plusY2 - trd.fFy * pos.z();
     Real_v safy  = (disty - Abs(pos.y())) * trd.fCalfY;
-    if (disty >= 0 && safy < dist) dist = safy;
+    dist         = Min(dist, safy);
   } else {
     Real_v safy = trd.fDY1 - Abs(pos.y());
-    if (safy < dist) dist = safy;
+    dist        = Min(dist, safy);
   }
   if (!inside) dist = -dist;
 }
