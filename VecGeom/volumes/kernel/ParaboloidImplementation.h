@@ -179,8 +179,11 @@ struct ParaboloidImplementation {
     // Move point closer, if required
     Precision Rsph = 1.5 * Max(paraboloid.fDx, paraboloid.fDz);
     Real_v Rfar2(1024. * Rsph * Rsph); // 1024 = 32 * 32
-    if ((p.Mag2() > Rfar2) && (direction.Dot(p) < Real_v(0.))) offset = p.Mag() - Real_v(2.) * Rsph;
-    p += offset * direction;
+    if ((p.Mag2() > Rfar2) && (direction.Dot(p) < Real_v(0.))) {
+      offset = p.Mag() - Real_v(2.) * Rsph;
+      // Ordinary points need no zero-offset translation.
+      p += offset * direction;
+    }
 
     Real_v absZ = Abs(p.z());
     Real_v rho2 = p.Perp2(); // p.x()*p.x()+p.y()*p.y();
