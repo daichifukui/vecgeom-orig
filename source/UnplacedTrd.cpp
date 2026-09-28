@@ -298,8 +298,7 @@ VECCORE_ATT_HOST_DEVICE
 bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
 
-  int noSurfaces = 0;
-  Vector3D<Precision> sumnorm(0., 0., 0.), vecnorm(0., 0., 0.);
+  Vector3D<Precision> vecnorm(0., 0., 0.);
   Precision distz;
 
   distz = Abs(Abs(point[2]) - fTrd.fDZ);
@@ -321,30 +320,18 @@ bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &
   safmin           = Min(safmin, Abs(distz));
   bool valid       = safmin <= kHalfTolerance;
 
-  if (Abs(distmx) - safmin <= kHalfTolerance) {
-    noSurfaces++;
-    sumnorm += Vector3D<Precision>(-nx, 0.0, zx);
-  }
-  if (Abs(distpx) - safmin <= kHalfTolerance) {
-    noSurfaces++;
-    sumnorm += Vector3D<Precision>(nx, 0.0, zx);
-  }
-  if (Abs(distpy) - safmin <= kHalfTolerance) {
-    noSurfaces++;
-    sumnorm += Vector3D<Precision>(0.0, ny, zy);
-  }
-  if (Abs(distmy) - safmin <= kHalfTolerance) {
-    noSurfaces++;
-    sumnorm += Vector3D<Precision>(0.0, -ny, zy);
-  }
+  const int onXMinus   = Abs(distmx) - safmin <= kHalfTolerance;
+  const int onXPlus    = Abs(distpx) - safmin <= kHalfTolerance;
+  const int onYPlus    = Abs(distpy) - safmin <= kHalfTolerance;
+  const int onYMinus   = Abs(distmy) - safmin <= kHalfTolerance;
+  const int onZ        = Abs(distz) - safmin <= kHalfTolerance;
+  const int noSurfaces = onXMinus + onXPlus + onYPlus + onYMinus + onZ;
 
-  if (Abs(distz) - safmin <= kHalfTolerance) {
-    noSurfaces++;
-    if (point[2] >= 0.)
-      sumnorm += Vector3D<Precision>(0., 0., 1.);
-    else
-      sumnorm += Vector3D<Precision>(0., 0., -1.);
-  }
+  // Opposite lateral faces differ only in their transverse component.
+  // Combine the incident normals without branching separately for each face.
+  Vector3D<Precision> sumnorm(nx * (onXPlus - onXMinus), ny * (onYPlus - onYMinus),
+                              zx * (onXMinus + onXPlus) + zy * (onYPlus + onYMinus) +
+                                  onZ * (2 * int(point[2] >= 0.) - 1));
   if (noSurfaces == 0) {
 #ifdef UDEBUG
     UUtils::Exception("UnplacedTrapezoid::SurfaceNormal(point)", "GeomSolids1002", Warning, 1,
