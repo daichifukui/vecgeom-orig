@@ -355,14 +355,20 @@ struct EllipsoidImplementation {
 
     // The scaled gradient differs by the positive factor fR squared, removed by Unit().
     // Check lateral surface
-    Real_v distR = ellipsoid.fQ1 * mag2 - ellipsoid.fQ2;
-    if (Abs(distR) <= kHalfTolerance) {
+    Real_v distR      = ellipsoid.fQ1 * mag2 - ellipsoid.fQ2;
+    const bool onSide = Abs(distR) <= kHalfTolerance;
+    if (onSide) {
       normal = Vector3D<Real_v>(x * ellipsoid.fSx, y * ellipsoid.fSy, z * ellipsoid.fSz).Unit();
     }
 
     // Check z cuts
     Real_v distZ = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
-    if (Abs(distZ) <= kHalfTolerance) normal[2] += Sign(z - ellipsoid.fScZMidCut);
+    if (Abs(distZ) <= kHalfTolerance) {
+      normal[2] += Sign(z - ellipsoid.fScZMidCut);
+    } else if (onSide) {
+      // The side gradient is already normalized; only a cut edge may need averaging.
+      return normal;
+    }
 
     // Average normal, if required
     Real_v normalMag2 = normal.Mag2();
