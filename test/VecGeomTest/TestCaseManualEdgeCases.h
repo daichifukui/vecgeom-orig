@@ -1568,6 +1568,12 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
                          Vec_t(0.), Vec_t(5., 0., 1.), ExitNormalValidity::kRequired,
                          {Vec_t(1., 0., 0.), Vec_t(0., 0., 1.)}, "Exit on the upper lateral/cap rim."),
       // Hype
+      {"hype_solid_lower_cap_centre_normal", "hype_solid_stereo", "normals", ShapeSampleCategory::kSurface,
+       Vec_t(0., 0., -50.), Vec_t(0., 0., -1.), false, Vec_t(), 0.,
+       "The axis is not an inner surface of a solid hyperboloid."},
+      {"hype_solid_upper_cap_centre_normal", "hype_solid_stereo", "normals", ShapeSampleCategory::kSurface,
+       Vec_t(0., 0., 50.), Vec_t(0., 0., 1.), false, Vec_t(), 0.,
+       "The axis is not an inner surface of a solid hyperboloid."},
       // Hype DistanceToOut exit-normal contract. The general shell has four
       // surface classes and four cap/rim edges. The inner-apex vertex has no
       // traversing exit ray: a radial direction continues into material.

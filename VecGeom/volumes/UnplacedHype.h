@@ -290,29 +290,29 @@ public:
   bool Normal(Vector3D<Precision> const &p, Vector3D<Precision> &normal) const override
   {
 
-    bool valid = true;
-
     Precision absZ(Abs(p.z()));
     Precision distZ(absZ - GetDz());
     Precision dist2Z(distZ * distZ);
 
     Precision xR2 = p.Perp2();
     Precision dist2Outer(Abs(xR2 - GetHypeRadius2<false>(absZ)));
-    Precision dist2Inner(Abs(xR2 - GetHypeRadius2<true>(absZ)));
+    bool hasInner        = fHype.InnerSurfaceExists();
+    Precision dist2Inner = hasInner ? Abs(xR2 - GetHypeRadius2<true>(absZ)) : InfinityLength<Precision>();
 
-    // EndCap
+    // Preserve inner/outer/cap priority without computing normals that would
+    // be overwritten. A solid hyperboloid has no inner surface at its axis.
+    bool inner =
+        hasInner && (PointOnHyperbolicSurface<true>(p) || ((dist2Inner < dist2Outer) && (dist2Inner < dist2Z)));
+    if (inner || PointOnHyperbolicSurface<false>(p) || ((dist2Outer < dist2Inner) && (dist2Outer < dist2Z))) {
+      normal = inner ? Vector3D<Precision>(-p.x(), -p.y(), p.z() * GetTIn2())
+                     : Vector3D<Precision>(p.x(), p.y(), -p.z() * GetTOut2());
+      normal = normal.Unit();
+      return true;
+    }
     if (PointOnZSurface(p) || ((dist2Z < dist2Inner) && (dist2Z < dist2Outer)))
       normal = Vector3D<Precision>(0.0, 0.0, p.z() < 0 ? -1.0 : 1.0);
 
-    // OuterHyperbolic Surface
-    if (PointOnHyperbolicSurface<false>(p) || ((dist2Outer < dist2Inner) && (dist2Outer < dist2Z)))
-      normal = Vector3D<Precision>(p.x(), p.y(), -p.z() * GetTOut2()).Unit();
-
-    // InnerHyperbolic Surface
-    if (PointOnHyperbolicSurface<true>(p) || ((dist2Inner < dist2Outer) && (dist2Inner < dist2Z)))
-      normal = Vector3D<Precision>(-p.x(), -p.y(), p.z() * GetTIn2()).Unit();
-
-    return valid;
+    return true;
   }
 
   Vector3D<Precision> SamplePointOnSurface() const override;
