@@ -532,8 +532,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
   runtime.fBVH->CopyToGpu(gpu_bvh_ptr);
 
   size_t nfacets      = runtime.fNFacets;
-  auto gpu_facets_ptr = AllocateOnGpu<cuda::TriangularTile<double>>(sizeof(TriangularTile<double>) * nfacets);
-  vecgeom::CopyToGpu((char *)runtime.fFacets, (char *)gpu_facets_ptr, sizeof(TriangularTile<double>) * nfacets);
+  auto gpu_facets_ptr = AllocateOnGpu<cuda::TriangularTile<Precision>>(sizeof(TriangularTile<Precision>) * nfacets);
+  vecgeom::CopyToGpu((char *)runtime.fFacets, (char *)gpu_facets_ptr, sizeof(TriangularTile<Precision>) * nfacets);
 
   auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
   vecgeom::CopyToGpu(runtime.fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
@@ -652,10 +652,10 @@ namespace cxx {
 
 template size_t DevicePtr<cuda::UnplacedExtruded>::SizeOf();
 template void DevicePtr<cuda::UnplacedExtruded>::Construct() const;
-template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *,
+template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<Precision> *, IndexedBVH<float> *,
                                                            bool) const;
-template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *, bool,
-                                                           Precision *, cuda::XtruSection *, size_t,
+template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<Precision> *, IndexedBVH<float> *,
+                                                           bool, Precision *, cuda::XtruSection *, size_t,
                                                            cuda::TessellatedSection<Precision> **, size_t, bool,
                                                            unsigned char *) const;
 template void DevicePtr<cuda::PlanarPolygon>::Construct(int, Precision *, Precision *) const;

@@ -67,8 +67,8 @@ bool TestHype()
         VECGEOM_ASSERT(zeroStereo.Inside(sample) == vecgeom::EInside::kSurface);
       }
       if (outerStereo == 0.) {
-        VECGEOM_ASSERT(ApproxEqual(zeroStereo.SafetyToIn(Vec_t(25., 0., 1.)), 5.));
-        VECGEOM_ASSERT(ApproxEqual(zeroStereo.SafetyToIn(Vec_t(0., -25., 35.)), 5.));
+        VECGEOM_ASSERT(ApproxEqual<Precision>(zeroStereo.SafetyToIn(Vec_t(25., 0., 1.)), 5.));
+        VECGEOM_ASSERT(ApproxEqual<Precision>(zeroStereo.SafetyToIn(Vec_t(0., -25., 35.)), 5.));
       }
     }
   }
@@ -106,7 +106,7 @@ bool TestHype()
     Hype_t apex("inner-apex", 0., 20. * scale, kPi / 6., kPi / 3., 50. * scale);
     VECGEOM_ASSERT(std::isfinite(apex.SurfaceArea()));
     auto data = apex.GetUnplacedVolume()->GetStruct();
-    VECGEOM_ASSERT(ApproxEqual(data.Area(false), 2. * kPi * data.fDz2 * data.fTIn / std::cos(data.fStIn)));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(data.Area(false), 2. * kPi * data.fDz2 * data.fTIn / std::cos(data.fStIn)));
     VECGEOM_ASSERT(apex.Inside(pzero) == vecgeom::EInside::kSurface);
     for (Precision sign : {-1., 1.}) {
       for (Vec_t direction : {Vec_t(0., 0., sign), Vec_t(.25, 0., sign).Unit(), Vec_t(0., -.25, sign).Unit()}) {
@@ -123,11 +123,12 @@ bool TestHype()
       }
       Vec_t intoMaterial = Vec_t(.9, 0., sign).Unit();
       VECGEOM_ASSERT(apex.Inside(5. * scale * intoMaterial) == vecgeom::EInside::kInside);
-      VECGEOM_ASSERT(ApproxEqual(apex.DistanceToOut(pzero, intoMaterial), 50. * scale / std::abs(intoMaterial.z())));
+      VECGEOM_ASSERT(
+          ApproxEqual<Precision>(apex.DistanceToOut(pzero, intoMaterial), 50. * scale / std::abs(intoMaterial.z())));
       VECGEOM_ASSERT(apex.DistanceToIn(pzero, intoMaterial) == 0.);
     }
-    VECGEOM_ASSERT(ApproxEqual(apex.DistanceToOut(pzero, vx), 20. * scale));
-    VECGEOM_ASSERT(ApproxEqual(apex.DistanceToOut(pzero, vmy), 20. * scale));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(apex.DistanceToOut(pzero, vx), 20. * scale));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(apex.DistanceToOut(pzero, vmy), 20. * scale));
     Vec_t aboveHole(0., 15. * scale, 50.2 * scale);
     Vec_t towardInnerWall(0., std::cos(kPi / 6.), -std::sin(kPi / 6.));
     VECGEOM_ASSERT(ApproxEqual(apex.SafetyToIn(aboveHole), apex.DistanceToIn(aboveHole, towardInnerWall)));
@@ -150,7 +151,7 @@ bool TestHype()
   Vec_t aboveHole(0., 15., 50.2), towardInnerWall(0., std::cos(kPi / 6.), -std::sin(kPi / 6.));
   VECGEOM_ASSERT(b1.SafetyToIn(aboveHole) <= b1.DistanceToIn(aboveHole, towardInnerWall));
   Hype_t cylinder("inner-cylinder", 5., 20., 0., 0., 50.);
-  VECGEOM_ASSERT(ApproxEqual(cylinder.SafetyToIn(Vec_t(0., 2., 50.2)), std::sqrt(3. * 3. + .2 * .2)));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(cylinder.SafetyToIn(Vec_t(0., 2., 50.2)), std::sqrt(3. * 3. + .2 * .2)));
 
   // Check name
   std::cout << "Name : " << b1.GetName() << std::endl;

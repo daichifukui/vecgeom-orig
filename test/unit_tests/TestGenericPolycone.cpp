@@ -37,7 +37,7 @@ bool TestGenericPolycone()
       for (Precision span : {vecgeom::kTwoPi, Precision(2.), Precision(3.5)}) {
         const Precision start = 0.2;
         GenericPolycone_t seam("SmoothSeam", start, span, 10, seamR, seamZ);
-        for (Precision phi : {start, start + 0.5 * span, start + span}) {
+        for (Precision phi : {start, start + Precision(0.5) * span, start + span}) {
           const Vec_t radial(std::cos(phi), std::sin(phi), 0.);
           Vec_t expected = (-radial + Vec_t(0., 0., 1.)).Unit();
           if (span < vecgeom::kTwoPi) {
@@ -46,7 +46,7 @@ bool TestGenericPolycone()
           }
           // Also approach the artificial seam from both sections while staying
           // on the smooth cone. Its split must not double-weight a phi edge.
-          for (Precision offset : {-0.25 * kTolerance, Precision(0.), 0.25 * kTolerance}) {
+          for (Precision offset : {-0.25 * kTolerance, 0., 0.25 * kTolerance}) {
             Vec_t normal;
             VECGEOM_ASSERT(
                 seam.GetUnplacedVolume()->Normal((2. + offset) * radial + Vec_t(0., 0., 2. + offset), normal));

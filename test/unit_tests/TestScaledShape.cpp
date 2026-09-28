@@ -74,7 +74,7 @@ int TestScaledShape()
       ApproxEqual<Precision>(scaledOrb.DistanceToOut(Vec_t(0.), direction, kInfLength, &flagOnly), expectedDistance));
   VECGEOM_ASSERT(flagOnly.fLeftBehind);
   // Surface starts use the constituent's accepted-exit convention.
-  for (Precision offset : {-0.1 * vecgeom::kTolerance, Precision(0.), 0.1 * vecgeom::kTolerance}) {
+  for (Precision offset : {-0.1 * vecgeom::kTolerance, 0., 0.1 * vecgeom::kTolerance}) {
     hitNormal                = Vec_t(7., 8., 9.);
     const Vec_t start        = hitPoint + offset * direction;
     const Precision distance = scaledOrb.DistanceToOut(start, direction, kInfLength, &hit);

@@ -294,7 +294,8 @@ void TestSharedFeatureParity()
           // A nearby real vacuum interval must not be skipped as a corner touch.
           const Vec_t point = offset + transform(Vec_t(.5 * scale + 10. * kTolerance, -.5 * scale, .2 * scale));
           const Vec_t ray   = transform(Vec_t(-1., 1., 0.).Normalized());
-          VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray), .5 * scale * std::sqrt(Precision(2.))));
+          VECGEOM_ASSERT(
+              ApproxEqual<Precision>(solid.DistanceToOut(point, ray), .5 * scale * std::sqrt(Precision(2.))));
         }
       }
     }

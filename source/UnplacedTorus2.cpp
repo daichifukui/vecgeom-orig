@@ -95,7 +95,7 @@ bool UnplacedTorus2::CalculateClippedExtent(Axis axis, VoxelLimits const &limits
 
   // Use the same conservative tube model as Extent(), rebuilt from current
   // parameters, and reuse Tube's annular phi-sector clipped extent.
-  const Precision rinner = Max(0., rtor() - rmax() - kTolerance);
+  const Precision rinner = Max(Precision(0), rtor() - rmax() - kTolerance);
   GenericUnplacedTube bounding_tube(rinner, router, rmax(), sphi(), dphi());
   return bounding_tube.CalculateClippedExtent(axis, limits, transform, min, max);
 }

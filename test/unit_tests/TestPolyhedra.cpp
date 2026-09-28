@@ -32,7 +32,7 @@ void TestInnerEdgeExit()
   // Both directions around each inner edge, including its endcap vertices.
   // The expected exit is obtained from the analytical outer half-spaces.
   for (int sides : {3, 8, 32}) {
-    for (Precision phi : {1.2, 4.2, kTwoPi}) {
+    for (Precision phi : {Precision(1.2), Precision(4.2), kTwoPi}) {
       const Precision half = phi / (2 * sides);
       // At an axial tip more than two inner planes meet. A sideward ray
       // enters material, whereas an axial ray goes straight into the hole.
@@ -44,7 +44,7 @@ void TestInnerEdgeExit()
       for (int face = 0; face < sides; ++face) {
         Precision a          = .2 + (2 * face + 1) * half;
         Precision projection = Vec(std::cos(a), std::sin(a), -2. / 7.).Dot(tipDirection);
-        if (projection > 0.) tipExit = Min(tipExit, 4. / projection);
+        if (projection > 0.) tipExit = Min(tipExit, Precision(4.) / projection);
       }
       assert(std::abs(tip.DistanceToOut(Vec(0.), tipDirection) - tipExit) < 1.e-10);
       assert(std::abs(tip.DistanceToOut(Vec(0.), Vec(0., 0., 1.))) < kTolerance);
@@ -771,7 +771,7 @@ void TestSafetyOutsidePhiWedge()
   const Precision inner[] = {9., 9.};
   SimplePolyhedron hollow("safety-cutout-hole", 0., 1.5 * kPi, 3, 2, caps, inner, outer);
   for (Precision height : {Precision(-20.000001), Precision(0.), Precision(20.000001)}) {
-    const Precision axialGap = Max(Precision(0.), Abs(height) - 20.);
+    const Precision axialGap = Max(Precision(0.), Abs(height) - Precision(20.));
     for (Precision epsilon : {Precision(1.e-3), Precision(1.e-6)}) {
       const Precision normalGap = 9. - (9.1 - epsilon) / Sqrt(Precision(2.));
       const Precision expected  = Sqrt(normalGap * normalGap + axialGap * axialGap);

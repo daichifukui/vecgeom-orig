@@ -50,7 +50,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(size_t ntriangles, TriangularTile<double> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity)
+  UnplacedExtruded(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity)
       : fXtru()
   {
     // CUDA copies use the compact tessellated runtime helper; host section data is not needed on device.
@@ -61,7 +61,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(size_t ntriangles, TriangularTile<double> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity,
+  UnplacedExtruded(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity,
                    Precision *zplanes, XtruSection *sections, size_t nsections,
                    TessellatedSection<Precision> **tslSections, size_t ntslSections, bool useTslSections,
                    unsigned char *facetSupports)

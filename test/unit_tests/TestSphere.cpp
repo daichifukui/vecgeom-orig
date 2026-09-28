@@ -33,7 +33,8 @@ void TestWidePhiAxisExit()
   // Include narrow/full controls, both poles, and radial/phi edge starts.
   for (Precision scale : {.01, 1., 1000.}) {
     for (Precision start : {-.7, .2, 2.3}) {
-      for (Precision width : {1.2, kPi, kPi + .2, 4.2, kTwoPi - 1.e-4, kTwoPi}) {
+      for (Precision width :
+           {Precision(1.2), kPi, kPi + Precision(.2), Precision(4.2), kTwoPi - Precision(1.e-4), kTwoPi}) {
         SimpleSphere sphere("axis-family", 2 * scale, 5 * scale, start, width, 0., kPi);
         for (Precision z : {-3., -2., 2., 3.}) {
           Vec p(0., 0., z * scale);

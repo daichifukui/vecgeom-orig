@@ -64,7 +64,7 @@ public:
   UnitLength GetUnitLength() const final { return UnitLength::cm; }
   std::string GetBasename() const final { return "Box"; }
 
-  static constexpr double tolerance{1e-14};
+  static constexpr Precision tolerance{1e-14};
 };
 
 TEST_F(Box, InitFromRelocation)
@@ -283,7 +283,7 @@ TEST_F(BoxFindNextBoundary, edge_cases)
     EXPECT_EQ("hit", CompareResult(nfr, v.next - dx)) << nfr;
 
     // Epsilon away from boundary
-    for (auto tol : {kTolerance, 10 * kTolerance, kPushTolerance, kSqrtTolerance,
+    for (auto tol : {double(kTolerance), double(10 * kTolerance), double(kPushTolerance), double(kSqrtTolerance),
                      static_cast<double>(kToleranceDist<float>), kToleranceDist<double>}) {
       for (auto frac : {0.9, 1.0, 1.1}) {
         dx = tol * frac;

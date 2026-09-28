@@ -166,7 +166,7 @@ bool TestGenTrap()
       Precision y[8] = {-1., 1., 1., -1., -radius, radius, radius, -radius};
       SimpleGenTrap variedTrap("varied_flared_trap", x, y, dz);
       const Precision slope = (radius - 1.) / (2. * dz);
-      for (Precision z : {-0.75 * dz, Precision(0.), 0.75 * dz}) {
+      for (Precision z : {-0.75 * dz, 0., 0.75 * dz}) {
         const Precision halfWidth = 1. + slope * (z + dz);
         for (Precision tilt : {-2., -0.5, 0., 0.5, 2.}) {
           const Vec_t ray         = Vec_t(1., 0., tilt / slope).Unit();
