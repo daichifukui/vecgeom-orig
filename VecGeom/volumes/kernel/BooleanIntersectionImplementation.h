@@ -65,20 +65,9 @@ struct BooleanImplementation<kIntersection> {
     }
 
     const auto positionB = BooleanHelper::InsideOperand(fPtrSolidB, unplaced.fRightScore, point);
-    if (positionA == EInside::kInside && positionB == EInside::kInside) {
-      inside = EInside::kInside;
-      return;
-    } else {
-      if ((positionA == EInside::kInside && positionB == EInside::kSurface) ||
-          (positionB == EInside::kInside && positionA == EInside::kSurface) ||
-          (positionA == EInside::kSurface && positionB == EInside::kSurface)) {
-        inside = EInside::kSurface;
-        return;
-      } else {
-        inside = EInside::kOutside;
-        return;
-      }
-    }
+    // The enum order is inside < surface < outside: the larger state
+    // gives the intersection classification without enumerating each pair.
+    inside = Max(positionA, positionB);
   }
 
   /**
