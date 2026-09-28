@@ -36,13 +36,14 @@ public:
     auto *daughters = lvol->GetDaughtersp();
     auto ndaughters = daughters->size();
     for (decltype(ndaughters) d = 0; d < ndaughters; ++d) {
-      auto daughter = daughters->operator[](d);
-      if (in_state && in_state->GetLastExited() == daughter) continue;
+      auto daughter       = daughters->operator[](d);
       Precision ddistance = daughter->DistanceToIn(localpoint, localdir, step);
-      ddistance           = Max(ddistance, Precision(0.));
-      const bool valid    = ddistance < step;
-      hitcandidate        = valid ? daughter : hitcandidate;
-      step                = valid ? ddistance : step;
+      // The daughter just exited is refused only where the ray leaves it; a non-convex one can be re-entered.
+      if (ddistance <= 0. && in_state && in_state->GetLastExited() == daughter) continue;
+      ddistance        = Max(ddistance, Precision(0.));
+      const bool valid = ddistance < step;
+      hitcandidate     = valid ? daughter : hitcandidate;
+      step             = valid ? ddistance : step;
     }
     return false;
   }

@@ -217,11 +217,11 @@ public:
       // only consider those hitboxes which are within potential reach of this step
       if (!(step < hitbox.second)) {
         VPlacedVolume const *candidate = LookupDaughter(lvol, hitbox.first);
-        if (in_state && in_state->GetLastExited() == candidate) return false;
-        Precision ddistance = candidate->DistanceToIn(localpoint, localdir, step);
-        const auto valid    = ddistance < step;
-        hitcandidate        = valid ? candidate : hitcandidate;
-        step                = valid ? ddistance : step;
+        Precision ddistance            = candidate->DistanceToIn(localpoint, localdir, step);
+        // The daughter just exited is refused only where the ray leaves it; a non-convex one can be re-entered.
+        const auto valid = ddistance < step && !(ddistance <= 0. && in_state && in_state->GetLastExited() == candidate);
+        hitcandidate     = valid ? candidate : hitcandidate;
+        step             = valid ? ddistance : step;
         return false; // not yet done; need to continue in looper
       }
       return true; // mark done in this case

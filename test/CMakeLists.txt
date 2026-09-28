@@ -251,6 +251,7 @@ set(TEST_EXECUTABLES_CORE
   core/TestTriangularFacet.cpp
   core/TestNavigationState.cpp
   core/TestRelocationExclusion.cpp
+  core/TestLastExitedReentry.cpp
   )
 
 if (VECGEOM_USE_SURF)
