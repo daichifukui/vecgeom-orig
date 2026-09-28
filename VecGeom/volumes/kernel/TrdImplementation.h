@@ -354,8 +354,14 @@ struct TrdImplementation {
 
     distance = InfinityLength<Real_v>();
 
+    const Real_v absZ   = Abs(point.z());
+    const bool towardsZ = point.z() * direction.z() < Real_v(0.);
+    // Beyond the full tolerance band, a ray moving away cannot reach the
+    // finite z slab, including the small backward roots accepted at faces.
+    if ((absZ > trd.fDZ + kTolerance) & !towardsZ) return;
+
     // hit Z faces?
-    bool inz     = Abs(point.z()) < Real_v(MakeMinusTolerant<true>(trd.fDZ));
+    bool inz     = absZ < Real_v(MakeMinusTolerant<true>(trd.fDZ));
     Real_v distx = trd.fHalfX1plusX2 - trd.fFx * point.z();
     bool inx     = (distx - Abs(point.x())) * trd.fCalfX > Real_v(MakePlusTolerant<true>(0.));
     Real_v disty;
@@ -372,7 +378,7 @@ struct TrdImplementation {
       return;
     }
 
-    bool okz = point.z() * direction.z() < Real_v(0.);
+    bool okz = towardsZ;
     okz &= !inz;
     if (okz) {
       Real_v distz = (Abs(point.z()) - trd.fDZ) / Abs(direction.z());
