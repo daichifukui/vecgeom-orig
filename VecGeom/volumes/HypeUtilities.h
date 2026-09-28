@@ -33,7 +33,8 @@ enum class ExitSurface : unsigned char { kNone, kZ, kOuter, kInner };
 /// @param point Local point to test.
 /// @return True when z extent, outer radius, or active inner surface rejects the point.
 template <typename Real_v, typename hypeType>
-VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(UnplacedStruct_t const &hype, Vector3D<Real_v> const &point)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsCompletelyOutside(UnplacedStruct_t const &hype,
+                                                                      Vector3D<Real_v> const &point)
 {
   using namespace ::vecgeom::HypeTypes;
   Real_v r2    = point.Perp2();
@@ -56,7 +57,8 @@ VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(UnplacedStruct_t const &hype, V
 /// @param point Local point to test.
 /// @return True when the point is separated from all active boundaries by tolerance.
 template <typename Real_v, typename hypeType>
-VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(UnplacedStruct_t const &hype, Vector3D<Real_v> const &point)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsCompletelyInside(UnplacedStruct_t const &hype,
+                                                                     Vector3D<Real_v> const &point)
 {
   using namespace ::vecgeom::HypeTypes;
   Real_v r2    = point.Perp2();
@@ -153,9 +155,9 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingInsideInnerSurface(UnplacedStruct_t co
 /// @param direction Unit local direction.
 /// @return True when the point is on an active surface and the ray enters material.
 template <typename Real_v, typename hypeType>
-VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingInside(UnplacedStruct_t const &hype,
-                                                             Vector3D<Real_v> const &point,
-                                                             Vector3D<Real_v> const &direction)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingInside(UnplacedStruct_t const &hype,
+                                                                                  Vector3D<Real_v> const &point,
+                                                                                  Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
   Real_v rho2  = point.Perp2();
@@ -187,9 +189,10 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingInside(UnplacedStruct_t co
 /// @param[out] zDist Distance to the selected z plane.
 /// @return True when the intersection lies in the cap annulus.
 template <typename Real_v, typename hypeType, bool ForDistToIn>
-VECCORE_ATT_HOST_DEVICE bool GetPointOfIntersectionWithZPlane(UnplacedStruct_t const &hype,
-                                                              Vector3D<Real_v> const &point,
-                                                              Vector3D<Real_v> const &direction, Real_v &zDist)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool GetPointOfIntersectionWithZPlane(UnplacedStruct_t const &hype,
+                                                                                   Vector3D<Real_v> const &point,
+                                                                                   Vector3D<Real_v> const &direction,
+                                                                                   Real_v &zDist)
 {
   using namespace ::vecgeom::HypeTypes;
   zDist = (Sign(ForDistToIn ? point.z() : direction.z()) * hype.fDz - point.z()) / NonZero(direction.z());
@@ -247,9 +250,8 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideInnerSurface(UnplacedStruct_t c
 /// @param direction Unit local direction.
 /// @return True for an outer hyperbolic-surface point moving out of material.
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE bool IsPointOnOuterSurfaceAndMovingOutside(UnplacedStruct_t const &hype,
-                                                                   Vector3D<Real_v> const &point,
-                                                                   Vector3D<Real_v> const &direction)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnOuterSurfaceAndMovingOutside(
+    UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction)
 {
   Real_v rho2        = point.x() * point.x() + point.y() * point.y();
   Real_v absZ        = Abs(point.z());
@@ -266,9 +268,8 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnOuterSurfaceAndMovingOutside(UnplacedStruc
 /// @param direction Unit local direction.
 /// @return True for an active inner-surface point moving into the hollow region.
 template <typename Real_v, typename hypeType>
-VECCORE_ATT_HOST_DEVICE bool IsPointOnInnerSurfaceAndMovingOutside(UnplacedStruct_t const &hype,
-                                                                   Vector3D<Real_v> const &point,
-                                                                   Vector3D<Real_v> const &direction)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnInnerSurfaceAndMovingOutside(
+    UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
   Real_v rho2  = point.x() * point.x() + point.y() * point.y();
@@ -291,9 +292,9 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnInnerSurfaceAndMovingOutside(UnplacedStruc
 /// @param direction Unit local direction.
 /// @return True when the point is on an active surface and the ray exits material.
 template <typename Real_v, typename hypeType>
-VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOutside(UnplacedStruct_t const &hype,
-                                                              Vector3D<Real_v> const &point,
-                                                              Vector3D<Real_v> const &direction)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingOutside(UnplacedStruct_t const &hype,
+                                                                                   Vector3D<Real_v> const &point,
+                                                                                   Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
   Real_v rho2  = point.x() * point.x() + point.y() * point.y();
@@ -323,8 +324,9 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOutside(UnplacedStruct_t c
 /// @details Mirrors the ordinary zero-exit predicate, including lateral
 /// extensions. The caller checks the finite z extent before reporting a hit.
 template <typename Real_v, typename hypeType>
-VECCORE_ATT_HOST_DEVICE ExitSurface SelectSurfaceExit(UnplacedStruct_t const &hype, Vector3D<Real_v> const &point,
-                                                      Vector3D<Real_v> const &direction)
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE ExitSurface SelectSurfaceExit(UnplacedStruct_t const &hype,
+                                                                           Vector3D<Real_v> const &point,
+                                                                           Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
   Real_v const rho2  = point.Perp2();
