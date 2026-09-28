@@ -159,6 +159,12 @@ must provide the relevant bound and validation evidence.
 | positive finite `DistanceToIn` | propagates to a point classified as `kSurface` |
 | outside-to-inside ray used for entry checks | enters before the paired inside target point along the ray |
 
+Entry checks first approach the bounding box. For shallow rays, this can reach
+the solid's surface tolerance band despite backing off along the ray. A zero
+remaining entry distance is accepted only after positive approach travel and
+when the approached point is classified as `kSurface`. The propagated-hit checks
+still run; zero entry from a point classified as outside remains a failure.
+
 ### 6. Boundary-Consistency Rules
 
 | Situation | Convention |

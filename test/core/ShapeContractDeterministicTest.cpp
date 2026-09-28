@@ -1289,6 +1289,41 @@ void CheckDistanceToInPositiveBit()
   VECGEOM_ASSERT(violation->convention_bit == vecgeom::test::kDistanceToInPositive);
 }
 
+void CheckZeroEntryAfterBoundingBoxApproach()
+{
+  ScriptedContractVolume volume;
+  ScriptedProfile outside;
+  outside.inside_result  = vecgeom::kOutside;
+  outside.approach_solid = 1.25 + 10. * vecgeom::kTolerance;
+  volume.SetProfile(1, outside);
+  ScriptedProfile target;
+  target.inside_result = vecgeom::kInside;
+  volume.SetProfile(4, target);
+  ScriptedProfile boundary;
+  boundary.inside_result   = vecgeom::kSurface;
+  boundary.distance_to_out = 1.;
+  volume.SetProfile(3, boundary);
+
+  const vecgeom::test::ShapeCheckContext context{0, vecgeom::test::ShapeSampleCategory::kOutside, -1};
+  for (auto classification : {vecgeom::kSurface, vecgeom::kOutside, vecgeom::kInside}) {
+    boundary.inside_result = classification;
+    volume.SetProfile(2, boundary);
+    std::uint64_t score = 0;
+    auto record         = [&](const vecgeom::test::ShapeCheckContext &failure, const std::string &, Precision) {
+      score |= std::uint64_t(1) << failure.convention_bit;
+    };
+    const bool expected = classification == vecgeom::kSurface;
+    VECGEOM_ASSERT(vecgeom::test::EvaluateOutsideDistanceToInSample(&volume, Vec_t(1., 0., 0.), Vec_t(4., 0., 0.),
+                                                                    vecgeom::kTolerance, context, record) == expected);
+    VECGEOM_ASSERT(score == (expected ? 0 : std::uint64_t(1) << vecgeom::test::kDistanceToInPositive));
+    score = 0;
+    VECGEOM_ASSERT(vecgeom::test::EvaluateOutsideHitConsistencySample(&volume, Vec_t(1., 0., 0.), Vec_t(4., 0., 0.), 1,
+                                                                      vecgeom::kTolerance, MakeDistanceToOutCaller(),
+                                                                      context, record) == expected);
+    VECGEOM_ASSERT(score == (expected ? 0 : std::uint64_t(1) << vecgeom::test::kHitOutsideEntryFinite));
+  }
+}
+
 void CheckDistanceToInFiniteBit()
 {
   ScriptedContractVolume volume;
@@ -2030,6 +2065,7 @@ int main()
   CheckDistanceToOutHappyPath();
   CheckDistanceToInApproachBit();
   CheckDistanceToInPositiveBit();
+  CheckZeroEntryAfterBoundingBoxApproach();
   CheckDistanceToInFiniteBit();
   CheckDistanceToInSafetyBit();
   CheckDistanceToInWithinTargetBitAndReplay();
