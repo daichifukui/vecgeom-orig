@@ -250,6 +250,7 @@ set(TEST_EXECUTABLES_CORE
   core/TestGeoManager.cpp
   core/TestTriangularFacet.cpp
   core/TestNavigationState.cpp
+  core/TestRelocationExclusion.cpp
   )
 
 if (VECGEOM_USE_SURF)
