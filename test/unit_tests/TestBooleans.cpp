@@ -63,18 +63,18 @@ void TestDeepSubtractionEntry()
     VECGEOM_ASSERT(data.fLeftScore == i + 1 && data.fRightScore == 1);
     if (i == 31) {
       baseInsideCalls = 0;
-      VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+      VECGEOM_ASSERT(ApproxEqual<Precision>(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
       shallowCalls = baseInsideCalls;
     }
   }
   baseInsideCalls = 0;
-  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
   VECGEOM_ASSERT(baseInsideCalls == shallowCalls &&
                  "Outside-entry classification work must stop growing with subtree depth");
   for (Precision limit : {Precision(0.), Precision(1.), Precision(kInfLength)}) {
     VECGEOM_ASSERT(last->DistanceToIn(Vec3D_t(0., 0., 0.), Vec3D_t(1., 0., 0.), limit) == -1.);
   }
-  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-10., 0., 0.), Vec3D_t(1., 0., 0.)), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(last->DistanceToIn(Vec3D_t(-10., 0., 0.), Vec3D_t(1., 0., 0.)), 0.));
   VECGEOM_ASSERT(last->DistanceToIn(Vec3D_t(-10., 0., 0.), Vec3D_t(-1., 0., 0.)) == kInfLength);
 }
 
@@ -116,27 +116,27 @@ void TestDeepRightSubtractionEntry()
   InsideCountingUnion right(logicals.back().get(), &rightTransform);
   UnplacedBooleanVolume<kSubtraction> result(kSubtraction, placedBase.get(), &right);
   VECGEOM_ASSERT(result.GetStruct().fLeftScore == 1 && result.GetStruct().fRightScore == 32);
-  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
   VECGEOM_ASSERT(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.), 5.) == kInfLength);
   VECGEOM_ASSERT(right.calls == 0 && "Outside the cutter bounds, its classification must be skipped");
 
   const auto point     = rightTransform.InverseTransform(Vec3D_t(-8., 0., 0.));
   const auto direction = rightTransform.InverseTransformDirection(Vec3D_t(0., 1., 0.));
-  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(point, direction), 0.2));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(result.DistanceToIn(point, direction), 0.2));
   VECGEOM_ASSERT(right.calls > 0 && "A point inside the cutter bounds still requires classification");
 
   Vec3D_t lower, upper;
   solids.back()->GetBBox(lower, upper);
   solids.back()->SetBBox(Vec3D_t(0.), Vec3D_t(0.));
   right.calls = 0;
-  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
   VECGEOM_ASSERT(right.calls > 0 && "Unset bounds must fall back to classification");
   solids.back()->SetBBox(lower, upper);
 
   // Flattening the cutter replaces the recursive union by a single accelerated leaf.
   result.Flatten();
   VECGEOM_ASSERT(result.GetStruct().fLeftScore == 1 && result.GetStruct().fRightScore == 1);
-  VECGEOM_ASSERT(ApproxEqual(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(result.DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 10.));
 }
 
 void TestBooleanScoreSaturation()
@@ -181,8 +181,8 @@ void TestRightNestedSubtractionEntry()
   }
   const auto *data = BooleanHelper::GetBooleanStruct(last->GetUnplacedVolume());
   VECGEOM_ASSERT(data->fLeftScore == 1 && data->fRightScore == 8);
-  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 11.));
-  VECGEOM_ASSERT(ApproxEqual(last->DistanceToIn(Vec3D_t(-7.5, 0., 0.), Vec3D_t(1., 0., 0.)), 0.5));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(last->DistanceToIn(Vec3D_t(-20., 0., 0.), Vec3D_t(1., 0., 0.)), 11.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(last->DistanceToIn(Vec3D_t(-7.5, 0., 0.), Vec3D_t(1., 0., 0.)), 0.5));
   VECGEOM_ASSERT(last->DistanceToIn(Vec3D_t(-6.5, 0., 0.), Vec3D_t(1., 0., 0.)) == -1.);
 }
 
@@ -219,12 +219,12 @@ void TestBooleanLeafScores()
   const auto reference = polygon.DistanceToIn(point, direction);
   VECGEOM_ASSERT(reference > 0. && reference < kInfLength);
   VECGEOM_ASSERT(ApproxEqual(left.DistanceToIn(point, direction), reference));
-  VECGEOM_ASSERT(ApproxEqual(right.DistanceToIn(point, direction), 5.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(right.DistanceToIn(point, direction), 5.));
   VECGEOM_ASSERT(leaf.calls == 0 && "High-score leaves must be screened on either operand");
   VECGEOM_ASSERT(left.DistanceToIn(Vec3D_t(0.), direction) == -1.);
   VECGEOM_ASSERT(leaf.calls > 0 && "Bounds-contained points still require the leaf classifier");
   const auto surface = point + reference * direction;
-  VECGEOM_ASSERT(ApproxEqual(left.DistanceToIn(surface, direction), 0.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(left.DistanceToIn(surface, direction), 0.));
 
   // Exercise either operand order, including union exits that start in the
   // cheap constituent and must reject the expensive one at a handoff.
@@ -241,8 +241,8 @@ void TestBooleanLeafScores()
   VECGEOM_ASSERT(united.Inside(inHost) == kInside);
   VECGEOM_ASSERT(ApproxEqual(common.DistanceToIn(point, direction), reference));
   VECGEOM_ASSERT(ApproxEqual(reverseCommon.DistanceToIn(point, direction), reference));
-  VECGEOM_ASSERT(ApproxEqual(united.DistanceToOut(inHost, direction), 5.));
-  VECGEOM_ASSERT(ApproxEqual(reverseUnion.DistanceToOut(inHost, direction), 5.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(united.DistanceToOut(inHost, direction), 5.));
+  VECGEOM_ASSERT(ApproxEqual<Precision>(reverseUnion.DistanceToOut(inHost, direction), 5.));
   VECGEOM_ASSERT(united.DistanceToOut(outside, direction) < 0.);
   VECGEOM_ASSERT(reverseUnion.DistanceToOut(outside, direction) < 0.);
   VECGEOM_ASSERT(leaf.calls == 0 && "Union/intersection bounds exclusions must skip operand classification");
@@ -331,7 +331,7 @@ void TestIntersectionEntryProgress()
             const Vec3D_t signs(x, y, z);
             if (signs.Mag2() == 0.) continue;
             const Vec3D_t direction = -signs.Unit();
-            for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance}) {
+            for (Precision offset : {-0.2 * kTolerance, 0., 0.2 * kTolerance}) {
               const Vec3D_t point = signs * (halfSize + Vec3D_t(offset));
               VECGEOM_ASSERT(solid.Inside(point) == kSurface);
               const auto distance = solid.DistanceToIn(point, direction);
@@ -362,8 +362,8 @@ void TestSubtractionPositiveEntryProgress()
         for (int y : {-1, 0, 1}) {
           const auto cap      = transform.InverseTransform(scale * Vec3D_t(x, y, 10.));
           const auto expected = b->PlacedDistanceToOut(cap, direction);
-          for (Precision backoff : {Precision(0.), 0.2 * kTolerance, 2. * kTolerance, 10. * kTolerance,
-                                    0.5 * kConeTolerance, 2. * kConeTolerance, 10. * kConeTolerance}) {
+          for (Precision backoff : {0., 0.2 * kTolerance, 2. * kTolerance, 10. * kTolerance, 0.5 * kConeTolerance,
+                                    2. * kConeTolerance, 10. * kConeTolerance}) {
             const auto point    = cap - backoff * direction;
             const auto distance = solid.DistanceToIn(point, direction);
             VECGEOM_ASSERT(std::abs(distance - (expected + backoff)) < 2. * kTolerance);
@@ -375,7 +375,7 @@ void TestSubtractionPositiveEntryProgress()
       // A ray confined to the removed column never enters the subtraction.
       const auto cap   = transform.InverseTransform(Vec3D_t(0., 0., 10. * scale));
       const auto axial = transform.InverseTransformDirection(Vec3D_t(0., 0., -1.));
-      for (Precision backoff : {Precision(0.), 10. * kTolerance, 10. * kConeTolerance})
+      for (Precision backoff : {0., 10. * kTolerance, 10. * kConeTolerance})
         VECGEOM_ASSERT(solid.DistanceToIn(cap - backoff * axial, axial) == kInfLength);
     }
   }
@@ -415,7 +415,7 @@ void TestBooleanExitNormal()
       test(Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 5.).Unit(), true, Vec3D_t(0., 0., 1.));
       test(Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
       test(Vec3D_t(7., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
-      for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance}) {
+      for (Precision offset : {-0.2 * kTolerance, 0., 0.2 * kTolerance}) {
         test(Vec3D_t(4. + offset, 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
         test(Vec3D_t(2. + offset, 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
       }
@@ -430,7 +430,7 @@ void TestBooleanExitNormal()
           Vec3D_t(0.));
     check(subtraction, frame.InverseTransform(Vec3D_t(3., 0., 0.)),
           frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)), false, Vec3D_t(0.));
-    for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance}) {
+    for (Precision offset : {-0.2 * kTolerance, 0., 0.2 * kTolerance}) {
       check(subtraction, frame.InverseTransform(Vec3D_t(5. + offset, 0., 0.)),
             frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), true,
             frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)));
@@ -511,7 +511,7 @@ void TestMultiUnionExitNormal()
     single.Close();
     const auto direction = frame.InverseTransformDirection(Vec3D_t(1., 0., 0.));
     check(single, frame.InverseTransform(Vec3D_t(0.)), direction, true, direction);
-    for (Precision offset : {-0.2 * kTolerance, Precision(0.), 0.2 * kTolerance})
+    for (Precision offset : {-0.2 * kTolerance, 0., 0.2 * kTolerance})
       check(single, frame.InverseTransform(Vec3D_t(3. + offset, 0., 0.)), direction, true, direction);
     check(single, frame.InverseTransform(Vec3D_t(4., 0., 0.)), direction, false, Vec3D_t(0.));
   }
@@ -569,8 +569,8 @@ void TestMultiUnionInternalContact()
                              Vec3D_t(0.01, std::sqrt(1. - 0.0001), 0.), Vec3D_t(-0.01, std::sqrt(1. - 0.0001), 0.)}) {
       const auto direction = frame.InverseTransformDirection(axis);
       const auto expected  = 2. / std::max(std::abs(axis.x()), std::abs(axis.y()));
-      VECGEOM_ASSERT(ApproxEqual(binary.DistanceToOut(point, direction), expected));
-      VECGEOM_ASSERT(ApproxEqual(multi.DistanceToOut(point, direction), expected));
+      VECGEOM_ASSERT(ApproxEqual<Precision>(binary.DistanceToOut(point, direction), expected));
+      VECGEOM_ASSERT(ApproxEqual<Precision>(multi.DistanceToOut(point, direction), expected));
     }
   }
 }
@@ -628,7 +628,8 @@ void TestScaledBooleanUnlimitedStep()
   UnplacedScaledShape scaledCut(&cut, 0.5, 1., 1.);
   for (Precision limit : {Precision(kInfLength), Precision(0.75 * kInfLength), Precision(100.)}) {
     VECGEOM_ASSERT(scaledCut.DistanceToIn(Vec3D_t(10., 10., 0.), Vec3D_t(1., 0., 0.), limit) == kInfLength);
-    VECGEOM_ASSERT(ApproxEqual(scaledCut.DistanceToOut(Vec3D_t(-0.75, 0., 0.), Vec3D_t(1., 0., 0.), limit), 0.5));
+    VECGEOM_ASSERT(
+        ApproxEqual<Precision>(scaledCut.DistanceToOut(Vec3D_t(-0.75, 0., 0.), Vec3D_t(1., 0., 0.), limit), 0.5));
   }
 }
 
@@ -677,7 +678,7 @@ void TestBooleanFactory()
   // The seven internal contacts must remain inside after flattening.
   for (int i = -3; i <= 3; ++i) {
     VECGEOM_ASSERT(multi->Inside(Vec3D_t(i, 0., 0.)) == kInside);
-    VECGEOM_ASSERT(ApproxEqual(multi->DistanceToOut(Vec3D_t(i, 0., 0.), Vec3D_t(1., 0., 0.)), 4. - i));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(multi->DistanceToOut(Vec3D_t(i, 0., 0.), Vec3D_t(1., 0., 0.)), 4. - i));
   }
   auto *host = (new LogicalVolume(new UnplacedBox(3., 3., 3.)))->Place();
   UnplacedBooleanVolume<kIntersection> common(kIntersection, host, united);

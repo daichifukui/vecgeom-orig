@@ -225,9 +225,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::
 
   // (b) copy the triangles
   size_t nfacets      = this->GetStruct().fNFacets;
-  auto gpu_facets_ptr = AllocateOnGpu<cuda::TriangularTile<double>>(sizeof(TriangularTile<double>) * nfacets);
+  auto gpu_facets_ptr = AllocateOnGpu<cuda::TriangularTile<Precision>>(sizeof(TriangularTile<Precision>) * nfacets);
   vecgeom::CopyToGpu((char *)this->GetStruct().fFacets, (char *)gpu_facets_ptr,
-                     sizeof(TriangularTile<double>) * nfacets);
+                     sizeof(TriangularTile<Precision>) * nfacets);
 
   auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
   vecgeom::CopyToGpu(this->GetStruct().fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
@@ -261,7 +261,7 @@ namespace cxx {
 
 template size_t DevicePtr<cuda::UnplacedTessellated>::SizeOf();
 template void DevicePtr<cuda::UnplacedTessellated>::Construct() const;
-template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<double> *, IndexedBVH<float> *,
+template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<Precision> *, IndexedBVH<float> *,
                                                               unsigned char *) const;
 
 template void ConstructManyOnGpu<vecgeom::cuda::SpecializedVolImplHelper<vecgeom::cuda::TessellatedImplementation>>(

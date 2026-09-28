@@ -126,7 +126,7 @@ struct HypeStruct {
       ar = 4 * kPi * fR * fDz;
     else {
       Precision p = fT * Sqrt(fT * fT);
-      Precision q = p * fDz * Sqrt(fR * fR + (Pow(fT, 2.) + Pow(fT, 4.)) * Pow(fDz, 2.));
+      Precision q = p * fDz * Sqrt(fR * fR + (Pow(fT, Precision(2)) + Pow(fT, Precision(4))) * Pow(fDz, Precision(2)));
       // The zero-radius cone has a vanishing r^2 asinh term.
       Precision r = fR * fR * std::asinh(p * fDz / NonZero(fR));
       ar          = ((q + r) / (2 * p)) * 4 * kPi;

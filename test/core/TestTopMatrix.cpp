@@ -15,8 +15,10 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/UnplacedBox.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -48,6 +50,9 @@ void BuildGeometry(int cacheDepth)
 // Returns the number of states found at the deepest level.
 int Check(int cacheDepth)
 {
+  // Composed and sequential transforms round differently at the configured precision.
+  constexpr Precision pointTolerance     = std::max(Precision(1e-9), 64 * std::numeric_limits<Precision>::epsilon());
+  constexpr Precision directionTolerance = std::max(Precision(1e-12), 8 * std::numeric_limits<Precision>::epsilon());
   BuildGeometry(cacheDepth);
   auto &gm = GeoManager::Instance();
 
@@ -84,8 +89,8 @@ int Check(int cacheDepth)
 
     Transformation3D m;
     state.TopMatrix(m);
-    VECGEOM_ASSERT((m.Transform(p) - expectedPoint).Mag() < 1e-9);
-    VECGEOM_ASSERT((m.TransformDirection(dir) - expectedDir).Mag() < 1e-12);
+    VECGEOM_ASSERT((m.Transform(p) - expectedPoint).Mag() < pointTolerance);
+    VECGEOM_ASSERT((m.TransformDirection(dir) - expectedDir).Mag() < directionTolerance);
 
     Transformation3DMP<float> mf;
     state.TopMatrix(mf);

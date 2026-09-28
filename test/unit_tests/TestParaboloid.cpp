@@ -54,8 +54,8 @@ bool TestParaboloidApexNormal()
     Paraboloid_t solid("apex-normal", 0., 5. * scale, 7. * scale);
     // Cover the apex and both sides of the axis-normal shortcut, including
     // points in the cap/side tolerance band. Both contributions point down.
-    for (Precision radius : {Precision(0.), .5 * vecgeom::kTolerance, 2. * vecgeom::kTolerance}) {
-      for (Precision offset : {-.25 * vecgeom::kTolerance, Precision(0.), .25 * vecgeom::kTolerance}) {
+    for (Precision radius : {0., .5 * vecgeom::kTolerance, 2. * vecgeom::kTolerance}) {
+      for (Precision offset : {-.25 * vecgeom::kTolerance, 0., .25 * vecgeom::kTolerance}) {
         const Vec_t point(radius, 0., -7. * scale + offset);
         Vec_t normal;
         VECGEOM_ASSERT(solid.Normal(point, normal));
@@ -66,8 +66,8 @@ bool TestParaboloidApexNormal()
     }
     Vec_t normal;
     vecgeom::SurfaceHitView<Precision> hit{&normal};
-    VECGEOM_ASSERT(
-        ApproxEqual(solid.DistanceToOut(Vec_t(0.), Vec_t(0., 0., -1.), vecgeom::kInfLength, &hit), 7. * scale));
+    VECGEOM_ASSERT(ApproxEqual<Precision>(solid.DistanceToOut(Vec_t(0.), Vec_t(0., 0., -1.), vecgeom::kInfLength, &hit),
+                                          7. * scale));
     VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal, Vec_t(0., 0., -1.)));
   }
   return true;

@@ -69,7 +69,7 @@ public:
 
   /// Special constructor where we can inject existing tessellated data. Useful for GPU instanteation
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellated(size_t ntriangles, TriangularTile<double> *triangle_ptr, FacetBVH_t *bvh,
+  UnplacedTessellated(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh,
                       unsigned char *facetSupports)
       : fTessellatedRuntime(ntriangles, triangle_ptr, bvh, facetSupports), fTessellated()
   {

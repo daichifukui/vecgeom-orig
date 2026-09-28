@@ -444,10 +444,12 @@ void TestConcaveVertexContinuation()
           for (Precision z : {Precision(-7.), Precision(0.), Precision(7.)}) {
             const Vec_t vertex(-1., -1., z);
             Precision expected = kInfLength;
-            if (direction.x() != 0.) expected = std::min(expected, (direction.x() > 0. ? 5. : -3.) / direction.x());
-            if (direction.y() != 0.) expected = std::min(expected, (direction.y() > 0. ? 5. : -3.) / direction.y());
+            if (direction.x() != 0.)
+              expected = std::min<Precision>(expected, (direction.x() > 0. ? 5. : -3.) / direction.x());
+            if (direction.y() != 0.)
+              expected = std::min<Precision>(expected, (direction.y() > 0. ? 5. : -3.) / direction.y());
             if (direction.z() != 0.)
-              expected = std::min(expected, ((direction.z() > 0. ? 7. : -7.) - z) / direction.z());
+              expected = std::min<Precision>(expected, ((direction.z() > 0. ? 7. : -7.) - z) / direction.z());
             if (direction.x() > 0. && direction.y() > 0.) expected = 0.;
             for (Precision approach : {Precision(0.), Precision(1.)}) {
               const Vec_t start = vertex - approach * direction;

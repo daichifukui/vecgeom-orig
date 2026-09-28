@@ -151,8 +151,8 @@ private:
     int nfacets             = fFacets.size();
     BoxCorner_t *boxcorners = new BoxCorner_t[2 * nfacets];
     for (int i = 0; i < nfacets; ++i) {
-      Vector3D<double> minExtent(kInfinityDbl);
-      Vector3D<double> maxExtent(-kInfinityDbl);
+      Vector3D<T> minExtent(InfinityLength<T>());
+      Vector3D<T> maxExtent(-InfinityLength<T>());
       auto facet = fFacets[i];
       for (size_t j = 0; j < NVERT; ++j) {
         auto &vertex = facet->fVertices[j];
@@ -457,7 +457,7 @@ public:
   // pointers are used here for easier copy to GPU and allocation from existing buffers
   // TODO: treat compact memory layout
   VECCORE_ATT_HOST_DEVICE
-  TessellatedRuntimeStruct(size_t ntriangles, TriangularTile<double> *t, FacetBVH_t *b,
+  TessellatedRuntimeStruct(size_t ntriangles, TriangularTile<T> *t, FacetBVH_t *b,
                            unsigned char *facetSupports = nullptr)
       : fTestDir(1., 1., 1.), fNFacets(ntriangles), fFacets(t), fFacetSupports(facetSupports), fBVH(b)
   {
@@ -495,7 +495,7 @@ public:
   /// BVH traversal; unresolved planes are conservatively marked non-supporting.
   void InitFrom(TessellatedStruct<3, T> const &tsl, bool cacheFacetSupports = false)
   {
-    fFacets        = new TriangularTile<double>[tsl.fFacets.size()];
+    fFacets        = new TriangularTile<T>[tsl.fFacets.size()];
     fNFacets       = tsl.fFacets.size();
     fFacetSupports = cacheFacetSupports ? new unsigned char[fNFacets] : nullptr;
 
@@ -514,7 +514,7 @@ public:
 
     for (size_t i = 0; i < tsl.fFacets.size(); ++i) {
       const auto &facet = *(tsl.fFacets[i]);
-      TriangularTile<double> t(facet.fVertices[0], facet.fVertices[1], facet.fVertices[2]);
+      TriangularTile<T> t(facet.fVertices[0], facet.fVertices[1], facet.fVertices[2]);
       fFacets[i] = t;
       for (int k = 0; k < 3; ++k) {
         if (facet.fVertices[k][0] < minX) {
