@@ -246,6 +246,7 @@ set(TEST_EXECUTABLES_CORE
   core/TestEarlyReturns.cpp
   # core/CreateTessels.cpp //--> To be adapted to new struct
   core/CreateExtruded.cpp
+  core/TestTopMatrix.cpp
   core/TestGeoManager.cpp
   core/TestTriangularFacet.cpp
   core/TestNavigationState.cpp

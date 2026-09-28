@@ -328,14 +328,17 @@ public:
   /// @brief Reconstruct the global-to-local transform for an encoded state.
   /// @details Cached transforms are used when present; otherwise parent links
   /// and placed-volume transforms are multiplied until a cached transform is
-  /// reached.
+  /// reached. @p trans is output only and must be an identity on entry: a
+  /// cached transform is copied into it rather than multiplied.
   template <typename Real_t>
   VECCORE_ATT_HOST_DEVICE static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3DMP<Real_t> &trans)
   {
     constexpr unsigned int kOffsetHasm =
         NavIndexTableLayout::Index::kPacked * sizeof(NavIndex_t) + NavIndexTableLayout::Index::kMatrixFlagsByte;
 
+    VECGEOM_ASSERT(trans.IsIdentity());
     unsigned char hasm;
+    bool composed = false;
     while (true) {
       if (nav_ind == 0) return;
       hasm            = *((unsigned char *)(NavIndAddr(nav_ind)) + kOffsetHasm);
@@ -344,7 +347,8 @@ public:
       // note that the surface model should always have a matrix and never do the following multiplication
       auto const &t = *TopImpl(nav_ind)->GetTransformation();
       trans *= t;
-      nav_ind = NavInd(nav_ind);
+      composed = true;
+      nav_ind  = NavInd(nav_ind);
     }
 
     if ((hasm & 0x03) == 0) return;
@@ -356,6 +360,12 @@ public:
 
     const auto address = reinterpret_cast<const Precision *>(NavIndAddr(transformationDataIndex));
     VECGEOM_ASSERT(reinterpret_cast<uintptr_t>(address) % sizeof(Precision) == 0);
+
+    if (!composed) {
+      // The cached transform is the whole result; trans is still the caller's identity.
+      trans.Set(address, address + 3, has_trans, has_rot);
+      return;
+    }
 
     Transformation3DMP<Real_t> t;
     t.Set(address, address + 3, has_trans, has_rot);
@@ -365,14 +375,17 @@ public:
   /// @brief Reconstruct the global-to-local transform for an encoded state.
   /// @details Cached transforms are used when present; otherwise parent links
   /// and placed-volume transforms are multiplied until a cached transform is
-  /// reached.
+  /// reached. @p trans is output only and must be an identity on entry: a
+  /// cached transform is copied into it rather than multiplied.
   VECCORE_ATT_HOST_DEVICE
   static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans)
   {
     constexpr unsigned int kOffsetHasm =
         NavIndexTableLayout::Index::kPacked * sizeof(NavIndex_t) + NavIndexTableLayout::Index::kMatrixFlagsByte;
 
+    VECGEOM_ASSERT(trans.IsIdentity());
     unsigned char hasm;
+    bool composed = false;
     while (true) {
       if (nav_ind == 0) return;
       hasm            = *((unsigned char *)(NavIndAddr(nav_ind)) + kOffsetHasm);
@@ -380,7 +393,8 @@ public:
       if (has_matrix) break;
       auto const &t = *TopImpl(nav_ind)->GetTransformation();
       trans *= t;
-      nav_ind = NavInd(nav_ind);
+      composed = true;
+      nav_ind  = NavInd(nav_ind);
     }
 
     if ((hasm & 0x03) == 0) return;
@@ -392,6 +406,12 @@ public:
 
     const auto address = reinterpret_cast<const Precision *>(NavIndAddr(transformationDataIndex));
     VECGEOM_ASSERT(reinterpret_cast<uintptr_t>(address) % sizeof(Precision) == 0);
+
+    if (!composed) {
+      // The cached transform is the whole result; trans is still the caller's identity.
+      trans.Set(address, address + 3, has_trans, has_rot);
+      return;
+    }
 
     Transformation3D t;
     t.Set(address, address + 3, has_trans, has_rot);
