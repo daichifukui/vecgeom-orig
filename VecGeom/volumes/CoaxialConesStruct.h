@@ -172,7 +172,9 @@ struct CoaxialConesStruct {
       valid |= validNormal;
     }
     if (valid) {
-      norm.Normalize();
+      // A single cone already returns a unit normal when it is nonzero.
+      // Retain normalization for sums and degenerate zero/NaN axis normals.
+      if (fConeStructVector.size() != 1 || !(norm.Mag2() > 0.)) norm.Normalize();
     } else {
       norm.Set(0., 0., 1.);
     }
