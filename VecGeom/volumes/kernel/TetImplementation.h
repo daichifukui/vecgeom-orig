@@ -111,13 +111,16 @@ struct TetImplementation {
     Real_v distanceOut              = kInfLength;
     const Real_v distanceTolerance  = kToleranceDist<Real_v>;
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
-    bool missed                     = false;
     for (int i = 0; i < 4; ++i) {
       const Real_v proj = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
       const Real_v safe = Vector3D<Real_v>(tet.fPlane[i].n).Dot(point) + tet.fPlane[i].d;
+      // An outside plane with no inward crossing rules out the entire ray.
+      if (safe > distanceTolerance && proj >= -directionTolerance) {
+        distance = Real_v(kInfLength);
+        return;
+      }
       const Real_v dist = -safe / NonZero(proj);
-      if (safe > distanceTolerance && proj >= -directionTolerance) missed = true;
-      Real_v crossing = dist;
+      Real_v crossing   = dist;
       if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
         crossing = Real_v(0.);
       }
@@ -125,7 +128,7 @@ struct TetImplementation {
       if (safe <= distanceTolerance && proj > Real_v(0.)) distanceOut = Min(distanceOut, crossing);
     }
 
-    if (missed || distance >= distanceOut || distanceOut <= distanceTolerance) {
+    if (distance >= distanceOut || distanceOut <= distanceTolerance) {
       distance = Real_v(kInfLength);
     } else if (Abs(distance) <= distanceTolerance) {
       distance = Real_v(0.);
@@ -158,24 +161,32 @@ struct TetImplementation {
 
     const Real_v distanceTolerance  = kToleranceDist<Real_v>;
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
+    Real_v projections[4], safeties[4];
+    int faces[4], count = 0;
     for (int i = 0; i < 4; ++i) {
-      const Real_v proj = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
-      const Real_v safe = Vector3D<Real_v>(tet.fPlane[i].n).Dot(point) + tet.fPlane[i].d;
-      safety            = Max(safety, safe);
-      // Only planes with a positive projection can provide an exit crossing.
-      if (proj > Real_v(0.)) {
-        Real_v crossing = -safe / NonZero(proj);
-        if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
-          crossing = Real_v(0.);
+      projections[i] = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
+      safeties[i]    = Vector3D<Real_v>(tet.fPlane[i].n).Dot(point) + tet.fPlane[i].d;
+      safety         = Max(safety, safeties[i]);
+      // Collect outward-facing planes without a branch for each face.
+      faces[count] = i;
+      count += projections[i] > Real_v(0.);
+    }
+    // Keep face order so equal crossings retain the same exit-normal owner.
+    for (int j = 0; j < count; ++j) {
+      const int i       = faces[j];
+      const Real_v proj = projections[i];
+      const Real_v safe = safeties[i];
+      Real_v crossing   = -safe / NonZero(proj);
+      if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
+        crossing = Real_v(0.);
+      }
+      if (hitInfo) {
+        if (crossing < distance) {
+          distance = crossing;
+          exitFace = i;
         }
-        if (hitInfo) {
-          if (crossing < distance) {
-            distance = crossing;
-            exitFace = i;
-          }
-        } else {
-          distance = Min(distance, crossing);
-        }
+      } else {
+        distance = Min(distance, crossing);
       }
     }
 
