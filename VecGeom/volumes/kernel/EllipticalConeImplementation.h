@@ -432,11 +432,12 @@ struct EllipticalConeImplementation {
     valid = true;
 
     // Check z planes
-    Real_v px = point.x();
-    Real_v py = point.y();
-    Real_v pz = point.z();
-    Real_v dz = Abs(pz) - ellipticalcone.fZCut;
-    if (Abs(dz) <= kHalfTolerance) normal[2] = Sign(pz);
+    Real_v px        = point.x();
+    Real_v py        = point.y();
+    Real_v pz        = point.z();
+    Real_v dz        = Abs(pz) - ellipticalcone.fZCut;
+    const bool onCap = Abs(dz) <= kHalfTolerance;
+    if (onCap) normal[2] = Sign(pz);
 
     // Check lateral surface
     Real_v nx = px * ellipticalcone.invDx * ellipticalcone.invDx;
@@ -445,11 +446,14 @@ struct EllipticalConeImplementation {
     if ((nx * nx + ny * ny) == Real_v(0.)) nz = Real_v(1.); // z-axis
     Vector3D<Real_v> nside(nx, ny, nz);
     Real_v ds = (nz + pz - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    if (Abs(ds) <= kHalfTolerance) normal = (normal + nside.Unit()).Unit();
+    if (Abs(ds) <= kHalfTolerance) {
+      // Only a cap rim needs the normalized sum of two surface normals.
+      nside = nside.Unit();
+      return onCap ? (normal + nside).Unit() : nside;
+    }
 
     // Check if done
-    bool done = normal.Mag2() > Real_v(0.);
-    if (done) return normal;
+    if (onCap) return normal;
 
     // Point is not on the surface - normally, this should never be
     // Return normal to the nearest surface
