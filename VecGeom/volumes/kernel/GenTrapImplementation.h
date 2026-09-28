@@ -518,7 +518,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       const Real_v halfB = Real_v(0.5) * b;
       const Real_v delta = halfB * halfB - a * c;
       if (delta < Real_v(0.)) return big;
-      const Real_v q  = -halfB - CopySign(Sqrt(delta), halfB);
+      const Real_v q = -halfB - CopySign(Sqrt(delta), halfB);
+      if (c < Real_v(0.) && delta > Real_v(0.) && lmin == Real_v(0.)) {
+        // Negative q gives the first forward root c/q; otherwise q/a is
+        // the only possible forward root. Keep repeated roots and shifted
+        // windows on the general path below.
+        const bool smallRoot = q < Real_v(0.);
+        const Real_v root    = (smallRoot ? c : q) / (smallRoot ? NonZero(q) : a);
+        return root >= Real_v(0.) && root < lmax ? root : big;
+      }
       const Real_v r1 = q / a;
       const Real_v r2 = c / NonZero(q);
       Real_v root     = InfinityLength<Real_v>();
