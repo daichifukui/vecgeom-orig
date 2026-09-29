@@ -157,9 +157,10 @@ public:
 
   // ---------------- DistanceToIn functions -----------------------------------------------------
 
-  VECCORE_ATT_HOST_DEVICE
-  virtual Precision DistanceToIn(Vector3D<Precision> const &p, Vector3D<Precision> const &d,
-                                 const Precision /*step_max*/ = kInfLength) const override
+  // Nested assemblies can recurse through the navigator; stop inlining at this boundary.
+  VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE virtual Precision DistanceToIn(
+      Vector3D<Precision> const &p, Vector3D<Precision> const &d,
+      const Precision /*step_max*/ = kInfLength) const override
   {
     if (!BoxImplementation::Intersect(&fLowerCorner, p, d, 0, kInfLength)) return kInfLength;
 
