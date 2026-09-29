@@ -231,13 +231,13 @@ struct GenTrapImplementation {
    * \param in Inside state of the point (true if the ray starts inside)
    * \param lmin Minimum distance limit used to early-reject intersections
    * \param lmax Maximum distance limit used to early-reject intersections
-   * \param strictlyInside True only for an exit from beyond every boundary tolerance
+   * \param assumeInsideStart True when the caller guarantees an inside/surface exit start
    * \return Distance to surface (\c +inf if no accepted hit lies in the window)
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToSurf(
       UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int i, bool in,
-      Real_v lmin = Real_v(0), Real_v lmax = InfinityLength<Real_v>(), bool strictlyInside = false);
+      Real_v lmin = Real_v(0), Real_v lmax = InfinityLength<Real_v>(), bool assumeInsideStart = false);
 
   /** \brief Fill vertices of the section at a given Z.
    *
@@ -402,7 +402,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_VInterval(Real_v ptZ, 
 template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::DistanceToSurf(
     UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int i, bool in,
-    Real_v lmin, Real_v lmax, bool strictlyInside)
+    Real_v lmin, Real_v lmax, bool assumeInsideStart)
 {
   // Return a large sentinel for "no hit"
   Real_v big = InfinityLength<Real_v>();
@@ -442,7 +442,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
 
     // From strictly inside, the minimum over all faces and caps selects the
     // finite patch; an individual plane candidate need not recover its bounds.
-    if (strictlyInside) return snext;
+    if (assumeInsideStart && safety < Real_v(-kTolerance)) return snext;
 
     // Validate the hit point lies within the finite bilinear bounds of the face
     return InSurfLimits<Real_v>(unplaced, point + snext * dir, i) ? snext : big;
@@ -505,21 +505,25 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
 #endif
 
     constexpr Real_v tolerance = kToleranceArb4<Real_v>;
-    if (strictlyInside) {
-      // The first forward zero is this face's exit candidate. The minimum over
-      // the complete boundary avoids root counting and patch recovery here.
-      // Surface starts retain the tolerance-sensitive solver below.
+    if (assumeInsideStart) {
+      // For regular interior starts the first forward zero is this face's exit
+      // candidate. Starts in the tolerated surface band additionally select an
+      // outward crossing, so an inward ray skips its root at zero.
+      const bool regularInterior = c < -tolerance;
       if (a == Real_v(0.)) {
         if (b == Real_v(0.)) return big;
         const Real_v root = -c / b;
-        return root >= lmin && root < lmax ? root : big;
+        if (!regularInterior && b <= Real_v(0.)) return big;
+        if (root < lmin - tolerance || root >= lmax) return big;
+        const Real_v candidate = Max(root, Real_v(0.));
+        return regularInterior || InSurfLimits(unplaced, point + candidate * dir, i) ? candidate : big;
       }
 
       const Real_v halfB = Real_v(0.5) * b;
       const Real_v delta = halfB * halfB - a * c;
       if (delta < Real_v(0.)) return big;
       const Real_v q = -halfB - CopySign(Sqrt(delta), halfB);
-      if (c < Real_v(0.) && delta > Real_v(0.) && lmin == Real_v(0.)) {
+      if (regularInterior && delta > Real_v(0.) && lmin == Real_v(0.)) {
         // Negative q gives the first forward root c/q; otherwise q/a is
         // the only possible forward root. Keep repeated roots and shifted
         // windows on the general path below.
@@ -527,12 +531,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
         const Real_v root    = (smallRoot ? c : q) / (smallRoot ? NonZero(q) : a);
         return root >= Real_v(0.) && root < lmax ? root : big;
       }
-      const Real_v r1 = q / a;
-      const Real_v r2 = c / NonZero(q);
-      Real_v root     = InfinityLength<Real_v>();
-      if (r1 >= lmin) root = r1;
-      if (r2 >= lmin) root = Min(root, r2);
-      return root < lmax ? root : big;
+      const Real_v r1       = q / a;
+      const Real_v r2       = c / NonZero(q);
+      Real_v root           = InfinityLength<Real_v>();
+      const bool r1InWindow = r1 >= lmin || (r1 >= lmin - tolerance && b > Real_v(0.));
+      const bool r2InWindow = r2 >= lmin || (r2 >= lmin - tolerance && b > Real_v(0.));
+      if (r1InWindow && (regularInterior || Real_v(2.) * a * r1 + b > Real_v(0.))) root = r1;
+      if (r2InWindow && (regularInterior || Real_v(2.) * a * r2 + b > Real_v(0.))) root = Min(root, r2);
+      if (root >= lmax) return big;
+      const Real_v candidate = Max(root, Real_v(0.));
+      return regularInterior || InSurfLimits(unplaced, point + candidate * dir, i) ? candidate : big;
     }
 
     Real_v dist[2] = {-InfinityLength<Real_v>(), -InfinityLength<Real_v>()};
@@ -677,10 +685,48 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
                                                                                       Real_v const &stepMax,
                                                                                       Real_v &distance)
 {
+  // A fully planar GenericTrap is convex. On the host, clip directly against
+  // its fixed lateral and z planes to avoid generic facet-container loads. The
+  // compact facet representation remains faster on CUDA and is used below.
+#ifndef VECCORE_CUDA
+  if (unplaced.fTslHelper && (unplaced.fFlags & 0xF0u) == 0) {
+    const Real_v invdirz = Real_v(1.) / NonZero(direction.z());
+    const Real_v pz      = point.z();
+    distance             = InfinityLength<Real_v>();
+    if ((Abs(pz) - unplaced.fDz) > -kTolerance && pz * direction.z() >= Real_v(0.)) return;
+
+    const Real_v ddz   = CopySign(unplaced.fDz, invdirz);
+    const Real_v distz = -(pz + ddz) * invdirz;
+    Real_v entry       = distz;
+    Real_v limit       = Min(-(pz - ddz) * invdirz, stepMax);
+
+    VECGEOM_PRAGMA_UNROLL(4)
+    for (int i = 0; i < 4; ++i) {
+      const Real_v projection = unplaced.fSurf[i].DotPlaneNormal(direction);
+      const Real_v planeDist  = unplaced.fSurf[i].EvaluatePlanar(point);
+      const bool outside      = planeDist > -kTolerance;
+      if (outside) {
+        if (projection > -kTolerance) return;
+        entry = Max(entry, -planeDist / projection);
+      } else if (projection > kTolerance) {
+        limit = Min(limit, -planeDist / projection);
+      }
+    }
+    if (entry >= limit - kTolerance) return;
+    distance = entry;
+    return;
+  }
+#endif
+
   // Fast path for planar faces via tessellated helper
   if (unplaced.fTslHelper) {
     Precision invdirz = 1. / NonZero(direction.z());
-    distance          = unplaced.fTslHelper->DistanceToIn<false>(point, direction, invdirz, stepMax);
+    // The upper flag bits identify collapsed faces, which are omitted from the
+    // helper buffer. Otherwise a planar GenericTrap always has four facets.
+    if ((unplaced.fFlags & 0xF0u) == 0)
+      distance = unplaced.fTslHelper->DistanceToIn<false, 4>(point, direction, invdirz, stepMax);
+    else
+      distance = unplaced.fTslHelper->DistanceToIn<false>(point, direction, invdirz, stepMax);
     return;
   }
   // Summary:
@@ -689,6 +735,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   //  3) Try entering through Z slabs (cheap) and return if successful.
   //  4) Approact to bounding box distance w/o overshooting into. Improves numerical stability.
   //  5) Hoist v-window once, then test lateral faces with [lmin,lmax) window.
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   bool completelyinside, completelyoutside;
   GenericKernelForContainsAndInside<Real_v, true>(unplaced, point, completelyinside, completelyoutside);
 
@@ -697,6 +744,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     distance = Real_v(-1.);
     return;
   }
+#endif
 
   // Intersect with bounding box first to get an upper bound
   Real_v bbdistance = Real_v(kInfLength);
@@ -775,8 +823,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   VECGEOM_PRAGMA_UNROLL(4)
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && unplaced.IsTwisted(i)) {
-      // Twisted faces: keep coarse direction cull; use the hoisted v-window cap
-      if (!unplaced.fMesh[i].MayHit(p0, direction, false)) continue;
+      // Twisted faces: use the hoisted v-window to bound exact surface intersections
       // As above, we bound by tmax_v and provide lmin=tmin_v to allow
       // early rejection prior to UV/normal work.
       Real_v face_limit = Min(best_local, lmax);
@@ -854,15 +901,20 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     }
     return;
   }
-  // Convention: if the start is already outside, return -1. Otherwise compute
+  // With wrong-side conventions enabled, outside starts return -1. Otherwise
+  // callers guarantee an inside/surface start. Compute
   // the minimum positive distance to any exiting surface (Z slabs + laterals).
   // Z slabs are attempted first as they are cheaper; lateral faces use the
   // same DistanceToSurf() with in=true and a shrinking lmax=distance.
+  bool assumeInsideStart = true;
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   distance = Real_v(-1.); // default if already outside
-  bool completelyinside, completelyoutside;
-  // We assume the start point is inside; if not, early-exit
-  GenericKernelForContainsAndInside<Real_v, true>(unplaced, point, completelyinside, completelyoutside);
+  bool completelyoutside;
+  // Enforce the public wrong-side convention when requested. The classification
+  // also identifies strict interior starts for the direct exit-root path.
+  GenericKernelForContainsAndInside<Real_v, true>(unplaced, point, assumeInsideStart, completelyoutside);
   if (completelyoutside) return;
+#endif
 
   // Candidate intersection with the Z planes (skip if nearly parallel)
   Real_v sign         = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
@@ -878,14 +930,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     if (!unplaced.IsDegenerated(i) && !unplaced.IsTwisted(i)) {
       if constexpr (RecordHitInfo) {
         const Real_v candidate =
-            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside);
+            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart);
         if (candidate < distance) {
           distance = candidate;
           surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
         }
       } else {
         distance =
-            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside));
+            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart));
       }
     }
   }
@@ -893,17 +945,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   VECGEOM_PRAGMA_UNROLL(4)
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && unplaced.IsTwisted(i)) {
-      if (!unplaced.fMesh[i].MayHit(point, direction, true)) continue;
       if constexpr (RecordHitInfo) {
         const Real_v candidate =
-            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside);
+            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart);
         if (candidate < distance) {
           distance = candidate;
           surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
         }
       } else {
         distance =
-            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, completelyinside));
+            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart));
       }
     }
   }

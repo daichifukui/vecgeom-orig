@@ -49,6 +49,14 @@ bool TestGenTrap()
                  kToleranceArb4<Precision>);
   VECGEOM_ASSERT(!edgeInfo.fLeftBehind && edgeNormal == Vec_t(123., 456., 789.));
 
+  // A shallow inward ray must ignore the tolerated backward exit root of its
+  // current twisted face and advance to the next outward crossing.
+  auto contractTwisted = vecgeom::test::MakeGenTrapTwistedTestSolid();
+  const Vec_t shallowPoint(-2.194750716676896, 1.7652851938574736, 1.5480773289554701);
+  const Vec_t shallowInward(0.069948142574871516, 0.64279646567621662, 0.76283678533778765);
+  VECGEOM_ASSERT(contractTwisted->Inside(shallowPoint) == EInside::kSurface);
+  VECGEOM_ASSERT(contractTwisted->DistanceToOut(shallowPoint, shallowInward) > kTolerance);
+
   // Check every twisted patch's edges/corners, together with roots clearly
   // outside its finite bounds. Tolerant edge acceptance must not admit an
   // intersection with an extended face. Entry exercises the full root filter.

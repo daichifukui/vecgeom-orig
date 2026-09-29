@@ -510,12 +510,14 @@ public:
   }
 
   /// Computes distance to in for the cluster, but may ignore Z checks
+  /// @tparam knownFacets Positive when the caller knows the exact facet count,
+  /// allowing the compiler to specialize the scalar loop bound.
   /// @param [in]  point Point position
   /// @param [in]  direction Direction for the distance computation
   /// @param [in]  invdirz Inverse of direction on Z
   /// @param [in]  stepmax Search limit for the distance
   /// @return Computed distance
-  template <bool skipZ = true>
+  template <bool skipZ = true, int knownFacets = 0>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE T DistanceToIn(Vector3D<T> const &point, Vector3D<T> const &direction,
                                                               T invdirz, T stepmax) const
   {
@@ -564,7 +566,8 @@ public:
     // Convex section entry is the largest lower ray interval bound; exit is
     // the smallest upper bound. If any side plane inverts the interval, the ray
     // misses the section.
-    for (size_t i = 0; i < fFacets.size(); ++i) {
+    const size_t nfacets = knownFacets > 0 ? knownFacets : fFacets.size();
+    for (size_t i = 0; i < nfacets; ++i) {
       const T proj          = NonZero(direction.Dot(fFacets[i].fNormal));
       const bool movingAway = proj > -kTolerance;
       // A tangent can reject an outside entry but cannot bound an inside exit.
@@ -579,8 +582,10 @@ public:
       } else if (movingOut) {
         if (dist < limit) limit = dist;
       }
-      if (distance >= limit - kTolerance) return InfinityLength<T>();
     }
+    // Entry can only increase and the exit limit can only decrease, so an
+    // inverted interval cannot become valid again in a later iteration.
+    if (distance >= limit - kTolerance) return InfinityLength<T>();
     if (skipZ) {
       if (distance > distz) return distance;
       return InfinityLength<T>();
