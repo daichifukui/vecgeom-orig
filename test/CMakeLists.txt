@@ -248,6 +248,7 @@ set(TEST_EXECUTABLES_CORE
   core/CreateExtruded.cpp
   core/TestTopMatrix.cpp
   core/TestGeoManager.cpp
+  core/TestBVHNavigatorV.cpp
   core/TestTriangularFacet.cpp
   core/TestNavigationState.cpp
   core/TestRelocationExclusion.cpp

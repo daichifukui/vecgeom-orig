@@ -234,7 +234,10 @@ private:
   VECCORE_ATT_HOST_DEVICE
   static auto GetBVH(int logicalVolumeId) { return vecgeom::BVHManager::GetBVH(logicalVolumeId); }
 
-  template <bool collect_statistics, typename Navigator, typename BVHReal_t, typename Real_i>
+  /// @tparam conditional_exclusion If true, a daughter at a non-positive distance is refused when it is the excluded
+  /// one or when the ray is leaving it.
+  template <bool collect_statistics, typename Navigator, bool conditional_exclusion = false, typename BVHReal_t,
+            typename Real_i>
   VECCORE_ATT_HOST_DEVICE static void CheckDaughterIntersectionsImpl(
       const vecgeom::IndexedBVH<BVHReal_t> &bvh, const Vector3D<Real_i> &localpoint, const Vector3D<Real_i> &localdir,
       Real_i &step, long const last_exited_id, long &hitcandidate_index, IntersectStatistics *statistics = nullptr,
@@ -319,8 +322,11 @@ private:
         if (!bvh.IntersectBox(boxId, point, invDirection, bvhStep, boxApproach)) continue;
         if constexpr (collect_statistics) ++statistics->intersectedBoxes;
 
-        const int prim = bvh.GetDaughterId(boxId);
-        if (last_exited_id >= 0 && Navigator::SkipItem(bvh.GetRootId(), prim, last_exited_id)) continue;
+        const int prim      = bvh.GetDaughterId(boxId);
+        const bool excluded = last_exited_id >= 0 && Navigator::SkipItem(bvh.GetRootId(), prim, last_exited_id);
+        if constexpr (!conditional_exclusion) {
+          if (excluded) continue;
+        }
         if constexpr (collect_statistics) {
           if (candidate_calls) ++*candidate_calls;
         }
@@ -331,6 +337,10 @@ private:
           dist =
               Navigator::CandidateDistanceToIn(bvh.GetRootId(), prim, localpoint + approach * localdir, localdir, step);
           if (dist > Real_i(0.)) dist += approach;
+        } else if (conditional_exclusion) {
+          // Take the distance from the original point: a later split box can start inside a refused daughter, or
+          // in its hole, and the distance from there would accept it again.
+          dist = Navigator::CandidateDistanceToIn(bvh.GetRootId(), prim, localpoint, localdir, step);
         } else {
           dist = Navigator::CandidateDistanceToIn(bvh.GetRootId(), prim, localpoint + approach * localdir, localdir,
                                                   vecgeom::Max(step - approach, Real_i(0.)));
@@ -338,6 +348,13 @@ private:
           dist += approach;
         }
         if (dist < step) {
+          if constexpr (conditional_exclusion) {
+            // As SimpleABBoxNavigator: at a non-positive distance refuse the excluded daughter and any daughter
+            // the ray is leaving.
+            if (dist <= Real_i(0.) &&
+                (excluded || Navigator::CandidateLeaves(bvh.GetRootId(), prim, localpoint, localdir)))
+              continue;
+          }
           dist               = vecgeom::Max(dist, Real_i(0.));
           step               = dist;
           bvhStep            = static_cast<BVHReal_t>(dist);
@@ -534,6 +551,22 @@ protected:
   /*
    * @param[in] aLVIndex Global index of a LogicalVolume
    * @param[in] index Index within the list of daughters of the specified LogicalVolume
+   * @param[in] localpoint Point in the local coordinates of the LV specified by @aLVIndex, on or inside the daughter
+   * @param[in] localdir Direction in the local coordinates of the LV specified by @aLVIndex
+   * @returns Whether the surface normal of the PlacedVolume defined by @p aLVIndex and @p index at @p localpoint
+   * has a positive projection on @p localdir, that is whether the ray is leaving it
+   */
+  VECCORE_ATT_HOST_DEVICE
+  static bool CandidateLeaves(int aLVIndex, int index, Vector3D<Precision> localpoint, Vector3D<Precision> localdir)
+  {
+    Vector3D<Precision> normal;
+    GetPlacedVolume(aLVIndex, index)->Normal(localpoint, normal);
+    return normal.Dot(localdir) > 0.;
+  }
+
+  /*
+   * @param[in] aLVIndex Global index of a LogicalVolume
+   * @param[in] index Index within the list of daughters of the specified LogicalVolume
    * @param[in] localpoint Point in the local coordinates of the LV specified by @aLVIndex
    * @param[out] daughterlocalpoint Point in the local coordinates of the PlacedVolume defined by
    * @p aLVIndex and @p index
@@ -599,6 +632,7 @@ protected:
     return (global_id == GetPlacedVolume(aLVIndex, index)->id());
   }
 
+public:
   /** @name Internal component interface
    *  These traversal operations are shared with VecGeom safety and surface-navigation components.
    *  @{ */
@@ -630,6 +664,21 @@ protected:
   {
     CheckDaughterIntersectionsImpl<false, Navigator>(bvh, localpoint, localdir, step, last_exited_id,
                                                      hitcandidate_index);
+  }
+
+  /**
+   * @brief CheckDaughterIntersections for Geant4: at a non-positive distance, refuses @p blocked_id and any
+   * daughter the ray is leaving, as SimpleABBoxNavigator does.
+   * @param blocked_id Placed-volume id refused at a non-positive distance, or -1 for none.
+   */
+  template <typename Navigator, typename BVHReal_t, typename Real_i>
+  VECCORE_ATT_HOST_DEVICE static void CheckDaughterIntersectionsBlocked(const vecgeom::IndexedBVH<BVHReal_t> &bvh,
+                                                                        const Vector3D<Real_i> &localpoint,
+                                                                        const Vector3D<Real_i> &localdir, Real_i &step,
+                                                                        long const blocked_id, long &hitcandidate_index)
+  {
+    CheckDaughterIntersectionsImpl<false, Navigator, true>(bvh, localpoint, localdir, step, blocked_id,
+                                                           hitcandidate_index);
   }
 
   /**
@@ -890,6 +939,7 @@ protected:
 
   /** @} */
 
+protected:
   /** @name Navigation diagnostics
    *  Instrumented entry points used by validation and benchmarking.
    *  @{ */

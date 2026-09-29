@@ -4,6 +4,7 @@
 #ifndef VECGEOM_MANAGEMENT_BVHMANAGER_H_
 #define VECGEOM_MANAGEMENT_BVHMANAGER_H_
 
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/IndexedBVH.h"
@@ -295,6 +296,8 @@ public:
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
     return &cuda::dBVH<Real_t>[id];
 #else
+    // Init() fills the table; before it runs there is nothing to index.
+    VECGEOM_ASSERT(id >= 0 && static_cast<size_t>(id) < hBVH<Real_t>.size());
     return hBVH<Real_t>[id];
 #endif
   }
