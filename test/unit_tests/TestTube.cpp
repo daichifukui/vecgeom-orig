@@ -246,6 +246,21 @@ bool TestTubs()
   VECGEOM_ASSERT(!hitInfo.fLeftBehind);
   VECGEOM_ASSERT(normal == Vec_t(2., 3., 4.));
 
+  // Points in the cap surface band must retain a usable inward exit distance.
+  for (Precision sign : {-1., 1.}) {
+    const Vec_t capSurfacePoint(0., 0., sign * (50. + 0.75 * kCarTolerance));
+    const Vec_t inward(0., 0., -sign);
+    VECGEOM_ASSERT(t1.Inside(capSurfacePoint) == vecgeom::EInside::kSurface);
+    const Precision expected = 100. + 0.75 * kCarTolerance;
+    VECGEOM_ASSERT(ApproxEqual<Precision>(t1.DistanceToOut(capSurfacePoint, inward), expected));
+  }
+
+  Tube_t patchPanel("CMS2026 patch panel", 1125., 1195., 10.5, 12.2 * kDegToRad, 155.6 * kDegToRad);
+  const Vec_t patchPoint(-955.3579980481757, 611.9304525641849, 10.50000000092723);
+  const Vec_t patchDirection(0.1028534169643036, 0.5232364458214542, -0.8459579164372775);
+  VECGEOM_ASSERT(patchPanel.Inside(patchPoint) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(patchPanel.DistanceToOut(patchPoint, patchDirection), 24.823929882195564));
+
   Dist = t2.DistanceToOut(pzero, vxy);
   //  std::cout<<"Dist=t2.DistanceToOut(pzero,vxy) = "<<Dist<<std::endl;
 
