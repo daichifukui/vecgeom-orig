@@ -6,6 +6,9 @@
 //---------------------------------------------------------------------------//
 #pragma once
 
+#include <cmath>
+
+#include "VecGeom/base/Config.h"
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Math.h"
 #include "VecGeom/base/Vector3D.h"
@@ -26,18 +29,6 @@
 //! Throw an error for functions not implemented
 #define VECGEOM_NOT_IMPLEMENTED(WHAT) VECGEOM_RUNTIME_THROW("not implemented", WHAT, nullptr)
 
-// Define numeric constants for non-preprocessor use
-#define VECEGOM_NAV_INDEX 1
-#define VECEGOM_NAV_TUPLE 2
-
-#if defined(VECGEOM_USE_NAVINDEX)
-#define VECEGOM_NAV VECEGOM_NAV_INDEX
-#elif defined(VECGEOM_USE_NAVTUPLE)
-#define VECEGOM_NAV VECEGOM_NAV_TUPLE
-#else
-#define VECEGOM_NAV 0
-#endif
-
 //! When switching to production use, these will be moved to a wrapper class
 #define VECGEOM_NAV_VALIDATE(COND, MSG) VECGEOM_VALIDATE(COND, MSG)
 
@@ -45,9 +36,9 @@
 
 namespace vecgeom {
 
-#if VECEGOM_NAV == VECEGOM_NAV_INDEX
+#if VECGEOM_NAV == VECGEOM_NAV_INDEX
 using OpaqueNavPath = ::vecgeom::NavIndex_t;
-#elif VECEGOM_NAV == VECEGOM_NAV_TUPLE
+#elif VECGEOM_NAV == VECGEOM_NAV_TUPLE
 using OpaqueNavPath = ::vecgeom::NavTuple_t;
 #endif
 
