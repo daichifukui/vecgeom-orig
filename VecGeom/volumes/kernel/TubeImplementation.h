@@ -816,7 +816,9 @@ struct TubeImplementation {
     // For points outside z-range, return -1
     if constexpr (HasZPlanes) {
       const Real_v distz = tube.fZ - Abs(point.z()); // avoid a division for now
-      if (distz < -kHalfTolerance) return;           // distance is already set to -1
+      // Inside classifies points within the full Cartesian tolerance as surface.
+      // Preserve their inward continuation instead of returning the wrong-side sentinel.
+      if (distz < -Real_v(kTolerance)) return; // distance is already set to -1
     }
 
     Real_v rsq   = point.x() * point.x() + point.y() * point.y();
