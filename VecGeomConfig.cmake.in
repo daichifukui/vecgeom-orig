@@ -78,9 +78,9 @@ set(VecGeom_VERSION_STRING "@VecGeom_VERSION_STRING@")
 # C++ Standard used in build
 set(VecGeom_CXX_STANDARD "@CMAKE_CXX_STANDARD@")
 
-# Define `COMPONENTS` argument to `find_package`
-set(VecGeom_scalar_backend_FOUND @VECGEOM_SCALAR@)
-set(VecGeom_vc_backend_FOUND @VECGEOM_VC@)
+# Define `COMPONENTS` argument to `find_package` using VECGEOM_EXPORT_VARIABLES
+set(VecGeom_${VecGeom_BACKEND}_backend_FOUND TRUE)
+set(VecGeom_vector_backend_FOUND ${VecGeom_vc_backend_FOUND}) # Compatibility
 set(VecGeom_CUDA_FOUND ${VecGeom_ENABLE_CUDA})
 set(VecGeom_GDML_FOUND ${VecGeom_GDML})
 set(VecGeom_single_precision_FOUND ${VecGeom_SINGLE_PRECISION})
@@ -90,11 +90,6 @@ if(VecGeom_shared_FOUND)
   set(VecGeom_static_FOUND FALSE)
 else()
   set(VecGeom_static_FOUND TRUE)
-endif()
-
-if(VecGeom_vc_FOUND)
-  # Compatibility macro
-  set(VecGeom_vector_backend_FOUND ON)
 endif()
 
 # Take default, but clear if it's "empty" as this is an internal "no flag supplied" case

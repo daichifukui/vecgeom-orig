@@ -135,13 +135,13 @@ endif()
 enum_option(VECGEOM_VECTOR DOC "Vector instruction set to be used"
   TYPE STRING
   VALUES ${VECGEOM_ISAS}
-  CASE_INSENSITIVE)
+  FORCE_TOLOWER)
 
 set(VECGEOM_BACKENDS scalar vc)
 enum_option(VECGEOM_BACKEND DOC "Vector backend API to be used"
   TYPE STRING
   VALUES ${VECGEOM_BACKENDS}
-  CASE_INSENSITIVE)
+  FORCE_TOLOWER)
 
 # External dependencies
 option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" OFF)
@@ -168,18 +168,19 @@ set(VECGEOM_PLANESHELL ON CACHE BOOL
   FORCE
 )
 option(VECGEOM_INPLACE_TRANSFORMATIONS "Put transformation as members rather than pointers into PlacedVolume objects" ON)
-option(VECGEOM_USE_SURF "Enable surface model navigation" ${_default_surf})
+option(VECGEOM_USE_SURF "Build surface model navigation components" ${_default_surf})
 
 if(VECGEOM_USE_SURF)
   set(_default_bvh_single ON)
 else()
   set(_default_bvh_single OFF)
 endif()
-option(VECGEOM_BVH_SINGLE "Use single precision for BVH traversal" ${_default_bvh_single})
 
+# Backward compatibility: removed in VecGeom/VecGeom!1471
 set(VECGEOM_NAVIGATION_INDEXED_BVH ON)
 
 # Precision and accuracy
+option(VECGEOM_BVH_SINGLE "Use single precision for BVH traversal" ${_default_bvh_single})
 option(VECGEOM_SINGLE_PRECISION "Use single precision floating point type throughout VecGeom" OFF)
 option(VECGEOM_FAST_MATH "Enable the -ffast-math compiler option in Release builds" OFF)
 option(VECGEOM_NO_WRONGSIDE_CONV
@@ -247,7 +248,7 @@ enum_option(VECGEOM_NAV DOC "Navigation state implementation"
   TYPE STRING
   VALUES ${_navstate_opts}
   DEFAULT ${_navstate_default}
-  CASE_INSENSITIVE
+  FORCE_TOLOWER
 )
 
 if(VECGEOM_NAV STREQUAL "tuple")
@@ -284,17 +285,25 @@ else()
 endif()
 message(STATUS "CUDA support ${ColorBold}${_cuda_enabled}${ColorReset}")
 
-if(VECGEOM_BVH_SINGLE)
-  set(_bvh_prec "single")
+if(VECGEOM_SINGLE_PRECISION)
+  set(_vecgeom_prec "single")
 else()
-  set(_bvh_prec "double")
+  set(_vecgeom_prec "double")
+endif()
+if(VECGEOM_BVH_SINGLE)
+  set(_vecgeom_bvh_prec "single")
+else()
+  set(_vecgeom_bvh_prec "double")
 endif()
 if(VECGEOM_USE_SURF)
-  set(_model "surface")
+  # NOTE: enabling surface support does not disable the solid model
+  set(_model "solid or surface")
 else()
   set(_model "solid")
 endif()
-message(STATUS "Using ${ColorBold}${_model}${ColorReset} geometry model with ${ColorBold}${_bvh_prec}${ColorReset} precision BVH")
+message(STATUS "Using ${ColorBold}${_vecgeom_prec}${ColorReset}-precision "
+  "${ColorBold}${_model}${ColorReset} geometry model "
+  "with ${ColorBold}${_vecgeom_bvh_prec}${ColorReset}-precision BVH")
 
 if(VECGEOM_NAV STREQUAL "tuple")
   message(STATUS "Using ${ColorBold}tuple state${ColorReset} navigation with maximum depth ${VECGEOM_NAVTUPLE_MAXDEPTH}")
@@ -403,14 +412,13 @@ endif()
 set(VECGEOM_BUILTIN_VECCORE_PREV ${VECGEOM_BUILTIN_VECCORE} CACHE INTERNAL
   "Builtin VecCore marker")
 
-# Adjust case
 if(VECGEOM_BACKEND STREQUAL "scalar")
-  set(VECGEOM_BACKEND "Scalar")
+  set(VecCore_BACKEND "Scalar")
 elseif(VECGEOM_BACKEND STREQUAL "vc")
-  set(VECGEOM_BACKEND "Vc")
-  list(APPEND VecCore_COMPONENTS ${VECGEOM_BACKEND})
+  set(VecCore_BACKEND "Vc")
+  list(APPEND VecCore_COMPONENTS ${VecCore_BACKEND})
 endif()
-message(STATUS "Configuring with ${VECGEOM_BACKEND} backend")
+message(STATUS "Configuring with ${VecCore_BACKEND} backend")
 
 if(VECGEOM_ENABLE_CUDA)
   set(VecCore_COMPONENTS ${VecCore_COMPONENTS} "CUDA")
@@ -505,26 +513,32 @@ if(VECGEOM_TEST_COVERAGE)
 endif()
 
 # - ISA-specific flags
-string(TOLOWER ${VECGEOM_VECTOR} _arch_lo)
-string(TOUPPER ${VECGEOM_VECTOR} _arch_up)
 
-if(${_arch_lo} MATCHES native)
+if(${VECGEOM_VECTOR} STREQUAL "native")
   if(Intel OR IntelLLVM)
     string(APPEND VECGEOM_COMPILATION_FLAGS " -march=native")
   elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)64le")
-    string(APPEND VECGEOM_COMPILATION_FLAGS " -mcpu=${_arch_lo} -mtune=${_arch_lo}")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -mcpu=${VECGEOM_VECTOR} -mtune=${VECGEOM_VECTOR}")
   else()
-    string(APPEND VECGEOM_COMPILATION_FLAGS " -march=${_arch_lo}")
+    string(APPEND VECGEOM_COMPILATION_FLAGS " -march=${VECGEOM_VECTOR}")
   endif()
-elseif(NOT ${_arch_lo} MATCHES empty)
-  string(APPEND VECGEOM_COMPILATION_FLAGS " -m${_arch_lo}")
+elseif(NOT ${VECGEOM_VECTOR} MATCHES empty)
+  string(APPEND VECGEOM_COMPILATION_FLAGS " -m${VECGEOM_VECTOR}")
 endif()
-message(STATUS "Compiling for ${_arch_up} SIMD architecture")
+message(STATUS "Compiling for ${VECGEOM_VECTOR} SIMD architecture")
 
-# Configure backend macros early: Config.h is also needed by the host alignment
+# Define Config macros early: Config.h is also needed by the host alignment
 # probe before the final library configuration step.
-string(TOUPPER "${VECGEOM_BACKEND}" _BACKEND_UP)
-set(VECGEOM_${_BACKEND_UP} TRUE)
+set(VECGEOM_USE_CUDA ${VECGEOM_ENABLE_CUDA})
+set(VECGEOM_USE_ROOT ${VECGEOM_ROOT})
+set(VECGEOM_USE_GEANT4 ${VECGEOM_GEANT4})
+set(VECGEOM_USE_EMBREE ${VECGEOM_EMBREE})
+set(VECGEOM_USE_GDML ${VECGEOM_GDML})
+set(VECGEOM_BUILD_SURFACE ${VECGEOM_USE_SURF})
+string(TOUPPER "VECGEOM_BACKEND_${VECGEOM_BACKEND}" VECGEOM_BACKEND_UPPER)
+string(TOUPPER "VECGEOM_NAV_${VECGEOM_NAV}" VECGEOM_NAV_UPPER)
+string(TOUPPER "VECGEOM_PRECISION_${_vecgeom_prec}" VECGEOM_PRECISION_UPPER)
+string(TOUPPER "VECGEOM_PRECISION_${_vecgeom_bvh_prec}" VECGEOM_PRECISION_BVH_UPPER)
 
 include(DetermineAlignedBaseAlignment)
 vecgeom_determine_alignedbase_alignment(VECGEOM_ALIGNEDBASE_ALIGNMENT)
@@ -814,17 +828,8 @@ string(SUBSTRING "${_temp_version}" 3 -1 _temp_version)
 set(VECGEOM_HEX_VERSION "0x${_temp_version}")
 
 # Configure backend for export to VecGeom's Config.h and setting up VecCore
-# NOTE: VECGEOM_VC or VECGEOM_SCALAR was set before the alignment probe above.
-
-set(VECGEOM_USE_NAVTUPLE FALSE)
-set(VECGEOM_USE_NAVINDEX FALSE)
-if(VECGEOM_NAV STREQUAL "tuple")
-  set(VECGEOM_USE_NAVTUPLE TRUE)
-elseif(VECGEOM_NAV STREQUAL "index")
-  set(VECGEOM_USE_NAVINDEX TRUE)
-else()
-  message(FATAL_ERROR "Unsupported VECGEOM_NAV value: ${VECGEOM_NAV}. Supported values are: tuple, index")
-endif()
+# NOTE: all config variables *must* be set before the alignment probe above because
+# the config file uses them
 
 # - Configure settings and version headers
 configure_file(VecGeom/base/Config.h.in ${PROJECT_BINARY_DIR}/VecGeom/base/Config.h @ONLY)
@@ -839,7 +844,7 @@ cuda_rdc_add_library(vecgeom
 target_compile_features(vecgeom PUBLIC cxx_std_${CMAKE_CXX_STANDARD})
 
 set(__VECGEOM_PUBLIC_VECCORE_DEFINITIONS)
-if(VECGEOM_BACKEND STREQUAL "Vc")
+if(VECGEOM_BACKEND STREQUAL "vc")
   list(APPEND __VECGEOM_PUBLIC_VECCORE_DEFINITIONS VECCORE_ENABLE_VC)
 endif()
 if(VECGEOM_ENABLE_CUDA)
@@ -986,17 +991,14 @@ if(VECGEOM_BUILTIN_VECCORE)
 endif()
 
 # Export all cache variables that start with VECGEOM_, renaming them to VecGeom_
-set(VECGEOM_EXPORT_VARIABLES)
-macro(vecgeom_export_var varext)
-  list(APPEND VECGEOM_EXPORT_VARIABLES
-    "set(VecGeom_${varext} \"${VECGEOM_${varext}}\")"
-  )
-endmacro()
 list(APPEND VECGEOM_EXPORT_VARIABLES "# Configuration options")
 get_directory_property(_cachevar_keys CACHE_VARIABLES)
+set(VECGEOM_EXPORT_VARIABLES)
 foreach(_key IN LISTS _cachevar_keys)
   if(_key MATCHES "^VECGEOM_(.*)")
-    vecgeom_export_var(${CMAKE_MATCH_1})
+    list(APPEND VECGEOM_EXPORT_VARIABLES
+      "set(VecGeom_${CMAKE_MATCH_1} \"${VECGEOM_${CMAKE_MATCH_1}}\")"
+    )
   endif()
 endforeach()
 
