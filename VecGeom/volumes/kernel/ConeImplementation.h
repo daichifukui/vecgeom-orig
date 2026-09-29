@@ -528,7 +528,7 @@ struct ConeImplementation {
               onInnerConeBoundary && (direction.Dot(GetNormal<Real_v, true>(cone, point)) < -kHalfTolerance);
         }
         if (!enteringThroughZEdge) {
-          distance = distz;
+          distance = Max(-distz / NonZeroAbs(direction.z()), zero);
           if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
           if constexpr (RecordZHit) hitZSurface = true;
           return hitZSurface;

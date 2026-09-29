@@ -139,6 +139,21 @@ bool TestPolycone()
   Precision radialEntry = sharedPlaneRadialHit.DistanceToIn(Vec_t(3., 0., -0.1), radialEntryDirection);
   VECGEOM_ASSERT(std::fabs(radialEntry - std::sqrt(1.01)) < 1000. * kTolerance);
 
+  Precision supportZ[]    = {3038., 3043., 3043., 3059., 3059., 3064., 3064., 3140., 3180.5, 3180.5, 3185.5};
+  Precision supportRmin[] = {315.,   315.,   346.,  364.285714285714, 364.285714285714, 370., 1200., 1276.5,
+                             1276.5, 1276.5, 1276.5};
+  Precision supportRmax[] = {
+      346., 351.714285714286, 351.714285714286, 370., 1200., 1205.03086419753, 1205.03086419753, 1281.5, 1281.5, 1335.,
+      1335.};
+  Polycone_t supportPlate("SupportPlate", 0., kTwoPi, 11, supportZ, supportRmin, supportRmax);
+  const Vec_t supportPoint(-955.3579980481757, 611.9304525641849, 3059.000000000927);
+  const Vec_t supportDirection(0.1028534169643036, 0.5232364458214542, -0.8459579164372775);
+  VECGEOM_ASSERT(supportPlate.Inside(supportPoint) == vecgeom::EInside::kSurface);
+  const Precision supportExit         = supportPlate.DistanceToOut(supportPoint, supportDirection);
+  const Precision expectedSupportExit = (supportPoint.z() - 3059.) / -supportDirection.z();
+  VECGEOM_ASSERT(supportExit > 0.);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(supportExit, expectedSupportExit));
+
   Precision rmaxSharedFlat[3] = {1., 2., 2.};
   Polycone_t sharedPlaneEdgeMiss("SharedPlaneEdgeMiss", 0., kTwoPi, 3, zShared, rminShared, rmaxSharedFlat);
   Vec_t edgeMissDirection(0.5, 0., 1.);

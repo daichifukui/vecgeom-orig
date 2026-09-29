@@ -304,6 +304,15 @@ bool TestCons()
     VECGEOM_ASSERT(hit_info.fLeftBehind);
     VECGEOM_ASSERT(!OutRange(normal.Normalized(), Vec_t(0, 0, -1)));
 
+    const Vec_t inwardCapPoint(75., 0., 50. - 0.75 * kTolerance);
+    const Vec_t capExitDirection(0., 0.6, 0.8);
+    VECGEOM_ASSERT(c1.Inside(inwardCapPoint) == vecgeom::EInside::kSurface);
+    dist = c1.DistanceToOut(inwardCapPoint, capExitDirection, kInfLength, &hit_info);
+    VECGEOM_ASSERT(dist > 0.);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(dist, 0.75 * kTolerance / capExitDirection.z()));
+    VECGEOM_ASSERT(hit_info.fLeftBehind);
+    VECGEOM_ASSERT(!OutRange(normal, Vec_t(0., 0., 1.)));
+
     const Vec_t surfaceBandPoint(75., 0., 50. + kTolerance);
     VECGEOM_ASSERT(c1.Inside(surfaceBandPoint) == vecgeom::EInside::kSurface);
     normal = Vec_t(1., 2., 3.);
