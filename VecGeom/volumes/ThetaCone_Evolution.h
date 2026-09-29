@@ -52,6 +52,7 @@ private:
   Precision slope1, slope2;
   Precision tanSTheta2;
   Precision tanETheta2;
+  Precision radialTolerance1, radialTolerance2;
 
 public:
   VECCORE_ATT_HOST_DEVICE
@@ -76,8 +77,10 @@ public:
     tanETheta2  = tanETheta * tanETheta;
     tanBisector = tan(tempfSTheta + (fDTheta / 2));
     if (fSTheta > kPi / 2 && fETheta > kPi / 2) tanBisector = tan(tempfSTheta - (fDTheta / 2));
-    slope1 = tan(kPi / 2 - fSTheta);
-    slope2 = tan(kPi / 2 - fETheta);
+    slope1           = tan(kPi / 2 - fSTheta);
+    slope2           = tan(kPi / 2 - fETheta);
+    radialTolerance1 = fSTheta == kHalfPi ? kTolerance : kTolerance / Abs(cos(fSTheta));
+    radialTolerance2 = fETheta == kHalfPi ? kTolerance : kTolerance / Abs(cos(fETheta));
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -179,14 +182,18 @@ public:
   template <typename Real_v, bool ForStartTheta>
   VECCORE_ATT_HOST_DEVICE bool IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
   {
-    Real_v rhs(0.);
-    if (ForStartTheta) {
-      rhs = Abs(tanSTheta * point.z());
-    } else {
-      rhs = Abs(tanETheta * point.z());
-    }
-    Real_v rho2 = point.Perp2();
-    return rho2 >= MakeMinusTolerantSquare<true>(rhs) && rho2 <= MakePlusTolerantSquare<true>(rhs);
+    const Precision theta = ForStartTheta ? fSTheta : fETheta;
+    if (theta == kHalfPi) return Abs(point.z()) <= Real_v(kToleranceDist<Real_v>);
+
+    const Real_v tangent      = ForStartTheta ? Real_v(tanSTheta) : Real_v(tanETheta);
+    const Precision tolerance = ForStartTheta ? radialTolerance1 : radialTolerance2;
+    const Real_v rhs          = Abs(tangent * point.z());
+    const Real_v rho2         = point.Perp2();
+    // A radial displacement from the cone corresponds to a normal displacement
+    // scaled by |cos(theta)|. Project the Cartesian tolerance into the radial
+    // comparison to keep this square-root-free test conditioned near pi/2.
+    return rho2 >= MakeMinusTolerantSquare<true>(rhs, tolerance) &&
+           rho2 <= MakePlusTolerantSquare<true>(rhs, tolerance);
   }
 
   /* Function Name : IsPointOnSurfaceAndMovingOut<Real_v, ForStartTheta, MovingOut>
@@ -671,6 +678,17 @@ public:
         }
       }
     }
+    // The legacy classifier already excludes a 20*kAngTolerance radial band.
+    // A point can lie in the Cartesian surface band beyond that radial band
+    // only where projection by |cos(theta)| makes the latter narrower.
+    const Precision radialBand = 20. * kAngTolerance;
+    if (completelyinside && Max(radialTolerance1, radialTolerance2) > radialBand) {
+      const bool onStart = fSTheta != 0. && fSTheta != kHalfPi && radialTolerance1 > radialBand &&
+                           Abs(rho - cone1Radius) <= radialTolerance1;
+      const bool onEnd   = fETheta != kPi && fETheta != kHalfPi && radialTolerance2 > radialBand &&
+                           Abs(rho - cone2Radius) <= radialTolerance2;
+      completelyinside   = !(onStart || onEnd);
+    }
     return completelyinside;
   }
 
@@ -746,6 +764,14 @@ public:
       }
     }
 
+    const Precision radialBand = 20. * kAngTolerance;
+    if (completelyoutside && Max(radialTolerance1, radialTolerance2) > radialBand) {
+      const bool onStart = fSTheta != 0. && fSTheta != kHalfPi && radialTolerance1 > radialBand &&
+                           Abs(rho - cone1Radius) <= radialTolerance1;
+      const bool onEnd   = fETheta != kPi && fETheta != kHalfPi && radialTolerance2 > radialBand &&
+                           Abs(rho - cone2Radius) <= radialTolerance2;
+      completelyoutside  = !(onStart || onEnd);
+    }
     return completelyoutside;
   }
 

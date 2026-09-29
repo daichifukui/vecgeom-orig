@@ -21,6 +21,26 @@
 using vecgeom::kInfLength;
 using vecgeom::Precision;
 
+void TestLargeRadiusThetaBoundary()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+
+  // This point is on the end-theta boundary of an LHCb RICH mirror segment.
+  // The large radius and the angle close to pi/2 magnify rounding when the
+  // boundary is expressed as rho = |z*tan(theta)|.
+  SimpleSphere mirror("large-radius-theta", 1813300., 1813306., -0.00695145404324295 * deg, 0.013902908086493 * deg,
+                      89.9941544591168 * deg, 0.0116910817663722 * deg);
+  const Vec point(1813301.95012508, 29.93577247272196, -185.0002009096251);
+  const Vec direction(-0.2230014468932867, 0.09940738972728073, -0.9697363175374578);
+
+  assert(mirror.Inside(point) == EInside::kSurface);
+  assert(mirror.DistanceToIn(point, direction) == kInfLength);
+  assert(mirror.DistanceToOut(point, direction) == 0.);
+  assert(mirror.Inside(point - 1.e-7 * direction) == EInside::kInside);
+  assert(mirror.Inside(point + 1.e-7 * direction) == EInside::kOutside);
+}
+
 void TestWidePhiAxisExit()
 {
   using namespace vecgeom;
@@ -1188,6 +1208,7 @@ bool TestSphere()
 
 int main(int argc, char *argv[])
 {
+  TestLargeRadiusThetaBoundary();
   TestWidePhiAxisExit();
   VECGEOM_ASSERT(TestSphere<vecgeom::SimpleSphere>());
   std::cout << "VecGeomSphere passed\n";
