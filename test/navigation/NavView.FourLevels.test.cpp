@@ -2,7 +2,7 @@
 // Copyright VecGeom contributors: see top-level LICENSE file for details
 // SPDX-License-Identifier: Apache-2.0
 //---------------------------------------------------------------------------//
-//! \file navigation/NavView.test.cpp
+//! \file navigation/NavView.FourLevels.test.cpp
 //---------------------------------------------------------------------------//
 #include "VecGeom/navigation/NavView.h"
 #include "NavViewTest.h"

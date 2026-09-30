@@ -2,7 +2,7 @@
 // Copyright VecGeom contributors: see top-level LICENSE file for details
 // SPDX-License-Identifier: Apache-2.0
 //---------------------------------------------------------------------------//
-//! \file navigation/NavView.test.cpp
+//! \file navigation/NavView.Box.test.cpp
 //---------------------------------------------------------------------------//
 #include "VecGeom/navigation/NavView.h"
 #include "NavViewTest.h"
@@ -199,7 +199,7 @@ public:
     } else {
       return std::to_string(delta);
     }
-  };
+  }
 
 protected:
   NavData data_;
@@ -239,7 +239,7 @@ TEST_F(BoxFindNextBoundary, interior)
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
 }
 
-TEST_F(BoxFindNextBoundary, edge_cases)
+TEST_F(BoxFindNextBoundary, EdgeCases)
 {
   // Test potential overlap/error/start-on-boundary situations
   // Logically on boundary between box+world, physically near it:
@@ -314,7 +314,10 @@ TEST_F(BoxFindNextBoundary, edge_cases)
   }
 }
 
-using BoxCrossBoundary = BoxFindNextBoundary;
+class BoxCrossBoundary : public BoxFindNextBoundary {
+protected:
+  NavView substep_to_boundary();
+};
 
 TEST_F(BoxCrossBoundary, errors)
 {
@@ -346,7 +349,7 @@ TEST_F(BoxCrossBoundary, errors)
 }
 
 //! Demonstrate standard usage without any edge cases
-TEST_F(BoxCrossBoundary, with_movement)
+TEST_F(BoxCrossBoundary, WithMovement)
 {
   // Initialize
   auto view = data_.make_view();
@@ -374,7 +377,7 @@ TEST_F(BoxCrossBoundary, with_movement)
   EXPECT_EQ(outer_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
 
-  // Find new direction and move away, then backscatter
+  // Find new direction and move away, then scatter backward
   nfr = view.FindNextBoundary(2);
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
   view.MoveInternal(1.5);
@@ -394,7 +397,7 @@ TEST_F(BoxCrossBoundary, with_movement)
 }
 
 //! Demonstrate direction change after boundary crossing
-TEST_F(BoxCrossBoundary, backscatter_on_face)
+TEST_F(BoxCrossBoundary, BackscatterOnFace)
 {
   // Initialize
   auto view = data_.make_view();
@@ -443,8 +446,8 @@ TEST_F(BoxCrossBoundary, backscatter_on_face)
   EXPECT_DOUBLE_EQ((100 - 20) / sqrt_half, nfr.GetDistance());
 }
 
-//! Demonstrate direction change after boundary crossing
-TEST_F(BoxCrossBoundary, along_face)
+//! Demonstrate parallel movement and return after boundary crossing
+TEST_F(BoxCrossBoundary, AlongFace)
 {
   // Initialize near right boundary
   auto view = data_.make_view();
@@ -477,6 +480,139 @@ TEST_F(BoxCrossBoundary, along_face)
   view.MoveToBoundary(nfr.GetDistance());
   view.CrossBoundary();
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
+}
+
+//! Approach the +x face of the inner box in field-propagator-like substeps
+NavView BoxCrossBoundary::substep_to_boundary()
+{
+  auto view = data_.make_view();
+  view.Initialize(unknown_path, {18, 0, 0}, {1, 0, 0});
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // Discard the boundary found far from the end of the curved substep.
+  auto nfr = view.FindNextBoundary(4.0);
+  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_DOUBLE_EQ(2.0, nfr.GetDistance());
+  EXPECT_FALSE(view.IsOnBoundary());
+
+  // Retry along the chord of a shorter substep, which stays inside.
+  view.ChangeDirection({sqrt_half, sqrt_half, 0});
+  nfr = view.FindNextBoundary(1.0);
+  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  view.MoveInternal(1.0);
+  EXPECT_FALSE(view.IsOnBoundary());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+  EXPECT_POS_NEAR(Real3(18 + sqrt_half, sqrt_half, 0), view.GetPosition(), tolerance);
+
+  // The boundary is past the end of the next chord, so move to its end.
+  view.ChangeDirection({1, 0, 0});
+  nfr = view.FindNextBoundary(1.25 + 0.1);
+  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_NEAR(2 - sqrt_half, nfr.GetDistance(), tolerance);
+  view.MoveInternal(1.25);
+  EXPECT_FALSE(view.IsOnBoundary());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // The boundary is now within the step.
+  nfr = view.FindNextBoundary(0.04 + 0.01);
+  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_NEAR(0.75 - sqrt_half, nfr.GetDistance(), tolerance);
+  view.MoveToBoundary(nfr.GetDistance());
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+  EXPECT_POS_NEAR(Real3(20, sqrt_half, 0), view.GetPosition(), tolerance);
+  return view;
+}
+
+TEST_F(BoxCrossBoundary, SubstepAndCross)
+{
+  auto view = this->substep_to_boundary();
+  ASSERT_TRUE(view.IsOnBoundary());
+
+  // Now cross along the original direction
+  view.CrossBoundary();
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+  EXPECT_TRUE(view.IsOnBoundary());
+}
+
+//! Emulate retrying curved substeps after crossing the inner-box boundary.
+TEST_F(BoxCrossBoundary, SubstepRetry)
+{
+  auto view = this->substep_to_boundary();
+  ASSERT_TRUE(view.IsOnBoundary());
+
+  // The final direction points outward, so crossing enters the world.
+  view.ChangeDirection({sqrt_half, sqrt_half, 0});
+  auto nfr = view.FindNextBoundary(1.0);
+  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  view.CrossBoundary();
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+  EXPECT_TRUE(view.IsOnBoundary());
+
+  // Chords curving back toward the surface produce reentrant (zero-distance) intersections.
+  for (auto const &dir : {Real3{-sqrt_half, sqrt_half, 0}, Real3{-0.6, 0.8, 0}}) {
+    view.ChangeDirection(dir);
+    nfr = view.FindNextBoundary(1.0);
+    EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+    EXPECT_TRUE(view.IsOnBoundary());
+    EXPECT_EQ(outer_path_, view.GetOpaquePath());
+  }
+
+  // Then bump away from the boundary
+  view.ChangeDirection({sqrt_half, sqrt_half, 0});
+  view.MoveInternal(1e-4);
+  EXPECT_FALSE(view.IsOnBoundary());
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+  EXPECT_POS_NEAR(Real3(20 + 1e-4 * sqrt_half, sqrt_half + 1e-4 * sqrt_half, 0), view.GetPosition(), tolerance);
+
+  nfr = view.FindNextBoundary(10.0);
+  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+}
+
+//! From a boundary, scatter back toward the original volume but still cross
+TEST_F(BoxCrossBoundary, BackscatterCross)
+{
+  auto view = this->substep_to_boundary();
+  ASSERT_TRUE(view.IsOnBoundary());
+
+  // Before crossing, backscatter into the inner box.
+  view.ChangeDirection({-sqrt_half, sqrt_half, 0});
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // WRONG but allowable: the previous "find" puts us in the outside volume,
+  // but the updated direction changes the dot product with the boundary
+  // normal.
+  view.CrossBoundary();
+  EXPECT_EQ(outer_path_, view.GetOpaquePath());
+
+  // The next boundary should be reentrant
+  auto nfr = view.FindNextBoundary(100.0);
+  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+}
+
+//! From a boundary, scatter back toward the original volume but re-find
+TEST_F(BoxCrossBoundary, BackscatterFind)
+{
+  auto view = this->substep_to_boundary();
+  ASSERT_TRUE(view.IsOnBoundary());
+
+  // Before crossing, backscatter into the inner box.
+  view.ChangeDirection({-sqrt_half, sqrt_half, 0});
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // Unlike the above test, recalculate the boundary crossing distance (which
+  // is *typically* unnecessary for small angle changes on the boundary).
+  auto nfr = view.FindNextBoundary(1.0);
+  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_TRUE(view.IsOnBoundary());
+  EXPECT_EQ(inner_path_, view.GetOpaquePath());
+
+  // The next boundary is the +y face of the inner box.
+  nfr = view.FindNextBoundary(100.0);
+  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
+  EXPECT_DOUBLE_EQ((30 - sqrt_half) / sqrt_half, nfr.GetDistance());
 }
 
 } // namespace test
