@@ -597,6 +597,38 @@ void TestPlacedExtrusion()
   VECGEOM_ASSERT(ApproxEqual(unspecialized->DistanceToIn(Vec_t(10., -20., 131.), Vec_t(0., 0., -1.)), Precision(1.)));
 }
 
+// A concave polygon with a 3.5 m slanted edge, like the ALICE L3 doors: rays entering through that edge must hit it.
+void TestLongSlantedEdge()
+{
+  const XtruVertex2 vertices[] = {
+      {-3000., -3000.}, {3000., -3000.}, {3000., -500.}, {500., 2000.}, {-1000., 2000.}, {-1000., 0.}, {-3000., 0.},
+  };
+  const XtruSection sections[] = {{{0., 0., -1000.}, 1.}, {{0., 0., 1000.}, 1.}};
+  UnplacedExtruded solid(7, vertices, 2, sections);
+  VECGEOM_ASSERT(solid.GetStruct().fIsSxtru);
+  VECGEOM_ASSERT(!solid.GetStruct().IsConvexPolygon());
+
+  // The slanted edge lies on x + y = 2500; the solid is entirely on the side x + y <= 2500.
+  const Vec_t a(3000., -500., 0.), b(500., 2000., 0.);
+  const Vec_t normal = Vec_t(1., 1., 0.).Unit();
+  const Vec_t along  = (b - a).Unit();
+  vecgeom::RNG::SeedStream(20260930);
+  auto &rng  = vecgeom::RNG::Instance();
+  int misses = 0;
+  for (int i = 0; i < 1000; ++i) {
+    const Vec_t hit   = a + rng.uniform(0.05, 0.95) * (b - a) + Vec_t(0., 0., rng.uniform(-900., 900.));
+    const Vec_t start = hit + rng.uniform(1., 1000.) * normal + rng.uniform(-100., 100.) * along +
+                        Vec_t(0., 0., rng.uniform(-50., 50.));
+    const Vec_t dir   = (hit - start).Unit();
+    const Precision d = solid.DistanceToIn(start, dir);
+    if (d >= kInfLength) {
+      ++misses;
+      continue;
+    }
+    VECGEOM_ASSERT(std::abs(d - (hit - start).Mag()) < 1e-6);
+  }
+  VECGEOM_ASSERT(misses == 0);
+}
 } // namespace
 
 int main()
@@ -610,6 +642,7 @@ int main()
   TestConcaveScaledExtrusion();
   TestContainsSurfaceBand();
   TestPlacedExtrusion();
+  TestLongSlantedEdge();
 
   std::cout << "VecGeom Extruded passed\n";
   return 0;

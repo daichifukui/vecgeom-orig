@@ -213,10 +213,11 @@ public:
 
     const Real_v pymay(py - ay);
     const Real_v pxmax(px - ax);
-    const Real_v epsilon(1E-9);
 
+    // The cross product is the edge length times the distance of the point from the line: compare that distance
+    // with the tolerance, so that long edges do not reject points a rounding error off the line.
     const Real_v cross = (pymay * (bx - ax) - pxmax * (by - ay));
-    if (Abs(cross) >= epsilon) return false;
+    if (cross * cross > Real_v(kTolerance * kTolerance) * Real_v(fLengthSqr[i])) return false;
 
     const auto dotproduct = pxmax * (bx - ax) + pymay * (by - ay);
     const Real_v tol(kTolerance);
