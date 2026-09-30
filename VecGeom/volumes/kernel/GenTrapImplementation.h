@@ -543,6 +543,22 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       return regularInterior || InSurfLimits(unplaced, point + candidate * dir, i) ? candidate : big;
     }
 
+    auto acceptExteriorRoot = [&](Real_v root, Real_v derivative) {
+      if (derivative >= Real_v(0.) || root < lmin - kToleranceDist<Real_v> || root >= lmax) return big;
+      const Real_v candidate       = Max(root, Real_v(0.));
+      constexpr Real_v uvTolerance = Real_v(8.) * kEpsilonT<Real_v>;
+      const auto uv                = XYZtoUV(unplaced, point + candidate * dir, i);
+      return (uv[0] > -uvTolerance) && (uv[0] < Real_v(1.) + uvTolerance) && (uv[1] > -uvTolerance) &&
+                     (uv[1] < Real_v(1.) + uvTolerance)
+                 ? candidate
+                 : big;
+    };
+
+    if (!in && a == Real_v(0.)) {
+      if (b >= Real_v(0.)) return big;
+      return acceptExteriorRoot(-c / b, b);
+    }
+
     Real_v dist[2] = {-InfinityLength<Real_v>(), -InfinityLength<Real_v>()};
     auto nroots    = QuadraticSolver(a, b, c, dist);
 
@@ -557,8 +573,18 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       if (nonGrazing && (in ^ (projection < Real_v(0.)))) return Real_v(0.);
     }
 
-    // Prevent grazing rays when starting outside: two roots at ~0 within tolerance
+    // Prevent grazing rays when starting outside: two roots at ~0 within tolerance.
     if (!in && nroots == 2 && Abs(dist[0]) < tolerance && Abs(dist[1]) < tolerance) return big;
+
+    // The inward crossing is the smaller root for an upward-opening
+    // parabola and the larger root for a downward-opening one. Selecting it
+    // directly avoids testing both roots and computing a three-component
+    // implicit gradient for regular exterior entries.
+    if (!in) {
+      if (nroots == 0) return big;
+      const Real_v root = a > Real_v(0.) ? dist[0] : dist[1];
+      return acceptExteriorRoot(root, Real_v(2.) * a * root + b);
+    }
 
     for (auto k = 2 - nroots; k < 2; ++k) {
       const Real_v troot = dist[k];
