@@ -378,15 +378,26 @@ VECGEOM_FUNCTION auto NavView::FindNextBoundary(Real max_dist) -> FindResult
  *
  * \param dir New direction unit vector.
  *
- * \post Any cached next state, next placed-volume, and next surface are
- *       invalidated; \c FindNextBoundary must be called before any move.
+ * \post If in the interior of a volume, the next state is no longer valid, and
+ * \c FindNextBoundary \em must be called before further movement.
+ * If on a boundary, the next state \em may be invalid: if the new direction
+ * points toward the interior, then \c FindNextBoundary \em should be called to
+ * avoid two unnecessary crossings.
+ *
+ * \note When on a boundary, changing direction will only invalidate the next
+ * state if the sign of \f$ \vec \Omega \cdot \vec n \f$ changes (i.e., if the
+ * direction was previously outward and with the new direction is inward). In
+ * the spirit of the zero-overhead principle, we do not do this for
+ * production code.
  */
 VECGEOM_FUNCTION void NavView::ChangeDirection(SpanConstReal3 dir)
 {
   VECGEOM_NAV_VALIDATE(IsUnitNormal(dir), << "direction " << dir << " is not a unit vector");
   dir_ = dir;
-  // NOTE: this is here for error checking purposes and should be removed for production use
-  nxt_state_.Clear();
+  if (!cur_state_.IsOnBoundary()) {
+    // NOTE: this is here for error checking purposes and should be removed for production use
+    nxt_state_.Clear();
+  }
 }
 
 /*!
@@ -451,6 +462,9 @@ VECGEOM_FUNCTION void NavView::MoveInternal(Real step)
  */
 VECGEOM_FUNCTION void NavView::MoveToBoundary(Real step)
 {
+  // TODO: validate input step is equal (within tolerance) to the last
+  // NavFindResult that returned a hit (before direction change)
+  // TODO: validate that a direction change on the boundary has not occurred
   VECGEOM_NAV_VALIDATE(nxt_state_.IsOnBoundary(), << "next state is not on a boundary");
   this->MoveInternalImpl(step);
   cur_state_.SetBoundaryState(true);
