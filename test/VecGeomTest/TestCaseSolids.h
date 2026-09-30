@@ -525,13 +525,22 @@ inline std::string GetTestCaseFamilyName(const std::string &case_name)
 }
 
 /**
- * @brief Return every configured sampled solid in one shape family.
+ * @brief Family label of one case: its explicit `family`, else derived from its name.
  */
-inline std::vector<const TestCaseSolid *> FindTestCaseSolidsByFamily(const std::string &family)
+inline std::string GetTestCaseFamilyName(const TestCaseSolid &solid)
+{
+  return solid.family[0] != '\0' ? std::string(solid.family) : GetTestCaseFamilyName(solid.name);
+}
+
+/**
+ * @brief Return every solid of `solids` (default: the built-in registry) in one shape family.
+ */
+inline std::vector<const TestCaseSolid *> FindTestCaseSolidsByFamily(
+    const std::string &family, const std::vector<TestCaseSolid> &solids = GetTestCaseSolids())
 {
   std::vector<const TestCaseSolid *> matches;
-  for (auto const &solid : GetTestCaseSolids()) {
-    if (GetTestCaseFamilyName(solid.name) == family) matches.push_back(&solid);
+  for (auto const &solid : solids) {
+    if (GetTestCaseFamilyName(solid) == family) matches.push_back(&solid);
   }
   return matches;
 }
@@ -555,19 +564,15 @@ inline const std::vector<std::string> &GetTestCaseSolidNames()
 /**
  * @brief Return the stable list of configured shape-family labels.
  */
-inline const std::vector<std::string> &GetTestCaseFamilyNames()
+inline std::vector<std::string> GetTestCaseFamilyNames(const std::vector<TestCaseSolid> &solids = GetTestCaseSolids())
 {
-  static const std::vector<std::string> families = [] {
-    std::vector<std::string> values;
-    values.reserve(GetTestCaseSolids().size());
-    for (auto const &solid : GetTestCaseSolids()) {
-      auto family = GetTestCaseFamilyName(solid.name);
-      if (family.empty()) continue;
-      if (std::find(values.begin(), values.end(), family) == values.end()) values.push_back(family);
-    }
-    return values;
-  }();
-  return families;
+  std::vector<std::string> values;
+  for (auto const &solid : solids) {
+    auto family = GetTestCaseFamilyName(solid);
+    if (family.empty()) continue;
+    if (std::find(values.begin(), values.end(), family) == values.end()) values.push_back(family);
+  }
+  return values;
 }
 
 } // namespace test

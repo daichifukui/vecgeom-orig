@@ -295,10 +295,16 @@ add_test(NAME BVHSubdivisionNavigationReproducer COMMAND BVHSubdivisionNavigatio
 
 add_executable(ShapeContractTest core/ShapeContractTest.cpp)
 cuda_rdc_target_link_libraries(ShapeContractTest PUBLIC VecGeomTest)
+if(VECGEOM_GDML)
+  # -gdml <file> loads sampled cases from a GDML solid collection
+  cuda_rdc_target_link_libraries(ShapeContractTest PUBLIC vgdml)
+endif()
 
 set(VECGEOM_SHAPE_CONTRACT_CTEST_TIER "medium" CACHE STRING
   "ShapeContractTest tier registered in CTest (fast, medium, or slow)")
 set_property(CACHE VECGEOM_SHAPE_CONTRACT_CTEST_TIER PROPERTY STRINGS fast medium slow)
+option(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS
+  "Register ShapeContractTest cases for the curated LHC solid collection (requires VECGEOM_GDML)" OFF)
 set(_VECGEOM_SHAPE_CONTRACT_ALLOWED_CTEST_TIERS fast medium slow)
 if(NOT VECGEOM_SHAPE_CONTRACT_CTEST_TIER IN_LIST _VECGEOM_SHAPE_CONTRACT_ALLOWED_CTEST_TIERS)
   message(FATAL_ERROR
@@ -571,6 +577,126 @@ foreach(SHAPE_CONTRACT_CTEST_TIER_NAME ${SHAPE_CONTRACT_CTEST_TIERS})
   add_shape_manual_edge_case_tests(ShapeContractTest ${SHAPE_CONTRACT_CTEST_TIER_NAME} "${SHAPE_CONTRACT_MANUAL_LABELS}"
     ${SHAPE_CONTRACT_MANUAL_EDGE_CASE_SOLID_CASES})
 endforeach()
+
+# -gdml replay: cases sharing nested Boolean solids must sample the same points
+# in collection and single-case mode.
+if(VECGEOM_GDML)
+  add_test(NAME ShapeContractTest:gdml_replay
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:ShapeContractTest>
+      -DGDML=${PROJECT_SOURCE_DIR}/test/gdml/gdmls/shared_nested_boolean.gdml
+      -DCASES=b_outer$<SEMICOLON>c_inner$<SEMICOLON>d_scaled -P ${CMAKE_CURRENT_SOURCE_DIR}/core/ShapeContractGdmlReplay.cmake)
+  set_tests_properties(ShapeContractTest:gdml_replay PROPERTIES LABELS "gdml_replay")
+endif()
+
+# Curated LHC solid collection: one test per non-world volume of the GDML file.
+# Cases exposing known kernel defects stay runnable with -gdml but are not registered.
+if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND NOT VECGEOM_GDML)
+  message(WARNING "VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS requires VECGEOM_GDML; LHC solid tests are not registered.")
+endif()
+if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
+  set(SHAPE_CONTRACT_LHC_GDML "${PROJECT_SOURCE_DIR}/test/gdml/gdmls/lhc_solids.gdml")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SHAPE_CONTRACT_LHC_GDML}")
+  file(STRINGS "${SHAPE_CONTRACT_LHC_GDML}" _lhc_volume_lines REGEX "<volume name=\"[^\"]+\"")
+  set(SHAPE_CONTRACT_LHC_CASES)
+  foreach(_line ${_lhc_volume_lines})
+    string(REGEX REPLACE ".*<volume name=\"([^\"]+)\".*" "\\1" _case "${_line}")
+    if(NOT _case STREQUAL "World")
+      list(APPEND SHAPE_CONTRACT_LHC_CASES ${_case})
+    endif()
+  endforeach()
+  # Not registered: contract violations at -npoints 10000000, a Union
+  # DistanceToOut hang on coincident faces (union_box_planar), and a Boolean
+  # surface sampler that yields almost no samples (subtraction_sphere_planarcut_rot).
+  # All remain runnable with -gdml; see docs/shape_testing.md.
+  set(SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES
+    arb8_planar_v3x3
+    arb8_planar_v4x4
+    arb8_twisted2_v4x4
+    box_bar
+    box_cubic_sub1mm
+    box_generic_mm
+    box_plate
+    box_plate_cm
+    cone_hollow_almostcyl_narrowphi
+    cone_hollow_cylinder_phi
+    cone_hollow_taper_narrowphi
+    cone_thinwall_cylinder_narrowphi
+    cone_thinwall_taper_phi
+    cuttube_solid_fullphi_cutone
+    cuttube_solid_fullphi_cutone_mm
+    intersection_box_curvedcut
+    intersection_box_planarcut_rot
+    intersection_cone_curvedcut
+    intersection_cone_planarcut
+    intersection_torus_curvedcut
+    intersection_trap_planarcut
+    intersection_tube_planarcut_rot
+    polycone_planes2_hollow_narrowphi
+    polycone_planes3to5_hollow_narrowphi
+    polycone_planes3to5_hollow_zstep_fullphi_mm
+    polycone_planes3to5_hollow_zstep_phi
+    polycone_planes6to20_hollow_zstep_narrowphi
+    polycone_planesgt20_hollow_fullphi
+    polycone_planesgt20_hollow_phi
+    polyhedra_sides5to8_planes3to5_hollow_fullphi
+    polyhedra_sides5to8_planes3to5_hollow_zstep_fullphi
+    polyhedra_sidesgt16_planes3to5_hollow_zstep_fullphi
+    polyhedra_sidesgt16_planes6to20_hollow_zstep_fullphi
+    polyhedra_sidesle4_planes3to5_hollow_narrowphi
+    polyhedra_sidesle4_planes3to5_hollow_zstep_narrowphi
+    polyhedra_sidesle4_planes6to20_hollow_zstep_narrowphi
+    sphere_hollow_thetasec_narrowphi
+    sphere_hollow_thetasec_phi
+    sphere_solid_hemi_fullphi
+    sphere_thinwall_thetasec_narrowphi_gt10m
+    sphere_thinwall_thetasec_narrowphi_gt10m_2
+    sphere_thinwall_thetasec_phi
+    subtraction_depthgt10
+    subtraction_polycone_planarcut_rot
+    subtraction_sphere_curvedcut_rot
+    subtraction_xtru_curvedcut_rot
+    subtraction_xtru_planarcut
+    subtraction_xtru_planarcut_rot
+    torus_hollow_ring_phi
+    torus_solid_thinring_fullphi
+    torus_solid_thinring_fullphi_m
+    trd_taperx_apex
+    trd_tapery_apex
+    union_depth2to3_gt10m
+    union_depth4to10_cm
+    union_torus_curved
+    union_trd_planar
+    union_xtru_curved
+    union_xtru_planar
+    union_xtru_planar_rot
+    xtru_v5to8_concave_gt10m
+    xtru_v9to32_concave
+    union_box_planar
+    subtraction_sphere_planarcut_rot
+    )
+  list(REMOVE_ITEM SHAPE_CONTRACT_LHC_CASES ${SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES})
+  # Not registered at the slow tier: 75-310 s each there (next heaviest ~12 s),
+  # too close to CI time limits. Run them explicitly with -tier slow or -npoints.
+  set(SHAPE_CONTRACT_LHC_SLOW_EXCLUDED_CASES
+    subtraction_depthgt10_cm
+    subtraction_trd_curvedcut
+    union_depthgt10
+    subtraction_sphere_planarcut
+    subtraction_depth2to3
+    )
+  if(VECGEOM_SHAPE_CONTRACT_CTEST_TIER STREQUAL "slow")
+    list(REMOVE_ITEM SHAPE_CONTRACT_LHC_CASES ${SHAPE_CONTRACT_LHC_SLOW_EXCLUDED_CASES})
+  endif()
+  foreach(_case ${SHAPE_CONTRACT_LHC_CASES})
+    set(_test ShapeContractTest:${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}:lhc_solids:${_case})
+    add_test(NAME ${_test} COMMAND ShapeContractTest -gdml ${SHAPE_CONTRACT_LHC_GDML}
+      -tier ${VECGEOM_SHAPE_CONTRACT_CTEST_TIER} -test_family all -case_name ${_case})
+    # Heaviest registered case: ~13 s fast, ~41 s medium, ~12 s slow; the
+    # timeout turns a kernel hang into a failure.
+    set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};lhc_solids"
+      TIMEOUT 300)
+  endforeach()
+endif()
 
 ################################################################################
 # - ROOT Tests

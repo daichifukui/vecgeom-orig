@@ -329,6 +329,8 @@ For manual cases, use `-manual_case_name`, `-manual_method`, and `-manual_topolo
 | `-stream_id <id>` | override the logical deterministic sub-stream |
 | `-replay_index <index>` | replay one sampled ray |
 | `-grazing_tolerance <value>` | tilt grazing rays in the `surface` family |
+| `-gdml <file>` | replace the built-in solids by the volumes of a GDML solid collection |
+| `-keep_going` | report failing sampled `(case, family)` pairs and continue; exit 1 at the end |
 | `-manual_case_name <name|all>` | select one curated manual case |
 | `-manual_method <...|all>` | filter manual cases by helper family |
 | `-manual_topology <inside|surface|edge|vertex|outside|all>` | filter manual cases by ray-origin or exit-hit topology |
@@ -337,6 +339,80 @@ For manual cases, use `-manual_case_name`, `-manual_method`, and `-manual_topolo
 | `-list_test_families` | print configured helper families |
 | `-list_manual_cases` | print curated manual edge cases |
 | `-help` | print usage |
+
+## GDML Solid Collections
+
+`-gdml <file>` replaces the built-in registry by one case per non-world logical
+volume of a GDML file. The case name is the volume name and the solid is tested
+standalone with an identity placement; lengths are read in millimeters.
+`-case_name`, `-family`, `-list_cases`, `-list_families`, replay, and benchmark
+modes work unchanged, and replay commands printed on failure include the
+`-gdml` option. Manual edge cases always refer to the built-in registry.
+
+Per-case properties are derived from the loaded solid:
+
+| Property | Rule |
+| --- | --- |
+| `family` | built-in family label of the solid type (`boolean` for Boolean solids) |
+| `solid_tolerance` | planar types `kTolerance`, twisted GenTrap `kToleranceArb4`, elliptic types `1e-6`, other curved types `kConeTolerance`; Booleans use the loosest leaf tolerance |
+| `seed`, `stream_id` | hash of the case name, so sampling does not depend on file order |
+
+Any GDML geometry can be used this way, including a full detector file, to check
+one volume with `-case_name <volume>`.
+
+Boolean and multi-union solids estimate their surface area by Monte Carlo and
+cache it in the unplaced solid, which several volumes may share. Before sampling,
+each case fills these caches bottom-up with seeds derived from each composite
+node, so a single-case replay samples the same points as the collection run.
+The `ShapeContractTest:gdml_replay` CTest (registered with `VECGEOM_GDML`) checks
+this on `test/gdml/gdmls/shared_nested_boolean.gdml`.
+
+### Curated LHC Solid Collection
+
+`test/gdml/gdmls/lhc_solids.gdml` holds 231 real solids from ALICE, ATLAS
+(including the EMEC GenericTrap geometry), CMS (DD4hep and native D110 exports),
+and LHCb. Solids were grouped by a coarse
+topology key (type plus wall, phi-section, profile, extreme-aspect, and Boolean
+operand/rotation/depth features) and one representative was kept per key. Extra
+members make each solid type cover every size decade it spans in the source
+geometries, from sub-millimeter to kilometer-scale mirror spheres. The comment
+before each solid records its key, source geometry, and original name.
+
+```bash
+<build-dir>/test/ShapeContractTest -gdml test/gdml/gdmls/lhc_solids.gdml -list_cases
+<build-dir>/test/ShapeContractTest -gdml test/gdml/gdmls/lhc_solids.gdml -tier fast -test_family all \
+    -keep_going
+<build-dir>/test/ShapeContractTest -gdml test/gdml/gdmls/lhc_solids.gdml -tier slow -test_family all \
+    -case_name box_plate
+```
+
+The CTest cases are opt-in:
+
+```bash
+cmake -S . -B <build-dir> -DVECGEOM_GDML=ON -DVECGEOM_SHAPE_CONTRACT_LHC_SOLIDS=ON
+ctest --test-dir <build-dir> -L lhc_solids
+```
+
+They register as `ShapeContractTest:<tier>:lhc_solids:<case>` in the configured
+CTest tier, with a 300 s per-test timeout. Deep Boolean trees dominate: the
+heaviest case takes ~13 s fast and ~41 s medium, and the 167 registered cases take
+about 50 s at medium with `ctest -j 8`. Five Boolean cases need 75-310 s each at
+the slow tier, so `SHAPE_CONTRACT_LHC_SLOW_EXCLUDED_CASES` keeps them out of a
+slow-tier registration (162 cases, heaviest ~12 s); run them explicitly with
+`-tier slow` or `-npoints`.
+
+`SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES` in `test/CMakeLists.txt` lists the 64
+cases that are not registered. They fail a contract with `-tier slow -npoints
+10000000`, hang in a Union `DistanceToOut`
+(`union_box_planar`), or get almost no Boolean surface samples
+(`subtraction_sphere_planarcut_rot`). They remain runnable through `-gdml`.
+Remove a case from the list once its defect is fixed and it passes at 10M points.
+Tiers do not share sample prefixes, so the registered set is validated separately
+at fast, medium and slow.
+
+Thin shells and some Boolean trees receive fewer inside samples than requested
+(the sampler reports `generated only N/M`), so their effective statistics are
+lower than the tier nominally implies.
 
 ## Adding a New Sampled Solid
 
@@ -395,6 +471,8 @@ ctest --output-on-failure -R 'ShapeContractTest:'
 | `test/core/ShapeContractTest.cpp` | CLI runner, family dispatch, replay, in-process sample cache |
 | `test/VecGeomTest/ShapeContractChecks.h` | reusable helper-family implementations and replay helpers |
 | `test/VecGeomTest/TestCaseSolids.h` | sampled solid registry |
+| `test/VecGeomTest/TestCaseGdmlSolids.h` | sampled cases loaded from a GDML solid collection |
+| `test/gdml/gdmls/lhc_solids.gdml` | curated LHC solid collection |
 | `test/VecGeomTest/TestCaseManualEdgeCases.h` | curated manual reproductions |
 | `test/CMakeLists.txt` | CTest registration for sampled and manual shape-contract cases |
 | `test/VecGeomTest/ShapeTester.*` | legacy wrapper and whole-solid compatibility path |

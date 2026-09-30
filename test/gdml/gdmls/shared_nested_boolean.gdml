@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!--
+  ShapeContractTest -gdml replay regression: volumes sharing nested Boolean
+  solids, including a volume whose top solid is nested in another volume, a
+  scaled wrapper of a shared Boolean, and a GenericPolycone operand whose
+  surface area is estimated stochastically.
+  Each case must sample the same points in collection and single-case mode.
+-->
+<gdml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://service-spi.web.cern.ch/service-spi/app/releases/GDML/schema/gdml.xsd">
+  <define/>
+  <materials>
+    <material Z="1" name="Vacuum" state="gas">
+      <D unit="g/cm3" value="1e-25"/>
+      <atom unit="g/mole" value="1.00794"/>
+    </material>
+  </materials>
+  <solids>
+    <box name="WorldBox" x="1" y="1" z="1" lunit="m"/>
+    <orb name="orb" r="10" lunit="mm"/>
+    <genericPolycone name="gpcone" startphi="0" deltaphi="360" aunit="deg" lunit="mm">
+      <rzpoint r="0" z="-12"/>
+      <rzpoint r="9" z="-12"/>
+      <rzpoint r="5" z="12"/>
+      <rzpoint r="0" z="12"/>
+    </genericPolycone>
+    <union name="inner">
+      <first ref="orb"/>
+      <second ref="gpcone"/>
+      <position name="inner_position" x="15" y="0" z="0" unit="mm"/>
+    </union>
+    <union name="outer">
+      <first ref="inner"/>
+      <second ref="orb"/>
+      <position name="outer_position" x="0" y="15" z="0" unit="mm"/>
+    </union>
+    <scaledSolid name="scaled_outer">
+      <solidref ref="outer"/>
+      <scale name="scaled_outer_scale" x="2" y="2" z="2"/>
+    </scaledSolid>
+  </solids>
+  <structure>
+    <volume name="a_outer">
+      <materialref ref="Vacuum"/>
+      <solidref ref="outer"/>
+    </volume>
+    <volume name="b_outer">
+      <materialref ref="Vacuum"/>
+      <solidref ref="outer"/>
+    </volume>
+    <volume name="c_inner">
+      <materialref ref="Vacuum"/>
+      <solidref ref="inner"/>
+    </volume>
+    <volume name="d_scaled">
+      <materialref ref="Vacuum"/>
+      <solidref ref="scaled_outer"/>
+    </volume>
+    <volume name="World">
+      <materialref ref="Vacuum"/>
+      <solidref ref="WorldBox"/>
+    </volume>
+  </structure>
+  <setup name="Default" version="1.0">
+    <world ref="World"/>
+  </setup>
+</gdml>

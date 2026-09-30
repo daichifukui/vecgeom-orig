@@ -10,6 +10,7 @@
 #ifndef VECGEOM_TEST_VECGEOMTEST_TESTCASECOMMON_HH
 #define VECGEOM_TEST_VECGEOMTEST_TESTCASECOMMON_HH
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,7 +35,7 @@ namespace test {
  */
 struct TestCaseSolid {
   const char *name = "";
-  std::unique_ptr<vecgeom::VPlacedVolume> (*make_shape)();
+  std::function<std::unique_ptr<vecgeom::VPlacedVolume>()> make_shape;
   // Keep a debugger-oriented kernel type name per configured solid so failure
   // reports can print a practical gdb breakpoint target. The outer
   // implementation type can often omit the inline vecgeom::cxx namespace, but
@@ -58,6 +59,9 @@ struct TestCaseSolid {
   // above vecgeom::kTolerance; curved second-order families typically use
   // vecgeom::kConeTolerance.
   Precision solid_tolerance = vecgeom::kTolerance;
+  // Explicit `-family` label for cases whose name does not follow the
+  // built-in prefix convention (e.g. solids loaded from GDML).
+  const char *family = "";
 };
 
 /**

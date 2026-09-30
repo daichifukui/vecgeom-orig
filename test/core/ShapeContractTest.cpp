@@ -31,6 +31,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeomTest/ShapeContractChecks.h"
+#include "VecGeomTest/TestCaseGdmlSolids.h"
 #include "VecGeomTest/TestCaseManualEdgeCases.h"
 #include "VecGeomTest/TestCaseSolids.h"
 
@@ -65,6 +66,7 @@ struct ShapeContractOptions {
   std::string manual_case_name = "all";
   std::string manual_method    = "all";
   std::string manual_topology  = "all";
+  std::string gdml_file        = "";
   int npoints                  = -1;
   int seed                     = -1;
   int stream_id                = -1;
@@ -79,8 +81,26 @@ struct ShapeContractOptions {
   bool list_families           = false;
   bool list_test_families      = false;
   bool list_manual_cases       = false;
+  bool keep_going              = false;
   bool used_defaults           = true;
 };
+
+// Sampled-case registry for this run: the built-in cases, or the solids of a
+// `-gdml` file. Manual edge cases always refer to the built-in registry.
+const std::vector<vecgeom::test::TestCaseSolid> *gSolidCases = nullptr;
+
+const std::vector<vecgeom::test::TestCaseSolid> &SolidCases()
+{
+  return gSolidCases != nullptr ? *gSolidCases : vecgeom::test::GetTestCaseSolids();
+}
+
+const vecgeom::test::TestCaseSolid *FindSolidCase(const std::string &name)
+{
+  for (auto const &solid_case : SolidCases()) {
+    if (name == solid_case.name) return &solid_case;
+  }
+  return nullptr;
+}
 
 struct ShapeBenchmarkWorkload {
   std::string label;
@@ -277,8 +297,8 @@ std::string JoinConfiguredCaseNames(const std::string &family_name = "all")
 {
   std::ostringstream out;
   bool first = true;
-  for (auto const &solid_case : vecgeom::test::GetTestCaseSolids()) {
-    if (family_name != "all" && vecgeom::test::GetTestCaseFamilyName(solid_case.name) != family_name) continue;
+  for (auto const &solid_case : SolidCases()) {
+    if (family_name != "all" && vecgeom::test::GetTestCaseFamilyName(solid_case) != family_name) continue;
     if (!first) out << ", ";
     out << solid_case.name;
     first = false;
@@ -290,7 +310,7 @@ std::string JoinConfiguredFamilyNames()
 {
   std::ostringstream out;
   bool first = true;
-  for (auto const &family : vecgeom::test::GetTestCaseFamilyNames()) {
+  for (auto const &family : vecgeom::test::GetTestCaseFamilyNames(SolidCases())) {
     if (!first) out << ", ";
     out << family;
     first = false;
@@ -337,7 +357,7 @@ void PrintUsage(const char *argv0)
                "[-test_family "
                "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|clipped_extent|"
                "manual_edge_cases|all>] "
-               "[-case_name <name|all>] [-family <name|all>]\n"
+               "[-case_name <name|all>] [-family <name|all>] [-gdml <file>]\n"
             << "             [-npoints <count>] [-seed <seed>] [-stream_id <id>] [-replay_index <index>]\n"
             << "             [-benchmark] [-benchmark_repetitions <count>] [-benchmark_warmup <count>]\n"
             << "             [-benchmark_target_calls <count>]\n"
@@ -346,7 +366,7 @@ void PrintUsage(const char *argv0)
                "<contracts|normals|surface|distance_to_out|distance_to_in|safeties|hit_consistency|clipped_extent|"
                "grazing_entry|grazing_miss|surface_exit|finite_distance_to_out|exit_normal|all>]\n"
             << "             [-manual_topology <inside|surface|edge|vertex|outside|all>]\n"
-            << "             [-grazing_tolerance <value>]\n"
+            << "             [-grazing_tolerance <value>] [-keep_going]\n"
             << "             [-list_cases] [-list_families] [-list_test_families] [-list_manual_cases] [-help]\n\n";
   std::cout << "Behavior:\n";
   std::cout << "  With no options, runs the fast contracts family for every configured solid.\n";
@@ -364,6 +384,8 @@ void PrintUsage(const char *argv0)
   std::cout << "  Use -test_family manual_edge_cases to run curated hand-picked solid/ray reproductions.\n";
   std::cout << "  Use -test_family all to run every available helper family for the selected solid and tier.\n";
   std::cout << "  Use -family <name> to run all configured solids in one shape family.\n";
+  std::cout << "  Use -gdml <file> to replace the built-in solids by one case per non-world logical volume of a\n";
+  std::cout << "  GDML file (case name = volume name, lengths in mm). Not combinable with manual_edge_cases.\n";
   std::cout << "  Use -replay_index <index> with a single case and a single test family to replay one sampled\n";
   std::cout << "  point/direction from that family's shared sample cache.\n";
   std::cout << "  Use -benchmark to time the geometry APIs touched by the selected helper family on the same\n";
@@ -380,6 +402,8 @@ void PrintUsage(const char *argv0)
   std::cout << "  -test_family <name>    Helper family to run. Default: contracts.\n";
   std::cout << "  -case_name <name|all>  Solid case to run. Default: all.\n";
   std::cout << "  -family <name|all>     Shape family to run. Default: all.\n";
+  std::cout << "  -keep_going            Report failing (case, family) pairs and continue; exit 1 at the end.\n";
+  std::cout << "  -gdml <file>           Test the solids of a GDML solid collection instead of the built-in cases.\n";
   std::cout << "  -npoints <count>       Override the configured sample count for the selected tier.\n";
   std::cout << "  -seed <seed>           Override the configured base deterministic seed.\n";
   std::cout << "  -stream_id <id>        Override the logical deterministic sub-stream id paired with the seed.\n";
@@ -494,6 +518,15 @@ ShapeContractOptions ParseOptions(int argc, char *argv[])
       options.used_defaults    = false;
       continue;
     }
+    if (argument == "-keep_going") {
+      options.keep_going = true;
+      continue;
+    }
+    if (argument == "-gdml") {
+      VECGEOM_VALIDATE(i + 1 < argc, << "Missing value for option -gdml.");
+      options.gdml_file = argv[++i];
+      continue;
+    }
     if (argument == "-case_name") {
       VECGEOM_VALIDATE(i + 1 < argc, << "Missing value for option -case_name.");
       options.case_name     = argv[++i];
@@ -585,7 +618,7 @@ ShapeContractOptions ParseOptions(int argc, char *argv[])
 void ValidateFamilySelection(const std::string &family_name)
 {
   if (family_name == "all") return;
-  VECGEOM_VALIDATE(!vecgeom::test::FindTestCaseSolidsByFamily(family_name).empty(),
+  VECGEOM_VALIDATE(!vecgeom::test::FindTestCaseSolidsByFamily(family_name, SolidCases()).empty(),
                    << "Unknown shape test family '" << family_name << "'. Use -list_families to inspect the "
                    << "configured families.");
 }
@@ -2338,14 +2371,10 @@ void ValidateClippedExtentFamily(ShapeContractExecutionCache &cache, const std::
   }
 }
 
-// Dispatch one sampled solid through the requested helper family, reusing a
-// single execution cache when `-test_family all` groups several families
-// together for the same solid/tier invocation.
-void ValidateSelectedFamilies(const vecgeom::test::TestCaseSolid &solid_case, const ShapeContractOptions &options,
-                              const std::string &executable_path, ShapeContractTier tier,
-                              ShapeContractTestFamily test_family)
+// Validate one sampled helper family on an already prepared case cache.
+void ValidateOneFamily(ShapeContractExecutionCache &cache, const std::string &executable_path,
+                       ShapeContractTestFamily test_family)
 {
-  ShapeContractExecutionCache cache(solid_case, tier, options);
   switch (test_family) {
   case ShapeContractTestFamily::kContracts:
     ValidateContractsFamily(cache, executable_path);
@@ -2375,16 +2404,41 @@ void ValidateSelectedFamilies(const vecgeom::test::TestCaseSolid &solid_case, co
     VECGEOM_VALIDATE(false, << "manual_edge_cases should be handled before sampled family dispatch.");
     break;
   case ShapeContractTestFamily::kAll:
-    ValidateContractsFamily(cache, executable_path);
-    ValidateNormalsFamily(cache, executable_path);
-    ValidateSurfaceFamily(cache, executable_path);
-    ValidateDistanceToOutFamily(cache, executable_path);
-    ValidateDistanceToInFamily(cache, executable_path);
-    ValidateSafetyFamily(cache, executable_path);
-    ValidateHitConsistencyFamily(cache, executable_path);
-    ValidateClippedExtentFamily(cache, executable_path);
+    VECGEOM_VALIDATE(false, << "-test_family all is expanded before single-family dispatch.");
     break;
   }
+}
+
+constexpr ShapeContractTestFamily kSampledTestFamilies[] = {
+    ShapeContractTestFamily::kContracts,      ShapeContractTestFamily::kNormals,
+    ShapeContractTestFamily::kSurface,        ShapeContractTestFamily::kDistanceToOut,
+    ShapeContractTestFamily::kDistanceToIn,   ShapeContractTestFamily::kSafeties,
+    ShapeContractTestFamily::kHitConsistency, ShapeContractTestFamily::kClippedExtent};
+
+// Failed (case, family) pairs collected by -keep_going.
+std::vector<std::string> gKeepGoingFailures;
+
+// Dispatch one sampled solid through the requested helper family, reusing a
+// single execution cache when `-test_family all` groups several families
+// together for the same solid/tier invocation. With -keep_going, a failing
+// family is reported and recorded instead of aborting the run.
+void ValidateSelectedFamilies(const vecgeom::test::TestCaseSolid &solid_case, const ShapeContractOptions &options,
+                              const std::string &executable_path, ShapeContractTier tier,
+                              ShapeContractTestFamily test_family)
+{
+  ShapeContractExecutionCache cache(solid_case, tier, options);
+  auto run = [&](ShapeContractTestFamily family) {
+    if (!options.keep_going) return ValidateOneFamily(cache, executable_path, family);
+    try {
+      ValidateOneFamily(cache, executable_path, family);
+    } catch (std::exception const &error) {
+      std::cout << "FAILED " << solid_case.name << " " << TestFamilyLabel(family) << "\n" << error.what() << std::endl;
+      gKeepGoingFailures.push_back(std::string(solid_case.name) + " " + TestFamilyLabel(family));
+    }
+  };
+  if (test_family != ShapeContractTestFamily::kAll) return run(test_family);
+  for (auto family : kSampledTestFamilies)
+    run(family);
 }
 
 // Replay one sampled ray from the cached sample set for the selected family.
@@ -2449,7 +2503,7 @@ void RunRequestedSolidCases(const ShapeContractOptions &options, const std::stri
 
   if (options.case_name == "all") {
     if (options.family_name != "all") {
-      for (auto const *solid_case : vecgeom::test::FindTestCaseSolidsByFamily(options.family_name)) {
+      for (auto const *solid_case : vecgeom::test::FindTestCaseSolidsByFamily(options.family_name, SolidCases())) {
         if (options.benchmark_mode) {
           BenchmarkSelectedFamilies(*solid_case, options, tier, test_family);
         } else {
@@ -2458,7 +2512,7 @@ void RunRequestedSolidCases(const ShapeContractOptions &options, const std::stri
       }
       return;
     }
-    for (auto const &solid_case : vecgeom::test::GetTestCaseSolids()) {
+    for (auto const &solid_case : SolidCases()) {
       if (options.benchmark_mode) {
         BenchmarkSelectedFamilies(solid_case, options, tier, test_family);
       } else {
@@ -2468,7 +2522,7 @@ void RunRequestedSolidCases(const ShapeContractOptions &options, const std::stri
     return;
   }
 
-  auto const *solid_case = vecgeom::test::FindTestCaseSolid(options.case_name);
+  auto const *solid_case = FindSolidCase(options.case_name);
   VECGEOM_VALIDATE(solid_case != nullptr, << "Unknown ShapeContractTest case '" << options.case_name << "'.");
   if (options.replay_index >= 0) {
     if (options.benchmark_mode) {
@@ -2497,6 +2551,16 @@ int main(int argc, char *argv[])
   ParseTierSelection(options.tier_name);
   const auto test_family = ParseTestFamilySelection(options.test_family_name);
   ValidateManualOptionUsage(options, test_family);
+  // Replay hints are built from this path, so it carries the -gdml selection.
+  std::string executable_path = argv[0];
+  static std::vector<vecgeom::test::TestCaseSolid> gdml_cases;
+  if (!options.gdml_file.empty()) {
+    VECGEOM_VALIDATE(test_family != ShapeContractTestFamily::kManualEdgeCases && !options.list_manual_cases,
+                     << "Manual edge cases refer to built-in solids; do not combine them with -gdml.");
+    gdml_cases  = vecgeom::test::LoadGdmlTestCaseSolids(options.gdml_file);
+    gSolidCases = &gdml_cases;
+    executable_path += " -gdml " + options.gdml_file;
+  }
   ValidateBenchmarkOptions(options);
   if (options.list_families) {
     std::cout << JoinConfiguredFamilyNames() << std::endl;
@@ -2519,6 +2583,12 @@ int main(int argc, char *argv[])
 
   VECGEOM_ASSERT(vecgeom::test::ShapeConventionMessages().size() ==
                  static_cast<size_t>(vecgeom::test::kShapeConventionBitCount));
-  RunRequestedSolidCases(options, argv[0]);
+  RunRequestedSolidCases(options, executable_path);
+  if (!gKeepGoingFailures.empty()) {
+    std::cout << "\n" << gKeepGoingFailures.size() << " failing (case, family) pairs:\n";
+    for (auto const &failure : gKeepGoingFailures)
+      std::cout << "  " << failure << "\n";
+    return 1;
+  }
   return 0;
 }
