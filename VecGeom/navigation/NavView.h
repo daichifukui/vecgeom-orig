@@ -8,26 +8,17 @@
 
 #include <cmath>
 
-#include "VecGeom/base/Config.h"
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Math.h"
+#include "VecGeom/base/Macros.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
-#include <cmath>
-#if !VECGEOM_DEVICE_COMPILE
-#include <ostream>
-#endif
+#include "NavFindResult.h"
+#include "NavPath.h"
 
 //---------------------------------------------------------------------------//
-// MACROS
-//---------------------------------------------------------------------------//
-
-//! Enable this function on CPU and GPU
-#define VECGEOM_FUNCTION VECCORE_ATT_HOST_DEVICE
-//! Throw an error for functions not implemented
-#define VECGEOM_NOT_IMPLEMENTED(WHAT) VECGEOM_RUNTIME_THROW("not implemented", WHAT, nullptr)
 
 //! When switching to production use, these will be moved to a wrapper class
 #define VECGEOM_NAV_VALIDATE(COND, MSG) VECGEOM_VALIDATE(COND, MSG)
@@ -36,103 +27,13 @@
 
 namespace vecgeom {
 
-#if VECGEOM_NAV == VECGEOM_NAV_INDEX
-using OpaqueNavPath = ::vecgeom::NavIndex_t;
-#elif VECGEOM_NAV == VECGEOM_NAV_TUPLE
-using OpaqueNavPath = ::vecgeom::NavTuple_t;
-#endif
-
-//! Tag struct to indicate point-in-volume location is to be performed
-struct UnknownPath {};
-
-//! Tag instance to imply "locate within world volume"
-constexpr inline UnknownPath unknown_path{};
-
-//! Tag struct to indicate an exact path is known
-struct FullPath {
-  OpaqueNavPath path{};
-  bool boundary{false};
-};
-
-/*!
- * Classification of a boundary search result.
- */
-enum class NavFindResultKind {
-  hit,       //!< intersection found
-  miss,      //!< no intersection found within specified search distance
-  reentrant, //!< on a boundary headed into it: zero distance to cross
-  error,     //!< overlap detected
-  size_      // (enum size sentinel)
-};
-
-#if !VECGEOM_DEVICE_COMPILE
-inline char const *ToString(NavFindResultKind k)
-{
-  // TODO: use corecel::EnumToString
-  constexpr auto size                   = static_cast<int>(NavFindResultKind::size_);
-  static char const *const values[size] = {"hit", "miss", "reentrant", "error"};
-  return values[static_cast<int>(k)];
-}
-
-//! Print the result for debugging and testing
-inline std::ostream &operator<<(std::ostream &os, NavFindResultKind k) { return (os << ToString(k)); }
-#endif
-
-/*!
- * Boundary search result.
- *
- * This can either be a "hit" with a strictly positive distance, or a non-hit result (see \c NavFindResultKind ).
- */
-class NavFindResult {
-public:
-  using Kind = NavFindResultKind;
-  using Real = ::vecgeom::Precision;
-
-  //! Default is to miss
-  VECGEOM_FUNCTION NavFindResult() : kind_{Kind::miss} {}
-
-  //! Initialize with error or 'miss' condition
-  explicit VECGEOM_FUNCTION NavFindResult(Kind k) : kind_{k} { VECGEOM_ASSERT(kind_ != Kind::hit); }
-
-  //! Initialize with *positive* distance to hit
-  explicit VECGEOM_FUNCTION NavFindResult(Real distance) : kind_{Kind::hit}, distance_{distance}
-  {
-    VECGEOM_ASSERT(distance_ > 0);
-  }
-
-  //! Get the category of search result: hit, miss, reentrant, error
-  VECGEOM_FUNCTION Kind GetKind() const { return kind_; }
-
-  //! Get the distance to a hit: can be called only when kind == hit
-  VECGEOM_FUNCTION Real GetDistance() const
-  {
-    VECGEOM_ASSERT(kind_ == Kind::hit);
-    return distance_;
-  }
-
-#if !VECGEOM_DEVICE_COMPILE
-  //! Print the result for debugging and testing
-  friend std::ostream &operator<<(std::ostream &os, NavFindResult const &r)
-  {
-    os << r.GetKind();
-    if (r.GetKind() == Kind::hit) {
-      os << '@' << r.GetDistance();
-    }
-    return os;
-  }
-#endif
-
-private:
-  Kind kind_{};
-  Real distance_{};
-};
-
 /*!
  * Low-level VecGeom navigation interface for a single thread.
  *
  * \c NavView is an ephemeral wrapper around externally owned VecGeom
  * navigation state.  It provides direct access to VecGeom navigator
- * primitives regardless of storage, track-slot management, execution architecture, or implementation navigator/state.
+ * primitives regardless of storage, track-slot management, execution
+ * architecture, or implementation navigator/state.
  *
  * The view holds non-owning references to:
  *  - Current \c VgNavState: encodes the current + previous navigation path
@@ -142,31 +43,38 @@ private:
  *  - Global direction as a \c Span<Real,3>.
  *
  * The caller is responsible for keeping track of the on-boundary flag and the
- * straight-line distance between operations (see https://codimd.web.cern.ch/s/xZ5V-Mryl ).
+ * straight-line distance between operations.
  *
- * The \c OpaquePath is a low-level, POD-compatible representation of a navigation path that is selected at
+ * The \c OpaquePath is a low-level, POD-compatible representation of a
+ * navigation path that is selected at
  * build time:
  *  - \c VgNavIndex   when \c VECGEOM_USE_NAVINDEX is set.
  *  - \c NavTuple     when \c VECGEOM_USE_NAVTUPLE  is set.
  * G4VG converts between Geant4 touchable paths and \c OpaquePath.
  *
- * Initialization of a state is done in one of two ways:
- * - Directly from a full navigation path. This use case is for converting directly from a Geant4 "touchable history".
- * - By performing a full point-in-volume search based on a starting position. This is needed to initialize "primary"
- *   particles which have no geometric metadata.
+ * \par Initialization
  *
-
- * Typical straight-tracking usage:
+ * Initializing the state wrapped by a view is done in one of two ways:
+ * - <em>Directly from a full navigation path.</em> This use case is for
+ *   converting directly from a Geant4 "touchable history" or for cloning a
+ *   navigation state.
+ * - <em>By performing a full point-in-volume search based on a starting
+ *   position.</em> This is needed to initialize "primary" particles which have
+ *   no geometric metadata.
+ *
+ * \par Typical straight-tracking usage
  * \code
  *   NavView view(cur_state, nxt_state, pos_span, dir_span);
  *   view.Initialize(unknown_path, pos_span, dir_span);
- *   NavView::FindResult prop = view.FindNextBoundary(max_dist);
- *   if (prop.boundary) {
- *     Real3 norm = view.CalcNormal();   // cache before crossing if needed
- *     view.MoveToBoundary(prop.distance);
+ *   NavFindResult nfr = view.FindNextBoundary(max_dist);
+ *   if (nfr.GetKind() == NavFindResult::Hit()) {
+ *     norm = view.CalcNormal();   // cache before crossing if needed
+ *     view.MoveToBoundary(nfr.GetDistance());
  *     view.CrossBoundary();
+ *   } else if (nfr.GetKind() == NavFindResult::Miss()){
+ *     view.MoveInternal(max_dist);
  *   } else {
- *     view.MoveInternal(prop.distance);
+ *     // Handle reentrant and error conditions
  *   }
  * \endcode
  *
@@ -412,17 +320,20 @@ VECGEOM_FUNCTION auto NavView::FindSafety(Real max_dist) -> Real
 /*!
  * Find the straight-line distance to the next boundary.
  *
- * The returned \c NavFindResult encodes:
- *  - \c boundary=true, \c distance>0: an intersection was found at the
- *    returned distance (\em intersection case).  The next state is cached
- *    internally; call \c MoveToBoundary then \c CrossBoundary.
- *  - \c boundary=false, \c distance=max: no boundary within \c max_dist
- *    (\em no-intersection case).  Call \c MoveInternal.
- *  - \c NavFindResult::IsReentrant : track is on a boundary headed
- *    outward (\em reentrant case).  Typically handled by the caller as a
- *    degenerate step.
- *  - \c NavFindResult::IsError Negative solid distance signals a geometry
- *    overlap (\em error case).
+ * The returned \c NavFindResultKind enumeration informs potential next actions:
+ *  - \c hit: The next state is cached internally.
+ *    Call \c MoveToBoundary .
+ *  - \c miss: No boundary exists along the current direction up to \c
+ *    max_dist. Call \c MoveInternal.
+ *  - \c reentrant: The track is already on a boundary headed outward from the
+ *    current volume (indicating a reentrant volume change).
+ *    This likely corresponds to the call sequence <code>{MoveToBoundary,
+ *    ChangeDirection, CrossBoundary}</code> where the new direction points
+ *    back into the previous volume.
+ *    This can be handled as a degenerate step (\c MoveInternal away from the
+ *    boundary) \em or crossing back into the previous boundary with \c
+ *    CrossBoundary .
+ *  - \c error: a negative solid distance indicates a geometry overlap.
  *
  * \pre The track position is inside the current volume or on a boundary.
  * \pre \c max_dist is strictly positive.

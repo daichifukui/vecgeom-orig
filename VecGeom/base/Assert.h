@@ -213,7 +213,10 @@
   } while (0)
 #endif
 
+//! Throw an error for capabilities not enabled via cmake
 #define VECGEOM_NOT_CONFIGURED(WHAT) VECGEOM_RUNTIME_THROW("not configured", WHAT, nullptr)
+//! Throw an error for functions not implemented
+#define VECGEOM_NOT_IMPLEMENTED(WHAT) VECGEOM_RUNTIME_THROW("not implemented", WHAT, nullptr)
 
 /*!
  * \def VECGEOM_DEVICE_API_CALL
