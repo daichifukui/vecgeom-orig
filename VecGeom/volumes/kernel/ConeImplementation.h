@@ -554,6 +554,14 @@ struct ConeImplementation {
       if constexpr (RecordHitInfo) hitSurface = ExitSurface::kZMin;
       if constexpr (RecordZHit) hitZSurface = true;
     }
+    // A cap-edge start entering through the cone side still leaves through the
+    // cap, as no material lies beyond it: keep the cap as a candidate, clamped
+    // for tolerance-band starts past the plane.
+    if (enteringThroughTopZEdge || enteringThroughBottomZEdge) {
+      distance = Max(-distz / NonZeroAbs(direction.z()), zero);
+      if constexpr (RecordHitInfo) hitSurface = enteringThroughTopZEdge ? ExitSurface::kZMax : ExitSurface::kZMin;
+      if constexpr (RecordZHit) hitZSurface = true;
+    }
 
     Real_v dist_rOuter(kInfLength);
     bool ok_outerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::

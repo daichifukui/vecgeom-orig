@@ -1236,6 +1236,21 @@ bool TestCons()
   // std::cout<<"D2O() mismatch: Line "<< __LINE__ <<", test10::DistToOut ="<<Dist<<"\n";
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0));
 
+  // Shallow entry through a phi face 3 m from the axis: a start within
+  // tolerance of the face enters now, although its ray root is ~-1e-5.
+  Cone_t narrowPhi("narrow phi", 2791.24, 3200., 2791.25, 2811.25, 415., 21. * VECGEOM_NAMESPACE::kPi / 180.,
+                   0.39999999999999858 * VECGEOM_NAMESPACE::kPi / 180.);
+  Dist = narrowPhi.DistanceToIn(Vec_t(2758.4254846121339, 1081.0151266042083, 73.215413852991276),
+                                Vec_t(-0.19143957353110475, -0.075024563291389929, 0.97863282419361208));
+  VECGEOM_ASSERT(Dist <= VECGEOM_NAMESPACE::kConeTolerance);
+
+  // From the rim of the top cap, a ray entering through the (nearly flat) cone
+  // side but rising above the cap leaves at once: no material lies above it.
+  Cone_t flatTop("flat top section", 57.0, 57.2, 51.5, 51.7, 0.2, 0., 2 * VECGEOM_NAMESPACE::kPi);
+  Dist = flatTop.DistanceToOut(Vec_t(37.153319245146008, -35.951623771836772, 0.19999999999998863),
+                               Vec_t(-0.90352623332055448, -0.42834268178458929, 0.012762941007350497));
+  VECGEOM_ASSERT(Dist <= VECGEOM_NAMESPACE::kConeTolerance);
+
   // CalculateExtent
   Vec_t minExtent, maxExtent;
   t1.Extent(minExtent, maxExtent);
