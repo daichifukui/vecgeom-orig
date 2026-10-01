@@ -533,13 +533,16 @@ VECGEOM_FUNCTION void NavView::CrossBoundary()
   VECGEOM_NAV_VALIDATE(nxt_state_.IsOnBoundary(), << "FindNextBoundary not yet called");
   VECGEOM_NAV_VALIDATE(cur_state_.IsOnBoundary(), << "MoveToBoundary not yet called");
 
-  cur_state_ = nxt_state_;
-  if (!cur_state_.IsOutside()) {
-    Navigator::RelocateToNextVolume(pos_, dir_, cur_state_);
+  // Update next state in-place
+  if (!nxt_state_.IsOutside()) {
+    Navigator::RelocateToNextVolume(pos_, dir_, nxt_state_);
   }
-  VECGEOM_ASSERT(cur_state_.IsOnBoundary());
+  VECGEOM_ASSERT(nxt_state_.IsOnBoundary());
 
-  nxt_state_.Clear();
+  // Swap the states: CrossBoundary should be callable multiple times in a row
+  auto prev_state = cur_state_;
+  cur_state_      = nxt_state_;
+  nxt_state_      = prev_state;
 }
 
 //---------------------------------------------------------------------------//

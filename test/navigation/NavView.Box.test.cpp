@@ -251,11 +251,9 @@ TEST_F(BoxFindNextBoundary, NextNormal)
   EXPECT_DOUBLE_EQ(10, result.GetDistance());
   EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
   view.MoveToBoundary(result.GetDistance());
-  auto normal = view.CalcNextNormal();
-  EXPECT_EQ(Real3(1, 0, 0), normal);
+  EXPECT_DIR_NEAR(Real3(1, 0, 0), view.CalcNextNormal(), tolerance);
   view.CrossBoundary();
-  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
-  EXPECT_EQ(Real3(1, 0, 0), normal); // Caller-owned value survives crossing.
+  EXPECT_DIR_NEAR(Real3(-1, 0, 0), view.CalcNextNormal(), tolerance);
 }
 
 TEST_F(BoxFindNextBoundary, NextNormalAfterDirectionChange)
@@ -269,12 +267,15 @@ TEST_F(BoxFindNextBoundary, NextNormalAfterDirectionChange)
   EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
   view.ChangeDirection({1, 0, 0});
   // Next still denotes the prepared entry, even though direction now opposes it.
-  EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_NEAR(Real3(-1, 0, 0), view.CalcNextNormal(), tolerance);
   view.CrossBoundary();
-  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
+  // Sign changes since state transitioned to new volume
+  EXPECT_DIR_NEAR(Real3(1, 0, 0), view.CalcNextNormal(), tolerance);
+  // This boundary call is redundant but valid
   result = view.FindNextBoundary(100);
   ASSERT_EQ(NFRKind::reentrant, result.GetKind());
-  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal()); // New transition reverses the normal.
+  // The sign should still be the same after finding
+  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
 }
 
 TEST_F(BoxFindNextBoundary, DirectBvhNormal)
