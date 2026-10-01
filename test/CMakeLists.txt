@@ -612,11 +612,6 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
     arb8_planar_v3x3
     arb8_planar_v4x4
     arb8_twisted2_v4x4
-    box_bar
-    box_cubic_sub1mm
-    box_generic_mm
-    box_plate
-    box_plate_cm
     cone_hollow_almostcyl_narrowphi
     cone_hollow_cylinder_phi
     cone_hollow_taper_narrowphi
@@ -625,7 +620,6 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
     cuttube_solid_fullphi_cutone
     cuttube_solid_fullphi_cutone_mm
     intersection_box_curvedcut
-    intersection_box_planarcut_rot
     intersection_cone_curvedcut
     intersection_cone_planarcut
     intersection_torus_curvedcut

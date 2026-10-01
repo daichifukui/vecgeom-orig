@@ -395,13 +395,13 @@ ctest --test-dir <build-dir> -L lhc_solids
 
 They register as `ShapeContractTest:<tier>:lhc_solids:<case>` in the configured
 CTest tier, with a 300 s per-test timeout. Deep Boolean trees dominate: the
-heaviest case takes ~13 s fast and ~41 s medium, and the 167 registered cases take
+heaviest case takes ~13 s fast and ~41 s medium, and the registered cases take
 about 50 s at medium with `ctest -j 8`. Five Boolean cases need 75-310 s each at
 the slow tier, so `SHAPE_CONTRACT_LHC_SLOW_EXCLUDED_CASES` keeps them out of a
-slow-tier registration (162 cases, heaviest ~12 s); run them explicitly with
+slow-tier registration (heaviest remaining ~12 s); run them explicitly with
 `-tier slow` or `-npoints`.
 
-`SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES` in `test/CMakeLists.txt` lists the 64
+`SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES` in `test/CMakeLists.txt` lists the
 cases that are not registered. They fail a contract with `-tier slow -npoints
 10000000`, hang in a Union `DistanceToOut`
 (`union_box_planar`), or get almost no Boolean surface samples
