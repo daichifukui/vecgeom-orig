@@ -29,6 +29,7 @@
 #include "VecGeom/management/CudaManager.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <array>
 #include <map>
@@ -365,8 +366,55 @@ void CollectFiniteSurfaceOperands(VPlacedVolume const *placed, std::vector<Trans
   CollectFiniteSurfaceOperands(bstruct->fRightVolume, childAncestors, operands);
 }
 
+/// Cap each operand's selection weight by the surface area of its bounding box
+/// clipped to the Boolean's. For a convex operand this bounds the part of its
+/// surface that can lie on the Boolean, so a huge cutter (e.g. a 200 m box
+/// subtracted from a mirror segment) does not take almost every sample.
+/// Returns false, leaving the weights unchanged, if the Boolean extent is not finite.
+template <BooleanOperation Op>
+bool ClipOperandWeights(UnplacedBooleanVolume<Op> const &volume, std::vector<SurfaceOperand> &operands,
+                        Vector3D<Precision> &lower, Vector3D<Precision> &upper)
+{
+  volume.Extent(lower, upper);
+  if (!ExtentIsFinite(lower, upper)) return false;
+  for (auto &operand : operands) {
+    Vector3D<Precision> opLower, opUpper;
+    operand.fPlaced->GetUnplacedVolume()->Extent(opLower, opUpper);
+    if (!ExtentIsFinite(opLower, opUpper)) continue;
+    // Bounding box of the operand's extent corners in the Boolean frame.
+    Vector3D<Precision> boxLower(kInfLength), boxUpper(-kInfLength);
+    for (int corner = 0; corner < 8; ++corner) {
+      Vector3D<Precision> q((corner & 1) ? opUpper.x() : opLower.x(), (corner & 2) ? opUpper.y() : opLower.y(),
+                            (corner & 4) ? opUpper.z() : opLower.z());
+      for (auto const *transform : operand.fTransformsToRoot)
+        q = transform->InverseTransform(q);
+      boxLower = Min(boxLower, q);
+      boxUpper = Max(boxUpper, q);
+    }
+    Precision size[3];
+    bool disjoint = false;
+    for (int i = 0; i < 3; ++i) {
+      size[i]  = std::min(boxUpper[i], upper[i]) - std::max(boxLower[i], lower[i]);
+      disjoint = disjoint || size[i] < -kTolerance;
+      size[i]  = std::max(size[i], Precision(0.));
+    }
+    const Precision clippedArea = 2. * (size[0] * size[1] + size[1] * size[2] + size[0] * size[2]);
+    operand.fArea               = disjoint ? Precision(0.) : std::min(operand.fArea, clippedArea);
+  }
+  return true;
+}
+
+bool InsideExtent(Vector3D<Precision> const &point, Vector3D<Precision> const &lower, Vector3D<Precision> const &upper)
+{
+  for (int i = 0; i < 3; ++i) {
+    if (point[i] < lower[i] - kTolerance || point[i] > upper[i] + kTolerance) return false;
+  }
+  return true;
+}
+
 template <BooleanOperation Op>
 bool SampleConstituentSurface(UnplacedBooleanVolume<Op> const &volume, std::vector<SurfaceOperand> const &operands,
+                              bool hasExtent, Vector3D<Precision> const &lower, Vector3D<Precision> const &upper,
                               Vector3D<Precision> &point)
 {
   Precision totalArea = 0.;
@@ -387,6 +435,8 @@ bool SampleConstituentSurface(UnplacedBooleanVolume<Op> const &volume, std::vect
   point = selected->fPlaced->GetUnplacedVolume()->SamplePointOnSurface();
   for (auto const *transform : selected->fTransformsToRoot)
     point = transform->InverseTransform(point);
+  // Points outside the Boolean extent cannot be on its surface: skip Inside().
+  if (hasExtent && !InsideExtent(point, lower, upper)) return false;
   return volume.Inside(point) == vecgeom::kSurface;
 }
 
@@ -429,6 +479,8 @@ Vector3D<Precision> SampleBooleanSurface(UnplacedBooleanVolume<Op> const &volume
   std::vector<SurfaceOperand> operands;
   CollectFiniteSurfaceOperands(volume.GetLeft(), {}, operands);
   CollectFiniteSurfaceOperands(volume.GetRight(), {}, operands);
+  Vector3D<Precision> extentLower, extentUpper;
+  const bool hasExtent = ClipOperandWeights(volume, operands, extentLower, extentUpper);
 
   Vector3D<Precision> lower, upper;
   std::vector<HalfSpacePlane> planes;
@@ -438,7 +490,7 @@ Vector3D<Precision> SampleBooleanSurface(UnplacedBooleanVolume<Op> const &volume
     if (canSampleHalfSpacePlane && RNG::Instance().uniform() < 0.5 &&
         TrySampleHalfSpacePlaneSurface(volume, lower, upper, planes, point))
       return point;
-    if (SampleConstituentSurface(volume, operands, point)) return point;
+    if (SampleConstituentSurface(volume, operands, hasExtent, extentLower, extentUpper, point)) return point;
     if (canSampleHalfSpacePlane && TrySampleHalfSpacePlaneSurface(volume, lower, upper, planes, point)) return point;
   }
 
