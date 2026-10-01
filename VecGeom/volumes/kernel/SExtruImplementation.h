@@ -308,18 +308,20 @@ struct SExtruImplementation {
     distance = Real_v(-1.);
     if (IsOutsideConcave(polyshell, p)) return;
 
-    const auto dshell = polyshell.DistanceToOut(p, dir, hitSurface);
-    if (dshell < Real_v(kInfLength)) {
-      distance = dshell;
-      return;
-    }
     // Tolerated Z-surface starts moving out are immediate exits; avoid
     // converting a tiny off-surface displacement into a negative distance.
+    // This also overrides a side hit: a shallow ray stays within the z
+    // tolerance band up to a side that would otherwise be taken as the exit.
+    const auto dshell      = polyshell.DistanceToOut(p, dir, hitSurface);
     const auto exitsLowerZ = (Abs(p.z() - polyshell.fLowerZ) <= kToleranceDist<Real_v>) && (dir.z() < Real_v(0.));
     const auto exitsUpperZ = (Abs(p.z() - polyshell.fUpperZ) <= kToleranceDist<Real_v>) && (dir.z() > Real_v(0.));
-    if (exitsLowerZ || exitsUpperZ) {
+    if (dshell > Real_v(0.) && (exitsLowerZ || exitsUpperZ)) {
       distance = Real_v(0.);
       if (hitSurface) *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (exitsUpperZ ? 1 : 0);
+      return;
+    }
+    if (dshell < Real_v(kInfLength)) {
+      distance = dshell;
       return;
     }
     if (Abs(dir.z()) <= kToleranceDist<Real_v>) {

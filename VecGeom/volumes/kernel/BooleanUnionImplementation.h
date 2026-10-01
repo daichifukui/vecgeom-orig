@@ -159,11 +159,15 @@ struct BooleanImplementation<kUnion> {
         // if (B->Contains(nextp)) {
         if (BooleanHelper::InsideOperand(B, scoreB, nextp) != vecgeom::kOutside) {
           const auto disTmp = B->PlacedDistanceToOut(nextp, dir);
-          dist += (disTmp >= 0. && disTmp < kInfLength) ? disTmp : 0;
-          dist += pushdist;
-          // push++;
-          nextp          = point + dist * dir;
-          connectingstep = true;
+          // B connects only if the ray travels inside it: on a face shared
+          // with A, B also exits at once, and alternating kTolerance pushes
+          // would crawl along the face.
+          if (disTmp > kTolerance && disTmp < kInfLength) {
+            dist += disTmp + pushdist;
+            // push++;
+            nextp          = point + dist * dir;
+            connectingstep = true;
+          }
         }
       } while (connectingstep && (BooleanHelper::InsideOperand(A, scoreA, nextp) != kOutside));
     };
