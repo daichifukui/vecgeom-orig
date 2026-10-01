@@ -412,9 +412,20 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
 
   ZSegment const &segment = unplaced.fZSegments[segmentIndex];
 
-  // If the outer shell is hit, this will always be the correct result
+  // If the outer shell is hit, this will always be the correct result, except
+  // for a zero crossing at a knife edge (rmin = rmax) that leaves an incident
+  // inner plane into the hole: it does not enter the solid.
   distance = segment.outer.DistanceToIn<Real_v, false>(point, direction);
-  done     = distance < InfinityLength<Real_v>();
+  if (TreatInner<innerRadiiT>(segment.hasInnerRadius()) && distance < kTolerance) {
+    for (int i = 0; i < segment.inner.size(); ++i) {
+      auto const normal = segment.inner.GetNormal(i);
+      if (Abs(point.Dot(normal) + segment.inner.GetDistance(i)) < kTolerance && direction.Dot(normal) < -kTolerance) {
+        distance = InfinityLength<Real_v>();
+        break;
+      }
+    }
+  }
+  done = distance < InfinityLength<Real_v>();
   if (done) return distance;
 
   // If the outer shell is not hit and the phi cutout sides are hit, this will
@@ -432,6 +443,17 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // Finally treat inner shell
   if (TreatInner<innerRadiiT>(segment.hasInnerRadius())) {
     Real_v distrmin = segment.inner.DistanceToIn<Real_v, true>(point, direction);
+    // A zero inner crossing on an edge shared with an outer plane that the ray
+    // leaves does not enter the solid (e.g. a knife edge where rmin = rmax).
+    if (distrmin < kTolerance) {
+      for (int i = 0; i < segment.outer.size(); ++i) {
+        auto const normal = segment.outer.GetNormal(i);
+        if (Abs(point.Dot(normal) + segment.outer.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance) {
+          distrmin = InfinityLength<Real_v>();
+          break;
+        }
+      }
+    }
     if (!done && distance > distrmin) distance = distrmin;
   }
 
