@@ -183,6 +183,20 @@ bool TestPolyhedra()
 
   Polyhedra_t *MyPGon1 = new Polyhedra_t("MyPGon1", sphi1, dphi1, 4, 3, Z_Values1, RMINVec1, RMAXVec1);
 
+  // Shallow entry through a phi face from a start within tolerance of the plane,
+  // near the face's inner edge (CMS HB layer): the face must not be missed by
+  // testing its bounds at a root projected along the ray off the face.
+  {
+    const Precision zHB[]    = {0., 3215.42718534803, 3319.77038336093};
+    const Precision rminHB[] = {1851.5, 1851.5, 1911.5};
+    const Precision rmaxHB[] = {1911.5, 1911.5, 1911.5};
+    Polyhedra_t hbLayer("HB layer", (kPi / 180.) * 350.044306935597, (kPi / 180.) * 19.9113861288053, 1, 3, zHB, rminHB,
+                        rmaxHB);
+    // The 2e-9 tilt maps a 1e-12 plane offset to ~1e-3 along the ray.
+    VECGEOM_ASSERT(hbLayer.DistanceToIn(Vec_t(1851.5001521305533, 324.99334857257787, 2977.6398210827065),
+                                        Vec_t(0.34029524263876465, 0.05973193495102571, 0.93841954571738917)) < 1.e-2);
+  }
+
   Polyhedra_t *pgonBigDPhi  = new Polyhedra_t("VECGEOM-574 big dphi", 1., 360., 4, 3, Z_Values1, RMINVec1, RMAXVec1);
   auto const &pgonBigStruct = pgonBigDPhi->GetUnplacedVolume()->GetStruct();
   VECGEOM_ASSERT(!pgonBigStruct.fHasPhiCutout);
