@@ -402,6 +402,19 @@ bool testTorus()
   side = clad->Inside(pTmp);
   // std::cout << "clad->Inside(pTmp) = " << side << std::endl;
 
+  // Shallow entry into a thin ring (exact chord 5.074e-6): the close exit must
+  // survive Newton refinement of the deflated surface-start quartic.
+  Torus_t thinRing("Thin ring", 0., 1.5, 450., 0., vecgeom::kTwoPi);
+  dist = thinRing.DistanceToOut(Vec_t(447.14655179673144, -52.628147620498083, 1.4817920499376744),
+                                Vec_t(0.69257162623852853, -0.71108926752373236, -0.12122951844283537));
+  VECGEOM_ASSERT(std::abs(dist - 5.074e-6) < 1.e-8);
+  // Shallower exit (n.d ~ 2.5e-7): the grazing filters must apply to n.d, not
+  // to the unnormalized gradient whose length is the scaled tube radius.
+  Torus_t thinRing2("Thin ring 2", 0., 2., 642., 0., vecgeom::kTwoPi);
+  dist = thinRing2.DistanceToOut(Vec_t(-641.62306266633482, 51.850245220845579, 1.0294839792911776),
+                                 Vec_t(0.091183502401780137, -0.95577494402257535, 0.27960655440884724));
+  VECGEOM_ASSERT(dist > 1.e-6 && dist < 2.e-5);
+
   dist = clad->DistanceToOut(pTmp, vy);
   pTmp += dist * vy;
   // std::cout << "pTmpX = " << pTmp.x() << ";  pTmpY = " << pTmp.y() << ";  pTmpZ = " << pTmp.z() << std::endl;

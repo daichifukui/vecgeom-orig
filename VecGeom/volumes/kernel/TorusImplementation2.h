@@ -803,7 +803,10 @@ struct TorusImplementation2 {
 
     // For surface starts the quartic has a zero-distance factor. Deflating it
     // keeps close valid exits from being lost in the full quartic formula.
+    // Drop the residual d, rounding of the surface start, so that Newton below
+    // refines the same polynomial and cannot jump away from a close exit.
     if (skipZero && out && Abs(d) <= radialTol) {
+      d    = Real_v(0.);
       nsol = SolveCubic(a, b, c, x);
       if (nsol) Sort4(x);
     }
@@ -857,11 +860,13 @@ struct TorusImplementation2 {
       // for (unsigned int ipt = 0; ipt < 3; ipt++)
       //   norm[ipt] = pt[ipt] + x[i] * dir[ipt] - r0[ipt];
       // ndotd = norm[0] * dir[0] + norm[1] * dir[1] + norm[2] * dir[2];
+      // norm has length radius and the quartic gradient ~8 radius on the
+      // surface: scale both grazing thresholds so they apply to n.d.
       ndotd = norm.Dot(dir);
       if (inner ^ out) {
-        if (ndotd <= dirTol) continue; // discard this grazing solution
+        if (ndotd <= dirTol * radius) continue; // discard this grazing solution
       } else {
-        if (ndotd >= -dirTol) continue; // discard this grazing solution
+        if (ndotd >= -dirTol * radius) continue; // discard this grazing solution
       }
 
       // The crossing point should be in the phi wedge
@@ -904,9 +909,9 @@ struct TorusImplementation2 {
       }
       deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
       if (inner ^ out) {
-        if (deriv <= dirTol) continue;
+        if (deriv <= Real_v(8.) * dirTol * radius) continue;
       } else {
-        if (deriv >= -dirTol) continue;
+        if (deriv >= -Real_v(8.) * dirTol * radius) continue;
       }
       Vector3D<Real_v> boundaryPoint = pt + s * dir;
       Real_v boundaryRxy             = Sqrt(boundaryPoint[0] * boundaryPoint[0] + boundaryPoint[1] * boundaryPoint[1]);
