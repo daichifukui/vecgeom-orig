@@ -1168,6 +1168,14 @@ struct SphereImplementation {
         normal = tempNormal2;
     }
 
+    // Inside() uses wider theta-cone bands than the per-surface tests: a point
+    // it classifies on the surface still gets its closest boundary normal.
+    if (noSurfaces == 0 && !isPointInside && !isPointOutside) {
+      normal             = ApproxSurfaceNormalKernel<Real_v>(sphere, point);
+      noSurfaces         = 1;
+      needsNormalization = true;
+    }
+
     // A unique radial or phi contribution is already unit length.
     if (needsNormalization || noSurfaces != 1) normal.Normalize();
 

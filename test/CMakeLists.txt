@@ -639,15 +639,8 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
     polyhedra_sidesle4_planes3to5_hollow_narrowphi
     polyhedra_sidesle4_planes3to5_hollow_zstep_narrowphi
     polyhedra_sidesle4_planes6to20_hollow_zstep_narrowphi
-    sphere_hollow_thetasec_narrowphi
-    sphere_hollow_thetasec_phi
-    sphere_solid_hemi_fullphi
-    sphere_thinwall_thetasec_narrowphi_gt10m
-    sphere_thinwall_thetasec_narrowphi_gt10m_2
-    sphere_thinwall_thetasec_phi
     subtraction_depthgt10
     subtraction_polycone_planarcut_rot
-    subtraction_sphere_curvedcut_rot
     subtraction_xtru_curvedcut_rot
     subtraction_xtru_planarcut
     subtraction_xtru_planarcut_rot

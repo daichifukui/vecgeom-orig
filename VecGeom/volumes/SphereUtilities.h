@@ -153,7 +153,11 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v ThetaConeImplicitMotion(Unpl
 
   auto tanTheta2 =
       ForStartTheta ? Real_v(unplaced.fThetaCone.GetTanSTheta2()) : Real_v(unplaced.fThetaCone.GetTanETheta2());
-  return point.x() * dir.x() + point.y() * dir.y() - tanTheta2 * point.z() * dir.z();
+  // Normalize by the gradient magnitude so the tolerance threshold applies to
+  // n.d at any cone scale: unnormalized, large or nearly flat cones turned
+  // rounding noise on grazing rays into a first-order motion.
+  const Real_v gz = tanTheta2 * point.z();
+  return (point.x() * dir.x() + point.y() * dir.y() - gz * dir.z()) / NonZero(Sqrt(point.Perp2() + gz * gz));
 }
 
 template <class Real_v, bool ForStartTheta, bool MovingOut>
