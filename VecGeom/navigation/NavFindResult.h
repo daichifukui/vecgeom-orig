@@ -67,23 +67,29 @@ public:
   using Kind = NavFindResultKind;
   using Real = ::vecgeom::Precision;
 
-  //! Default is to miss
-  VECGEOM_FUNCTION NavFindResult() : kind_{Kind::miss} {}
+  //! Create a find "missed" find result
+  static constexpr VECGEOM_FUNCTION NavFindResult Miss() { return NavFindResult{Kind::miss}; }
 
-  //! Initialize with error or 'miss' condition
-  explicit VECGEOM_FUNCTION NavFindResult(Kind k) : kind_{k} { VECGEOM_ASSERT(kind_ != Kind::hit); }
+  //! Create a find "reentrant" find result
+  static constexpr VECGEOM_FUNCTION NavFindResult Reentrant() { return NavFindResult{Kind::reentrant}; }
+
+  //! Create a find "error" find result
+  static constexpr VECGEOM_FUNCTION NavFindResult Error() { return NavFindResult{Kind::error}; }
+
+  //! Prohibit default construction
+  constexpr VECGEOM_FUNCTION NavFindResult() = delete;
 
   //! Initialize with \em positive distance to hit
-  explicit VECGEOM_FUNCTION NavFindResult(Real distance) : kind_{Kind::hit}, distance_{distance}
+  explicit constexpr VECGEOM_FUNCTION NavFindResult(Real distance) : kind_{Kind::hit}, distance_{distance}
   {
     VECGEOM_ASSERT(distance_ > 0);
   }
 
   //! Get the category of search result: hit, miss, reentrant, error
-  VECGEOM_FUNCTION Kind GetKind() const { return kind_; }
+  constexpr VECGEOM_FUNCTION Kind GetKind() const { return kind_; }
 
   //! Get the distance to a hit: can be called only when kind == hit
-  VECGEOM_FUNCTION Real GetDistance() const
+  constexpr VECGEOM_FUNCTION Real GetDistance() const
   {
     VECGEOM_ASSERT(kind_ == Kind::hit);
     return distance_;
@@ -104,6 +110,9 @@ public:
 private:
   Kind kind_{};
   Real distance_{};
+
+  //! Private constructor used by static helpers: initialize with a non-hit value
+  explicit constexpr VECGEOM_FUNCTION NavFindResult(Kind k) : kind_{k} { VECGEOM_ASSERT(kind_ != Kind::hit); }
 };
 
 //---------------------------------------------------------------------------//

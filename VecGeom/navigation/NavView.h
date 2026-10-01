@@ -19,9 +19,25 @@
 #include "NavPath.h"
 
 //---------------------------------------------------------------------------//
+/*! For testing and development (and required by unit tests, always check navigation inputs/outputs.
+ * When switching to production use, these will be moved to a wrapper class.
+ * For now, define a VECGEOM_NAV_DEBUG macro that can be disabled by downstream code.
+ */
+#ifndef VECGEOM_NAV_DEBUG
+#if VECGEOM_DEVICE_COMPILE
+// Never use runtime assertions in CUDA code
+#define VECGEOM_NAV_DEBUG 0
+#else
+// Default assertions to on
+#define VECGEOM_NAV_DEBUG 1
+#endif
+#endif
 
-//! When switching to production use, these will be moved to a wrapper class
+#if VECGEOM_NAV_DEBUG
 #define VECGEOM_NAV_VALIDATE(COND, MSG) VECGEOM_VALIDATE(COND, MSG)
+#else
+#define VECGEOM_NAV_VALIDATE(COND, MSG) VECGEOM_DISCARD(COND)
+#endif
 
 //---------------------------------------------------------------------------//
 
@@ -97,7 +113,6 @@ public:
   using LogicalVolumeId = unsigned int;
   using PlacedVolumeId  = unsigned int;
   using OpaquePath      = OpaqueNavPath;
-  using FindResult      = NavFindResult;
   //!@}
 
   // Construct a view to externally owned navigation state and position/direction
@@ -125,7 +140,7 @@ public:
   inline VECGEOM_FUNCTION Real FindSafety(Real max);
 
   // Find the straight-line distance to the next boundary
-  inline VECGEOM_FUNCTION FindResult FindNextBoundary(Real max);
+  inline VECGEOM_FUNCTION NavFindResult FindNextBoundary(Real max);
 
   // Change the current track direction
   inline VECGEOM_FUNCTION void ChangeDirection(SpanConstReal3 dir);
@@ -268,12 +283,16 @@ VECGEOM_FUNCTION void NavView::Initialize(UnknownPath, SpanConstReal3 pos, SpanC
   cur_state_.Clear();
   nxt_state_.Clear();
 
-#if 0
+#if VECGEOM_DEVICE_COMPILE
+  // FIXME: need to add shared data to NavView initializer
+  VECGEOM_NOT_IMPLEMENTED("initialize on gpu");
+  VPlacedVolume const *world = nullptr;
+#elif 0
   // TODO: when adding surface support (BVHSurfNavigator)
   // Surface navigator identifies worlds by integer ID
-  PlacedVolumeId world = vecgeom::NavigationState::WorldId();
+  PlacedVolumeId world = ::vecgeom::NavigationState::WorldId();
 #else
-  auto const *world = vecgeom::GeoManager::Instance().GetWorld();
+  auto const *world = ::vecgeom::GeoManager::Instance().GetWorld();
 #endif
   constexpr bool check_top = true;
 
@@ -342,13 +361,13 @@ VECGEOM_FUNCTION auto NavView::FindSafety(Real max_dist) -> Real
  * \pre \c max_dist is strictly positive.
  *
  * \param max_dist Maximum search distance.
- * \return \c FindResult containing distance and boundary flag.
+ * \return \c NavFindResult containing distance and boundary flag.
  *
  * \post Internal next state is cached (current implementation).
  * \post The next distance is \em not cached; the caller must store it if
  *       \c MoveToBoundary will need it.
  */
-VECGEOM_FUNCTION auto NavView::FindNextBoundary(Real max_dist) -> FindResult
+VECGEOM_FUNCTION auto NavView::FindNextBoundary(Real max_dist) -> NavFindResult
 {
   VECGEOM_NAV_VALIDATE(!this->IsOutside(), << "cannot search while outside");
   VECGEOM_NAV_VALIDATE(max_dist > 0, << "max_dist=" << max_dist << " must be positive");
@@ -362,13 +381,13 @@ VECGEOM_FUNCTION auto NavView::FindNextBoundary(Real max_dist) -> FindResult
                        << "returned distance " << next_distance << " is beyond maximum " << max_dist);
 
   if (!nxt_state_.IsOnBoundary())
-    return FindResult{NavFindResultKind::miss};
+    return NavFindResult::Miss();
   else if (next_distance > 0)
     return NavFindResult{next_distance}; // Hit
   else if (next_distance == 0)
-    return NavFindResult{NavFindResultKind::reentrant}; // Coincident
+    return NavFindResult::Reentrant(); // Already on a boundary and exiting
   else
-    return NavFindResult{NavFindResultKind::error}; // Backward or NaN (error)
+    return NavFindResult::Error(); // Backward or NaN (error)
 }
 
 /*!

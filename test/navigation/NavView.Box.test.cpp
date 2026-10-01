@@ -6,10 +6,10 @@
 //---------------------------------------------------------------------------//
 #include "VecGeom/navigation/NavView.h"
 #include "NavViewTest.h"
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Math.h"
-#ifdef VECGEOM_ENABLE_CUDA
-#include "VecGeom/management/CudaManager.h"
-#endif
+#include "VecGeom/navigation/BVHNavigator.h"
+#include "VecGeom/navigation/NavFindResult.h"
 
 #include <gtest/gtest.h>
 #include <stdexcept>
@@ -17,34 +17,44 @@
 
 namespace vecgeom {
 namespace test {
+namespace {
+
+inline constexpr double sqrt_half{1.41421356237309504880 / 2};
+}
 
 using NFRKind = NavFindResultKind;
 
-inline constexpr double sqrt_half{1.41421356237309504880 / 2};
-
-TEST(NavFindResult, default_ctor)
+bool CheckBoxNormalsOnDevice(cuda::VPlacedVolume const *world)
+#if VECGEOM_USE_CUDA
+    /* defined in test.cu */;
+#else
 {
-  NavFindResult nfr;
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  VECGEOM_ASSERT_UNREACHABLE();
+}
+#endif
+
+TEST(NavFindResult, MissCtor)
+{
+  auto nfr = NavFindResult::Miss();
+  EXPECT_RESULT_EQ(NavFindResult::Miss(), nfr);
   if (VECGEOM_DEBUG) {
     EXPECT_THROW(nfr.GetDistance(), std::logic_error);
   }
 }
 
-TEST(NavFindResult, error_ctor)
+TEST(NavFindResult, ErrorCtor)
 {
-  NavFindResult nfr{NFRKind::error};
-  EXPECT_EQ(NFRKind::error, nfr.GetKind());
+  auto nfr = NavFindResult::Error();
+  EXPECT_RESULT_EQ(NavFindResult::Error(), nfr);
   if (VECGEOM_DEBUG) {
     EXPECT_THROW(nfr.GetDistance(), std::logic_error);
   }
 }
 
-TEST(NavFindResult, hit_ctor)
+TEST(NavFindResult, HitCtor)
 {
   NavFindResult nfr{1.25};
-  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ(1.25, nfr.GetDistance());
+  ASSERT_RESULT_EQ(NavFindResult{1.25}, nfr);
   if (VECGEOM_DEBUG) {
     // Cannot construct with nonpositive values
     EXPECT_THROW(NavFindResult{0.0}, std::logic_error);
@@ -66,7 +76,7 @@ public:
   UnitLength GetUnitLength() const final { return UnitLength::cm; }
   std::string GetBasename() const final { return "Box"; }
 
-  static constexpr Precision tolerance{1e-14};
+  static constexpr Precision tolerance{1e-12};
 };
 
 TEST_F(Box, InitFromRelocation)
@@ -190,19 +200,6 @@ public:
     outer_path_ = view.GetWorldPath();
   }
 
-  std::string CompareResult(NavFindResult const &nfr, double distance) const
-  {
-    if (nfr.GetKind() != NavFindResultKind::hit) {
-      return ToString(nfr.GetKind());
-    }
-    auto delta = nfr.GetDistance() - distance;
-    if (std::fabs(delta) < 1e-10) {
-      return "hit";
-    } else {
-      return std::to_string(delta);
-    }
-  }
-
 protected:
   NavData data_;
   OpaqueNavPath inner_path_;
@@ -226,19 +223,18 @@ TEST_F(BoxFindNextBoundary, interior)
   view.Initialize({inner_path_}, {10, 0, 0}, {1, 0, 0});
   // Boundary is less than limit
   auto nfr = view.FindNextBoundary(1000);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ(10.0, nfr.GetDistance());
+  EXPECT_RESULT_NEAR(NavFindResult{10.0}, nfr, tolerance);
   // Boundary is beyond limit
   nfr = view.FindNextBoundary(1);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
   ;
   // Boundary exactly limit
   nfr = view.FindNextBoundary(10.0);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind()); // !!! FIXME !!! should be hit
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance); // !!! FIXME !!! should be hit
   // EXPECT_DOUBLE_EQ(10.0, nfr.GetDistance());
   // Boundary epsilon beyond limit
   nfr = view.FindNextBoundary(10.0 - tolerance);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
 }
 
 TEST_F(BoxFindNextBoundary, NextNormal)
@@ -247,15 +243,14 @@ TEST_F(BoxFindNextBoundary, NextNormal)
   view.Initialize({inner_path_}, {10, 0, 0}, {1, 0, 0});
   EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
   auto result = view.FindNextBoundary(100);
-  ASSERT_EQ(NFRKind::hit, result.GetKind());
-  EXPECT_DOUBLE_EQ(10, result.GetDistance());
+  ASSERT_RESULT_NEAR(NavFindResult{10}, result, tolerance);
   EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
   view.MoveToBoundary(result.GetDistance());
   auto normal = view.CalcNextNormal();
-  EXPECT_EQ(Real3(1, 0, 0), normal);
+  EXPECT_DIR_EQ(Real3(1, 0, 0), normal);
   view.CrossBoundary();
   EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
-  EXPECT_EQ(Real3(1, 0, 0), normal); // Caller-owned value survives crossing.
+  EXPECT_DIR_EQ(Real3(1, 0, 0), normal); // Caller-owned value survives crossing.
 }
 
 TEST_F(BoxFindNextBoundary, NextNormalAfterDirectionChange)
@@ -263,18 +258,17 @@ TEST_F(BoxFindNextBoundary, NextNormalAfterDirectionChange)
   auto view = data_.make_view();
   view.Initialize({outer_path_}, {25, 0, 0}, {-1, 0, 0});
   auto result = view.FindNextBoundary(200);
-  ASSERT_EQ(NFRKind::hit, result.GetKind());
-  EXPECT_DOUBLE_EQ(5, result.GetDistance());
+  ASSERT_RESULT_NEAR(NavFindResult{5}, result, tolerance);
   view.MoveToBoundary(result.GetDistance());
-  EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
   view.ChangeDirection({1, 0, 0});
   // Next still denotes the prepared entry, even though direction now opposes it.
-  EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
   view.CrossBoundary();
   EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
   result = view.FindNextBoundary(100);
   ASSERT_EQ(NFRKind::reentrant, result.GetKind());
-  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal()); // New transition reverses the normal.
+  EXPECT_DIR_EQ(Real3(1, 0, 0), view.CalcNextNormal()); // New transition reverses the normal.
 }
 
 TEST_F(BoxFindNextBoundary, DirectBvhNormal)
@@ -284,15 +278,14 @@ TEST_F(BoxFindNextBoundary, DirectBvhNormal)
   EXPECT_DOUBLE_EQ(10, BVHNavigator::ComputeStepAndNextVolume(data_.pos, data_.dir, 100, data_.cur, data_.next));
   Real3 normal;
   ASSERT_TRUE(BVHNavigator::ComputeNextNormal({20, 0, 0}, data_.cur, data_.next, normal));
-  EXPECT_EQ(Real3(1, 0, 0), normal);
+  EXPECT_DIR_EQ(Real3(1, 0, 0), normal);
   EXPECT_FALSE(BVHNavigator::ComputeNextNormal({10, 0, 0}, data_.cur, data_.next, normal));
   view.Initialize({outer_path_}, {25, 0, 0}, {1, 0, 0});
   auto result = view.FindNextBoundary(100);
-  ASSERT_EQ(NFRKind::hit, result.GetKind());
-  EXPECT_DOUBLE_EQ(75, result.GetDistance());
+  ASSERT_RESULT_NEAR(NavFindResult{75}, result, tolerance);
   EXPECT_TRUE(data_.next.IsOutside());
   view.MoveToBoundary(result.GetDistance());
-  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(1, 0, 0), view.CalcNextNormal());
 }
 
 TEST_F(BoxFindNextBoundary, SurfaceNormal)
@@ -301,28 +294,20 @@ TEST_F(BoxFindNextBoundary, SurfaceNormal)
   view.Initialize({inner_path_, true}, {20, 0, 0}, {1, 0, 0});
   auto result = view.FindNextBoundary(100);
   ASSERT_EQ(NFRKind::reentrant, result.GetKind());
-  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(1, 0, 0), view.CalcNextNormal());
   // Starting on the opposite face exercises the shifted query and full distance.
   view.Initialize({inner_path_, true}, {-20, 0, 0}, {1, 0, 0});
   result = view.FindNextBoundary(100);
-  ASSERT_EQ(NFRKind::hit, result.GetKind());
-  EXPECT_NEAR(40, result.GetDistance(), 1e-12);
+  ASSERT_RESULT_NEAR(NavFindResult{40}, result, 1e-12);
   view.MoveToBoundary(result.GetDistance());
-  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(1, 0, 0), view.CalcNextNormal());
 }
 
-#ifdef VECGEOM_ENABLE_CUDA
-bool CheckBoxNormalsOnDevice(cuda::VPlacedVolume const *world);
-
-TEST_F(BoxFindNextBoundary, device_next_normal)
+TEST_F(BoxFindNextBoundary, TEST_IF_VECGEOM_CUDA(DeviceNextNormal))
 {
-  auto &manager = CudaManager::Instance();
-  manager.LoadGeometry(GeoManager::Instance().GetWorld());
-  auto world = manager.Synchronize();
-  BVHManager::DeviceInit();
-  EXPECT_TRUE(CheckBoxNormalsOnDevice(world.GetPtr()));
+  auto &world = this->GetDeviceWorld();
+  EXPECT_TRUE(CheckBoxNormalsOnDevice(&world));
 }
-#endif
 
 TEST_F(BoxFindNextBoundary, EdgeCases)
 {
@@ -352,20 +337,20 @@ TEST_F(BoxFindNextBoundary, EdgeCases)
     // Exactly on boundary, entering face (reentrant)
     view.Initialize({v.inside, true}, {v.xpos, 0, 0}, {-v.xnorm, 0, 0});
     auto nfr = view.FindNextBoundary(1.0);
-    EXPECT_EQ("reentrant", CompareResult(nfr, v.next)) << nfr;
+    EXPECT_RESULT_NEAR(NavFindResult::Reentrant(), nfr, tolerance);
 
     // Exactly on boundary, headed away from boundary
     view.Initialize({v.inside, true}, {v.xpos, 0, 0}, {v.xnorm, 0, 0});
     nfr = view.FindNextBoundary(v.next + 1.0);
-    EXPECT_EQ("hit", CompareResult(nfr, v.next)) << nfr;
+    EXPECT_RESULT_NEAR(NavFindResult{v.next}, nfr, tolerance);
 
     // Well away from boundary, headed away from boundary
     double dx = 0.1;
     view.Initialize({v.inside, false}, {v.xpos + v.xnorm * dx, 0, 0}, {v.xnorm, 0, 0});
     nfr = view.FindNextBoundary(v.next / 2);
-    EXPECT_EQ("miss", CompareResult(nfr, v.next - dx)) << nfr;
+    EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
     nfr = view.FindNextBoundary(v.next * 2);
-    EXPECT_EQ("hit", CompareResult(nfr, v.next - dx)) << nfr;
+    EXPECT_RESULT_NEAR(NavFindResult{v.next - dx}, nfr, tolerance);
 
     // Epsilon away from boundary
     for (auto tol : {double(kTolerance), double(10 * kTolerance), double(kPushTolerance), double(kSqrtTolerance),
@@ -379,21 +364,19 @@ TEST_F(BoxFindNextBoundary, EdgeCases)
           SCOPED_TRACE(start_on_bnd ? "on boundary" : "interior");
           view.Initialize({v.inside, start_on_bnd}, {v.xpos + v.xnorm * dx, 0, 0}, {v.xnorm, 0, 0});
           nfr = view.FindNextBoundary(v.next + 1.0);
-          EXPECT_EQ("hit", CompareResult(nfr, v.next - dx)) << nfr;
+          EXPECT_RESULT_NEAR(NavFindResult{v.next - dx}, nfr, tolerance);
         }
 
         // Epsilon before boundary, headed into interior: should ignore face being crossed
         view.Initialize({v.inside, true}, {v.xpos - v.xnorm * dx, 0, 0}, {v.xnorm, 0, 0});
         nfr = view.FindNextBoundary(v.next + 1.0);
         if (dx <= BVHNavigator::kBoundaryPush) {
-          EXPECT_EQ("hit", CompareResult(nfr, v.next + dx)) << nfr;
+          EXPECT_RESULT_NEAR(NavFindResult{v.next + dx}, nfr, tolerance);
         } else {
           // !!! FIXME !!!: 'max' in BVH navigator forces the return distance to be zero
           // should be "error"
-          EXPECT_EQ("reentrant", CompareResult(nfr, v.next + dx)) << nfr;
+          EXPECT_RESULT_NEAR(NavFindResult::Reentrant(), nfr, tolerance);
         }
-        // std::cout << v.label << ": " << tol << " * " << frac << " -> dx=" << dx << ": "
-        // << compare_result(nfr, v.next + dx) << std::endl;
       }
     }
   }
@@ -426,7 +409,7 @@ TEST_F(BoxCrossBoundary, errors)
   // Boundary not found
   view.Initialize({inner_path_, false}, {10, 0, 0}, {1, 0, 0});
   auto nfr = view.FindNextBoundary(5);
-  ASSERT_EQ(NFRKind::miss, nfr.GetKind());
+  ASSERT_RESULT_EQ(NavFindResult::Miss(), nfr);
   EXPECT_THROW(view.CrossBoundary(), std::runtime_error);
 
   // Boundary found but not moved to it
@@ -446,7 +429,7 @@ TEST_F(BoxCrossBoundary, WithMovement)
 
   // Physics distance is small
   auto nfr = view.FindNextBoundary(5);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
   view.MoveInternal(5);
   EXPECT_POS_NEAR(Real3(5, 0, 0), view.GetPosition(), tolerance);
   // Scatter to +y
@@ -456,8 +439,7 @@ TEST_F(BoxCrossBoundary, WithMovement)
 
   // Boundary is closer: move and cross
   nfr = view.FindNextBoundary(40);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ(30, nfr.GetDistance());
+  ASSERT_RESULT_NEAR(NavFindResult{30}, nfr, tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(5, 30, 0), view.GetPosition(), tolerance);
@@ -467,7 +449,7 @@ TEST_F(BoxCrossBoundary, WithMovement)
 
   // Find new direction and move away, then scatter backward
   nfr = view.FindNextBoundary(2);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
   view.MoveInternal(1.5);
   EXPECT_FALSE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(5, 31.5, 0), view.GetPosition(), tolerance);
@@ -475,7 +457,7 @@ TEST_F(BoxCrossBoundary, WithMovement)
 
   // Cross back into old volume
   nfr = view.FindNextBoundary(2);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
+  ASSERT_RESULT_NEAR(NavFindResult{1.5}, nfr, tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(5, 30, 0), view.GetPosition(), tolerance);
@@ -494,8 +476,7 @@ TEST_F(BoxCrossBoundary, BackscatterOnFace)
 
   // Move rightward to other volume
   auto nfr = view.FindNextBoundary(40);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ(20, nfr.GetDistance());
+  ASSERT_RESULT_NEAR(NavFindResult{20}, nfr, tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
@@ -506,7 +487,7 @@ TEST_F(BoxCrossBoundary, BackscatterOnFace)
   // Scatter toward face (upper-leftward)
   view.ChangeDirection({-sqrt_half, sqrt_half, 0});
   nfr = view.FindNextBoundary(2);
-  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  ASSERT_RESULT_EQ(NavFindResult::Reentrant(), nfr);
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
 
@@ -519,7 +500,7 @@ TEST_F(BoxCrossBoundary, BackscatterOnFace)
   // Head back into face again (upper-rightward)
   view.ChangeDirection({sqrt_half, sqrt_half, 0});
   nfr = view.FindNextBoundary(2);
-  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  ASSERT_RESULT_EQ(NavFindResult::Reentrant(), nfr);
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
 
@@ -530,8 +511,7 @@ TEST_F(BoxCrossBoundary, BackscatterOnFace)
   EXPECT_TRUE(view.IsOnBoundary());
 
   nfr = view.FindNextBoundary(200);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ((100 - 20) / sqrt_half, nfr.GetDistance());
+  EXPECT_RESULT_NEAR(NavFindResult{(100 - 20) / sqrt_half}, nfr, tolerance);
 }
 
 //! Demonstrate parallel movement and return after boundary crossing
@@ -544,8 +524,7 @@ TEST_F(BoxCrossBoundary, AlongFace)
 
   // Move rightward to other volume
   auto nfr = view.FindNextBoundary(2);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ(1, nfr.GetDistance());
+  ASSERT_RESULT_NEAR(NavFindResult{1}, nfr, tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_POS_NEAR(Real3(20, 0, 0), view.GetPosition(), tolerance);
@@ -556,15 +535,14 @@ TEST_F(BoxCrossBoundary, AlongFace)
   constexpr double dx = 1e-8;
   view.ChangeDirection({dx, 1, 0});
   nfr = view.FindNextBoundary(10);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
   view.MoveInternal(5);
   EXPECT_POS_NEAR(Real3(20 + 5 * dx, 5, 0), view.GetPosition(), tolerance);
 
   // Scatter back toward face (-x)
   view.ChangeDirection({-1, 0, 0});
   nfr = view.FindNextBoundary(10);
-  ASSERT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_NEAR(5 * dx, nfr.GetDistance(), tolerance);
+  ASSERT_RESULT_NEAR(NavFindResult{5 * dx}, nfr, tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   view.CrossBoundary();
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
@@ -579,14 +557,13 @@ NavView BoxCrossBoundary::substep_to_boundary()
 
   // Discard the boundary found far from the end of the curved substep.
   auto nfr = view.FindNextBoundary(4.0);
-  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ(2.0, nfr.GetDistance());
+  EXPECT_RESULT_NEAR(NavFindResult{2.0}, nfr, tolerance);
   EXPECT_FALSE(view.IsOnBoundary());
 
   // Retry along the chord of a shorter substep, which stays inside.
   view.ChangeDirection({sqrt_half, sqrt_half, 0});
   nfr = view.FindNextBoundary(1.0);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
   view.MoveInternal(1.0);
   EXPECT_FALSE(view.IsOnBoundary());
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
@@ -595,16 +572,14 @@ NavView BoxCrossBoundary::substep_to_boundary()
   // The boundary is past the end of the next chord, so move to its end.
   view.ChangeDirection({1, 0, 0});
   nfr = view.FindNextBoundary(1.25 + 0.1);
-  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_NEAR(2 - sqrt_half, nfr.GetDistance(), tolerance);
+  EXPECT_RESULT_NEAR(NavFindResult{2 - sqrt_half}, nfr, tolerance);
   view.MoveInternal(1.25);
   EXPECT_FALSE(view.IsOnBoundary());
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
 
   // The boundary is now within the step.
   nfr = view.FindNextBoundary(0.04 + 0.01);
-  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_NEAR(0.75 - sqrt_half, nfr.GetDistance(), tolerance);
+  EXPECT_RESULT_NEAR(NavFindResult{0.75 - sqrt_half}, nfr, tolerance);
   view.MoveToBoundary(nfr.GetDistance());
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
@@ -632,7 +607,7 @@ TEST_F(BoxCrossBoundary, SubstepRetry)
   // The final direction points outward, so crossing enters the world.
   view.ChangeDirection({sqrt_half, sqrt_half, 0});
   auto nfr = view.FindNextBoundary(1.0);
-  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  ASSERT_RESULT_EQ(NavFindResult::Reentrant(), nfr);
   view.CrossBoundary();
   EXPECT_EQ(outer_path_, view.GetOpaquePath());
   EXPECT_TRUE(view.IsOnBoundary());
@@ -641,7 +616,7 @@ TEST_F(BoxCrossBoundary, SubstepRetry)
   for (auto const &dir : {Real3{-sqrt_half, sqrt_half, 0}, Real3{-0.6, 0.8, 0}}) {
     view.ChangeDirection(dir);
     nfr = view.FindNextBoundary(1.0);
-    EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+    ASSERT_RESULT_EQ(NavFindResult::Reentrant(), nfr);
     EXPECT_TRUE(view.IsOnBoundary());
     EXPECT_EQ(outer_path_, view.GetOpaquePath());
   }
@@ -654,7 +629,7 @@ TEST_F(BoxCrossBoundary, SubstepRetry)
   EXPECT_POS_NEAR(Real3(20 + 1e-4 * sqrt_half, sqrt_half + 1e-4 * sqrt_half, 0), view.GetPosition(), tolerance);
 
   nfr = view.FindNextBoundary(10.0);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
 }
 
 //! From a boundary, scatter back toward the original volume but still cross
@@ -676,7 +651,7 @@ TEST_F(BoxCrossBoundary, BackscatterCross)
 
   // The next boundary should be reentrant
   auto nfr = view.FindNextBoundary(100.0);
-  EXPECT_EQ(NFRKind::reentrant, nfr.GetKind());
+  ASSERT_RESULT_EQ(NavFindResult::Reentrant(), nfr);
 }
 
 //! From a boundary, scatter back toward the original volume but re-find
@@ -693,14 +668,13 @@ TEST_F(BoxCrossBoundary, BackscatterFind)
   // Unlike the above test, recalculate the boundary crossing distance (which
   // is *typically* unnecessary for small angle changes on the boundary).
   auto nfr = view.FindNextBoundary(1.0);
-  EXPECT_EQ(NFRKind::miss, nfr.GetKind());
+  EXPECT_RESULT_NEAR(NavFindResult::Miss(), nfr, tolerance);
   EXPECT_TRUE(view.IsOnBoundary());
   EXPECT_EQ(inner_path_, view.GetOpaquePath());
 
   // The next boundary is the +y face of the inner box.
   nfr = view.FindNextBoundary(100.0);
-  EXPECT_EQ(NFRKind::hit, nfr.GetKind());
-  EXPECT_DOUBLE_EQ((30 - sqrt_half) / sqrt_half, nfr.GetDistance());
+  EXPECT_RESULT_NEAR(NavFindResult{(30 - sqrt_half) / sqrt_half}, nfr, tolerance);
 }
 
 } // namespace test

@@ -19,11 +19,11 @@
 #ifdef VECGEOM_GDML
 #include "Frontend.h"
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#if VECGEOM_USE_CUDA
 #include "VecGeom/management/CudaManager.h"
 #endif
 
-#ifdef VECGEOM_ENABLE_CUDA
+#if VECGEOM_USE_CUDA
 #define VG_CUDA_CALL(CODE) CODE
 #else
 #define VG_CUDA_CALL(CODE) VECGEOM_UNREACHABLE
@@ -53,6 +53,9 @@ void TestBase::SetUp()
     VECGEOM_LOG(info) << "Clearing geo manager due to geometry name change";
     geo_manager.Clear();
     loaded_basename.clear();
+#if VECGEOM_USE_CUDA
+    CudaManager::Instance().Clear();
+#endif
   }
 
   // Set the basename to a temporary value in case something goes wrong
@@ -90,15 +93,6 @@ void TestBase::SetUpVolumeTracking()
 
   ABBoxManager_t::Instance().InitABBoxesForCompleteGeometry();
   BVHManager_t::Init();
-
-  if (false) {
-    // TODO: optional device tests
-#ifdef VECGEOM_ENABLE_CUDA
-    auto &cuda_manager = vecgeom::cxx::CudaManager::Instance();
-    cuda_manager.LoadGeometry();
-    // .. more ...
-#endif
-  }
 }
 
 //! Get the "top" logical volume from a navigation view
@@ -140,6 +134,26 @@ std::string TestBase::PathStr(NavView const &nav) const
   return std::move(ss).str();
 }
 
+cuda::VPlacedVolume const &TestBase::GetDeviceWorld() const
+{
+#if VECGEOM_USE_CUDA
+  auto &manager   = CudaManager::Instance();
+  auto *world_gpu = manager.world_gpu();
+  if (world_gpu) {
+    VECGEOM_LOG(debug) << "Reusing GPU geometry";
+    return *world_gpu;
+  }
+
+  manager.LoadGeometry(GeoManager::Instance().GetWorld());
+  world_gpu = manager.Synchronize();
+  VECGEOM_VALIDATE(world_gpu, << "failed to synchronize world");
+  BVHManager::DeviceInit();
+  return *world_gpu;
+#else
+  VECGEOM_NOT_CONFIGURED("CUDA");
+#endif
+}
+
 //---------------------------------------------------------------------------//
 // CustomTestBase
 //---------------------------------------------------------------------------//
@@ -147,13 +161,15 @@ std::string TestBase::PathStr(NavView const &nav) const
 //! Dispatch to the custom test's load function
 void CustomTestBase::LoadWorld()
 {
+  auto &geo_manager = GeoManager::Instance();
+  VECGEOM_VALIDATE(geo_manager.GetWorld() == nullptr, << "currently, world can be only loaded once per execution");
+
   auto *world = this->MakeWorld();
   ASSERT_TRUE(world) << "Custom test did not create world volume";
 
   // Set world in VecGeom manager
-  auto &vg_manager = vecgeom::GeoManager::Instance();
-  vg_manager.RegisterPlacedVolume(world);
-  vg_manager.SetWorldAndClose(world);
+  geo_manager.RegisterPlacedVolume(world);
+  geo_manager.SetWorldAndClose(world);
 }
 
 //---------------------------------------------------------------------------//
