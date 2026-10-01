@@ -17,7 +17,7 @@
 namespace vecgeom {
 namespace test {
 
-bool CheckBoundaryNormalsOnDevice(cuda::VPlacedVolume const *world)
+bool CheckBoundaryNormalsOnDevice(NavSetup<MemSpace::device> setup)
 #if VECGEOM_USE_CUDA
     /* defined in test.cu */;
 #else
@@ -53,18 +53,26 @@ class BoundaryNormals : public CustomTestBase {
     world->PlaceDaughter("right", right, new Transformation3D(8, -30, 0));
     return world->Place();
   }
+
+  void SetUp() override
+  {
+    CustomTestBase::SetUp();
+    data_.setup = GetNavSetup<MemSpace::host>(*this);
+  }
+
+protected:
+  NavData data_;
 };
 
 TEST_F(BoundaryNormals, rotated_siblings)
 {
   for (Precision sign : {Precision(-1), Precision(1)}) {
-    NavData data;
-    auto view = data.make_view();
+    auto view = data_.make_view();
     Real3 direction(0, sign, 0);
     view.Initialize(unknown_path, {10, 20 - 2 * sign, 30}, direction);
     auto result = view.FindNextBoundary(100);
     ASSERT_RESULT_NEAR(NavFindResult{2}, result, 1e-12);
-    EXPECT_EQ("envelope", data.next.Top()->GetLogicalVolume()->GetLabel());
+    EXPECT_EQ("envelope", data_.next.Top()->GetLogicalVolume()->GetLabel());
     view.MoveToBoundary(result.GetDistance());
     EXPECT_DIR_NEAR(direction, view.CalcNextNormal(), 1e-12);
     view.CrossBoundary();
@@ -74,8 +82,7 @@ TEST_F(BoundaryNormals, rotated_siblings)
 
 TEST_F(BoundaryNormals, rotated_entry)
 {
-  NavData data;
-  auto view = data.make_view();
+  auto view = data_.make_view();
   // Enter the rotated envelope, then a daughter in its rotated parent frame.
   for (Precision start : {Precision(5), Precision(14)}) {
     view.Initialize(unknown_path, {10, start, 30}, {0, 1, 0});
@@ -88,8 +95,7 @@ TEST_F(BoundaryNormals, rotated_entry)
 
 TEST_F(BoundaryNormals, concave_exit)
 {
-  NavData data;
-  auto view = data.make_view();
+  auto view = data_.make_view();
   view.Initialize(unknown_path, {-27, 0, 0}, {-1, 0, 0});
   auto result = view.FindNextBoundary(100);
   ASSERT_RESULT_EQ(NavFindResult{1}, result);
@@ -99,12 +105,11 @@ TEST_F(BoundaryNormals, concave_exit)
 
 TEST_F(BoundaryNormals, coincident_multilevel_exit)
 {
-  NavData data;
-  auto view = data.make_view();
+  auto view = data_.make_view();
   view.Initialize(unknown_path, {32, 0, 0}, {1, 0, 0});
   auto result = view.FindNextBoundary(100);
   ASSERT_RESULT_EQ(NavFindResult{2}, result);
-  EXPECT_EQ("world", data.next.Top()->GetLogicalVolume()->GetLabel());
+  EXPECT_EQ("world", data_.next.Top()->GetLogicalVolume()->GetLabel());
   view.MoveToBoundary(result.GetDistance());
   EXPECT_DIR_EQ(Real3(1, 0, 0), view.CalcNextNormal());
 }
@@ -146,8 +151,7 @@ TEST_F(BoundaryNormals, normal_before_relocation)
 
 TEST_F(BoundaryNormals, TEST_IF_VECGEOM_CUDA(DeviceNormalBeforeRelocation))
 {
-  auto &world = this->GetDeviceWorld();
-  EXPECT_TRUE(CheckBoundaryNormalsOnDevice(&world));
+  EXPECT_TRUE(CheckBoundaryNormalsOnDevice(GetNavSetup<MemSpace::device>(*this)));
 }
 
 } // namespace test

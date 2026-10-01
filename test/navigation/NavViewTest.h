@@ -4,6 +4,7 @@
 //---------------------------------------------------------------------------//
 //! \file navigation/NavViewTest.h
 //---------------------------------------------------------------------------//
+#include "VecGeom/base/MemSpace.h"
 #include "VecGeom/navigation/NavView.h"
 #include "TestBase.h"
 #include "TestMacros.h" // IWYU pragma: export
@@ -19,14 +20,28 @@ using PvId     = NavView::PlacedVolumeId;
 
 //! Helper to store navigation data locally
 struct NavData {
+  NavView::NavSetupT setup{GeoManager::Instance().GetWorld()};
   NavState cur;
   NavState next{NavIndex_t{1}}; // Initialize with garbage data
   Real3 pos;
   Real3 dir{0, 0, 0};
 
   //! Return a view to this data
-  auto make_view() & { return NavView{cur, next, pos, dir}; }
+  auto make_view() & { return NavView{setup, cur, next, pos, dir}; }
 };
+
+//! Load the navigation setup for the host or device
+template <MemSpace M>
+NavSetup<M> GetNavSetup(TestBase const &test)
+{
+  NavSetup<M> result;
+  if constexpr (M == MemSpace::host) {
+    result.world = &test.GetHostWorld();
+  } else if constexpr (M == MemSpace::device) {
+    result.world = &test.GetDeviceWorld();
+  }
+  return result;
+}
 
 //---------------------------------------------------------------------------//
 
@@ -38,6 +53,13 @@ struct NavData {
  */
 class NavViewTest : public GdmlTestBase {
 public:
+  //! Load the navigation setup for the host or device
+  template <MemSpace M>
+  NavSetup<M> GetNavSetup() const
+  {
+    return ::vecgeom::test::GetNavSetup<M>(*this);
+  }
+
   std::string GetGdmlDir() const final { return "navigation/data"; };
 };
 

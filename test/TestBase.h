@@ -30,6 +30,9 @@ public:
   // Get a slash-joined path string from a nav view's state
   std::string PathStr(NavView const &) const;
 
+  // Return a pointer to the loaded world
+  cxx::VPlacedVolume const &GetHostWorld() const;
+
   // Lazily activate device and get CUDA world (throw on failure)
   cuda::VPlacedVolume const &GetDeviceWorld() const;
 

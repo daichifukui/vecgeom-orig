@@ -5,11 +5,14 @@ This guide describes the application-facing navigation interface provided by
 [`BVHNavigator`](../VecGeom/navigation/BVHNavigator.h). It covers locating a
 track, querying distances, moving within a volume, crossing boundaries, and
 obtaining boundary normals. The same BVH implementation serves CPU and device
-tracking; NavView adds a per-track view and workflow checks.
+tracking; NavView adds a per-track view that is robust against implementation changes.
 
 For navigation-state representation and table construction, see the
 [navigation implementation notes](../VecGeom/navigation/README.md). BVH
 construction and traversal are described in [Indexed BVH](indexed_bvh.md).
+
+> [NOTE] The NavView code is based on a [collaborative document](https://codimd.web.cern.ch/s/xZ5V-Mryl)
+that establishes a testable contract between VecGeom and other codes.
 
 ## Geometry setup and coordinates
 
@@ -25,6 +28,7 @@ placed world volume `world`, is:
 vecgeom::GeoManager::Instance().SetWorldAndClose(world);
 vecgeom::ABBoxManager<vecgeom::Precision>::Instance().InitABBoxesForCompleteGeometry();
 vecgeom::BVHManager::Init();
+NavSetup<
 ```
 
 Complete geometry setup before tracking. Paths, volume IDs, and acceleration
@@ -39,25 +43,17 @@ the loaded geometry; the interface performs no unit conversion.
 
 ## Track state and ownership
 
-NavView borrows four caller-owned objects:
+NavView references caller-owned objects:
 
 | Object | Meaning |
 | --- | --- |
+| Shared `NavSetup` | Navigation world pointer and other setup-constructed, immutable data. |
 | Current `NavigationState` | Current touchable path and boundary state. |
 | Next `NavigationState` | Scratch path prepared by a boundary query, before full relocation. |
 | Position | Mutable global `Vector3D<Precision>`. |
 | Direction | Mutable global unit `Vector3D<Precision>`. |
 
-```cpp
-#include "VecGeom/navigation/NavView.h"
-
-vecgeom::NavView::NavState current, next;
-vecgeom::NavView::Real3 position{0, 0, 0};
-vecgeom::NavView::Real3 direction{0, 0, 1};
-vecgeom::NavView view(current, next, position, direction);
-```
-
-The current and next states must be distinct objects, and all four objects
+The current and next states must be distinct objects, and all  objects
 must outlive the view. Each independently tracked particle needs its own
 mutable state. Constructing a view only binds references; it neither locates
 the track nor resets an existing state. Recreating a view over the same objects
@@ -345,8 +341,7 @@ device. Geometry, navigation tables, and BVHs must be initialized in the
 address space where the query runs. Host setup for device geometry uses
 `CudaManager::LoadGeometry`, `CudaManager::Synchronize`, and
 `BVHManager::DeviceInit`; the
-[CUDA navigation test](../test/navigation/NavView.Box.test.cu) and its
-[host fixture](../test/navigation/NavView.Box.test.cpp) show the complete setup.
+[test fixtures](../test/TestBase.cc) show the complete setup.
 
 `Initialize(FullPath, ...)` works with an already valid path on either side.
 The current `Initialize(unknown_path, ...)` implementation references the host

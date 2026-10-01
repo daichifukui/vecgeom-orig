@@ -134,6 +134,13 @@ std::string TestBase::PathStr(NavView const &nav) const
   return std::move(ss).str();
 }
 
+cxx::VPlacedVolume const &TestBase::GetHostWorld() const
+{
+  auto const *world = GeoManager::Instance().GetWorld();
+  VECGEOM_VALIDATE(world, << "world was not loaded");
+  return *world;
+}
+
 cuda::VPlacedVolume const &TestBase::GetDeviceWorld() const
 {
 #if VECGEOM_USE_CUDA
@@ -144,7 +151,8 @@ cuda::VPlacedVolume const &TestBase::GetDeviceWorld() const
     return *world_gpu;
   }
 
-  manager.LoadGeometry(GeoManager::Instance().GetWorld());
+  // Set up CUDA
+  manager.LoadGeometry(&this->GetHostWorld());
   world_gpu = manager.Synchronize();
   VECGEOM_VALIDATE(world_gpu, << "failed to synchronize world");
   BVHManager::DeviceInit();

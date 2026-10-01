@@ -11,12 +11,13 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Math.h"
 #include "VecGeom/base/Macros.h"
+#include "VecGeom/base/MemSpace.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/navigation/BVHNavigator.h"
-#include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "NavFindResult.h"
 #include "NavPath.h"
+#include "NavSetup.h"
 
 //---------------------------------------------------------------------------//
 /*! For testing and development (and required by unit tests, always check navigation inputs/outputs.
@@ -39,12 +40,22 @@
 #define VECGEOM_NAV_VALIDATE(COND, MSG) VECGEOM_DISCARD(COND)
 #endif
 
-//---------------------------------------------------------------------------//
-
 namespace vecgeom {
 
+//---------------------------------------------------------------------------//
+
+// Note that vectors are different types on host and device...
+VECGEOM_HOST_FORWARD_DECLARE(template <class T> class Vector3D;);
+VECGEOM_DEVICE_FORWARD_DECLARE(template <class T> class Vector3D;);
+template <class T, MemSpace M>
+using Vector3 = MemSpaceCond_t<M, vecgeom::cxx::Vector3D<T>, vecgeom::cuda::Vector3D<T>>;
+
+using Real3 = Vector3<Precision, MemSpace::native>;
+
+//---------------------------------------------------------------------------//
+
 /*!
- * Low-level VecGeom navigation interface for a single thread.
+ * Fundamental VecGeom navigation interface for a single thread.
  *
  * \c NavView is an ephemeral wrapper around externally owned VecGeom
  * navigation state.  It provides direct access to VecGeom navigator
@@ -52,9 +63,12 @@ namespace vecgeom {
  * architecture, or implementation navigator/state.
  *
  * The view holds non-owning references to:
- *  - Current \c VgNavState: encodes the current + previous navigation path
+ *  - Shared \c NavSetup: stores world volume and possibly other
+ *    thread-independent navigation data. (Currently the NavSetup::world member
+ *    is only required for initializing from \c UnknownPath and may be left as nullptr.)
+ *  - Current \c NavState: encodes the current + previous navigation path
  *    and surface-crossing flag.
- *  - Next \c VgNavState: scratch buffer used for half-relocation.
+ *  - Next \c NavState: scratch buffer used for half-relocation.
  *  - Global position as a \c Span<Real,3>.
  *  - Global direction as a \c Span<Real,3>.
  *
@@ -64,8 +78,8 @@ namespace vecgeom {
  * The \c OpaquePath is a low-level, POD-compatible representation of a
  * navigation path that is selected at
  * build time:
- *  - \c VgNavIndex   when \c VECGEOM_USE_NAVINDEX is set.
- *  - \c NavTuple     when \c VECGEOM_USE_NAVTUPLE  is set.
+ *  - \c NavIndex   when \c VECGEOM_USE_NAVINDEX is set.
+ *  - \c NavTuple   when \c VECGEOM_USE_NAVTUPLE  is set.
  * G4VG converts between Geant4 touchable paths and \c OpaquePath.
  *
  * \par Initialization
@@ -80,7 +94,7 @@ namespace vecgeom {
  *
  * \par Typical straight-tracking usage
  * \code
- *   NavView view(cur_state, nxt_state, pos_span, dir_span);
+ *   NavView view(setup, cur_state, nxt_state, pos_span, dir_span);
  *   view.Initialize(unknown_path, pos_span, dir_span);
  *   NavFindResult nfr = view.FindNextBoundary(max_dist);
  *   if (nfr.GetKind() == NavFindResultKind::hit) {
@@ -97,7 +111,7 @@ namespace vecgeom {
  *   }
  * \endcode
  *
- * \note This is based on a collaborative document at https://codimd.web.cern.ch/s/xZ5V-Mryl that establishes a testable contract between VecGeom and other codes.
+ * \note See \c navigation.md for additional high-level documentation.
  *
  * \note All points are in the "global" (world) coordinate system unless otherwise specified.
  */
@@ -106,17 +120,19 @@ public:
   //!@{
   //! \name Type aliases
   using Real            = ::vecgeom::Precision;
-  using Real3           = ::vecgeom::Vector3D<Real>;
-  using SpanReal3       = ::vecgeom::Vector3D<Real> &;
-  using SpanConstReal3  = ::vecgeom::Vector3D<Real> const &;
+  using Real3           = ::vecgeom::Real3;
+  using SpanReal3       = Real3 &;
+  using SpanConstReal3  = Real3 const &;
   using NavState        = ::vecgeom::NavigationState;
   using LogicalVolumeId = unsigned int;
   using PlacedVolumeId  = unsigned int;
   using OpaquePath      = OpaqueNavPath;
+  using NavSetupT       = NavSetup<MemSpace::native>;
   //!@}
 
   // Construct a view to externally owned navigation state and position/direction
-  inline VECGEOM_FUNCTION NavView(NavState &cur_state, NavState &nxt_state, SpanReal3 pos, SpanReal3 dir);
+  inline VECGEOM_FUNCTION NavView(NavSetupT const &setup, NavState &cur_state, NavState &nxt_state, SpanReal3 pos,
+                                  SpanReal3 dir);
 
   //// STATE-INDEPENDENT FUNCTIONS ////
 
@@ -190,10 +206,11 @@ private:
 
   //// DATA ////
 
-  NavState &cur_state_; //!< Current navigation path
-  NavState &nxt_state_; //!< Scratch "next" navigation path
-  SpanReal3 pos_;       //!< Global position [cm]
-  SpanReal3 dir_;       //!< Global direction (unit vector)
+  NavSetupT const &setup_; //!< Navigation setup
+  NavState &cur_state_;    //!< Current navigation path
+  NavState &nxt_state_;    //!< Scratch "next" navigation path
+  SpanReal3 pos_;          //!< Global position [cm]
+  SpanReal3 dir_;          //!< Global direction (unit vector)
 
   //// HELPER FUNCTIONS ////
 
@@ -214,9 +231,10 @@ private:
 /*!
  * Construct from externally owned navigation state and position/direction.
  *
- * All arguments are borrowed references; the caller must ensure they
+ * All arguments may be borrowed references; the caller must ensure they
  * outlive this view.
  *
+ * \param setup      Global (shared) data about the VecGeom navigation definition
  * \param cur_state  Current navigation state (encodes path + boundary
  *                   flag).
  * \param nxt_state  Scratch navigation state used as a "next" buffer for
@@ -224,8 +242,9 @@ private:
  * \param pos        Mutable pointer to the global position
  * \param dir        Mutable pointer to the global direction
  */
-VECGEOM_FUNCTION NavView::NavView(NavState &cur_state, NavState &nxt_state, SpanReal3 pos, SpanReal3 dir)
-    : cur_state_{cur_state}, nxt_state_{nxt_state}, pos_{pos}, dir_{dir}
+VECGEOM_FUNCTION NavView::NavView(NavSetupT const &setup, NavState &cur_state, NavState &nxt_state, SpanReal3 pos,
+                                  SpanReal3 dir)
+    : setup_{setup}, cur_state_{cur_state}, nxt_state_{nxt_state}, pos_{pos}, dir_{dir}
 {
   VECGEOM_NAV_VALIDATE(&cur_state_ != &nxt_state_, << "current and next must point to different objects");
 }
@@ -283,17 +302,8 @@ VECGEOM_FUNCTION void NavView::Initialize(UnknownPath, SpanConstReal3 pos, SpanC
   cur_state_.Clear();
   nxt_state_.Clear();
 
-#if VECGEOM_DEVICE_COMPILE
-  // FIXME: need to add shared data to NavView initializer
-  VECGEOM_NOT_IMPLEMENTED("initialize on gpu");
-  VPlacedVolume const *world = nullptr;
-#elif 0
-  // TODO: when adding surface support (BVHSurfNavigator)
-  // Surface navigator identifies worlds by integer ID
-  PlacedVolumeId world = ::vecgeom::NavigationState::WorldId();
-#else
-  auto const *world = ::vecgeom::GeoManager::Instance().GetWorld();
-#endif
+  auto const *world = setup_.world;
+  VECGEOM_NAV_VALIDATE(world != nullptr, << "world is required for unknown-path initialization");
   constexpr bool check_top = true;
 
   auto *top_pv = Navigator::LocatePointIn(world, pos_, cur_state_, check_top);
