@@ -411,6 +411,10 @@ void TestConcaveRightExtrusion()
   VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(5., -2., 0.), Vec_t(-1., 0., 0.)), Precision(1.)));
   VECGEOM_ASSERT(ApproxEqual(solid.DistanceToIn(Vec_t(0., 0., 6.), Vec_t(0., 0., -1.)), Precision(1.)));
   CheckNoHit(solid.DistanceToIn(Vec_t(2., 2., 6.), Vec_t(0., 0., -1.)));
+  // A shallow ray leaving a z face exits at once, although it reaches a side
+  // 0.1 away still within the z tolerance band.
+  VECGEOM_ASSERT(solid.DistanceToOut(Vec_t(-3.9, 0., -5.), Vec_t(-1., 0., -2.e-9).Unit()) == 0.);
+  VECGEOM_ASSERT(solid.DistanceToOut(Vec_t(-3.9, 0., 5.), Vec_t(-1., 0., 2.e-9).Unit()) == 0.);
   VECGEOM_ASSERT(solid.DistanceToIn(Vec_t(0., 0., 0.), Vec_t(1., 0., 0.)) < 0.);
   VECGEOM_ASSERT(solid.DistanceToOut(Vec_t(2., 2., 0.), Vec_t(-1., 0., 0.)) < 0.);
 

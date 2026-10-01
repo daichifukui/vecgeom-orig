@@ -575,6 +575,23 @@ void TestMultiUnionInternalContact()
   }
 }
 
+// Two boxes sharing a face (ALICE FV0RODHOLE2): a ray leaving that face at a
+// shallow angle exits both operands at once instead of crawling along it.
+void TestUnionSharedFaceExit()
+{
+  UnplacedBox boxA(1.93, 2.6, 62.5), boxB(2.78, 4.6, 37.25);
+  LogicalVolume logicalA(&boxA), logicalB(&boxB);
+  Transformation3D shift(0.85, 0., 25.25);
+  std::unique_ptr<VPlacedVolume> a(logicalA.Place()), b(logicalB.Place(&shift));
+  UnplacedBooleanVolume<kUnion> united(kUnion, a.get(), b.get());
+  const Vec3D_t point(-1.93, 0., 0.);
+  VECGEOM_ASSERT(united.Inside(point) == kSurface);
+  for (Precision tilt : {1.e-3, 1.e-7, 2.e-9}) {
+    const auto direction = Vec3D_t(-tilt, 0., 1.).Unit();
+    VECGEOM_ASSERT(united.DistanceToOut(point, direction) <= kTolerance);
+  }
+}
+
 VPlacedVolume const *MakeFactoryChain(unsigned count, bool transformLeft)
 {
   auto *base                = new LogicalVolume(new UnplacedBox(6., 6., 3.));
@@ -702,6 +719,7 @@ int TestBooleans()
   TestRightNestedSubtractionEntry();
   TestBooleanLeafScores();
   TestMultiUnionInternalContact();
+  TestUnionSharedFaceExit();
   TestMultiUnionExitNormal();
   TestBooleanExitNormal();
   TestIntersectionEntryProgress();
