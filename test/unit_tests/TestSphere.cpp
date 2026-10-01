@@ -282,6 +282,49 @@ bool TestSphere()
   VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0, 0, -1)));
   VECGEOM_ASSERT(valid);
 
+  // A theta limit at pi/2 is the z = 0 plane, where the cone gradient vanishes.
+  Sphere_t upperHalf("Upper hemisphere", 0., 8., 0., 2. * PI, 0., PI / 2);
+  valid = upperHalf.Normal(Vec_t(1., 2., 0.), normal);
+  VECGEOM_ASSERT(valid);
+  VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0, 0, -1)));
+  Sphere_t lowerHalf("Lower hemisphere", 0., 8., 0., 2. * PI, PI / 2, PI / 2);
+  valid = lowerHalf.Normal(Vec_t(1., 2., 0.), normal);
+  VECGEOM_ASSERT(valid);
+  VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0, 0, 1)));
+  // A point Inside() classifies outside the plane must not enter at zero.
+  const Vec_t belowPlane(1., 2., -7.e-10);
+  VECGEOM_ASSERT(upperHalf.Inside(belowPlane) == vecgeom::EInside::kOutside);
+  Dist = upperHalf.DistanceToIn(belowPlane, Vec_t(1., 0., 1.e-3).Unit());
+  VECGEOM_ASSERT(Dist > 0. && Dist < kInfLength);
+
+  // A theta-cone entry point inside Inside()'s surface band but outside the
+  // per-surface test band still gets a valid cone normal.
+  Sphere_t thetaSection("Theta section", 819.791, 824.791, 0., PI, 0., 35. * deg);
+  const Vec_t conePoint(-159.90922670110817, 445.00763074574445, 675.32338776036033);
+  VECGEOM_ASSERT(thetaSection.Inside(conePoint) == vecgeom::EInside::kSurface);
+  valid           = thetaSection.Normal(conePoint, normal);
+  const double ph = std::atan2(conePoint.y(), conePoint.x());
+  VECGEOM_ASSERT(valid);
+  VECGEOM_ASSERT(ApproxEqual(
+      normal, Vec_t(std::cos(35. * deg) * std::cos(ph), std::cos(35. * deg) * std::sin(ph), -std::sin(35. * deg))));
+
+  // A ray nearly parallel to a theta-cone generator: the entry root must not
+  // lose precision to cancellation (exact root 86.8302110070297).
+  Sphere_t hollowSection("Hollow theta section", 749.79103088378906, 945.42304992675781, 0., PI, 0., 35. * deg);
+  const Vec_t nearGenerator(-171.59000910907912, 500.29607774526494, 614.1928549188533);
+  const Vec_t generatorDir(0.27377930341642592, -0.5040179040107452, 0.81915251660324639);
+  Dist = hollowSection.DistanceToIn(nearGenerator, generatorDir);
+  VECGEOM_ASSERT(std::abs(Dist - 86.8302110070297) < 1.e-9);
+  VECGEOM_ASSERT(hollowSection.Inside(nearGenerator + Dist * generatorDir) == vecgeom::EInside::kSurface);
+
+  // Grazing ray on a large, nearly flat theta cone (80 m mirror segment): the
+  // entering/exiting test must not mistake rounding noise for motion.
+  Sphere_t mirror("Mirror segment", 79502., 79508., -0.136929995098042 * deg, 0.273859990196115 * deg,
+                  89.8522597190486 * deg, 0.295480561902849 * deg);
+  Dist = mirror.DistanceToOut(Vec_t(79502.239519963507, 177.28667704806031, -205.00180884091588),
+                              Vec_t(-0.766191825274537, 0.64260889988403602, 0.0019719716789075477));
+  VECGEOM_ASSERT(Dist > 0. && Dist < kInfLength);
+
   //________________________________________________________________________________________________________________
   // Sphere for testing Real Important functions like Inside, Safety , DistanceToIn, DistanceToOut
   // Considering !FullPhiSphere but FullThetaSphere

@@ -108,6 +108,8 @@ public:
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE Vector3D<Real_v> GetNormal1(Vector3D<Real_v> const &point) const
   {
+    // At pi/2 the cone degenerates to the z = 0 plane, where its gradient vanishes.
+    if (fSTheta == kHalfPi) return Vector3D<Real_v>(0., 0., 1.);
 
     Vector3D<Real_v> normal(2. * point.x(), 2. * point.y(), -2. * tanSTheta2 * point.z());
 
@@ -128,6 +130,7 @@ public:
   template <typename Real_v>
   VECCORE_ATT_HOST_DEVICE Vector3D<Real_v> GetNormal2(Vector3D<Real_v> const &point) const
   {
+    if (fETheta == kHalfPi) return Vector3D<Real_v>(0., 0., -1.);
 
     Vector3D<Real_v> normal(2 * point.x(), 2 * point.y(), -2 * tanETheta2 * point.z());
 
@@ -152,6 +155,7 @@ public:
   {
 
     if (ForStartTheta) {
+      if (fSTheta == kHalfPi) return Vector3D<Real_v>(0., 0., 1.);
 
       Vector3D<Real_v> normal(point.x(), point.y(), -tanSTheta2 * point.z());
 
@@ -161,6 +165,7 @@ public:
         return normal;
 
     } else {
+      if (fETheta == kHalfPi) return Vector3D<Real_v>(0., 0., -1.);
 
       Vector3D<Real_v> normal(point.x(), point.y(), -tanETheta2 * point.z());
 
@@ -183,7 +188,8 @@ public:
   VECCORE_ATT_HOST_DEVICE bool IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
   {
     const Precision theta = ForStartTheta ? fSTheta : fETheta;
-    if (theta == kHalfPi) return Abs(point.z()) <= Real_v(kToleranceDist<Real_v>);
+    // Same half-tolerance band as Inside() uses for the z = 0 plane.
+    if (theta == kHalfPi) return Abs(point.z()) < Real_v(halfAngTolerance);
 
     const Real_v tangent      = ForStartTheta ? Real_v(tanSTheta) : Real_v(tanETheta);
     const Precision tolerance = ForStartTheta ? radialTolerance1 : radialTolerance2;
@@ -384,10 +390,17 @@ public:
       if (Abs(d2) < kTolerance) d2 = Real_v(0.);
       Real_v aInv = Real_v(1.) / NonZero(a);
 
+      // Use c / q for the root whose numerator cancels, as DistanceToOut does:
+      // rays nearly parallel to a generator make a vanish. Keep -b / a when d2
+      // was zeroed at the tip, where the two forms differ.
       if (fSTheta < kHalfPi - halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance)) firstRoot = (-b + Sqrt(Abs(d2))) * aInv;
+        if (d2 > Real_v(-kTolerance))
+          firstRoot =
+              d2 != Real_v(0.) && b >= Real_v(0.) ? c / NonZero(-b - Sqrt(Abs(d2))) : (-b + Sqrt(Abs(d2))) * aInv;
       } else if (fSTheta > kHalfPi + halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance)) firstRoot = (-b - Sqrt(Abs(d2))) * aInv;
+        if (d2 > Real_v(-kTolerance))
+          firstRoot =
+              d2 != Real_v(0.) && b <= Real_v(0.) ? c / NonZero(-b + Sqrt(Abs(d2))) : (-b - Sqrt(Abs(d2))) * aInv;
       }
       done |= (Abs(firstRoot) < Real_v(3.) * kTolerance);
       if (Abs(firstRoot) < Real_v(3.) * kTolerance) firstRoot = Real_v(0.);
@@ -405,9 +418,13 @@ public:
       Real_v aInv = Real_v(1.) / NonZero(a);
 
       if (fETheta < kHalfPi - halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance)) secondRoot = (-b - Sqrt(Abs(d2))) * aInv;
+        if (d2 > Real_v(-kTolerance))
+          secondRoot =
+              d2 != Real_v(0.) && b <= Real_v(0.) ? c / NonZero(-b + Sqrt(Abs(d2))) : (-b - Sqrt(Abs(d2))) * aInv;
       } else if (fETheta > kHalfPi + halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance)) secondRoot = (-b + Sqrt(Abs(d2))) * aInv;
+        if (d2 > Real_v(-kTolerance))
+          secondRoot =
+              d2 != Real_v(0.) && b >= Real_v(0.) ? c / NonZero(-b - Sqrt(Abs(d2))) : (-b + Sqrt(Abs(d2))) * aInv;
       }
       if (!done && (Abs(secondRoot) < Real_v(3.) * kTolerance)) secondRoot = Real_v(0.);
       done |= (Abs(secondRoot) < Real_v(3.) * kTolerance);
