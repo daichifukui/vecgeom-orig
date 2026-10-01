@@ -236,6 +236,15 @@ bool TestBox()
   Dist = b1.DistanceToOut(cornermXmYmZ, Vec_t(0, 0, 1));
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 80.));
 
+  // Thin slab: a shallow exit through the 0.5 mm half-thick face is not
+  // near-parallel over the plate, and a tolerated start past it exits at 0
+  // instead of at -excess/|d|.
+  Box_t plate("Thin plate", 66.501, 0.5, 17.);
+  Dist = plate.DistanceToOut(Vec_t(18.37, 0.5, -7.59), Vec_t(-0.9475, 1.5e-9, 0.2992).Unit());
+  VECGEOM_ASSERT(Dist == 0.);
+  Dist = plate.DistanceToOut(Vec_t(18.37, 0.5 + 4.e-10, -7.59), Vec_t(-0.9475, 1.e-8, 0.2992).Unit());
+  VECGEOM_ASSERT(Dist == 0.);
+
   Dist  = b1.DistanceToOut(ponxside, vx);
   valid = b1.Normal(ponxside + Dist * vx, normal);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0) && ApproxEqual(normal, vx));
@@ -604,13 +613,13 @@ bool Test_VECGEOM_431()
   VECGEOM_ASSERT(valid);
   VECGEOM_ASSERT(ApproxEqual(normal, vx.Normalized()));
 
-  // A small negative distance from an accepted surface-band start still has
+  // An accepted surface-band start past the exit face exits at 0 and still has
   // valid exit information. A point classified outside must not set it.
   VECGEOM_ASSERT(cube.Inside(testp) == vecgeom::EnumInside::kSurface);
   normal          = Vec_t(2., 3., 4.);
   hitInfo.fNormal = &normal;
   Dist            = cube.DistanceToOut(testp, vx, kInfLength, &hitInfo);
-  VECGEOM_ASSERT(Dist < 0. && ApproxEqual<Precision>(Dist, 0.));
+  VECGEOM_ASSERT(Dist == 0.);
   VECGEOM_ASSERT(hitInfo.fLeftBehind);
   VECGEOM_ASSERT(ApproxEqual(normal, vx));
 

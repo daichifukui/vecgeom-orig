@@ -138,9 +138,10 @@ struct BoxImplementation {
   }
 
   /// @brief Compute distance from an interior point to leave the box and optionally its face normal.
-  /// @details The nearest forward slab crossing is selected after skipping axes
-  /// whose direction is effectively parallel for the current half-length scale.
-  /// Points already outside the tolerated box return `-1`. A requested scalar
+  /// @details The nearest forward slab crossing is selected after skipping exactly
+  /// parallel axes. Surface-band starts already past an exit face return 0,
+  /// starts classified outside keep a negative wrong-side value, and points
+  /// outside the tolerated box return `-1`. A requested scalar
   /// normal reuses the winning slab distances without reclassifying the hit point.
   /// @param box Box runtime data.
   /// @param point Query point, expected inside or on the surface.
@@ -168,20 +169,23 @@ struct BoxImplementation {
         (Sign(direction[1]) * box.fDimensions[1] - point[1]) * (Real_v(1.) / NonZero(direction[1])),
         (Sign(direction[2]) * box.fDimensions[2] - point[2]) * (Real_v(1.) / NonZero(direction[2])));
 
-    // Skip near-parallel directions, whose exit distances are numerically unreliable.
-    auto skip = direction.Abs() * box.fDimensions < Vector3D<Real_v>(kTolerance);
+    // Skip only exactly parallel axes (NonZero() guards their division), as
+    // G4Box does; a scale threshold would skip thin slabs the ray still crosses.
+    auto skip = direction.Abs() <= Vector3D<Real_v>(Real_v(0.));
 
-    // Compute final distance using min of unskipped axes
-    distance = slabDistance.MinSkip(skip);
+    // A surface-band start past an exit face gives -excess/|d|, unbounded for
+    // shallow rays: it is exiting now (as in G4Box). Starts classified outside
+    // keep their negative wrong-side value.
+    const Real_v minSlab = slabDistance.MinSkip(skip);
+    distance             = pointDistance > Real_v(kHalfTolerance) ? minSlab : Max(minSlab, Real_v(0.));
 
-    // A tolerated surface start can produce a small negative slab distance.
     // Follow Inside() for hit validity instead of rejecting by distance sign.
     if (hit_info && pointDistance < Real_v(kHalfTolerance)) {
       if (hit_info->WantsNormal()) {
         Vector3D<Real_v> normal(Real_v(0.));
-        if (!skip[2] && slabDistance[2] == distance) {
+        if (!skip[2] && slabDistance[2] == minSlab) {
           normal[2] = Sign(direction[2]);
-        } else if (!skip[0] && slabDistance[0] == distance) {
+        } else if (!skip[0] && slabDistance[0] == minSlab) {
           normal[0] = Sign(direction[0]);
         } else {
           normal[1] = Sign(direction[1]);
