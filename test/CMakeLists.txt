@@ -32,6 +32,9 @@ cuda_rdc_target_include_directories(vg_test_lib PUBLIC
 function(vecgeom_add_gdml_test dir classname gdml)
   set(_target ${dir}_${classname}_${gdml}_test)
   add_executable("${_target}" "${dir}/${classname}.${gdml}.test.cpp")
+  if(VECGEOM_ENABLE_CUDA AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${dir}/${classname}.${gdml}.test.cu")
+    target_sources(${_target} PRIVATE "${dir}/${classname}.${gdml}.test.cu")
+  endif()
   set_property(TARGET ${_target} PROPERTY
     OUTPUT_NAME "${dir}_${classname}_${gdml}"
   )
@@ -52,6 +55,7 @@ function(vecgeom_add_gdml_test dir classname gdml)
   set_tests_properties("${_test}" PROPERTIES ${_props})
 endfunction()
 
+vecgeom_add_gdml_test(navigation NavView BoundaryNormals)
 vecgeom_add_gdml_test(navigation NavView Box)
 vecgeom_add_gdml_test(navigation NavView FourLevels)
 

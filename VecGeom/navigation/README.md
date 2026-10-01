@@ -6,6 +6,10 @@ below are intentionally organized by concept so that the navigation-state table
 description can grow together with navigator, locator, safety, surface, GPU,
 and validation details.
 
+For the application API and track lifecycle, see the
+[navigation interface guide](../../docs/navigation.md), covering NavView,
+direct BVHNavigator calls, safety, stepping, boundary normals, and state ownership.
+
 ## Navigation State Tables {#navigation_state_tables}
 
 VecGeom navigators need a compact state that identifies the current touchable:

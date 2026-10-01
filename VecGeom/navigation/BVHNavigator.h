@@ -160,6 +160,45 @@ public:
   }
 
   /**
+   * @brief Compute the global boundary normal pointing from current to next state.
+   *
+   * "Next" refers to the state transition prepared by the boundary query, not
+   * the particle direction, which may change at the boundary. Uses the current
+   * solid's outward normal when leaving it, or the negated daughter normal when
+   * entering a daughter. Edges and corners follow the solid's Normal convention.
+   *
+   * @pre Current is inside the geometry; next is the distinct candidate boundary
+   * path from ComputeStepAndNextVolume. Relocation has not yet been performed.
+   * @param globalpoint Boundary endpoint in global coordinates.
+   * @param current Original state before crossing.
+   * @param next Candidate state from the boundary query, before relocation.
+   * @param[out] normal Unit global normal from current toward next; unspecified on failure.
+   * @return True if the selected solid supplies a valid normal, false otherwise.
+   * Assemblies have no surface normal of their own.
+   */
+  VECCORE_ATT_HOST_DEVICE
+  static bool ComputeNextNormal(Vector3D<Precision> const &globalpoint, vecgeom::NavigationState const &current,
+                                vecgeom::NavigationState const &next, Vector3D<Precision> &normal)
+  {
+    VECGEOM_ASSERT(!current.IsOutside() && next.IsOnBoundary());
+    VECGEOM_ASSERT(!current.HasSamePathAsOther(next));
+    Transformation3D transform;
+    current.TopMatrix(transform);
+    auto const localpoint = transform.Transform(globalpoint);
+    bool valid;
+    // Before relocation, a deeper next state is exactly the hit daughter.
+    // An exit instead pops current, even when relocation will enter a sibling.
+    if (!next.IsOutside() && next.GetLevel() > current.GetLevel()) {
+      valid = next.Top()->Normal(localpoint, normal);
+      if (valid) normal = -normal;
+    } else {
+      valid = current.Top()->GetUnplacedVolume()->Normal(localpoint, normal);
+    }
+    if (valid) normal = transform.InverseTransformDirection(normal);
+    return valid;
+  }
+
+  /**
    * @brief Compute a bounded approach step without changing the navigation state.
    * @param globalpoint Point in global coordinates and inside @p in_state.
    * @param globaldir Unit direction in global coordinates.

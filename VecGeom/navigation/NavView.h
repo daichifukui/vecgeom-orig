@@ -67,14 +67,17 @@ namespace vecgeom {
  *   NavView view(cur_state, nxt_state, pos_span, dir_span);
  *   view.Initialize(unknown_path, pos_span, dir_span);
  *   NavFindResult nfr = view.FindNextBoundary(max_dist);
- *   if (nfr.GetKind() == NavFindResult::Hit()) {
- *     norm = view.CalcNormal();   // cache before crossing if needed
+ *   if (nfr.GetKind() == NavFindResultKind::hit) {
  *     view.MoveToBoundary(nfr.GetDistance());
+ *     auto normal = view.CalcNextNormal(); // retain before crossing if needed
  *     view.CrossBoundary();
- *   } else if (nfr.GetKind() == NavFindResult::Miss()){
+ *   elseif (nfr.GetKind() == NavFindResultKind::reentrant) {
+ *     auto normal = view.CalcNextNormal(); // may be needed, or may use previous retained
+ *     view.CrossBoundary();
+ *   } else if (nfr.GetKind() == NavFindResultKind::miss) {
  *     view.MoveInternal(max_dist);
  *   } else {
- *     // Handle reentrant and error conditions
+ *     // Handle an invalid boundary result
  *   }
  * \endcode
  *
@@ -136,8 +139,8 @@ public:
   // Advance to the boundary at the exact distance returned b
   inline VECGEOM_FUNCTION void MoveToBoundary(Real step);
 
-  // Compute the surface normal at the current boundary
-  inline VECGEOM_FUNCTION Real3 CalcNormal() const;
+  // Compute the global boundary normal pointing from current to next state
+  inline VECGEOM_FUNCTION Real3 CalcNextNormal() const;
 
   // Cross the current boundary and update the navigation state
   inline VECGEOM_FUNCTION void CrossBoundary();
@@ -449,7 +452,7 @@ VECGEOM_FUNCTION void NavView::MoveInternal(Real step)
  * Advance to the boundary at the exact distance returned by
  * \c FindNextBoundary.
  *
- * \pre \c FindNextBoundary was called and returned \c boundary=true.
+ * \pre \c FindNextBoundary returned \c hit or \c reentrant.
  * \pre \c ChangeDirection has \em not been called since the last
  *      \c FindNextBoundary.
  *
@@ -462,6 +465,7 @@ VECGEOM_FUNCTION void NavView::MoveInternal(Real step)
  */
 VECGEOM_FUNCTION void NavView::MoveToBoundary(Real step)
 {
+  VECGEOM_NAV_VALIDATE(step > 0, << "boundary must be a positive distance away");
   // TODO: validate input step is equal (within tolerance) to the last
   // NavFindResult that returned a hit (before direction change)
   // TODO: validate that a direction change on the boundary has not occurred
@@ -472,31 +476,36 @@ VECGEOM_FUNCTION void NavView::MoveToBoundary(Real step)
 }
 
 /*!
- * Compute the surface normal at the current boundary.
+ * @brief Compute the global boundary normal pointing from current to next state.
  *
- * Calculates the outward-facing normal of the solid being \c exited without
- * requiring extra storage or an expensive search, because both the current
- * and next navigation states are available.  The application must cache
- * the result before calling \c CrossBoundary if the normal is needed
- * afterwards.
+ * "Next" is the state prepared by FindNextBoundary, not the particle direction.
+ * Changing direction at the boundary preserves that state and this normal.
+ * Leaving the current solid uses its outward normal; entering a daughter uses
+ * the negated daughter normal. BVHNavigator::ComputeNextNormal performs the
+ * calculation, including conversion to global coordinates.
  *
- * The sign of the returned vector is \em not guaranteed: it may point out
- * of the current volume or into a daughter, depending on VecGeom's
- * implementation.
+ * Retain the returned value in the caller if needed after CrossBoundary,
+ * which adopts next as current and clears next. No normal is cached by the view.
+ * Edges and corners follow the selected solid's Normal convention.
  *
- * \pre The track is on a boundary and \c FindNextBoundary has been called.
- * \pre \c MoveToBoundary has been called.
- * \pre \c CrossBoundary has \em not yet been called.
+ * @pre FindNextBoundary returned hit or reentrant; MoveToBoundary placed the
+ * track at that boundary. Current and next represent distinct paths.
+ * @pre CrossBoundary has not yet been called for this transition.
  *
- * \return Surface normal direction (sign unspecified).
+ * @return Unit global normal from current toward next.
+ * @throws std::runtime_error On an invalid workflow or unavailable solid normal
+ * (e.g. an unresolved assembly); asserts instead on device.
  */
-VECGEOM_FUNCTION auto NavView::CalcNormal() const -> Real3
+VECGEOM_FUNCTION auto NavView::CalcNextNormal() const -> Real3
 {
   VECGEOM_NAV_VALIDATE(nxt_state_.IsOnBoundary(), << "FindNextBoundary not yet called");
   VECGEOM_NAV_VALIDATE(cur_state_.IsOnBoundary(), << "MoveToBoundary not yet called");
-
-  // TODO: need to select current or child volume?
-  VECGEOM_NOT_IMPLEMENTED("CalcNormal");
+  VECGEOM_NAV_VALIDATE(!cur_state_.IsOutside(), << "cannot query a normal while outside");
+  VECGEOM_NAV_VALIDATE(!cur_state_.HasSamePathAsOther(nxt_state_), << "current and next paths must differ");
+  Real3 normal;
+  VECGEOM_NAV_VALIDATE(Navigator::ComputeNextNormal(pos_, cur_state_, nxt_state_, normal),
+                       << "boundary normal is unavailable");
+  return normal;
 }
 
 /*!
@@ -528,6 +537,7 @@ VECGEOM_FUNCTION void NavView::CrossBoundary()
   if (!cur_state_.IsOutside()) {
     Navigator::RelocateToNextVolume(pos_, dir_, cur_state_);
   }
+  VECGEOM_ASSERT(cur_state_.IsOnBoundary());
 
   nxt_state_.Clear();
 }
