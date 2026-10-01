@@ -602,6 +602,27 @@ bool TestGenTrap()
     VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., -0.99563422605928820, 0.093340708693058272)));
   }
 
+  // Regression: a ray tangent to a twisted face and curving inward (LHC
+  // arb8_twisted2_v4x4) must not both enter and exit at zero distance.
+  {
+    constexpr Precision vx[8] = {-5.73235763683136, -8.28939979213252, -24.6960926337979, -20.404204027856,
+                                 8.34431726699963,  5.78146812870252,  20.404204027856,   24.6960926337979};
+    constexpr Precision vy[8] = {634.784381049799, 634.784381049799, 2033.85006896001, 2033.85006896001,
+                                 639.46741836236,  639.46741836236,  2033.85006896001, 2033.85006896001};
+    SimpleGenTrap twisted("twisted_tangent", vx, vy, 14.1666666666667);
+    const Vec_t p(-2.7268697026841489, 1402.9240662517275, -0.89671219132341662);
+    const Vec_t dir(0.73813453341566948, 0.050117719285766721, 0.67278943570245264);
+    VECGEOM_ASSERT(twisted.Inside(p) == vecgeom::EInside::kSurface);
+    VECGEOM_ASSERT(twisted.DistanceToIn(p, dir) > 0. || twisted.DistanceToOut(p, dir) > 0.);
+
+    // Edge start between a planar and a twisted face, leaving through the
+    // planar one: entering the twisted face band is not an entry.
+    const Vec_t pedge(3.5551069874425605, 637.87414089007359, 4.5270121642993075);
+    const Vec_t dedge(-0.34042091716765249, -0.7197112968431445, 0.60508614952839035);
+    VECGEOM_ASSERT(twisted.DistanceToOut(pedge, dedge) <= kTolerance);
+    VECGEOM_ASSERT(twisted.DistanceToIn(pedge, dedge) > kTolerance);
+  }
+
   return true;
 }
 

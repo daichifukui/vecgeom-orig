@@ -570,7 +570,19 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       const auto grad         = unplaced.fSurf[i].EvaluateGradient(point);
       const Real_v projection = dir.Dot(grad);
       const bool nonGrazing   = projection * projection > kToleranceSquared * grad.Mag2();
-      if (nonGrazing && (in ^ (projection < Real_v(0.)))) return Real_v(0.);
+      if (nonGrazing && (in ^ (projection < Real_v(0.)))) {
+        // An edge start entering within the band must not leave a planar
+        // lateral, which supports the whole solid.
+        if (!in) {
+          for (auto k = 0; k < 4; ++k) {
+            if (unplaced.IsDegenerated(k) || unplaced.IsTwisted(k)) continue;
+            if (unplaced.fSurf[k].EvaluatePlanar(point) > Real_v(-kTolerance) &&
+                unplaced.fSurf[k].DotPlaneNormal(dir) > kToleranceDist<Real_v>)
+              return big;
+          }
+        }
+        return Real_v(0.);
+      }
     }
 
     // Prevent grazing rays when starting outside: two roots at ~0 within tolerance.
@@ -605,9 +617,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       bool in_patch =
           (u > -uvTolerance) && (u < Real_v(1.) + uvTolerance) && (v > -uvTolerance) && (v < Real_v(1.) + uvTolerance);
       if (!in_patch) continue;
-      // Crossing sense from implicit gradient (cheaper than building full geometric normal)
-      auto grad       = unplaced.fSurf[i].EvaluateGradient(hit);
-      bool crosses_ok = in ^ (dir.Dot(grad) < Real_v(0.));
+      // Crossing sense from the quadratic's slope, as for exterior roots, so
+      // a tangent root cannot be both an entry and an exit.
+      bool crosses_ok = in ^ (Real_v(2.) * a * troot + b < Real_v(0.));
       if (crosses_ok) return troot;
     }
   }
