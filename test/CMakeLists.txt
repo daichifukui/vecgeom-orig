@@ -660,12 +660,9 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
     torus_hollow_ring_phi
     torus_solid_thinring_fullphi
     torus_solid_thinring_fullphi_m
-    trd_taperx_apex
-    trd_tapery_apex
     union_depth2to3_gt10m
     union_depth4to10_cm
     union_torus_curved
-    union_trd_planar
     union_xtru_curved
     union_xtru_planar
     union_xtru_planar_rot
