@@ -6,20 +6,25 @@
 //---------------------------------------------------------------------------//
 #include "VecGeom/navigation/NavView.h"
 #include "NavViewTest.h"
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Math.h"
 #include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/UnplacedTube.h"
-#ifdef VECGEOM_ENABLE_CUDA
-#include "VecGeom/management/CudaManager.h"
-#endif
 
 #include <gtest/gtest.h>
 
 namespace vecgeom {
 namespace test {
 
-using NFRKind = NavFindResultKind;
+bool CheckBoundaryNormalsOnDevice(cuda::VPlacedVolume const *world)
+#if VECGEOM_USE_CUDA
+    /* defined in test.cu */;
+#else
+{
+  VECGEOM_ASSERT_UNREACHABLE();
+}
+#endif
 
 // Additional shapes exercise frames, coincident exits, and concave faces.
 class BoundaryNormals : public CustomTestBase {
@@ -58,11 +63,10 @@ TEST_F(BoundaryNormals, rotated_siblings)
     Real3 direction(0, sign, 0);
     view.Initialize(unknown_path, {10, 20 - 2 * sign, 30}, direction);
     auto result = view.FindNextBoundary(100);
-    ASSERT_EQ(NFRKind::hit, result.GetKind());
-    EXPECT_NEAR(2, result.GetDistance(), 1e-12);
+    ASSERT_RESULT_NEAR(NavFindResult{2}, result, 1e-12);
     EXPECT_EQ("envelope", data.next.Top()->GetLogicalVolume()->GetLabel());
     view.MoveToBoundary(result.GetDistance());
-    EXPECT_LT((view.CalcNextNormal() - direction).Mag(), 1e-12);
+    EXPECT_DIR_NEAR(direction, view.CalcNextNormal(), 1e-12);
     view.CrossBoundary();
     EXPECT_EQ(sign > 0 ? "b" : "a", this->LvStr(view));
   }
@@ -76,10 +80,9 @@ TEST_F(BoundaryNormals, rotated_entry)
   for (Precision start : {Precision(5), Precision(14)}) {
     view.Initialize(unknown_path, {10, start, 30}, {0, 1, 0});
     auto result = view.FindNextBoundary(100);
-    ASSERT_EQ(NFRKind::hit, result.GetKind());
-    EXPECT_NEAR(start == 5 ? 5 : 2, result.GetDistance(), 1e-12);
+    ASSERT_RESULT_NEAR(NavFindResult{Precision(start == 5 ? 5 : 2)}, result, 1e-12);
     view.MoveToBoundary(result.GetDistance());
-    EXPECT_LT((view.CalcNextNormal() - Real3(0, 1, 0)).Mag(), 1e-12);
+    EXPECT_DIR_NEAR(Real3(0, 1, 0), view.CalcNextNormal(), 1e-12);
   }
 }
 
@@ -89,10 +92,9 @@ TEST_F(BoundaryNormals, concave_exit)
   auto view = data.make_view();
   view.Initialize(unknown_path, {-27, 0, 0}, {-1, 0, 0});
   auto result = view.FindNextBoundary(100);
-  ASSERT_EQ(NFRKind::hit, result.GetKind());
-  EXPECT_DOUBLE_EQ(1, result.GetDistance());
+  ASSERT_RESULT_EQ(NavFindResult{1}, result);
   view.MoveToBoundary(result.GetDistance());
-  EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
 }
 
 TEST_F(BoundaryNormals, coincident_multilevel_exit)
@@ -101,11 +103,10 @@ TEST_F(BoundaryNormals, coincident_multilevel_exit)
   auto view = data.make_view();
   view.Initialize(unknown_path, {32, 0, 0}, {1, 0, 0});
   auto result = view.FindNextBoundary(100);
-  ASSERT_EQ(NFRKind::hit, result.GetKind());
-  EXPECT_DOUBLE_EQ(2, result.GetDistance());
+  ASSERT_RESULT_EQ(NavFindResult{2}, result);
   EXPECT_EQ("world", data.next.Top()->GetLogicalVolume()->GetLabel());
   view.MoveToBoundary(result.GetDistance());
-  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+  EXPECT_DIR_EQ(Real3(1, 0, 0), view.CalcNextNormal());
 }
 
 TEST_F(BoundaryNormals, normal_before_relocation)
@@ -143,18 +144,11 @@ TEST_F(BoundaryNormals, normal_before_relocation)
   }
 }
 
-#ifdef VECGEOM_ENABLE_CUDA
-bool CheckBoundaryNormalsOnDevice(cuda::VPlacedVolume const *world);
-
-TEST_F(BoundaryNormals, device_normal_before_relocation)
+TEST_F(BoundaryNormals, TEST_IF_VECGEOM_CUDA(DeviceNormalBeforeRelocation))
 {
-  auto &manager = CudaManager::Instance();
-  manager.LoadGeometry(GeoManager::Instance().GetWorld());
-  auto world = manager.Synchronize();
-  BVHManager::DeviceInit();
-  EXPECT_TRUE(CheckBoundaryNormalsOnDevice(world.GetPtr()));
+  auto &world = this->GetDeviceWorld();
+  EXPECT_TRUE(CheckBoundaryNormalsOnDevice(&world));
 }
-#endif
 
 } // namespace test
 } // namespace vecgeom

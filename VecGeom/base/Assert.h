@@ -18,6 +18,7 @@
 
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Global.h"
+#include "Macros.h"
 
 #ifndef __CUDA_ARCH__
 #include <stdexcept>
@@ -58,30 +59,6 @@
 #define VECGEOM_DEVICE_PLATFORM none
 #define VECGEOM_DEVICE_PLATFORM_UPPER_STR ""
 #define VECGEOM_DEVICE_API_SYMBOL(TOK) void
-#endif
-
-/*!
- * \def VECGEOM_DEVICE_SOURCE
- *
- * Defined and true if building a HIP or CUDA source file. This is a generic
- * replacement for \c __CUDACC__ .
- */
-/*!
- * \def VECGEOM_DEVICE_COMPILE
- *
- * Defined and true if building device code in HIP or CUDA. This is a generic
- * replacement for \c __CUDA_ARCH__ .
- */
-#if defined(__CUDACC__) || defined(__HIP__)
-#define VECGEOM_DEVICE_SOURCE 1
-#elif defined(__DOXYGEN__)
-#define VECGEOM_DEVICE_SOURCE 0
-#endif
-
-#if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
-#define VECGEOM_DEVICE_COMPILE 1
-#elif defined(__DOXYGEN__)
-#define VECGEOM_DEVICE_COMPILE 0
 #endif
 
 /*!

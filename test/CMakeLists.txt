@@ -9,6 +9,7 @@ configure_file(vg_test_config.h.in vg_test_config.h @ONLY)
 
 add_library(vg_test_lib
   TestBase.cpp
+  TestMacros.cpp
 )
 set(_vg_test_libs
   GTest::gtest  # For testing
@@ -29,14 +30,38 @@ cuda_rdc_target_include_directories(vg_test_lib PUBLIC
 # New test from navigation/NavView.Box.test.cpp
 # Target name: navigation_NavView_Box_test
 # Executable name: test/navigation_NavView_Box
-function(vecgeom_add_gdml_test dir classname gdml)
-  set(_target ${dir}_${classname}_${gdml}_test)
-  add_executable("${_target}" "${dir}/${classname}.${gdml}.test.cpp")
-  if(VECGEOM_ENABLE_CUDA AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${dir}/${classname}.${gdml}.test.cu")
-    target_sources(${_target} PRIVATE "${dir}/${classname}.${gdml}.test.cu")
+# GDML name: navigation/data/Box.gdml
+function(vecgeom_add_test dir classname problem)
+  cmake_parse_arguments(_ARGS "GDML;CUDA" "" "" ${ARGN})
+
+  if(problem)
+    set(_target ${classname}_${problem}_test)
+    set(_source "${classname}.${problem}.test.cpp")
+    set(_cuda_source "${classname}.${problem}.test.cu")
+    set(_output_name "${classname}_${problem}")
+    set(_test "${classname}:${problem}")
+  else()
+    set(_target ${classname}_test)
+    set(_source "${classname}.test.cpp")
+    set(_cuda_source "${classname}.test.cu")
+    set(_output_name "${classname}")
+    set(_test "${classname}")
+  endif()
+
+  if(dir)
+    set(_target      "${dir}_${_target}")
+    set(_source      "${dir}/${_source}")
+    set(_cuda_source "${dir}/${_cuda_source}")
+    set(_output_name "${dir}_${_output_name}")
+    set(_test        "${dir}/${_test}")
+  endif()
+
+  add_executable("${_target}" "${_source}")
+  if(VECGEOM_ENABLE_CUDA AND _ARGS_CUDA)
+    target_sources(${_target} PRIVATE "${_cuda_source}")
   endif()
   set_property(TARGET ${_target} PROPERTY
-    OUTPUT_NAME "${dir}_${classname}_${gdml}"
+    OUTPUT_NAME "${_output_name}"
   )
   cuda_rdc_target_link_libraries(${_target} PUBLIC
     vg_test_lib
@@ -44,20 +69,26 @@ function(vecgeom_add_gdml_test dir classname gdml)
   )
   set(_props
     FAIL_REGULAR_EXPRESSION "no tests were run"
-    REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/${dir}/data/${gdml}.gdml"
   )
-  if(NOT VECGEOM_GDML)
-    list(APPEND _props DISABLED True)
+  if(_ARGS_GDML)
+    if(NOT problem)
+      message(SEND_ERROR "Cannot add GDML: no problem specified")
+    endif()
+    list(APPEND _props
+      REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/${dir}/data/${problem}.gdml"
+    )
+    if(NOT VECGEOM_GDML)
+      list(APPEND _props DISABLED True)
+    endif()
   endif()
 
-  set(_test "${dir}/${classname}:${gdml}")
   add_test(NAME "${_test}" COMMAND "$<TARGET_FILE:${_target}>")
   set_tests_properties("${_test}" PROPERTIES ${_props})
 endfunction()
 
-vecgeom_add_gdml_test(navigation NavView BoundaryNormals)
-vecgeom_add_gdml_test(navigation NavView Box)
-vecgeom_add_gdml_test(navigation NavView FourLevels)
+vecgeom_add_test(navigation NavView BoundaryNormals CUDA)
+vecgeom_add_test(navigation NavView Box GDML CUDA)
+vecgeom_add_test(navigation NavView FourLevels GDML)
 
 ################################################################################
 ## OLD TESTING
@@ -65,7 +96,7 @@ vecgeom_add_gdml_test(navigation NavView FourLevels)
 # Helper Macros/Functions
 ################################################################################
 # - Build and CTest a GTest-based VecGeom test
-function(vecgeom_add_test EXECUTABLE)
+function(vecgeom_basic_add_test EXECUTABLE)
   get_filename_component(TARGET_NAME ${EXECUTABLE} NAME_WE)
   add_executable(${TARGET_NAME} ${EXECUTABLE})
   cuda_rdc_target_link_libraries(${TARGET_NAME} PRIVATE
@@ -204,10 +235,10 @@ endif()
 
 ################################################################################
 # - Core Tests
-vecgeom_add_test(TestMacros.test.cpp)
+vecgeom_add_test("" TestMacros "")
 
-vecgeom_add_test(core/TestVector.cpp)
-vecgeom_add_test(core/TestVoxelHashMap.cpp)
+vecgeom_basic_add_test(core/TestVector.cpp)
+vecgeom_basic_add_test(core/TestVoxelHashMap.cpp)
 
 set(TEST_EXECUTABLES_CORE
   core/RNGTest.cpp

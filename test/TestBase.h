@@ -21,8 +21,6 @@ class TestBase : public ::testing::Test {
 public:
   void SetUp() override;
 
-  virtual void LoadWorld() = 0;
-
   // GDML or test identifier: use test harness name as default
   virtual std::string GetBasename() const;
 
@@ -32,7 +30,12 @@ public:
   // Get a slash-joined path string from a nav view's state
   std::string PathStr(NavView const &) const;
 
+  // Lazily activate device and get CUDA world (throw on failure)
+  cuda::VPlacedVolume const &GetDeviceWorld() const;
+
 private:
+  virtual void LoadWorld() = 0;
+
   void SetUpVolumeTracking();
 };
 
@@ -45,11 +48,12 @@ private:
  */
 class CustomTestBase : public TestBase {
 public:
-  // Build the world volume and set in GeoManager
-  void LoadWorld() final;
-
   // Implement this to create custom volumes
   virtual cxx::VPlacedVolume *MakeWorld() = 0;
+
+private:
+  // Build the world volume and set in GeoManager
+  void LoadWorld() final;
 };
 
 /*!
@@ -83,6 +87,7 @@ public:
   //! GDML base directory relative to test dir
   virtual std::string GetGdmlDir() const { return "gdml/gdmls"; }
 
+private:
   void LoadWorld() final;
 };
 
