@@ -484,6 +484,35 @@ struct TrdImplementation {
       distance = Real_v(-1.);
       return;
     }
+
+    // A start on a lateral face leaving through it exits now. Faces are otherwise
+    // tried in a fixed order, and a shallow exit could first match a tolerant
+    // hit on a later face, e.g. the opposite face at an apex edge.
+    const Real_v alongZ = Real_v(2.) * trd.fDZ;
+    if ((distx - Abs(point.x())) * trd.fCalfX <= MakePlusTolerant<true>(0.) &&
+        alongZ * (Sign(point.x()) * dir.x() + trd.fFx * dir.z()) > kTolerance) {
+      if (hitInfo) {
+        if (point.x() < Real_v(0.))
+          SetLateralExitHit<Real_v, false, true>(trd, hitInfo);
+        else
+          SetLateralExitHit<Real_v, false, false>(trd, hitInfo);
+      }
+      return;
+    }
+    const bool exitY = checkVaryingY<trdTypeT>(trd)
+                           ? (disty - Abs(point.y())) * trd.fCalfY <= MakePlusTolerant<true>(0.) &&
+                                 alongZ * (Sign(point.y()) * dir.y() + trd.fFy * dir.z()) > kTolerance
+                           : disty <= MakePlusTolerant<true>(0.) && Sign(point.y()) * dir.y() > Real_v(0.);
+    if (exitY) {
+      if (hitInfo) {
+        if (point.y() < Real_v(0.))
+          SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
+        else
+          SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
+      }
+      return;
+    }
+
     auto maxXY = Max(trd.fHalfX1plusX2, trd.fHalfY1plusY2);
     bool okzt  = dir.z() * maxXY > kTolerance;
     if (okzt) {

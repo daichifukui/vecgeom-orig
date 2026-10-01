@@ -331,6 +331,17 @@ bool TestTrd()
   valid = trd2.Normal(ponmzside + Dist * vmz, normal);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0) && ApproxEqual(normal, vmz));
 
+  // Shallow exit through a lateral face near an apex edge: the ray must leave
+  // at once instead of matching the opposite face at the apex, 0.556 away.
+  Trd_t apexX("Apex in x", 0., 151., 150., 150., 74.43863146032464);
+  Dist = apexX.DistanceToOut(Vec_t(-0.35172148227230382, -111.11996434087166, -74.091854429920048),
+                             Vec_t(0.63268381859833145, -0.45890921845738442, -0.62378963994175651));
+  VECGEOM_ASSERT(Dist == 0.);
+  Trd_t apexY("Apex in y", 150., 150., 0., 151., 74.43863146032464);
+  Dist = apexY.DistanceToOut(Vec_t(-111.11996434087166, -0.35172148227230382, -74.091854429920048),
+                             Vec_t(-0.45890921845738442, 0.63268381859833145, -0.62378963994175651));
+  VECGEOM_ASSERT(Dist == 0.);
+
   // SafetyToIn(P)
 
   Dist = trd1.SafetyToIn(pbigx);
