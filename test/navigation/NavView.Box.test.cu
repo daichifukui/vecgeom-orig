@@ -7,13 +7,15 @@
 namespace vecgeom {
 namespace test {
 
-__global__ void CheckBoxNormalsKernel(cuda::VPlacedVolume const *world, bool *passed)
+__global__ void CheckBoxNormalsKernel(NavSetup<MemSpace::device> setup, bool *passed)
 {
   using Real3 = NavView::Real3;
   NavView::NavState current, next;
-  Real3 position(10, 0, 0), direction(1, 0, 0);
-  BVHNavigator::LocatePointIn(world, position, current, true);
-  NavView view(current, next, position, direction);
+  Real3 position, direction;
+
+  NavView view(setup, current, next, position, direction);
+  view.Initialize(unknown_path, {10, 0, 0}, {1, 0, 0});
+
   auto result = view.FindNextBoundary(100);
   bool valid  = result.GetKind() == NavFindResultKind::hit;
   if (valid) {
@@ -46,10 +48,10 @@ __global__ void CheckBoxNormalsKernel(cuda::VPlacedVolume const *world, bool *pa
   *passed = valid;
 }
 
-bool CheckBoxNormalsOnDevice(cuda::VPlacedVolume const *world)
+bool CheckBoxNormalsOnDevice(NavSetup<MemSpace::device> setup)
 {
   bool *device_passed = cxx::AllocateOnGpu<bool>();
-  CheckBoxNormalsKernel<<<1, 1>>>(world, device_passed);
+  CheckBoxNormalsKernel<<<1, 1>>>(setup, device_passed);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   bool passed = false;
   cxx::CopyFromGpu(device_passed, &passed, sizeof(passed));

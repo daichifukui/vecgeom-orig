@@ -7,28 +7,32 @@
 namespace vecgeom {
 namespace test {
 
-__global__ void CheckBoundaryNormalsKernel(cuda::VPlacedVolume const *world, bool *passed)
+__global__ void CheckBoundaryNormalsKernel(NavSetup<MemSpace::device> setup, bool *passed)
 {
   using Real3              = NavView::Real3;
   Real3 const positions[]  = {{0, -30, 0}, {36, 0, 0}, {10, 18, 30}, {10, 5, 30}, {-27, 0, 0}, {0, 0, 90}};
   Real3 const directions[] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, 1, 0}, {-1, 0, 0}, {0, 0, 1}};
   int const i              = threadIdx.x;
-  if (i >= 6) return;
+  if (i * sizeof(Real3) >= sizeof(positions)) return;
+
   NavView::NavState current, next;
-  auto position = positions[i];
-  BVHNavigator::LocatePointIn(world, position, current, true);
-  auto step = BVHNavigator::ComputeStepAndNextVolume(position, directions[i], 100, current, next);
-  position += step * directions[i];
-  Real3 normal;
-  bool valid = next.IsOnBoundary() && BVHNavigator::ComputeNextNormal(position, current, next, normal);
-  valid &= (normal - directions[i]).Mag() < 1e-12;
+  Real3 position, direction;
+  NavView view(setup, current, next, position, direction);
+  view.Initialize(unknown_path, positions[i], directions[i]);
+
+  auto result = view.FindNextBoundary(100);
+  bool valid  = result.GetKind() == NavFindResultKind::hit;
+  if (valid) {
+    view.MoveToBoundary(result.GetDistance());
+    valid &= (view.CalcNextNormal() - directions[i]).Mag() < 1e-12;
+  }
   passed[i] = valid;
 }
 
-bool CheckBoundaryNormalsOnDevice(cuda::VPlacedVolume const *world)
+bool CheckBoundaryNormalsOnDevice(NavSetup<MemSpace::device> setup)
 {
   bool *device_passed = cxx::AllocateOnGpu<bool>(6 * sizeof(bool));
-  CheckBoundaryNormalsKernel<<<1, 32>>>(world, device_passed);
+  CheckBoundaryNormalsKernel<<<1, 32>>>(setup, device_passed);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   bool passed[6];
   cxx::CopyFromGpu(device_passed, passed, sizeof(passed));

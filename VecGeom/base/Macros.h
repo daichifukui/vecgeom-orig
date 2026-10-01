@@ -4,6 +4,19 @@
 //---------------------------------------------------------------------------//
 //! \file VecGeom/base/Macros.h
 //! \brief Macro function definitions used throughout VecGeom
+/*!
+ * \note The  \c __CLANGD__ and \c __DOXYGEN__ macros are not defined by the
+ *tools but must be set by the build system. For clang, add to your \c .clangd file:
+  <code>
+  CompileFlags:
+   Add: [-D__CLANGD__]
+  </code>
+ * and for Doxygen,
+  <code>
+  PREDEFINED = __DOXYGEN__=0x011100
+  </code>
+ * (where the version number is encoded as a hexadecimal).
+ */
 //---------------------------------------------------------------------------//
 #pragma once
 

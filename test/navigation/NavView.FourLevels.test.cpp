@@ -24,10 +24,17 @@ namespace test {
  */
 class FourLevels : public NavViewTest {
 protected:
-  NavData data_;
-
-  static constexpr Precision tolerance{1e-12};
   UnitLength GetUnitLength() const final { return UnitLength::cm; }
+
+  void SetUp() override
+  {
+    NavViewTest::SetUp();
+    data_.setup = this->GetNavSetup<MemSpace::host>();
+  }
+
+protected:
+  NavData data_;
+  static constexpr Precision tolerance{1e-12};
 };
 
 TEST_F(FourLevels, InitFromRelocation)

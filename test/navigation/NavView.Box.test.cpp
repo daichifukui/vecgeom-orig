@@ -8,6 +8,7 @@
 #include "NavViewTest.h"
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Math.h"
+#include "VecGeom/base/MemSpace.h"
 #include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/navigation/NavFindResult.h"
 
@@ -24,7 +25,7 @@ inline constexpr double sqrt_half{1.41421356237309504880 / 2};
 
 using NFRKind = NavFindResultKind;
 
-bool CheckBoxNormalsOnDevice(cuda::VPlacedVolume const *world)
+bool CheckBoxNormalsOnDevice(NavSetup<MemSpace::device> setup)
 #if VECGEOM_USE_CUDA
     /* defined in test.cu */;
 #else
@@ -77,12 +78,20 @@ public:
   std::string GetBasename() const final { return "Box"; }
 
   static constexpr Precision tolerance{1e-12};
+
+  void SetUp() override
+  {
+    NavViewTest::SetUp();
+    data_.setup = this->GetNavSetup<MemSpace::host>();
+  }
+
+protected:
+  NavData data_;
 };
 
 TEST_F(Box, InitFromRelocation)
 {
-  NavData data;
-  auto view = data.make_view();
+  auto view = data_.make_view();
   // Uninitialized data is expected to be outside
   EXPECT_TRUE(view.IsOutside());
   EXPECT_FALSE(view.IsOnBoundary());
@@ -93,7 +102,7 @@ TEST_F(Box, InitFromRelocation)
   // Initialize inside the inner box
   view.Initialize(unknown_path, {1, 2, 3}, {0, 0, 1});
   EXPECT_FALSE(view.IsOutside());
-  EXPECT_TRUE(data.next.IsOutside()); // TODO: replace with view.HasNextState() ?
+  EXPECT_TRUE(data_.next.IsOutside()); // TODO: replace with view.HasNextState() ?
   EXPECT_POS_NEAR(Real3(1, 2, 3), view.GetPosition(), tolerance);
   EXPECT_DIR_NEAR(Real3(0, 0, 1), view.GetDirection(), tolerance);
   EXPECT_EQ(LvId{0}, view.GetLogicalVolumeId());
@@ -201,7 +210,6 @@ public:
   }
 
 protected:
-  NavData data_;
   OpaqueNavPath inner_path_;
   OpaqueNavPath outer_path_;
 };
@@ -305,8 +313,7 @@ TEST_F(BoxFindNextBoundary, SurfaceNormal)
 
 TEST_F(BoxFindNextBoundary, TEST_IF_VECGEOM_CUDA(DeviceNextNormal))
 {
-  auto &world = this->GetDeviceWorld();
-  EXPECT_TRUE(CheckBoxNormalsOnDevice(&world));
+  EXPECT_TRUE(CheckBoxNormalsOnDevice(this->GetNavSetup<MemSpace::device>()));
 }
 
 TEST_F(BoxFindNextBoundary, EdgeCases)
