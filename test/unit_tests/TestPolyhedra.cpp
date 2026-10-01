@@ -610,6 +610,22 @@ bool TestPolyhedra()
   }
 #endif
 
+  // Knife edge (rmin = rmax at the top plane, CMS HB layer): rays leaving the
+  // 30 deg material wedge through either face must not enter at zero.
+  {
+    const Precision zKnife[]    = {0., 3215.42718534803, 3319.77038336093};
+    const Precision rminKnife[] = {1851.5, 1851.5, 1911.5};
+    const Precision rmaxKnife[] = {1911.5, 1911.5, 1911.5};
+    Polyhedra_t knife("HB layer", 350.044306935597 * kPi / 180., 19.9113861288053 * kPi / 180., 1, 3, zKnife, rminKnife,
+                      rmaxKnife);
+    VECGEOM_ASSERT(knife.DistanceToIn(Vec_t(1911.4999999999991, -102.56395882887082, 3319.7703833609298),
+                                      Vec_t(0.85745092816668977, -0.13069516231984638, -0.49769135046961754)) ==
+                   vecgeom::kInfLength);
+    VECGEOM_ASSERT(knife.DistanceToIn(Vec_t(1911.4999999999984, -222.62146519796948, 3319.7703833609298),
+                                      Vec_t(-0.47577005405214667, -0.43635061749770804, -0.76370216333108965)) ==
+                   vecgeom::kInfLength);
+  }
+
   delete MyPGon;
   delete MyPGon0;
   delete MyPGon1;
