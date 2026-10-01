@@ -397,6 +397,10 @@ struct AcceleratedDistanceToIn<Precision> {
       if (vecCore::MaskEmpty(valid)) continue;
       QuadrilateralsVectorReal tiny = CopySign(QuadrilateralsVectorReal(1E-20), directionProjection);
       distanceTest /= -(directionProjection + tiny);
+      // A start within tolerance past the plane crosses it now: test the bounds
+      // at the start, not at a point back-projected along a shallow ray, possibly
+      // off the face.
+      distanceTest = Max(distanceTest, QuadrilateralsVectorReal(0.));
       Vector3D<QuadrilateralsVectorReal> intersection =
           Vector3D<QuadrilateralsVectorReal>(direction) * distanceTest + point;
 
@@ -470,6 +474,10 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       valid                      = Flip<!behindPlanesT>::FlipSign(directionProjection) > kTolerance;
       if (!valid) continue;
       distance /= -(directionProjection + CopySign(Real_v(1E-20), directionProjection));
+      // A start within tolerance past the plane crosses it now: test the bounds
+      // at the start, not at a point back-projected along a shallow ray,
+      // possibly off the face.
+      distance                      = Max(distance, Real_v(0.));
       Vector3D<Real_v> intersection = point + direction * distance;
       // On lateral polyhedron faces, bounds 1 and 3 delimit the phi span.
       // Test these first to reject misses before evaluating the end edges.
@@ -497,6 +505,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       valid &= Flip<!behindPlanesT>::FlipSign(directionProjection) > kTolerance;
       if (vecCore::MaskEmpty(valid)) continue;
       distance /= -(directionProjection + CopySign(Real_v(1E-20), directionProjection));
+      distance                      = Max(distance, Real_v(0.));
       Vector3D<Real_v> intersection = point + direction * distance;
       for (int j = 0; j < 4; ++j) {
         valid &= intersection.Dot(fSideVectors[j].GetNormal(i)) + fSideVectors[j].GetDistances()[i] >= -kTolerance;
@@ -551,6 +560,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
     distanceTest /= -NonZero(directionProjection);
     valid &= distanceTest < distance && distanceTest > -kTolerance / NonZero(directionProjection);
     if (vecCore::MaskEmpty(valid)) continue;
+    // A start within tolerance past the plane exits now: test the bounds at the
+    // start, not at a back-projected point.
+    distanceTest = Max(distanceTest, QuadrilateralsVectorReal(0.));
 
     if (zMin == zMax) { // need a careful treatment in case of degenerate Z planes
       // in this case need proper hit detection
@@ -624,6 +636,9 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
       distanceTest /= -directionProjection;
       valid = distanceTest < bestDistance && distanceTest > -kTolerance / directionProjection;
       if (!valid) continue;
+      // A start within tolerance past the plane exits now: test the bounds at
+      // the start, not at a back-projected point.
+      distanceTest = Max(distanceTest, Real_v(0.));
 
       // this is a tricky test when zMin == zMax ( degenerate planes )
       if (zMin == zMax) {
@@ -657,6 +672,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
       distanceTest /= -directionProjection;
       valid &= distanceTest < bestDistance && distanceTest > -kTolerance / directionProjection;
       if (vecCore::MaskEmpty(valid)) continue;
+      distanceTest = Max(distanceTest, Real_v(0.));
 
       // this is a tricky test when zMin == zMax ( degenerate planes )
       if (zMin == zMax) {
