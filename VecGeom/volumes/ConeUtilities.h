@@ -203,10 +203,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryInter
     ok = false;
     return;
   }
-  dist = ((alongY * pos.x()) - (alongX * pos.y())) / NonZero(dirDotXY);
-  if (dist <= -kConeTolerance) {
-    ok = false;
-    return;
+  // Apply the tolerance to the plane distance, not along the ray: for shallow
+  // rays a start within tolerance of the plane maps to a large negative root.
+  const Real_v planeDistance = (alongY * pos.x()) - (alongX * pos.y());
+  dist                       = planeDistance / NonZero(dirDotXY);
+  if (dist < zero) {
+    if (Abs(planeDistance) > Real_v(kConeTolerance)) {
+      ok = false;
+      return;
+    }
+    dist = zero;
   }
 
   if (insectorCheck) {
