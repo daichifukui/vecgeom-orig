@@ -7,7 +7,9 @@
 #include "VecGeom/navigation/NavView.h"
 #include "NavViewTest.h"
 #include "VecGeom/base/Math.h"
-#include "VecGeom/navigation/BVHNavigator.h"
+#ifdef VECGEOM_ENABLE_CUDA
+#include "VecGeom/management/CudaManager.h"
+#endif
 
 #include <gtest/gtest.h>
 #include <stdexcept>
@@ -239,6 +241,89 @@ TEST_F(BoxFindNextBoundary, interior)
   EXPECT_EQ(NFRKind::miss, nfr.GetKind());
 }
 
+TEST_F(BoxFindNextBoundary, NextNormal)
+{
+  auto view = data_.make_view();
+  view.Initialize({inner_path_}, {10, 0, 0}, {1, 0, 0});
+  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
+  auto result = view.FindNextBoundary(100);
+  ASSERT_EQ(NFRKind::hit, result.GetKind());
+  EXPECT_DOUBLE_EQ(10, result.GetDistance());
+  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
+  view.MoveToBoundary(result.GetDistance());
+  auto normal = view.CalcNextNormal();
+  EXPECT_EQ(Real3(1, 0, 0), normal);
+  view.CrossBoundary();
+  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
+  EXPECT_EQ(Real3(1, 0, 0), normal); // Caller-owned value survives crossing.
+}
+
+TEST_F(BoxFindNextBoundary, NextNormalAfterDirectionChange)
+{
+  auto view = data_.make_view();
+  view.Initialize({outer_path_}, {25, 0, 0}, {-1, 0, 0});
+  auto result = view.FindNextBoundary(200);
+  ASSERT_EQ(NFRKind::hit, result.GetKind());
+  EXPECT_DOUBLE_EQ(5, result.GetDistance());
+  view.MoveToBoundary(result.GetDistance());
+  EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
+  view.ChangeDirection({1, 0, 0});
+  // Next still denotes the prepared entry, even though direction now opposes it.
+  EXPECT_EQ(Real3(-1, 0, 0), view.CalcNextNormal());
+  view.CrossBoundary();
+  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
+  result = view.FindNextBoundary(100);
+  ASSERT_EQ(NFRKind::reentrant, result.GetKind());
+  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal()); // New transition reverses the normal.
+}
+
+TEST_F(BoxFindNextBoundary, DirectBvhNormal)
+{
+  auto view = data_.make_view();
+  view.Initialize({inner_path_}, {10, 0, 0}, {1, 0, 0});
+  EXPECT_DOUBLE_EQ(10, BVHNavigator::ComputeStepAndNextVolume(data_.pos, data_.dir, 100, data_.cur, data_.next));
+  Real3 normal;
+  ASSERT_TRUE(BVHNavigator::ComputeNextNormal({20, 0, 0}, data_.cur, data_.next, normal));
+  EXPECT_EQ(Real3(1, 0, 0), normal);
+  EXPECT_FALSE(BVHNavigator::ComputeNextNormal({10, 0, 0}, data_.cur, data_.next, normal));
+  view.Initialize({outer_path_}, {25, 0, 0}, {1, 0, 0});
+  auto result = view.FindNextBoundary(100);
+  ASSERT_EQ(NFRKind::hit, result.GetKind());
+  EXPECT_DOUBLE_EQ(75, result.GetDistance());
+  EXPECT_TRUE(data_.next.IsOutside());
+  view.MoveToBoundary(result.GetDistance());
+  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+}
+
+TEST_F(BoxFindNextBoundary, SurfaceNormal)
+{
+  auto view = data_.make_view();
+  view.Initialize({inner_path_, true}, {20, 0, 0}, {1, 0, 0});
+  auto result = view.FindNextBoundary(100);
+  ASSERT_EQ(NFRKind::reentrant, result.GetKind());
+  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+  // Starting on the opposite face exercises the shifted query and full distance.
+  view.Initialize({inner_path_, true}, {-20, 0, 0}, {1, 0, 0});
+  result = view.FindNextBoundary(100);
+  ASSERT_EQ(NFRKind::hit, result.GetKind());
+  EXPECT_NEAR(40, result.GetDistance(), 1e-12);
+  view.MoveToBoundary(result.GetDistance());
+  EXPECT_EQ(Real3(1, 0, 0), view.CalcNextNormal());
+}
+
+#ifdef VECGEOM_ENABLE_CUDA
+bool CheckBoxNormalsOnDevice(cuda::VPlacedVolume const *world);
+
+TEST_F(BoxFindNextBoundary, device_next_normal)
+{
+  auto &manager = CudaManager::Instance();
+  manager.LoadGeometry(GeoManager::Instance().GetWorld());
+  auto world = manager.Synchronize();
+  BVHManager::DeviceInit();
+  EXPECT_TRUE(CheckBoxNormalsOnDevice(world.GetPtr()));
+}
+#endif
+
 TEST_F(BoxFindNextBoundary, EdgeCases)
 {
   // Test potential overlap/error/start-on-boundary situations
@@ -335,6 +420,8 @@ TEST_F(BoxCrossBoundary, errors)
   view.Initialize({inner_path_, true}, {20, 0, 0}, {1, 0, 0});
   ASSERT_TRUE(view.IsOnBoundary());
   EXPECT_THROW(view.CrossBoundary(), std::runtime_error);
+  // On a boundary but next boundary not found
+  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
 
   // Boundary not found
   view.Initialize({inner_path_, false}, {10, 0, 0}, {1, 0, 0});
@@ -346,6 +433,7 @@ TEST_F(BoxCrossBoundary, errors)
   nfr = view.FindNextBoundary(20);
   ASSERT_EQ(NFRKind::hit, nfr.GetKind());
   EXPECT_THROW(view.CrossBoundary(), std::runtime_error);
+  EXPECT_THROW(view.CalcNextNormal(), std::runtime_error);
 }
 
 //! Demonstrate standard usage without any edge cases
