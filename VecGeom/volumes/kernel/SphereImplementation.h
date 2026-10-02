@@ -187,8 +187,8 @@ struct SphereImplementation {
   }
 
   /// Convert the recorded winning boundary into the optional exit-hit outputs.
-  /// @details A normal is returned only when the selected boundary is a supporting
-  /// surface, so the whole solid lies behind its outward tangent plane.
+  /// @details The outward normal of the selected boundary is always returned;
+  /// `leftBehind` tells whether the whole solid lies behind its tangent plane.
   /// @param sphere Sphere parameters and cached angular state.
   /// @param point Local starting point.
   /// @param direction Normalized local direction.
@@ -215,7 +215,7 @@ struct SphereImplementation {
     case ExitSurface::kPhiStart:
     case ExitSurface::kPhiEnd:
       leftBehind = sphere.fDPhi <= kPi;
-      if (leftBehind && hitInfo->WantsNormal()) {
+      if (hitInfo->WantsNormal()) {
         const Vector3D<Precision> normal =
             surface == ExitSurface::kPhiStart ? sphere.fPhiWedge.GetNormal1() : sphere.fPhiWedge.GetNormal2();
         hitInfo->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
@@ -225,7 +225,7 @@ struct SphereImplementation {
     case ExitSurface::kThetaEnd: {
       const bool start = surface == ExitSurface::kThetaStart;
       leftBehind       = start ? sphere.fSTheta >= kHalfPi : sphere.eTheta <= kHalfPi;
-      if (leftBehind && hitInfo->WantsNormal()) {
+      if (hitInfo->WantsNormal()) {
         const Precision theta = start ? sphere.fSTheta : sphere.eTheta;
         Vector3D<Real_v> normal;
         if (Abs(theta - kHalfPi) <= kTolerance) {
@@ -251,6 +251,13 @@ struct SphereImplementation {
       break;
     }
     case ExitSurface::kInner:
+      // The inner sphere never supports the solid; its outward normal points to the center.
+      if (hitInfo->WantsNormal()) {
+        Vector3D<Real_v> normal = point + distance * direction;
+        normal *= distance == Real_v(0.) ? Real_v(-1.) / Sqrt(normal.Mag2()) : Real_v(-1.) / sphere.fRmin;
+        hitInfo->SetNormal(normal);
+      }
+      break;
     case ExitSurface::kNone:
       break;
     }

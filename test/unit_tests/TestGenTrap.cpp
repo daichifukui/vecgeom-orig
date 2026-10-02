@@ -47,7 +47,9 @@ bool TestGenTrap()
   SurfaceHitView<Precision> edgeInfo{&edgeNormal};
   VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection, kInfLength, &edgeInfo)) <
                  kToleranceArb4<Precision>);
-  VECGEOM_ASSERT(!edgeInfo.fLeftBehind && edgeNormal == Vec_t(123., 456., 789.));
+  // The edge exit is not supporting but still reports a unit normal along the leaving ray.
+  VECGEOM_ASSERT(!edgeInfo.fLeftBehind && ApproxEqual<Precision>(edgeNormal.Mag2(), 1.) &&
+                 edgeNormal.Dot(edgeDirection) >= -kTolerance);
 
   // A shallow inward ray must ignore the tolerated backward exit root of its
   // current twisted face and advance to the next outward crossing.
@@ -121,7 +123,7 @@ bool TestGenTrap()
   hitDistance = trap3.DistanceToOut(twistedHit - 0.25 * twistedNormal, twistedNormal, kInfLength, &hitInfo);
   VECGEOM_ASSERT(ApproxEqual<Precision>(hitDistance, 0.25));
   VECGEOM_ASSERT(!hitInfo.fLeftBehind);
-  VECGEOM_ASSERT(hitNormal == Vec_t(123., 456., 789.));
+  VECGEOM_ASSERT(ApproxEqual(hitNormal, twistedNormal));
 
   // A fully degenerated lateral is omitted from the planar helper, so helper
   // facet indices no longer match GenericTrap face indices. The exit normal

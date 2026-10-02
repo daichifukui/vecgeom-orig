@@ -211,8 +211,8 @@ struct PolyhedronImplementation {
                                                                         Real_v const &stepMax, Real_v &distance);
 
   /// @brief Public `DistanceToOut` entry point.
-  /// @details Returns a normal only for whole-solid supporting faces. Other exits
-  /// clear `leftBehind` without modifying caller-provided normal storage.
+  /// @details Always reports the exit-surface normal; `leftBehind` is set only
+  /// for whole-solid supporting faces.
   /// @param unplaced Polyhedron storage and cached supporting-plane classification.
   /// @param point Polyhedron-local ray origin.
   /// @param direction Polyhedron-local ray direction.
@@ -710,15 +710,18 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
     ZSegment const &segment = unplaced.fZSegments[segmentIndex];
     if (hit.surface == ExitSurface::kOuter) {
       leftBehind = segment.outerSupports;
-      if (leftBehind && hitInfo->WantsNormal()) normal = segment.outer.GetNormal(hit.face);
+      normal     = segment.outer.GetNormal(hit.face);
     } else if (hit.surface == ExitSurface::kPhi) {
       leftBehind = unplaced.fHasLargePhiCutout;
-      if (leftBehind && hitInfo->WantsNormal()) normal = segment.phi.GetNormal(hit.face);
+      normal     = segment.phi.GetNormal(hit.face);
+    } else if (hit.surface == ExitSurface::kInner) {
+      // Inner-shell planes face away from the axis; the solid's outward normal is the opposite.
+      normal = -segment.inner.GetNormal(hit.face);
     }
   }
 
   hitInfo->SetLeftBehind(leftBehind);
-  if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(normal));
+  if (hitInfo->WantsNormal() && normal.Mag2() > 0.) hitInfo->SetNormal(Vector3D<Real_v>(normal));
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>

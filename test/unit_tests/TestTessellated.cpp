@@ -246,12 +246,8 @@ void TestSharedFeatureParity()
               VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, ray, kInfLength, &hit), expected));
               VECGEOM_ASSERT(flag.fLeftBehind == hit.fLeftBehind);
               if (occupied) VECGEOM_ASSERT(hit.fLeftBehind);
-              if (hit.fLeftBehind) {
-                VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
-                VECGEOM_ASSERT(normal.Dot(ray) > 0.);
-              } else {
-                VECGEOM_ASSERT(normal == Vec_t(42.));
-              }
+              VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+              VECGEOM_ASSERT(normal.Dot(ray) > (hit.fLeftBehind ? 0. : -vecgeom::kTolerance));
             }
             for (Precision fraction : {Precision(.25), Precision(.5), Precision(.75)}) {
               const Vec_t point = offset + transform((fraction * outer) * direction);
@@ -925,7 +921,7 @@ void TestShallowConcaveSupport()
           Vec point          = surfaceStart ? hitPoint : hitPoint - Vec(0., 0., .1 * scale);
           Precision distance = solid.DistanceToOut(point, Vec(0., 0., 1.), kInfLength, &hit);
           VECGEOM_ASSERT(Abs(distance - (surfaceStart ? 0. : .1 * scale)) < kTolerance);
-          VECGEOM_ASSERT(!hit.fLeftBehind && normal == Vec(42.));
+          VECGEOM_ASSERT(!hit.fLeftBehind && ApproxEqual(normal, facet.fNormal));
         }
       }
     }

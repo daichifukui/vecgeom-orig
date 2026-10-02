@@ -119,7 +119,8 @@ bool TestHype()
         VECGEOM_ASSERT(apex.GetUnplacedVolume()->DistanceToOut(pzero, direction, kInfLength, &hit) == 0.);
         VECGEOM_ASSERT(apex.GetUnplacedVolume()->DistanceToOut(pzero, direction, kInfLength, &flag) == 0.);
         VECGEOM_ASSERT(!hit.fLeftBehind && !flag.fLeftBehind);
-        VECGEOM_ASSERT(normal == Vec_t(123., 456., 789.));
+        // The exit at the apex still reports a unit normal along the leaving ray.
+        VECGEOM_ASSERT(ApproxEqual<Precision>(normal.Mag2(), 1.) && normal.Dot(direction) >= 0.);
       }
       Vec_t intoMaterial = Vec_t(.9, 0., sign).Unit();
       VECGEOM_ASSERT(apex.Inside(5. * scale * intoMaterial) == vecgeom::EInside::kInside);

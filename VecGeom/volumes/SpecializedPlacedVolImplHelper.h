@@ -153,7 +153,7 @@ public:
     Transformation3D const *tr         = this->GetTransformation();
     Vector3D<Precision> localPoint     = tr->Transform(point);
     Vector3D<Precision> localDirection = tr->TransformDirection(direction);
-    Vector3D<Precision> localNormal;
+    Vector3D<Precision> localNormal(0.); // stays zero unless the kernel reports an exit normal
     SurfaceHitView<Precision> localHitInfo;
     localHitInfo.fNormal = hit_info->WantsNormal() ? &localNormal : nullptr;
     Precision output     = -1.;
@@ -165,7 +165,7 @@ public:
       output = this->GetUnplacedVolume()->DistanceToOut(localPoint, localDirection, stepMax, &localHitInfo);
     }
     hit_info->SetLeftBehind(localHitInfo.fLeftBehind);
-    if (localHitInfo.fLeftBehind && hit_info->WantsNormal()) {
+    if (hit_info->WantsNormal() && localNormal.Mag2() > Precision(0.)) {
       hit_info->SetNormal(tr->InverseTransformDirection(localNormal));
     }
 

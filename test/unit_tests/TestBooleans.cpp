@@ -393,13 +393,13 @@ void TestBooleanExitNormal()
     VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &hit)));
     VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &flag)));
     VECGEOM_ASSERT(hit.fLeftBehind == support && flag.fLeftBehind == support);
-    VECGEOM_ASSERT(ApproxEqual(normal, support ? expectedNormal : Vec3D_t(42.)));
+    VECGEOM_ASSERT(ApproxEqual(normal, distance >= 0. && distance < kInfLength ? expectedNormal : Vec3D_t(42.)));
   };
 
   UnplacedBox box(5., 5., 5.);
   GenericUnplacedTube tube(2., 4., 6., 0., kTwoPi);
   LogicalVolume boxLogical(&box), tubeLogical(&tube);
-  // Both operand orders catch losing supporting exits overwriting an invalid
+  // Both operand orders catch losing supporting exits overwriting a non-supporting
   // winning normal. Rotate the operands together to check the output frame.
   for (auto const &frame : {Transformation3D(), Transformation3D(3., -4., 1., 20., 30., 37.)}) {
     std::unique_ptr<VPlacedVolume> a(boxLogical.Place(&frame)), b(tubeLogical.Place(&frame));
@@ -410,16 +410,16 @@ void TestBooleanExitNormal()
               frame.InverseTransformDirection(normal));
       };
       test(Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
-      test(Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+      test(Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(-1., 0., 0.));
       test(Vec3D_t(3., 0., 0.), Vec3D_t(0., 0., 1.), true, Vec3D_t(0., 0., 1.));
       test(Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 5.).Unit(), true, Vec3D_t(0., 0., 1.));
       test(Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
       test(Vec3D_t(7., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
       for (Precision offset : {-0.2 * kTolerance, 0., 0.2 * kTolerance}) {
         test(Vec3D_t(4. + offset, 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
-        test(Vec3D_t(2. + offset, 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+        test(Vec3D_t(2. + offset, 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(-1., 0., 0.));
       }
-      test(Vec3D_t(4., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+      test(Vec3D_t(4., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(-1., 0., 0.));
       test(Vec3D_t(2., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
     }
 
@@ -427,7 +427,7 @@ void TestBooleanExitNormal()
     check(subtraction, frame.InverseTransform(Vec3D_t(0.)), frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)), true,
           frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)));
     check(subtraction, frame.InverseTransform(Vec3D_t(0.)), frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false,
-          Vec3D_t(0.));
+          frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)));
     check(subtraction, frame.InverseTransform(Vec3D_t(3., 0., 0.)),
           frame.InverseTransformDirection(Vec3D_t(0., 0., 1.)), false, Vec3D_t(0.));
     for (Precision offset : {-0.2 * kTolerance, 0., 0.2 * kTolerance}) {
@@ -435,7 +435,8 @@ void TestBooleanExitNormal()
             frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), true,
             frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)));
       check(subtraction, frame.InverseTransform(Vec3D_t(2. + offset, 0., 0.)),
-            frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false, Vec3D_t(0.));
+            frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false,
+            frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)));
     }
     check(subtraction, frame.InverseTransform(Vec3D_t(7., 0., 0.)),
           frame.InverseTransformDirection(Vec3D_t(1., 0., 0.)), false, Vec3D_t(0.));
@@ -443,8 +444,8 @@ void TestBooleanExitNormal()
 
   std::unique_ptr<VPlacedVolume> a(boxLogical.Place()), b(tubeLogical.Place());
   UnplacedBooleanVolume<kUnion> united(kUnion, a.get(), b.get());
-  check(united, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
-  check(united, Vec3D_t(5., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(united, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(1., 0., 0.));
+  check(united, Vec3D_t(5., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(1., 0., 0.));
   check(united, Vec3D_t(8., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
 
   // Support propagates through nested intersections, but an unsupported union
@@ -453,15 +454,15 @@ void TestBooleanExitNormal()
   std::unique_ptr<VPlacedVolume> u(unitedLogical.Place());
   UnplacedBooleanVolume<kIntersection> clipped(kIntersection, u.get(), b.get());
   check(clipped, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
-  check(clipped, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+  check(clipped, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(-1., 0., 0.));
   UnplacedBox bigBox(10., 10., 10.);
   LogicalVolume bigLogical(&bigBox), clippedLogical(&clipped);
   std::unique_ptr<VPlacedVolume> big(bigLogical.Place()), c(clippedLogical.Place());
   UnplacedBooleanVolume<kIntersection> nested(kIntersection, c.get(), big.get());
   check(nested, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
-  check(nested, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+  check(nested, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(-1., 0., 0.));
   UnplacedBooleanVolume<kIntersection> unionWinner(kIntersection, u.get(), big.get());
-  check(unionWinner, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(unionWinner, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(1., 0., 0.));
 
   // Transformation3D::IsIdentity admits tiny nonzero transforms. At large coordinates
   // even a sub-tolerance rotation has a measurable effect and must not be skipped.
@@ -501,7 +502,7 @@ void TestMultiUnionExitNormal()
     VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &hit)));
     VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, direction, kInfLength, &flag)));
     VECGEOM_ASSERT(hit.fLeftBehind == expectedSupport && flag.fLeftBehind == expectedSupport);
-    VECGEOM_ASSERT(ApproxEqual(normal, expectedSupport ? expectedNormal : Vec3D_t(42.)));
+    VECGEOM_ASSERT(ApproxEqual(normal, distance >= 0. && distance < kInfLength ? expectedNormal : Vec3D_t(42.)));
   };
 
   // A single component preserves its supporting plane, including rotation.
@@ -521,10 +522,10 @@ void TestMultiUnionExitNormal()
   disconnected.AddNode(new UnplacedBox(3., 4., 5.), Transformation3D());
   disconnected.AddNode(new UnplacedBox(3., 4., 5.), Transformation3D(12., 0., 0.));
   disconnected.Close();
-  check(disconnected, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(disconnected, Vec3D_t(0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(1., 0., 0.));
   check(disconnected, Vec3D_t(12., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
   check(disconnected, Vec3D_t(0.), Vec3D_t(0., 1., 0.), true, Vec3D_t(0., 1., 0.));
-  check(disconnected, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(0.));
+  check(disconnected, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), false, Vec3D_t(1., 0., 0.));
 
   for (Precision spacing : {Precision(4.), Precision(6.)}) {
     UnplacedMultiUnion chain;
@@ -544,7 +545,7 @@ void TestMultiUnionExitNormal()
   UnplacedMultiUnion hollow;
   hollow.AddNode(new GenericUnplacedTube(2., 5., 6., 0., kTwoPi), Transformation3D());
   hollow.Close();
-  check(hollow, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(0.));
+  check(hollow, Vec3D_t(3., 0., 0.), Vec3D_t(-1., 0., 0.), false, Vec3D_t(-1., 0., 0.));
   check(hollow, Vec3D_t(3., 0., 0.), Vec3D_t(1., 0., 0.), true, Vec3D_t(1., 0., 0.));
 }
 

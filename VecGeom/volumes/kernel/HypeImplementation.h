@@ -51,24 +51,34 @@ struct HypeImplementation {
   using PlacedShape_t    = SPlacedHype<UnplacedVolume_t>;
 
   /// @brief Fill the optional normal and supporting-plane result for a selected exit.
-  /// @details Caps and zero-stereo outer cylinders support the complete solid;
-  /// hyperbolic and inner walls leave normal storage untouched.
+  /// @details Caps and zero-stereo outer cylinders support the complete solid.
+  /// Hyperbolic and inner walls do not, but still report their outward normal
+  /// (the surface gradient, negated on the inner wall).
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(
       UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction, Real_v distance,
       HypeUtilities::ExitSurface surface, SurfaceHitView<Real_v> *hitInfo)
   {
     bool const outerCylinder = surface == HypeUtilities::ExitSurface::kOuter && hype.fTOut2 == 0.;
-    bool const leftBehind    = surface == HypeUtilities::ExitSurface::kZ || outerCylinder;
-    hitInfo->SetLeftBehind(leftBehind);
-    if (!leftBehind || !hitInfo->WantsNormal()) return;
+    hitInfo->SetLeftBehind(surface == HypeUtilities::ExitSurface::kZ || outerCylinder);
+    if (!hitInfo->WantsNormal()) return;
 
     if (surface == HypeUtilities::ExitSurface::kZ) {
       hitInfo->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), Sign(direction.z())));
-    } else {
+    } else if (outerCylinder) {
       Vector3D<Real_v> const hit = point + distance * direction;
       Real_v const invRmax       = Real_v(1.) / hype.fRmax;
       hitInfo->SetNormal(Vector3D<Real_v>(hit.x() * invRmax, hit.y() * invRmax, Real_v(0.)));
+    } else {
+      Vector3D<Real_v> const hit = point + distance * direction;
+      bool const inner           = surface == HypeUtilities::ExitSurface::kInner;
+      Real_v const t2            = inner ? Real_v(hype.fTIn2) : Real_v(hype.fTOut2);
+      Vector3D<Real_v> normal(hit.x(), hit.y(), -t2 * hit.z());
+      if (inner) normal = -normal;
+      // The gradient vanishes at the apex of a degenerate (rmin = 0) inner
+      // surface, where no surface normal exists: fall back to the ray direction.
+      const Real_v mag2 = normal.Mag2();
+      hitInfo->SetNormal(mag2 > Real_v(0.) ? normal / Sqrt(mag2) : direction);
     }
   }
 
@@ -288,8 +298,8 @@ struct HypeImplementation {
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Exit distance, or the existing wrong-side sentinel.
   /// @param[out] hitInfo Optional normal storage and supporting-plane result.
-  /// @details Only caps and cylindrical outer walls set `leftBehind`. Other
-  /// exits and wrong-side starts leave caller-owned normal storage untouched.
+  /// @details Only caps and cylindrical outer walls set `leftBehind`. Every finite exit supplies a requested normal;
+  /// wrong-side starts leave caller-owned normal storage untouched.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &hype,
                                                                          Vector3D<Real_v> const &point,

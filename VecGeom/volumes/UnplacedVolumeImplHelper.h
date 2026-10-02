@@ -74,9 +74,8 @@ public:
       hit_info->Clear();
       Implementation::DistanceToOut(shape, p, d, step_max, output);
       if (output >= Precision(0.) && output < Precision(kInfLength)) {
-        bool const leftBehind = this->IsConvex();
-        hit_info->SetLeftBehind(leftBehind);
-        if (leftBehind && hit_info->WantsNormal()) this->Normal(p + output * d, *hit_info->fNormal);
+        hit_info->SetLeftBehind(this->IsConvex());
+        if (hit_info->WantsNormal()) this->Normal(p + output * d, *hit_info->fNormal);
       }
     }
 

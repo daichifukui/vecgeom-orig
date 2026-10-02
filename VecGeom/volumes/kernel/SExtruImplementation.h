@@ -265,7 +265,7 @@ struct SExtruImplementation {
     return;
   }
 
-  /// @brief Publish the supporting normal selected by an exit-distance query.
+  /// @brief Publish the exit-surface normal and support flag selected by an exit-distance query.
   /// @param polyshell Runtime SExtru shell data.
   /// @param hitSurface Selected side index, followed by lower and upper cap indices.
   /// @param hitInfo Requested exit information.
@@ -280,8 +280,9 @@ struct SExtruImplementation {
     } else if (hitSurface == sideCount + 1) {
       hitInfo->SetLeftBehind(true);
       if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(0., 0., 1.));
-    } else if (hitSurface >= 0 && hitSurface < sideCount && polyshell.SideSupports(hitSurface)) {
-      hitInfo->SetLeftBehind(true);
+    } else if (hitSurface >= 0 && hitSurface < sideCount) {
+      // Reentrant sides do not support the solid but still report their normal.
+      hitInfo->SetLeftBehind(polyshell.SideSupports(hitSurface));
       if (hitInfo->WantsNormal()) hitInfo->SetNormal(polyshell.GetSideNormal<Real_v>(hitSurface));
     }
   }

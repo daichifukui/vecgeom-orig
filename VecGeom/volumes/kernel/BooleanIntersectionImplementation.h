@@ -205,9 +205,10 @@ struct BooleanImplementation<kIntersection> {
     const bool tied     = distance >= Real_v(0.) && Abs(leftDistance - rightDistance) <= Real_v(kTolerance);
     const bool useLeft  = leftHit.fLeftBehind && (leftDistance <= rightDistance || tied);
     const bool useRight = rightHit.fLeftBehind && (rightDistance <= leftDistance || tied);
-    if (useLeft || useRight) {
-      hitInfo->SetLeftBehind(true);
-      if (hitInfo->WantsNormal()) hitInfo->SetNormal(useLeft ? leftNormal : rightNormal);
+    if (distance >= Real_v(0.) && distance < InfinityLength<Real_v>()) {
+      hitInfo->SetLeftBehind(useLeft || useRight);
+      const bool normalFromLeft = useLeft || (!useRight && leftDistance <= rightDistance);
+      if (hitInfo->WantsNormal()) hitInfo->SetNormal(normalFromLeft ? leftNormal : rightNormal);
     }
   }
 
