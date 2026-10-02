@@ -475,7 +475,7 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // Check inner shell first, as it would always be the correct result
   if (TreatInner<innerRadiiT>(segment.hasInnerRadius())) {
     int face = -1;
-    distance = segment.inner.DistanceToIn<Real_v, false>(point, direction, &face);
+    distance = segment.inner.DistanceToIn<Real_v, false, true>(point, direction, &face);
     if (distance < kTolerance) {
       const int count    = segment.inner.size();
       const int previous = face ? face - 1 : count - 1;
@@ -507,7 +507,7 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // result is found
   if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
     int face       = -1;
-    Real_v distphi = segment.phi.DistanceToIn<Real_v, true>(point, direction, hit ? &face : nullptr);
+    Real_v distphi = segment.phi.DistanceToIn<Real_v, true, true>(point, direction, hit ? &face : nullptr);
     if (distance > distphi) {
       distance = distphi;
       if (hit) *hit = {ExitSurface::kPhi, face};

@@ -76,28 +76,41 @@ void Quadrilaterals::Set(int index, Vector3D<Precision> const &corner0, Vector3D
   if (cornersassigned < 3) std::cerr << "Quadrilaterals::Set: could not find three non degenerated points" << std::endl;
 #endif
 
-  Precision a, b, c, d;
-  a = chosencorners[0][1] * (chosencorners[1][2] - chosencorners[2][2]) +
-      chosencorners[1][1] * (chosencorners[2][2] - chosencorners[0][2]) +
-      chosencorners[2][1] * (chosencorners[0][2] - chosencorners[1][2]);
-  b = chosencorners[0][2] * (chosencorners[1][0] - chosencorners[2][0]) +
-      chosencorners[1][2] * (chosencorners[2][0] - chosencorners[0][0]) +
-      chosencorners[2][2] * (chosencorners[0][0] - chosencorners[1][0]);
-  c = chosencorners[0][0] * (chosencorners[1][1] - chosencorners[2][1]) +
-      chosencorners[1][0] * (chosencorners[2][1] - chosencorners[0][1]) +
-      chosencorners[2][0] * (chosencorners[0][1] - chosencorners[1][1]);
-  d = -chosencorners[0][0] * (chosencorners[1][1] * chosencorners[2][2] - chosencorners[2][1] * chosencorners[1][2]) -
-      chosencorners[1][0] * (chosencorners[2][1] * chosencorners[0][2] - chosencorners[0][1] * chosencorners[2][2]) -
-      chosencorners[2][0] * (chosencorners[0][1] * chosencorners[1][2] - chosencorners[1][1] * chosencorners[0][2]);
-  Vector3D<Precision> normal(a, b, c);
-  // Normalize the plane equation
-  // (ax + by + cz + d) / sqrt(a^2 + b^2 + c^2) = 0 =>
-  // n0*x + n1*x + n2*x + p = 0
+  // For a real face, use the quad area vector (c2 - c0) x (c3 - c1) and center
+  // the plane on the corners: products of absolute coordinates cancel badly for
+  // small faces far from the origin (a 0.01 mm tall facet at r = 2.4 m was
+  // offset by 3e-9 from its own corners). Degenerate quadrilaterals (fewer than
+  // three distinct corners, e.g. zero-height z segments) keep the plane below.
+  Vector3D<Precision> normal = (corner2 - corner0).Cross(corner3 - corner1);
+  const Precision area2      = normal.Mag();
+  Precision d;
+  if (cornersassigned >= 3 && area2 > 0.) {
+    normal /= area2;
+    d = -0.25 * normal.Dot(corner0 + corner1 + corner2 + corner3);
+  } else {
+    Precision a, b, c;
+    a = chosencorners[0][1] * (chosencorners[1][2] - chosencorners[2][2]) +
+        chosencorners[1][1] * (chosencorners[2][2] - chosencorners[0][2]) +
+        chosencorners[2][1] * (chosencorners[0][2] - chosencorners[1][2]);
+    b = chosencorners[0][2] * (chosencorners[1][0] - chosencorners[2][0]) +
+        chosencorners[1][2] * (chosencorners[2][0] - chosencorners[0][0]) +
+        chosencorners[2][2] * (chosencorners[0][0] - chosencorners[1][0]);
+    c = chosencorners[0][0] * (chosencorners[1][1] - chosencorners[2][1]) +
+        chosencorners[1][0] * (chosencorners[2][1] - chosencorners[0][1]) +
+        chosencorners[2][0] * (chosencorners[0][1] - chosencorners[1][1]);
+    d = -chosencorners[0][0] * (chosencorners[1][1] * chosencorners[2][2] - chosencorners[2][1] * chosencorners[1][2]) -
+        chosencorners[1][0] * (chosencorners[2][1] * chosencorners[0][2] - chosencorners[0][1] * chosencorners[2][2]) -
+        chosencorners[2][0] * (chosencorners[0][1] * chosencorners[1][2] - chosencorners[1][1] * chosencorners[0][2]);
+    normal = Vector3D<Precision>(a, b, c);
+    // Normalize the plane equation
+    // (ax + by + cz + d) / sqrt(a^2 + b^2 + c^2) = 0 =>
+    // n0*x + n1*x + n2*x + p = 0
 
-  // VECGEOM_ASSERT( a+b+c != 0 ); // this happens in extremely degenerate cases and would lead to ill defined planes
-  Precision inverseLength = 1. / normal.Length();
-  normal *= inverseLength;
-  d *= inverseLength;
+    // VECGEOM_ASSERT( a+b+c != 0 ); // this happens in extremely degenerate cases and would lead to ill defined planes
+    Precision inverseLength = 1. / normal.Length();
+    normal *= inverseLength;
+    d *= inverseLength;
+  }
 
   normal.FixZeroes();
   fPlanes.Set(index, normal, d);
