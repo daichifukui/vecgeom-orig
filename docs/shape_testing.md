@@ -66,10 +66,10 @@ only be configured explicitly for a family that demonstrably needs them.
 | `DistanceToIn(point, dir)` on a surface point with entering direction | zero within tolerance |
 | `DistanceToIn(point, dir)` on a surface point with exiting direction | positive |
 | `DistanceToOut(point, dir)` on a surface point with exiting direction | zero within tolerance |
-| `DistanceToOut(point, dir)` on a surface point with entering direction | positive |
+| `DistanceToOut(point, dir)` on a surface point with entering direction | greater than `kTolerance` |
 | `DistanceToOut(point, dir)` on any tested surface ray | finite |
 | derived exact-grazing smooth-surface ray with tangential material continuation | `DistanceToIn` is zero within tolerance and `DistanceToOut` is finite and advancing |
-| derived shallow-inward smooth-surface ray with material continuation `> kTolerance` | `DistanceToIn` has zero projected displacement within tolerance |
+| derived shallow-inward smooth-surface ray whose continuation (`DistanceToOut > kTolerance`) passes through interior points (`Inside` of its midpoint is `kInside`) | `DistanceToIn` has zero projected displacement within tolerance |
 | derived shallow-outward smooth-surface ray | `DistanceToOut` has zero projected displacement within tolerance |
 | any tested direction on a surface point | `DistanceToIn` and `DistanceToOut` are not both `<= kTolerance` |
 
