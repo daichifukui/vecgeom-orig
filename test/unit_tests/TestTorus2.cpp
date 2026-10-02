@@ -450,11 +450,26 @@ bool testTorus()
   return true;
 }
 
+// A real entry whose quartic resolvent has a tiny root (ALICE hollow ring, phi
+// section): the entry must not depend on how far the ray starts.
+void TestSmallResolventRootEntry()
+{
+  using Vec_t = vecgeom::Vector3D<Precision>;
+  vecgeom::SimpleTorus2 ring("ring", 1.25, 2.0000000298023224, 4.0000000596046448, 0., vecgeom::kHalfPi);
+  const Vec_t start(12.078490972549618, -20.333307319325105, -1.591391400491029);
+  const Vec_t dir(-0.28295447731609014, 0.95664851528841577, 0.068995521327458953);
+  const Precision entry = 21.509977;
+  VECGEOM_ASSERT(std::abs(ring.DistanceToIn(start, dir) - entry) < 1.e-5);
+  for (Precision before : {1., 0.1, 0.01})
+    VECGEOM_ASSERT(std::abs(ring.DistanceToIn(start + (entry - before) * dir, dir) - before) < 1.e-5);
+}
+
 int main()
 {
 #ifdef NDEBUG
   G4Exception("FAIL: *** Assertions must be compiled in! ***");
 #endif
+  TestSmallResolventRootEntry();
   VECGEOM_ASSERT(testTorus<vecgeom::SimpleTorus2>());
   return 0;
 }

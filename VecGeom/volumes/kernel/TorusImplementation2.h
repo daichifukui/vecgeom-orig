@@ -173,6 +173,14 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
   ireal = SolveCubic<T>(2. * e, e * e - 4. * g, -f * f, xx);
   if (ireal == 1) {
     T scale = Max(T(1.), Max(Abs(e), Abs(g)));
+    // Cardano gives a small root next to a large complex pair with a poor
+    // relative accuracy (5e-6 or -6e-7 for an exact 1.6e-7), and h = sqrt(root)
+    // divides f below: polish it with one Newton step.
+    if (Abs(xx[0]) < T(1.e-2) * scale) {
+      const T ca = 2. * e, cb = e * e - 4. * g, cc = -f * f;
+      const T slope = (T(3.) * xx[0] + T(2.) * ca) * xx[0] + cb;
+      if (slope != T(0.)) xx[0] -= (((xx[0] + ca) * xx[0] + cb) * xx[0] + cc) / slope;
+    }
     if (Abs(f) <= T(1.e-3) * scale && xx[0] <= T(1.e-8) * scale) {
       unsigned int nbiquadratic = SolveBiquadratic<T>(a, e, g, x);
       if (nbiquadratic > 0) return nbiquadratic;
