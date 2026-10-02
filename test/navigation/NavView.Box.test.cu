@@ -7,7 +7,7 @@
 namespace vecgeom {
 namespace test {
 
-__global__ void CheckBoxNormalsKernel(NavSetup<MemSpace::device> setup, bool *passed)
+__global__ void CheckBoxNormalsKernel(NavParams<MemSpace::device> setup, bool *passed)
 {
   using Real3 = NavView::Real3;
   NavView::NavState current, next;
@@ -48,7 +48,7 @@ __global__ void CheckBoxNormalsKernel(NavSetup<MemSpace::device> setup, bool *pa
   *passed = valid;
 }
 
-bool CheckBoxNormalsOnDevice(NavSetup<MemSpace::device> setup)
+bool CheckBoxNormalsOnDevice(NavParams<MemSpace::device> setup)
 {
   bool *device_passed = cxx::AllocateOnGpu<bool>();
   CheckBoxNormalsKernel<<<1, 1>>>(setup, device_passed);

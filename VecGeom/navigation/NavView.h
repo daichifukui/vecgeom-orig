@@ -17,7 +17,7 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "NavFindResult.h"
 #include "NavPath.h"
-#include "NavSetup.h"
+#include "NavParams.h"
 
 //---------------------------------------------------------------------------//
 /*! For testing and development (and required by unit tests, always check navigation inputs/outputs.
@@ -63,8 +63,8 @@ using Real3 = Vector3<Precision, MemSpace::native>;
  * architecture, or implementation navigator/state.
  *
  * The view holds non-owning references to:
- *  - Shared \c NavSetup: stores world volume and possibly other
- *    thread-independent navigation data. (Currently the NavSetup::world member
+ *  - Shared \c NavParams: stores world volume and possibly other
+ *    thread-independent navigation data. (Currently the NavParams::world member
  *    is only required for initializing from \c UnknownPath and may be left as nullptr.)
  *  - Current \c NavState: encodes the current + previous navigation path
  *    and surface-crossing flag.
@@ -127,7 +127,7 @@ public:
   using LogicalVolumeId = unsigned int;
   using PlacedVolumeId  = unsigned int;
   using OpaquePath      = OpaqueNavPath;
-  using NavSetupT       = NavSetup<MemSpace::native>;
+  using NavSetupT       = NavParams<MemSpace::native>;
   //!@}
 
   // Construct a view to externally owned navigation state and position/direction

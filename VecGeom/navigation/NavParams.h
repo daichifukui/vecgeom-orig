@@ -2,7 +2,7 @@
 // Copyright VecGeom contributors: see top-level LICENSE file for details
 // SPDX-License-Identifier: Apache-2.0
 //---------------------------------------------------------------------------//
-//! \file VecGeom/navigation/NavSetup.h
+//! \file VecGeom/navigation/NavParams.h
 //---------------------------------------------------------------------------//
 #pragma once
 
@@ -21,7 +21,7 @@ using PlacedVolume = MemSpaceCond_t<M, vecgeom::cxx::VPlacedVolume, vecgeom::cud
 
 //! NavView setup for host or device code
 template <MemSpace M>
-struct NavSetup {
+struct NavParams {
   //! World pointer used in \c UnknownPath initialization
   PlacedVolume<M> const *world{nullptr};
 };
