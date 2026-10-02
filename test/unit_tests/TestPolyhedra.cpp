@@ -107,6 +107,51 @@ void TestInnerEdgeExit()
   }
 }
 
+// Shallow exits from starts inside a face's tolerance band, near a z step
+// (ALICE TGeoPgon, 8 sides) and near a phi-face seam between z segments
+// (CMS HCAL endcap cable, 1 side): the ray leaves the start face at once.
+void TestSurfaceBandExits()
+{
+  using namespace vecgeom;
+  using Vec              = Vector3D<Precision>;
+  const Precision inBand = 5.e-10;
+  Precision z1[] = {6050., 6200., 6200., 7060.}, rmin1[] = {6000., 6000., 6000., 6000.},
+            rmax1[] = {7035., 7035., 7855., 7855.};
+  SimplePolyhedron step("z-step", 22.5 * kDegToRad, kTwoPi, 8, 4, z1, rmin1, rmax1);
+  const Vec stepNormal(0.70710678118654791, 0.70710678118654713, 0.);
+  const Vec stepStart = Vec(4709.5717319808446, 5239.4206793138801, 6199.9994486550495) - inBand * stepNormal;
+  const Vec stepDir = (Vec(-0.32645954540593075, 0.3264595454059312, 0.88704471726441492) + 2.e-9 * stepNormal).Unit();
+  assert(step.Inside(stepStart) == EInside::kSurface);
+  assert(step.DistanceToOut(stepStart, stepDir) == 0.);
+
+  Precision z2[]    = {3242., 3347.8, 3347.8, 3436.4, 3436.4, 3770.42, 3816.02, 4462.99, 4493.47, 5541.};
+  Precision rmin2[] = {1775., 1775., 1775., 1775., 1838.8, 1838.8, 1838.8, 2770.7, 2813.42, 2813.42};
+  Precision rmax2[] = {1866.5, 1866.5, 1927.4, 1927.4, 1927.4, 1927.4, 1987.89, 2876.5, 2876.5, 2876.5};
+  SimplePolyhedron seam("phi-seam", 350. * kDegToRad, 20. * kDegToRad, 1, 10, z2, rmin2, rmax2);
+  const Vec seamNormal(-0.17364817766692903, 0.98480775301220824, 0.);
+  const Vec seamStart = Vec(2795.4895942876624, 492.92023976267456, 4463.0174916511351) - inBand * seamNormal;
+  assert(seam.Inside(seamStart) == EInside::kSurface);
+  assert(seam.DistanceToOut(seamStart, Vec(-0.70873787839808078, -0.12496960818080255, -0.69431492620778668)) == 0.);
+}
+
+// Face planes must pass through their own corners, also for a 0.01 mm tall
+// segment 2.4 m from the axis (CMS HGCAL absorber).
+void TestThinSegmentPlanes()
+{
+  using namespace vecgeom;
+  Precision z[]    = {-30.3500000000004, 30.3399999999992, 30.3399999999992, 30.3500000000004};
+  Precision rmin[] = {418.6, 418.6, 483.4, 483.4};
+  Precision rmax[] = {2302.25130044812, 2378.81578467479, 2378.81578467479, 2378.82840034199};
+  SimplePolyhedron solid("thin-segment", 0., kTwoPi, 36, 4, z, rmin, rmax);
+  auto const *polyhedron = static_cast<UnplacedPolyhedron const *>(solid.GetUnplacedVolume());
+  for (int segment = 0; segment < polyhedron->GetZSegmentCount(); ++segment) {
+    auto const &faces = polyhedron->GetZSegment(segment).outer;
+    for (int i = 0; i < faces.size(); ++i)
+      for (int c = 0; c < 4; ++c)
+        assert(std::abs(faces.GetCorners()[c][i].Dot(faces.GetNormal(i)) + faces.GetDistance(i)) < 1.e-11);
+  }
+}
+
 template <class Polyhedra_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestPolyhedra()
 {
@@ -814,6 +859,8 @@ void TestSafetyOutsidePhiWedge()
 int main(int argc, char *argv[])
 {
   TestInnerEdgeExit();
+  TestSurfaceBandExits();
+  TestThinSegmentPlanes();
   TestSafetyRZOutline();
   TestSafetyWithoutInnerSurface();
   TestSafetyOutsidePhiWedge();
