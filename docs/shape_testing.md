@@ -386,10 +386,11 @@ before each solid records its key, source geometry, and original name.
     -case_name box_plate
 ```
 
-The CTest cases are opt-in:
+The CTest cases are registered by default when `VECGEOM_GDML=ON`
+(`VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS`, default ON; set it OFF to skip them):
 
 ```bash
-cmake -S . -B <build-dir> -DVECGEOM_GDML=ON -DVECGEOM_SHAPE_CONTRACT_LHC_SOLIDS=ON
+cmake -S . -B <build-dir> -DVECGEOM_GDML=ON
 ctest --test-dir <build-dir> -L lhc_solids
 ```
 
