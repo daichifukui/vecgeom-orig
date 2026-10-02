@@ -32,9 +32,9 @@ struct NavData {
 
 //! Load the navigation setup for the host or device
 template <MemSpace M>
-NavSetup<M> GetNavSetup(TestBase const &test)
+NavParams<M> GetNavSetup(TestBase const &test)
 {
-  NavSetup<M> result;
+  NavParams<M> result;
   if constexpr (M == MemSpace::host) {
     result.world = &test.GetHostWorld();
   } else if constexpr (M == MemSpace::device) {
@@ -55,7 +55,7 @@ class NavViewTest : public GdmlTestBase {
 public:
   //! Load the navigation setup for the host or device
   template <MemSpace M>
-  NavSetup<M> GetNavSetup() const
+  NavParams<M> GetNavSetup() const
   {
     return ::vecgeom::test::GetNavSetup<M>(*this);
   }

@@ -7,7 +7,7 @@
 namespace vecgeom {
 namespace test {
 
-__global__ void CheckBoundaryNormalsKernel(NavSetup<MemSpace::device> setup, bool *passed)
+__global__ void CheckBoundaryNormalsKernel(NavParams<MemSpace::device> setup, bool *passed)
 {
   using Real3              = NavView::Real3;
   Real3 const positions[]  = {{0, -30, 0}, {36, 0, 0}, {10, 18, 30}, {10, 5, 30}, {-27, 0, 0}, {0, 0, 90}};
@@ -29,7 +29,7 @@ __global__ void CheckBoundaryNormalsKernel(NavSetup<MemSpace::device> setup, boo
   passed[i] = valid;
 }
 
-bool CheckBoundaryNormalsOnDevice(NavSetup<MemSpace::device> setup)
+bool CheckBoundaryNormalsOnDevice(NavParams<MemSpace::device> setup)
 {
   bool *device_passed = cxx::AllocateOnGpu<bool>(6 * sizeof(bool));
   CheckBoundaryNormalsKernel<<<1, 32>>>(setup, device_passed);

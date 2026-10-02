@@ -28,7 +28,7 @@ placed world volume `world`, is:
 vecgeom::GeoManager::Instance().SetWorldAndClose(world);
 vecgeom::ABBoxManager<vecgeom::Precision>::Instance().InitABBoxesForCompleteGeometry();
 vecgeom::BVHManager::Init();
-NavSetup<
+NavParams<
 ```
 
 Complete geometry setup before tracking. Paths, volume IDs, and acceleration
@@ -47,7 +47,7 @@ NavView references caller-owned objects:
 
 | Object | Meaning |
 | --- | --- |
-| Shared `NavSetup` | Navigation world pointer and other setup-constructed, immutable data. |
+| Shared `NavParams` | Navigation world pointer and other setup-constructed, immutable data. |
 | Current `NavigationState` | Current touchable path and boundary state. |
 | Next `NavigationState` | Scratch path prepared by a boundary query, before full relocation. |
 | Position | Mutable global `Vector3D<Precision>`. |

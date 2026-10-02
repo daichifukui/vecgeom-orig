@@ -25,7 +25,7 @@ inline constexpr double sqrt_half{1.41421356237309504880 / 2};
 
 using NFRKind = NavFindResultKind;
 
-bool CheckBoxNormalsOnDevice(NavSetup<MemSpace::device> setup)
+bool CheckBoxNormalsOnDevice(NavParams<MemSpace::device> setup)
 #if VECGEOM_USE_CUDA
     /* defined in test.cu */;
 #else
