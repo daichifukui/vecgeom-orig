@@ -193,7 +193,13 @@ public:
 
   explicit ShallowSurfaceVolume(Mode mode) : fMode(mode) {}
 
-  vecgeom::EnumInside Inside(const Vec_t &) const { return vecgeom::EnumInside::kSurface; }
+  // Material fills x < 1, so a shallow inward continuation reaches the interior.
+  vecgeom::EnumInside Inside(const Vec_t &point) const
+  {
+    if (point.x() < 1. - vecgeom::kTolerance) return vecgeom::EnumInside::kInside;
+    if (point.x() > 1. + vecgeom::kTolerance) return vecgeom::EnumInside::kOutside;
+    return vecgeom::EnumInside::kSurface;
+  }
 
   bool Normal(const Vec_t &, Vec_t &normal) const
   {

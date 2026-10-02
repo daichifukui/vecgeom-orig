@@ -1530,8 +1530,11 @@ bool EvaluateSurfaceConventionSample(
     }
   }
 
+  // A correct shallow entry into a thin curved surface has a chord of about
+  // 2 R |n.d|, below a curved solid's contract tolerance (kConeTolerance) for
+  // R = 0.25 mm and |n.d| ~ 1e-7: only reject continuations within kTolerance.
   if (smooth_inward_ray && accepted_entry) {
-    if (!useful_continuation) {
+    if (!(distance_to_out > vecgeom::kTolerance)) {
       if (valid_normal) {
         passed = false;
         record_failure({context.sample_index, context.sample_group, kSurfaceDistanceToOutEntering},
@@ -2142,7 +2145,13 @@ bool EvaluateSurfacePointSample(
   }
 
   const Precision shallow_inward_projection = shallow_inward_direction.Dot(normal);
-  if (shallow_inward_distance_to_out > vecgeom::kTolerance) {
+  // Require real material ahead, not a continuation that stays in the surface
+  // band, e.g. along two nearly coincident surfaces whose normals differ.
+  const bool shallow_inward_enters =
+      shallow_inward_distance_to_out > vecgeom::kTolerance && shallow_inward_distance_to_out < kInfLength &&
+      volume->Inside(point + Precision(0.5) * shallow_inward_distance_to_out * shallow_inward_direction) ==
+          vecgeom::EnumInside::kInside;
+  if (shallow_inward_enters) {
     const bool shallow_inward_ok =
         shallow_inward_distance_to_in < kInfLength &&
         vecCore::math::Abs(shallow_inward_distance_to_in * shallow_inward_projection) <= solid_tolerance;
