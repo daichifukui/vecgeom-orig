@@ -89,12 +89,9 @@ void TestInnerEdgeExit()
                 assert(std::abs(shape.DistanceToOut(start, d, kInfLength, &hit) - (expected - shift)) < 1.e-8 * scale);
                 assert(std::abs(shape.DistanceToOut(start, d, kInfLength, &flag) - (expected - shift)) < 1.e-8 * scale);
                 assert(hit.fLeftBehind == flag.fLeftBehind);
-                if (hit.fLeftBehind) {
-                  assert(std::abs(normal.Mag2() - 1.) < 1.e-12);
-                  assert(normal.Dot(d) > 0.);
-                } else {
-                  assert(normal == Vec(11., 22., 33.));
-                }
+                // Every exit reports a unit outward normal, supporting or not.
+                assert(std::abs(normal.Mag2() - 1.) < 1.e-12);
+                assert(normal.Dot(d) > 0.);
               }
               // A radial inward direction really enters the hole at this edge.
               Vec intoHole = (-radial + Vec(0., 0., -.05 * height / 7.)).Unit();

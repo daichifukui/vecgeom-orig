@@ -132,9 +132,8 @@ public:
     if (hit_info) hit_info->Clear();
     Precision distance = DistanceToOut(pos, dir, step_max);
     if (hit_info && distance >= Precision(0.) && distance < Precision(kInfLength)) {
-      bool const leftBehind = IsConvex();
-      hit_info->SetLeftBehind(leftBehind);
-      if (leftBehind && hit_info->WantsNormal()) Normal(pos + distance * dir, *hit_info->fNormal);
+      hit_info->SetLeftBehind(IsConvex());
+      if (hit_info->WantsNormal()) Normal(pos + distance * dir, *hit_info->fNormal);
     }
     return distance;
   }

@@ -240,7 +240,8 @@ struct TorusImplementation2 {
   /// @brief Convert a selected Torus2 boundary into optional exit-hit output.
   /// @details An outer-tube tangent plane supports the complete torus only on
   /// its radially convex half. Phi planes support sectors no wider than pi.
-  /// Inner-tube exits and the concave outer half remain conservative.
+  /// Inner-tube exits and the concave outer half do not support it, but every
+  /// exit reports its outward normal.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &torus,
                                                                       Vector3D<Real_v> const &point,
@@ -249,9 +250,8 @@ struct TorusImplementation2 {
                                                                       SurfaceHitView<Real_v> *hitInfo)
   {
     if (surface == ExitSurface::kPhiStart || surface == ExitSurface::kPhiEnd) {
-      bool const leftBehind = torus.dphi() <= kPi;
-      hitInfo->SetLeftBehind(leftBehind);
-      if (leftBehind && hitInfo->WantsNormal()) {
+      hitInfo->SetLeftBehind(torus.dphi() <= kPi);
+      if (hitInfo->WantsNormal()) {
         Vector3D<Precision> const inward =
             surface == ExitSurface::kPhiStart ? torus.fPhiWedge.GetNormal1() : torus.fPhiWedge.GetNormal2();
         hitInfo->SetNormal(Vector3D<Real_v>(-inward.x(), -inward.y(), Real_v(0.)));
@@ -259,18 +259,19 @@ struct TorusImplementation2 {
       return;
     }
 
-    if (surface != ExitSurface::kOuter) return;
+    if (surface != ExitSurface::kOuter && surface != ExitSurface::kInner) return;
 
     Vector3D<Real_v> const hit = point + distance * direction;
     Real_v const rho2          = hit.x() * hit.x() + hit.y() * hit.y();
-    bool const leftBehind      = rho2 >= Real_v(torus.rtor2());
-    hitInfo->SetLeftBehind(leftBehind);
-    if (!leftBehind || !hitInfo->WantsNormal()) return;
+    bool const outer           = surface == ExitSurface::kOuter;
+    hitInfo->SetLeftBehind(outer && rho2 >= Real_v(torus.rtor2()));
+    if (!hitInfo->WantsNormal()) return;
 
+    // Direction from the tube center circle, reversed on the inner tube.
     Real_v const rho       = Sqrt(rho2);
     Real_v const radial    = rho - torus.rtor();
     Real_v const magnitude = Sqrt(radial * radial + hit.z() * hit.z());
-    Real_v const scale     = Real_v(1.) / NonZero(magnitude);
+    Real_v const scale     = (outer ? Real_v(1.) : Real_v(-1.)) / NonZero(magnitude);
     Real_v const xyScale   = radial * scale / NonZero(rho);
     hitInfo->SetNormal(Vector3D<Real_v>(hit.x() * xyScale, hit.y() * xyScale, hit.z() * scale));
   }
@@ -462,8 +463,8 @@ struct TorusImplementation2 {
   /// @param[out] distance Distance to exit, `-1` for outside input.
   /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
   /// @details Inner exits, concave outer-tube exits and phi exits in sectors
-  /// wider than pi conservatively leave `leftBehind` false and normal storage
-  /// untouched. A null view retains the ordinary distance path.
+  /// wider than pi conservatively leave `leftBehind` false but supply the normal.
+  /// A null view retains the ordinary distance path.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &torus,
                                                                          Vector3D<Real_v> const &point,

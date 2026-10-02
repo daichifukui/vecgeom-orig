@@ -468,12 +468,9 @@ void TestConcaveVertexContinuation()
               VECGEOM_ASSERT(ApproxEqual(distance, solid.DistanceToOut(point, dir, kInfLength, &hit)));
               VECGEOM_ASSERT(flag.fLeftBehind == hit.fLeftBehind);
               if (expected > 0.) VECGEOM_ASSERT(hit.fLeftBehind);
-              if (hit.fLeftBehind) {
-                VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
-                VECGEOM_ASSERT(normal.Dot(dir) > 0.);
-              } else {
-                VECGEOM_ASSERT(normal == Vec_t(42.));
-              }
+              // Every exit reports a unit normal along the leaving ray, supporting or not.
+              VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+              VECGEOM_ASSERT(normal.Dot(dir) > (hit.fLeftBehind ? Precision(0.) : -vecgeom::kTolerance));
             }
           }
         }

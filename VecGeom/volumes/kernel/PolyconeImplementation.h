@@ -60,9 +60,8 @@ struct PolyconeImplementation {
                                                                          bool startSurface,
                                                                          SurfaceHitView<Real_v> *hitInfo)
   {
-    const bool leftBehind = polycone.fDeltaPhi <= kPi;
-    hitInfo->SetLeftBehind(leftBehind);
-    if (leftBehind && hitInfo->WantsNormal()) {
+    hitInfo->SetLeftBehind(polycone.fDeltaPhi <= kPi);
+    if (hitInfo->WantsNormal()) {
       const Vector3D<Precision> normal =
           startSurface ? polycone.fPhiWedge.GetNormal1() : polycone.fPhiWedge.GetNormal2();
       hitInfo->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
@@ -76,12 +75,34 @@ struct PolyconeImplementation {
                                                                            SurfaceHitView<Real_v> *hitInfo)
   {
     hitInfo->SetLeftBehind(section.fConvex);
-    if (section.fConvex && hitInfo->WantsNormal()) {
+    if (hitInfo->WantsNormal()) {
       const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), section.fShift);
       // Reuse the section's cached unit-normal factors; only the radial direction needs normalization.
       const Real_v invRhoSec = section.fSolid.fInvSecRMax / NonZero(localPoint.Perp());
       hitInfo->SetNormal(
           Vector3D<Real_v>(localPoint.x() * invRhoSec, localPoint.y() * invRhoSec, section.fSolid.fZNormOuter));
+    }
+  }
+
+  /** Record a non-supporting exit through an internal z step between sections. */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetStepExitHit(bool upward, SurfaceHitView<Real_v> *hitInfo)
+  {
+    hitInfo->SetLeftBehind(false);
+    hitInfo->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), upward ? Real_v(1.) : Real_v(-1.)));
+  }
+
+  /** Record a non-supporting exit through any other boundary (e.g. an inner cone) using the solid's normal. */
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSurfaceExitHit(UnplacedStruct_t const &polycone,
+                                                                             Vector3D<Real_v> const &hitPoint,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
+  {
+    hitInfo->SetLeftBehind(false);
+    if (hitInfo->WantsNormal()) {
+      Vector3D<Real_v> normal;
+      SurfaceNormal(polycone, hitPoint, normal);
+      hitInfo->SetNormal(normal);
     }
   }
 
@@ -1005,10 +1026,14 @@ struct PolyconeImplementation {
       } else if (finalHitZ) {
         if (globalEndCap)
           SectionImpl_t::SetZExitHit(hitInfo, increment > 0);
-        else if (finalSection.fConvex && IsIncidentOnOuterSurface(finalSection, hitPoint))
+        else if (IsIncidentOnOuterSurface(finalSection, hitPoint))
           SetOuterExitHit(finalSection, hitPoint, hitInfo);
-      } else if (finalSection.fConvex && IsIncidentOnOuterSurface(finalSection, hitPoint)) {
+        else
+          SetStepExitHit(increment > 0, hitInfo);
+      } else if (IsIncidentOnOuterSurface(finalSection, hitPoint)) {
         SetOuterExitHit(finalSection, hitPoint, hitInfo);
+      } else {
+        SetSurfaceExitHit(polycone, hitPoint, hitInfo);
       }
     }
 
@@ -1024,7 +1049,7 @@ struct PolyconeImplementation {
    * @param[out] distance Exit distance, or `-1` for a rejected outside point.
    * @param hitInfo Optional hit view; a non-null pointer requests `leftBehind` and, when supplied by the view,
    *                the corresponding unit normal.
-   * @details Non-supporting exits leave normal storage untouched. Section-local
+   * @details Every finite exit supplies a requested outward normal. Section-local
    * z crossings remain internal handoffs, not supporting global endcaps.
    */
   template <typename Real_v>

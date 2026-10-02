@@ -40,14 +40,13 @@ struct ExtrudedImplementation {
   using UnplacedVolume_t = UnplacedExtruded;
 
 private:
-  /// @brief Publish a section-facet normal using its construction-time support classification.
+  /// @brief Publish a section-facet normal; its construction-time classification sets `leftBehind`.
   template <typename Real_v, typename Facet_t>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSectionFacetExitHit(Facet_t const &facet,
                                                                                   SurfaceHitView<Real_v> *hitInfo)
   {
-    bool const leftBehind = facet.fConvex;
-    hitInfo->SetLeftBehind(leftBehind);
-    if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(facet.fNormal));
+    hitInfo->SetLeftBehind(facet.fConvex);
+    if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(facet.fNormal));
   }
 
   template <typename Real_v>
@@ -444,7 +443,7 @@ public:
   /// @param[out] distance Exit distance, `-1` for wrong-side starts in public
   /// helper paths, or the tessellated helper miss convention for finite
   /// `stepMax` limits.
-  /// @param[out] hitInfo Optional supporting exit normal; false validity leaves normal storage untouched.
+  /// @param[out] hitInfo Optional exit normal and supporting-plane flag.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &extruded,
                                                                          Vector3D<Real_v> const &point,

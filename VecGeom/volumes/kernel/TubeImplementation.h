@@ -371,7 +371,8 @@ struct TubeImplementation {
     }
   }
 
-  /// Report a radial hit. Inner-cylinder exits do not define a supporting plane.
+  /// Report a radial hit. Inner-cylinder exits do not define a supporting plane;
+  /// their outward normal points toward the axis.
   template <typename Real_v, bool ForInnerSurface>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetRadialExitHit(UnplacedStruct_t const &tube,
                                                                             Vector3D<Real_v> const &point,
@@ -380,12 +381,10 @@ struct TubeImplementation {
                                                                             SurfaceHitView<Real_v> *hit_info)
   {
     hit_info->SetLeftBehind(!ForInnerSurface);
-    if constexpr (!ForInnerSurface) {
-      if (hit_info->WantsNormal()) {
-        Vector3D<Real_v> const hit = point + distance * direction;
-        Real_v const invRmax       = Real_v(1.) / tube.fRmax;
-        hit_info->SetNormal(Vector3D<Real_v>(hit.x() * invRmax, hit.y() * invRmax, Real_v(0.)));
-      }
+    if (hit_info->WantsNormal()) {
+      Vector3D<Real_v> const hit = point + distance * direction;
+      Real_v const invR          = ForInnerSurface ? Real_v(-1.) / tube.fRmin : Real_v(1.) / tube.fRmax;
+      hit_info->SetNormal(Vector3D<Real_v>(hit.x() * invR, hit.y() * invR, Real_v(0.)));
     }
   }
 
@@ -394,9 +393,8 @@ struct TubeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetPhiExitHit(UnplacedStruct_t const &tube,
                                                                          SurfaceHitView<Real_v> *hit_info)
   {
-    bool const leftBehind = tube.fDphi <= kPi;
-    hit_info->SetLeftBehind(leftBehind);
-    if (leftBehind && hit_info->WantsNormal()) {
+    hit_info->SetLeftBehind(tube.fDphi <= kPi);
+    if (hit_info->WantsNormal()) {
       Vector3D<Precision> const normal = StartSurface ? tube.fPhiWedge.GetNormal1() : tube.fPhiWedge.GetNormal2();
       hit_info->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
     }
@@ -1011,8 +1009,8 @@ struct TubeImplementation {
    * @param[out] distance Exit distance, or `-1` for a rejected outside point.
    * @param[out] hit_info Optional supporting-plane flag and caller-owned normal storage.
    * @details Null output omits winning-boundary bookkeeping. Inner-cylinder
-   * exits and phi exits from sectors wider than pi leave the flag false and
-   * normal storage untouched. Tolerated negative exits can have a valid normal.
+   * exits and phi exits from sectors wider than pi leave the flag false but
+   * supply the normal. Tolerated negative exits can have a valid normal.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tube,

@@ -59,10 +59,14 @@ struct ConeImplementation {
   {
     hit_info->SetLeftBehind(!ForInnerSurface);
     if (hit_info->WantsNormal()) {
-      if constexpr (!ForInnerSurface) {
-        // The cached secant normalizes the conical slope; only rho needs a square root.
-        const Vector3D<Real_v> hit = point + distance * direction;
-        const Real_v invRhoSec     = cone.fInvSecRMax / NonZero(hit.Perp());
+      // The cached secant normalizes the conical slope; only rho needs a square root.
+      // On the inner cone the outward normal points toward the axis.
+      const Vector3D<Real_v> hit = point + distance * direction;
+      if constexpr (ForInnerSurface) {
+        const Real_v invRhoSec = -cone.fInvSecRMin / NonZero(hit.Perp());
+        hit_info->SetNormal(Vector3D<Real_v>(hit.x() * invRhoSec, hit.y() * invRhoSec, cone.fZNormInner));
+      } else {
+        const Real_v invRhoSec = cone.fInvSecRMax / NonZero(hit.Perp());
         hit_info->SetNormal(Vector3D<Real_v>(hit.x() * invRhoSec, hit.y() * invRhoSec, cone.fZNormOuter));
       }
     }
@@ -72,13 +76,10 @@ struct ConeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetPhiExitHit(UnplacedStruct_t const &cone,
                                                                          SurfaceHitView<Real_v> *hit_info)
   {
-    bool const leftBehind = cone.fDPhi <= kPi;
-    hit_info->SetLeftBehind(leftBehind);
+    hit_info->SetLeftBehind(cone.fDPhi <= kPi);
     if (hit_info->WantsNormal()) {
-      if (leftBehind) {
-        const Vector3D<Precision> normal = StartSurface ? cone.fPhiWedge.GetNormal1() : cone.fPhiWedge.GetNormal2();
-        hit_info->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
-      }
+      const Vector3D<Precision> normal = StartSurface ? cone.fPhiWedge.GetNormal1() : cone.fPhiWedge.GetNormal2();
+      hit_info->SetNormal(Vector3D<Real_v>(-normal.x(), -normal.y(), Real_v(0.)));
     }
   }
 
@@ -649,7 +650,7 @@ struct ConeImplementation {
    * @param[out] distance Exit distance, or `-1` for a rejected outside point.
    * @param[out] hit_info Optional supporting-plane flag and caller-owned normal storage.
    * @details The selected boundary qualifies the output, including tolerated
-   * surface starts. Non-supporting exits leave normal storage untouched.
+   * surface starts. Every finite exit supplies a requested outward normal.
    */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &cone,

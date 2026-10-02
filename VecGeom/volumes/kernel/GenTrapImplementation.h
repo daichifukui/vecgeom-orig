@@ -131,8 +131,7 @@ struct GenTrapImplementation {
    * Computes the distance from \p point along \p direction to leave the solid.
    *
    * Caps and planar lateral faces support the whole solid. Twisted lateral
-   * exits conservatively leave hitInfo->fLeftBehind false and normal storage
-   * untouched.
+   * exits conservatively leave hitInfo->fLeftBehind false but supply the normal.
    * A null hitInfo retains the ordinary distance-only path.
    *
    * \tparam Real_v Scalar floating-point type
@@ -160,10 +159,11 @@ struct GenTrapImplementation {
                                                                              Real_v const &stepMax, Real_v &distance,
                                                                              SurfaceHitView<Real_v> *hitInfo);
 
-  /** @brief Convert a selected cap or planar lateral face into exit-normal output. */
+  /** @brief Convert a selected cap or lateral face into exit-normal output; twisted faces use the normal at the hit. */
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetExitHit(UnplacedStruct_t const &unplaced,
                                                                       ExitSurface surface,
+                                                                      Vector3D<Real_v> const &hitPoint,
                                                                       SurfaceHitView<Real_v> *hitInfo);
 
   /**
@@ -877,6 +877,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
 template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SetExitHit(UnplacedStruct_t const &unplaced,
                                                                                     ExitSurface surface,
+                                                                                    Vector3D<Real_v> const &hitPoint,
                                                                                     SurfaceHitView<Real_v> *hitInfo)
 {
   if (surface == ExitSurface::kNone) return;
@@ -893,9 +894,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::SetExit
   const int face = static_cast<int>(surface) - static_cast<int>(ExitSurface::kLateral0);
   // A planar lateral supports both convex end sections, hence every section
   // obtained by linear interpolation, even when adjacent laterals are twisted.
-  const bool leftBehind = !unplaced.IsTwisted(face);
-  hitInfo->SetLeftBehind(leftBehind);
-  if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(unplaced.fSurf[face].GetPlaneNormal()));
+  // A twisted lateral never supports the solid; its normal is the outward
+  // implicit-surface gradient at the hit point.
+  const bool twisted = unplaced.IsTwisted(face);
+  hitInfo->SetLeftBehind(!twisted);
+  if (!hitInfo->WantsNormal()) return;
+  if (twisted)
+    hitInfo->SetNormal(unplaced.fSurf[face].EvaluateGradient(hitPoint).Unit());
+  else
+    hitInfo->SetNormal(Vector3D<Real_v>(unplaced.fSurf[face].GetPlaneNormal()));
 }
 
 //______________________________________________________________________________
@@ -932,7 +939,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
           hitInfo->SetNormal(Vector3D<Real_v>(unplaced.fTslHelper->GetFacet(face).GetNormal()));
       } else {
         distance = capDistance;
-        SetExitHit(unplaced, vz < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax, hitInfo);
+        SetExitHit(unplaced, vz < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax, point, hitInfo);
       }
     } else {
       distance = unplaced.fTslHelper->DistanceToOut(point, direction);
@@ -997,7 +1004,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
     }
   }
 
-  if constexpr (RecordHitInfo) SetExitHit(unplaced, surface, hitInfo);
+  if constexpr (RecordHitInfo) SetExitHit(unplaced, surface, point + distance * direction, hitInfo);
 }
 
 //______________________________________________________________________________

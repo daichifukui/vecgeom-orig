@@ -269,11 +269,12 @@ bool TestCons()
     VECGEOM_ASSERT(hit_info.fLeftBehind);
     VECGEOM_ASSERT(!OutRange(normal.Normalized(), Vec_t(1, 0, 0)));
 
+    // A non-supporting inner-surface exit still reports its outward normal.
     normal = Vec_t(1., 2., 3.);
     dist   = c1.DistanceToOut(Vec_t(60, 0, 0), vmx, kInfLength, &hit_info);
     VECGEOM_ASSERT(ApproxEqual<Precision>(dist, 10.));
     VECGEOM_ASSERT(!hit_info.fLeftBehind);
-    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(1., 2., 3.)));
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(-1., 0., 0.)));
 
     dist = c1.DistanceToOut(Vec_t(75, 0, 0), vz, kInfLength, &hit_info);
     VECGEOM_ASSERT(ApproxEqual<Precision>(dist, 50.));
@@ -285,11 +286,12 @@ bool TestCons()
     VECGEOM_ASSERT(hit_info.fLeftBehind);
     VECGEOM_ASSERT(normal.Dot(vmy) > 0.);
 
+    // Wide-sector phi exit: non-supporting, but the phi-plane normal is reported.
     normal = Vec_t(1., 2., 3.);
     dist   = c5.DistanceToOut(Vec_t(70, 0, 0), vmy, kInfLength, &hit_info);
     VECGEOM_ASSERT(ApproxEqual<Precision>(dist, 0.));
     VECGEOM_ASSERT(!hit_info.fLeftBehind);
-    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(1., 2., 3.)));
+    VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0., -1., 0.)));
 
     const Precision edgeLen = std::sqrt(25. * 25. + 50. * 50.);
     Vec_t edgeExitDir(25. / edgeLen, 0., 50. / edgeLen);

@@ -29,7 +29,7 @@ The existing `ShapeTester` and `shape_test*` executables still exist. This docum
 | Family | Purpose | Inputs |
 | --- | --- | --- |
 | `contracts` | The current VecGeom surface/inside/outside navigation conventions. | sampled inside, surface, and outside rays |
-| `normals` | Direct and propagated `Normal()` validity, unit length, and orientation checks. | sampled surface rays plus propagated inside-exit and outside-entry hits |
+| `normals` | Direct and propagated `Normal()` checks, plus a written unit `SurfaceHitView` normal for every finite inside exit. | sampled surface rays plus propagated inside-exit and outside-entry hits |
 | `surface` | Surface-point and grazing-ray behavior. | sampled surface rays and derived grazing directions |
 | `distance_to_out` | Inside-to-exit distance propagation checks. | sampled inside rays |
 | `distance_to_in` | Outside-to-entry distance propagation checks. | sampled outside points plus paired inside targets |
@@ -178,7 +178,7 @@ still run; zero entry from a point classified as outside remains a failure.
 
 This family normally reuses one of the sampled helper families on a curated point/direction (or outside point plus paired inside target) declared in `TestCaseManualEdgeCases.h`. The `exit_normal` method is a focused contract replay for the optional `DistanceToOut(..., SurfaceHitView *)` result.
 
-An `exit_normal` case records the expected hit point, the incident surfaces, and whether a supporting exit plane is required, forbidden, or optional. It checks that the ordinary, flag-only, and normal-enabled queries return the same distance. When `leftBehind` is true, the normal must be unit length, point along the exiting half-space, and match a supporting incident surface. When it is false, caller-owned normal storage must remain untouched. Its `topology` describes the boundary hit (`surface`, `edge`, or `vertex`), rather than the ray origin.
+An `exit_normal` case records the expected hit point, the incident surfaces, and whether a supporting exit plane is required, forbidden, or optional. It checks that the ordinary, flag-only, and normal-enabled queries return the same distance. The normal must always be written, be unit length, and point along the exiting half-space. When `leftBehind` is true, it must also match a supporting incident surface; at smooth hits, outward probes must reach surface or outside. Probe steps shrink toward the Cartesian tolerance to avoid jumping across thin cavities. At reentrant edges or vertices, an incident outward face normal can enter material across another face, so this probe is not an orientation oracle there. The sampled `normals` family applies the same mandatory written/unit normal check to finite inside exits, independently of `leftBehind`. Its `topology` describes the boundary hit (`surface`, `edge`, or `vertex`), rather than the ray origin.
 
 Use this family when:
 

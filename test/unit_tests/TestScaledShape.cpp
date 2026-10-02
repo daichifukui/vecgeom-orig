@@ -119,7 +119,7 @@ int TestScaledShape()
   VECGEOM_ASSERT(
       ApproxEqual<Precision>(scaledTube.DistanceToOut(Vec_t(6., 0., 0.), negativeX, kInfLength, &hit), Precision(2.)));
   VECGEOM_ASSERT(!hit.fLeftBehind);
-  VECGEOM_ASSERT(ApproxEqual(hitNormal, Vec_t(1., 1., 1.)));
+  VECGEOM_ASSERT(ApproxEqual(hitNormal, negativeX));
   // Convexity is not inferred from the whole hollow constituent: its outer
   // wall does support the material, while its inner wall does not.
   const Vec_t positiveX(1., 0., 0.);

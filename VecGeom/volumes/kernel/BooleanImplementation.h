@@ -384,6 +384,9 @@ struct BooleanImplementation<kSubtraction> {
           // left exit is larger than the distance tolerance.
           if (projectedBPenetration > kToleranceDist<Real_v>) {
             distance = Real_v(0.);
+            if constexpr (RecordHitInfo) {
+              if (hitInfo->WantsNormal()) hitInfo->SetNormal(-normal);
+            }
             return;
           }
         }
@@ -394,9 +397,16 @@ struct BooleanImplementation<kSubtraction> {
     if constexpr (RecordHitInfo) {
       // A-B is a subset of A: an A exit's supporting plane also supports A-B.
       // Entering B bounds a cavity; its plane is not assumed globally supporting.
-      if (leftHit.fLeftBehind && distancel <= rightEntry + Real_v(kTolerance)) {
-        hitInfo->SetLeftBehind(true);
-        if (hitInfo->WantsNormal()) hitInfo->SetNormal(leftNormal);
+      if (distance >= Real_v(0.) && distance < InfinityLength<Real_v>()) {
+        if (distancel <= rightEntry || (leftHit.fLeftBehind && distancel <= rightEntry + Real_v(kTolerance))) {
+          hitInfo->SetLeftBehind(leftHit.fLeftBehind);
+          if (hitInfo->WantsNormal()) hitInfo->SetNormal(leftNormal);
+        } else if (hitInfo->WantsNormal()) {
+          // The right entry surface bounds the cavity with reversed orientation.
+          Vector3D<Real_v> normal;
+          unplaced.fRightVolume->Normal(point + distance * direction, normal);
+          hitInfo->SetNormal(-normal);
+        }
       }
     }
     return;

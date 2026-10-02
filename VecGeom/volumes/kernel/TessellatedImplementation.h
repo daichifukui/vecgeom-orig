@@ -779,7 +779,7 @@ struct TessellatedImplementation {
   /// @param stepMax Maximum distance to consider.
   /// @param[out] distance Exit distance, `-1`, `stepMax` for finite-limit
   /// misses, or `kInfLength`.
-  /// @param[out] hitInfo Optional supporting exit normal; false validity leaves normal storage untouched.
+  /// @param[out] hitInfo Optional exit-facet normal and whether that facet supports the solid.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &tessellated,
                                                                          Vector3D<Real_v> const &point,
@@ -792,10 +792,8 @@ struct TessellatedImplementation {
       int hitFacet;
       DistanceToOutWithFacet(tessellated, point, direction, stepMax, distance, hitFacet);
       if (hitFacet >= 0) {
-        const bool leftBehind = tessellated.FacetSupports(hitFacet);
-        hitInfo->SetLeftBehind(leftBehind);
-        if (leftBehind && hitInfo->WantsNormal())
-          hitInfo->SetNormal(Vector3D<Real_v>(tessellated.fFacets[hitFacet].fNormal));
+        hitInfo->SetLeftBehind(tessellated.FacetSupports(hitFacet));
+        if (hitInfo->WantsNormal()) hitInfo->SetNormal(Vector3D<Real_v>(tessellated.fFacets[hitFacet].fNormal));
       }
       return;
     }

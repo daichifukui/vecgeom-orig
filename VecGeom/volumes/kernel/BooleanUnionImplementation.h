@@ -124,14 +124,15 @@ struct BooleanImplementation<kUnion> {
    * gate bounds screening for initial and handoff classifications. An operand's
    * supporting plane need not support the union; no global support is claimed.
    */
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
-                                                                         Vector3D<Real_v> const &point,
-                                                                         Vector3D<Real_v> const &dir,
-                                                                         Real_v const &stepMax, Real_v &distance,
-                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  template <typename Real_v, bool RecordHitInfo>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(BooleanStruct const &unplaced,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &dir,
+                                                                             Real_v const &stepMax, Real_v &distance,
+                                                                             SurfaceHitView<Real_v> *hitInfo)
   {
-    if (hitInfo) hitInfo->Clear();
+    if constexpr (RecordHitInfo) hitInfo->Clear();
+    Vector3D<Real_v> exitNormal(0.);
     VPlacedVolume const *const ptrSolidA = unplaced.fLeftVolume;
     VPlacedVolume const *const ptrSolidB = unplaced.fRightVolume;
 
@@ -148,8 +149,14 @@ struct BooleanImplementation<kUnion> {
     // reusable kernel as lambda
     auto kernel = [&](VPlacedVolume const *A, VPlacedVolume const *B, std::uint16_t scoreA, std::uint16_t scoreB) {
       do {
-        connectingstep    = false;
-        const auto disTmp = A->PlacedDistanceToOut(nextp, dir);
+        connectingstep = false;
+        Real_v disTmp;
+        if constexpr (RecordHitInfo) {
+          SurfaceHitView<Real_v> operandHit{hitInfo->WantsNormal() ? &exitNormal : nullptr};
+          disTmp = A->PlacedDistanceToOut(nextp, dir, kInfLength, &operandHit);
+        } else {
+          disTmp = A->PlacedDistanceToOut(nextp, dir);
+        }
         dist += (disTmp >= 0. && disTmp < kInfLength) ? disTmp : 0;
         // give a push
         dist += pushdist;
@@ -158,11 +165,19 @@ struct BooleanImplementation<kUnion> {
         // B could be overlapping with A -- and/or connecting A to another part of A
         // if (B->Contains(nextp)) {
         if (BooleanHelper::InsideOperand(B, scoreB, nextp) != vecgeom::kOutside) {
-          const auto disTmp = B->PlacedDistanceToOut(nextp, dir);
+          Vector3D<Real_v> nextNormal(0.);
+          Real_v disTmp;
+          if constexpr (RecordHitInfo) {
+            SurfaceHitView<Real_v> operandHit{hitInfo->WantsNormal() ? &nextNormal : nullptr};
+            disTmp = B->PlacedDistanceToOut(nextp, dir, kInfLength, &operandHit);
+          } else {
+            disTmp = B->PlacedDistanceToOut(nextp, dir);
+          }
           // B connects only if the ray travels inside it: on a face shared
           // with A, B also exits at once, and alternating kTolerance pushes
           // would crawl along the face.
           if (disTmp > kTolerance && disTmp < kInfLength) {
+            if constexpr (RecordHitInfo) exitNormal = nextNormal;
             dist += disTmp + pushdist;
             // push++;
             nextp          = point + dist * dir;
@@ -185,7 +200,34 @@ struct BooleanImplementation<kUnion> {
     if (distance < kTolerance && positionA == kOutside &&
         BooleanHelper::InsideOperand(ptrSolidB, unplaced.fRightScore, point) == kOutside)
       distance = -kTolerance;
+    if constexpr (RecordHitInfo) {
+      // Preserve the last accepted component exit, not a rejected handoff's normal.
+      if (distance >= Real_v(0.) && distance < InfinityLength<Real_v>() && hitInfo->WantsNormal())
+        hitInfo->SetNormal(exitNormal);
+    }
     return;
+  }
+
+  // Break recursive forced inlining for nested unions.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStruct const &unplaced, Vector3D<Real_v> const &point,
+                                                           Vector3D<Real_v> const &direction, Real_v const &stepMax,
+                                                           Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
+  {
+    DistanceToOutImpl<Real_v, true>(unplaced, point, direction, stepMax, distance, hitInfo);
+  }
+
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &direction,
+                                                                         Real_v const &stepMax, Real_v &distance,
+                                                                         SurfaceHitView<Real_v> *hitInfo = nullptr)
+  {
+    if (hitInfo)
+      DistanceToOutWithHit(unplaced, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, false>(unplaced, point, direction, stepMax, distance, nullptr);
   }
 
   /**

@@ -95,11 +95,9 @@ struct GenericPolyconeImplementation {
 
   /// @brief Classify a final section exit against whole-solid supporting surfaces.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSupportingExitHit(UnplacedStruct_t const &polycone,
-                                                                                int sectionIndex,
-                                                                                unsigned int coneIndex,
-                                                                                Vector3D<Real_v> const &hitPoint,
-                                                                                SurfaceHitView<Real_v> *hitInfo)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSupportingExitHit(
+      UnplacedStruct_t const &polycone, int sectionIndex, unsigned int coneIndex, Vector3D<Real_v> const &hitPoint,
+      Vector3D<Real_v> const &dir, SurfaceHitView<Real_v> *hitInfo)
   {
     const bool lowerCap = Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(0))) < Real_v(kTolerance);
     const bool upperCap =
@@ -111,15 +109,31 @@ struct GenericPolyconeImplementation {
 
     GenericPolyconeSection const &section = polycone.GetSection(sectionIndex);
     SetOuterExitHit(section, coneIndex, hitPoint, hitInfo);
-    if (hitInfo->fLeftBehind || polycone.fDPhi > kPi || coneIndex >= section.fCoaxialCones->fConeStructVector.size())
-      return;
+    if (hitInfo->fLeftBehind) return;
 
-    ConeStruct<Precision> const &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
     const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), Real_v(section.fShift));
-    if (ConeUtilities::IsOnStartPhi<Real_v>(cone, localPoint)) {
-      SectionImpl_t::template SetPhiExitHit<Real_v, true>(cone, hitInfo);
-    } else if (ConeUtilities::IsOnEndPhi<Real_v>(cone, localPoint)) {
-      SectionImpl_t::template SetPhiExitHit<Real_v, false>(cone, hitInfo);
+    if (polycone.fDPhi < kTwoPi && coneIndex < section.fCoaxialCones->fConeStructVector.size()) {
+      ConeStruct<Precision> const &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
+      if (ConeUtilities::IsOnStartPhi<Real_v>(cone, localPoint)) {
+        SectionImpl_t::template SetPhiExitHit<Real_v, true>(cone, hitInfo);
+        return;
+      }
+      if (ConeUtilities::IsOnEndPhi<Real_v>(cone, localPoint)) {
+        SectionImpl_t::template SetPhiExitHit<Real_v, false>(cone, hitInfo);
+        return;
+      }
+    }
+
+    // Non-supporting exit. An exit on a section z end crosses an internal step
+    // (+-z along the ray); otherwise report the owning surface normal (inner
+    // cone, non-supporting outer piece).
+    hitInfo->SetLeftBehind(false);
+    if (hitInfo->WantsNormal()) {
+      Vector3D<Precision> normal(0., 0., dir.z() > Real_v(0.) ? 1. : -1.);
+      const bool stepExit =
+          Abs(Abs(localPoint.z()) - Real_v(section.fCoaxialCones->fDz)) < Real_v(kTolerance) && dir.z() != Real_v(0.);
+      if (!stepExit) TryGetStrictSectionSurfaceNormal(section, Vector3D<Precision>(localPoint), normal);
+      hitInfo->SetNormal(Vector3D<Real_v>(normal));
     }
   }
 
@@ -877,7 +891,7 @@ struct GenericPolyconeImplementation {
                                                   stepMax, distance, selectedCone);
       if constexpr (RecordHitInfo) {
         if (selectedCone < section.fCoaxialCones->fConeStructVector.size())
-          SetSupportingExitHit(polycone, 0, selectedCone, point + distance * dir, hitInfo);
+          SetSupportingExitHit(polycone, 0, selectedCone, point + distance * dir, dir, hitInfo);
       }
 
       return;
@@ -977,7 +991,7 @@ struct GenericPolyconeImplementation {
             if constexpr (RecordHitInfo) {
               GenericPolyconeSection const &finalSection = polycone.GetSection(finalSectionIndex);
               if (finalConeIndex < finalSection.fCoaxialCones->fConeStructVector.size())
-                SetSupportingExitHit(polycone, finalSectionIndex, finalConeIndex, point + distance * dir, hitInfo);
+                SetSupportingExitHit(polycone, finalSectionIndex, finalConeIndex, point + distance * dir, dir, hitInfo);
             }
             return;
           }
@@ -1027,14 +1041,14 @@ struct GenericPolyconeImplementation {
     if constexpr (RecordHitInfo) {
       GenericPolyconeSection const &finalSection = polycone.GetSection(finalSectionIndex);
       if (finalConeIndex < finalSection.fCoaxialCones->fConeStructVector.size())
-        SetSupportingExitHit(polycone, finalSectionIndex, finalConeIndex, point + distance * dir, hitInfo);
+        SetSupportingExitHit(polycone, finalSectionIndex, finalConeIndex, point + distance * dir, dir, hitInfo);
     }
     return;
   }
 
   /// @brief Compute an exit distance and optionally return a supporting normal.
-  /// @details Only whole-solid supporting faces set `leftBehind`; other exits leave
-  /// the caller's normal storage untouched. Section handoffs remain internal.
+  /// @details Only whole-solid supporting faces set `leftBehind`; every finite exit
+  /// supplies a requested outward normal. Section handoffs remain internal.
   /// @param polycone Generic polycone storage.
   /// @param point Polycone-local ray origin.
   /// @param dir Polycone-local ray direction.

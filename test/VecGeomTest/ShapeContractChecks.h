@@ -773,8 +773,11 @@ struct ShapeNormalRayReplay {
   Vec_t point;
   Vec_t direction;
   vecgeom::EnumInside point_inside_result = vecgeom::EnumInside::kOutside;
-  Precision travel_distance               = 0.;
-  Precision approach_distance             = 0.;
+  Vec_t supplied_exit_normal;
+  Precision supplied_exit_distance = 0.;
+  bool exit_left_behind            = false;
+  Precision travel_distance        = 0.;
+  Precision approach_distance      = 0.;
   Vec_t approach_point;
   Vec_t boundary_point;
   vecgeom::EnumInside boundary_inside_result = vecgeom::EnumInside::kOutside;
@@ -1042,6 +1045,11 @@ inline std::string DescribeShapeNormalRayReplay(const ShapeNormalRayReplay &repl
   out << "direction=" << FormatVec(replay.direction) << "\n";
   out << "Inside(point)=" << InsideLabel(replay.point_inside_result) << "\n";
   out << "travel_distance=" << replay.travel_distance << "\n";
+  if (replay.context.sample_group == ShapeSampleCategory::kInside) {
+    out << "supplied_exit_distance=" << replay.supplied_exit_distance << "\n";
+    out << "supplied_exit_normal=" << FormatVec(replay.supplied_exit_normal) << "\n";
+    out << "exit_left_behind=" << (replay.exit_left_behind ? "true" : "false") << "\n";
+  }
   if (replay.context.sample_group == ShapeSampleCategory::kOutside) {
     out << "ApproachSolid=" << replay.approach_distance << "\n";
     out << "ApproachPoint=" << FormatVec(replay.approach_point) << "\n";
@@ -3037,6 +3045,29 @@ bool CheckSurfaceNormals(ImplT const *volume, const ShapeContractSampleView &sam
   return surface_normals_passed;
 }
 
+/// Step used to probe that an exit normal points out of the solid: well beyond
+/// the surface band, small against the ray length.
+inline Precision ExitNormalOutwardProbeStep(Precision solid_tolerance, Precision ray_length)
+{
+  return std::max(static_cast<Precision>(100.) * solid_tolerance, static_cast<Precision>(1.e-7) * ray_length);
+}
+
+// A large probe can cross a thin cavity and reenter material. Require all
+// scales down to the Cartesian surface band to be inside before rejecting.
+template <typename ImplT>
+bool ExitNormalProbeEnters(ImplT const *volume, const Vec_t &point, const Vec_t &normal, Precision solid_tolerance,
+                           Precision ray_length)
+{
+  const Precision min_step = Precision(10.) * kTolerance;
+  Precision step           = ExitNormalOutwardProbeStep(solid_tolerance, ray_length);
+  while (true) {
+    if (volume->Inside(point + step * normal) != vecgeom::EnumInside::kInside) return false;
+    if (step <= min_step) break;
+    step = std::max(min_step, step * Precision(0.1));
+  }
+  return DetectSurfaceKind(volume, point, normal, solid_tolerance) == ShapeSurfaceKind::kSmooth;
+}
+
 template <typename ImplT, typename DistanceToOutCaller>
 bool EvaluateInsideExitNormalSample(
     ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision solid_tolerance,
@@ -3063,6 +3094,34 @@ bool EvaluateInsideExitNormalSample(
     record_failure({context.sample_index, context.sample_group, kNormalInsideExitOnSurface},
                    "Inside exit normal check requires a finite DistanceToOut.", dist);
     return passed;
+  }
+
+  const Vec_t sentinel(7., 8., 9.);
+  Vec_t exit_normal = sentinel;
+  vecgeom::SurfaceHitView<Precision> exit_hit{&exit_normal};
+  const Precision hit_distance = volume->DistanceToOut(point, direction, kInfLength, &exit_hit);
+  if (replay) {
+    replay->supplied_exit_distance = hit_distance;
+    replay->supplied_exit_normal   = exit_normal;
+    replay->exit_left_behind       = exit_hit.fLeftBehind;
+  }
+  if (!ApproxEqual(hit_distance, dist)) {
+    passed = false;
+    record_failure({context.sample_index, context.sample_group, kNormalInsideExitOnSurface},
+                   "Requesting an exit normal changed DistanceToOut.", hit_distance);
+  }
+  if (exit_normal == sentinel || !ApproxEqual(exit_normal.Mag(), Precision(1.))) {
+    passed = false;
+    record_failure({context.sample_index, context.sample_group, kNormalInsideExitUnitLength},
+                   "Every finite exit must supply a unit normal, regardless of leftBehind.", hit_distance);
+  } else {
+    const Vec_t hit_point = point + hit_distance * direction;
+    if (exit_normal.Dot(direction) < -solid_tolerance ||
+        ExitNormalProbeEnters(volume, hit_point, exit_normal, solid_tolerance, hit_distance)) {
+      passed = false;
+      record_failure({context.sample_index, context.sample_group, kNormalInsideExitOutward},
+                     "The supplied exit normal must point outwards.", hit_distance);
+    }
   }
 
   const Vec_t boundary_point = point + dist * direction;
@@ -3928,8 +3987,21 @@ ShapeExitNormalRayReplay ReplayShapeExitNormalSample(ImplT const *volume, const 
       accepted |= ApproxEqual(replay.normal, acceptable_normals[i]);
     }
     if (!accepted) replay.failures.emplace_back("the supplied normal is not a supporting incident-surface normal");
-  } else if (!(replay.normal == sentinel)) {
-    replay.failures.emplace_back("normal storage was modified while leftBehind is false");
+  } else {
+    // A non-supporting exit still reports the exit-surface normal. Curated
+    // cases list only supporting normals; at an edge any incident surface may
+    // own the exit. Probe orientation only at smooth hits: at a reentrant
+    // edge an outward face normal can enter material across another face.
+    replay.normal_magnitude     = replay.normal.Mag();
+    replay.normal_dot_direction = replay.normal.Dot(direction);
+    if (replay.normal == sentinel)
+      replay.failures.emplace_back("an exit was returned but normal storage was untouched");
+    else if (!ApproxEqual(replay.normal_magnitude, static_cast<Precision>(1.)))
+      replay.failures.emplace_back("the supplied exit normal is not unit length");
+    else if (replay.normal_dot_direction < -solid_tolerance)
+      replay.failures.emplace_back("the supplied exit normal points against the exiting ray");
+    else if (ExitNormalProbeEnters(volume, replay.hit_point, replay.normal, solid_tolerance, expected_distance))
+      replay.failures.emplace_back("the supplied exit normal is not an outward normal at the hit point");
   }
 
   // Repeat the query from the exact curated boundary point. This exercises
@@ -3987,8 +4059,18 @@ ShapeExitNormalRayReplay ReplayShapeExitNormalSample(ImplT const *volume, const 
     }
     if (!accepted)
       replay.failures.emplace_back("the supplied surface-start normal is not a supporting incident-surface normal");
-  } else if (!(replay.surface_start_normal == sentinel)) {
-    replay.failures.emplace_back("surface-start normal storage was modified while leftBehind is false");
+  } else {
+    replay.surface_start_normal_magnitude     = replay.surface_start_normal.Mag();
+    replay.surface_start_normal_dot_direction = replay.surface_start_normal.Dot(direction);
+    if (replay.surface_start_normal == sentinel)
+      replay.failures.emplace_back("a surface-start exit was returned but normal storage was untouched");
+    else if (!ApproxEqual(replay.surface_start_normal_magnitude, static_cast<Precision>(1.)))
+      replay.failures.emplace_back("the supplied surface-start exit normal is not unit length");
+    else if (replay.surface_start_normal_dot_direction < -solid_tolerance)
+      replay.failures.emplace_back("the supplied surface-start exit normal points against the exiting ray");
+    else if (ExitNormalProbeEnters(volume, replay.surface_start_hit_point, replay.surface_start_normal, solid_tolerance,
+                                   expected_distance))
+      replay.failures.emplace_back("the supplied surface-start exit normal is not an outward normal at the hit point");
   }
 
   return replay;

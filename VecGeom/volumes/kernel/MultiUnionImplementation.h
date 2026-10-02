@@ -294,7 +294,7 @@ struct MultiUnionImplementation {
   {
     bool leftBehind = componentHit.fLeftBehind;
     Vector3D<Real_v> normal;
-    if (leftBehind && (munion.fVolumes.size() > 1 || hitInfo->WantsNormal())) {
+    if ((leftBehind && munion.fVolumes.size() > 1) || hitInfo->WantsNormal()) {
       normal = munion.fVolumes[component]->GetTransformation()->InverseTransformDirection(componentNormal);
     }
     if (leftBehind && munion.fVolumes.size() > 1) {
@@ -308,7 +308,7 @@ struct MultiUnionImplementation {
       leftBehind           = normal.Dot(support - hitPoint) <= padding + kTolerance;
     }
     hitInfo->SetLeftBehind(leftBehind);
-    if (leftBehind && hitInfo->WantsNormal()) hitInfo->SetNormal(normal);
+    if (hitInfo->WantsNormal()) hitInfo->SetNormal(normal);
   }
 
   /// Execute the existing traversal with hit recording compiled in or out.
@@ -382,8 +382,8 @@ struct MultiUnionImplementation {
    * @param direction Unit ray direction.
    * @param stepMax Distance bound forwarded with the existing component convention.
    * @param[out] distance Exit distance, or the existing wrong-side sentinel.
-   * @param[out] hitInfo Optional output; false leaves caller normal storage untouched.
-   * @details A component plane is published only if it also supports the union.
+   * @param[out] hitInfo Optional exit normal and supporting-plane flag.
+   * @details The component normal is returned independently of whether its plane supports the union.
    * No hit recording or support test is performed when hitInfo is null.
    */
   template <typename Real_v>

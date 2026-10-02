@@ -167,11 +167,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedSt
   } else if (!hitInfo->WantsNormal()) {
     distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax, hitInfo);
   } else {
-    Vector3D<Real_v> ulocalNormal;
+    Vector3D<Real_v> ulocalNormal(0.);
     SurfaceHitView<Real_v> ulocalHit{&ulocalNormal};
     distance = unplaced.fPlaced->DistanceToOut(ulocalPoint, ulocalDir, ustepMax, &ulocalHit);
     hitInfo->SetLeftBehind(ulocalHit.fLeftBehind);
-    if (ulocalHit.fLeftBehind) hitInfo->SetNormal(unplaced.fScale.InverseTransformNormal(ulocalNormal));
+    if (ulocalNormal.Mag2() > Real_v(0.)) hitInfo->SetNormal(unplaced.fScale.InverseTransformNormal(ulocalNormal));
   }
 
   // Convert finite distances back to master, preserving infinity sentinels.

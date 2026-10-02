@@ -27,6 +27,8 @@ namespace {
 struct ScriptedProfile {
   vecgeom::EnumInside inside_result = vecgeom::EnumInside::kSurface;
   bool valid_normal                 = true;
+  bool write_exit_normal            = true;
+  bool exit_left_behind             = false;
   Vec_t normal                      = Vec_t(1., 0., 0.);
   Precision distance_to_in          = 0.;
   Precision distance_to_out         = -1.;
@@ -78,6 +80,15 @@ public:
   {
     auto const &profile = ProfileFor(point);
     normal              = profile.normal;
+    return profile.distance_to_out;
+  }
+
+  Precision DistanceToOut(const Vec_t &point, const Vec_t &, Precision, vecgeom::SurfaceHitView<Precision> *hit) const
+  {
+    auto const &profile = ProfileFor(point);
+    hit->SetLeftBehind(profile.exit_left_behind);
+    if (profile.distance_to_out >= 0. && profile.distance_to_out < vecgeom::kInfLength && profile.write_exit_normal)
+      hit->SetNormal(profile.normal);
     return profile.distance_to_out;
   }
 
@@ -925,6 +936,32 @@ void CheckSurfaceNormalUnitLengthBit()
   VECGEOM_ASSERT(vecgeom::test::ApproxEqual<Precision>(replay.normal_magnitude, 2.));
   VECGEOM_ASSERT(replay.failures.size() == 1);
   VECGEOM_ASSERT(replay.failures.front().context.convention_bit == vecgeom::test::kNormalSurfaceUnitLength);
+}
+
+void CheckInsideExitNormalAlwaysWritten()
+{
+  for (bool supporting : {false, true}) {
+    for (bool written : {false, true}) {
+      ScriptedContractVolume volume;
+      ScriptedProfile profile;
+      profile.inside_result     = vecgeom::EnumInside::kInside;
+      profile.distance_to_out   = 1.;
+      profile.write_exit_normal = written;
+      profile.exit_left_behind  = supporting;
+      volume.SetProfile(0, profile);
+      profile.inside_result = vecgeom::EnumInside::kSurface;
+      volume.SetProfile(1, profile);
+      auto samples = MakeManualSamples({{Vec_t(0.), Vec_t(1., 0., 0.)}}, {}, {});
+      auto view    = vecgeom::test::MakeShapeContractSampleView(samples);
+      vecgeom::test::ShapeCheckResult result;
+      vecgeom::test::ShapeContractViolationSink sink(result, 1);
+      std::uint64_t score = 0;
+      const bool passed   = vecgeom::test::CheckInsideExitNormals(&volume, view, vecgeom::kTolerance,
+                                                                  MakeDistanceToOutCaller(), sink, score);
+      VECGEOM_ASSERT(passed == written);
+      VECGEOM_ASSERT(score == (written ? 0 : std::uint64_t(1) << vecgeom::test::kNormalInsideExitUnitLength));
+    }
+  }
 }
 
 void CheckInsideExitNormalOrientationBit()
@@ -2062,6 +2099,7 @@ int main()
   CheckConeClosingRingSurfaceNormalReplay();
   CheckSurfaceNormalValidityBit();
   CheckSurfaceNormalUnitLengthBit();
+  CheckInsideExitNormalAlwaysWritten();
   CheckInsideExitNormalOrientationBit();
   CheckOutsideEntryNormalOrientationBit();
   CheckOutsideBoundingBoxMissSkipsInfinitePropagation();
