@@ -639,64 +639,14 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
       list(APPEND SHAPE_CONTRACT_LHC_CASES ${_case})
     endif()
   endforeach()
-  # Not registered: contract violations at -npoints 10000000, a Union
-  # DistanceToOut hang on coincident faces (union_box_planar), and a Boolean
-  # surface sampler that yields almost no samples (subtraction_sphere_planarcut_rot).
-  # All remain runnable with -gdml; see docs/shape_testing.md.
-  set(SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES
-    arb8_planar_v3x3
-    arb8_planar_v4x4
-    arb8_twisted2_v4x4
-    cone_hollow_almostcyl_narrowphi
-    cone_hollow_cylinder_phi
-    cone_hollow_taper_narrowphi
-    cone_thinwall_cylinder_narrowphi
-    cone_thinwall_taper_phi
-    cuttube_solid_fullphi_cutone
-    cuttube_solid_fullphi_cutone_mm
-    intersection_box_curvedcut
-    intersection_cone_curvedcut
-    intersection_cone_planarcut
-    intersection_torus_curvedcut
-    intersection_trap_planarcut
-    intersection_tube_planarcut_rot
-    polycone_planes2_hollow_narrowphi
-    polycone_planes3to5_hollow_narrowphi
-    polycone_planes3to5_hollow_zstep_fullphi_mm
-    polycone_planes3to5_hollow_zstep_phi
-    polycone_planes6to20_hollow_zstep_narrowphi
-    polycone_planesgt20_hollow_fullphi
-    polycone_planesgt20_hollow_phi
-    polyhedra_sides5to8_planes3to5_hollow_fullphi
-    polyhedra_sides5to8_planes3to5_hollow_zstep_fullphi
-    polyhedra_sidesgt16_planes3to5_hollow_zstep_fullphi
-    polyhedra_sidesgt16_planes6to20_hollow_zstep_fullphi
-    polyhedra_sidesle4_planes3to5_hollow_narrowphi
-    polyhedra_sidesle4_planes3to5_hollow_zstep_narrowphi
-    polyhedra_sidesle4_planes6to20_hollow_zstep_narrowphi
-    subtraction_depthgt10
-    subtraction_polycone_planarcut_rot
-    subtraction_xtru_curvedcut_rot
-    subtraction_xtru_planarcut
-    subtraction_xtru_planarcut_rot
-    torus_hollow_ring_phi
-    torus_solid_thinring_fullphi
-    torus_solid_thinring_fullphi_m
-    union_depth2to3_gt10m
-    union_depth4to10_cm
-    union_torus_curved
-    union_xtru_curved
-    union_xtru_planar
-    union_xtru_planar_rot
-    xtru_v5to8_concave_gt10m
-    xtru_v9to32_concave
-    union_box_planar
-    subtraction_sphere_planarcut_rot
-    )
+  # Cases exposing a known kernel defect stay runnable with -gdml but are not
+  # registered. Empty: all LHC solids pass every family at -npoints 10000000.
+  set(SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES)
   list(REMOVE_ITEM SHAPE_CONTRACT_LHC_CASES ${SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES})
   # Not registered at the slow tier: 75-310 s each there (next heaviest ~12 s),
   # too close to CI time limits. Run them explicitly with -tier slow or -npoints.
   set(SHAPE_CONTRACT_LHC_SLOW_EXCLUDED_CASES
+    subtraction_depthgt10
     subtraction_depthgt10_cm
     subtraction_trd_curvedcut
     union_depthgt10

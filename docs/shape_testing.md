@@ -396,17 +396,16 @@ ctest --test-dir <build-dir> -L lhc_solids
 They register as `ShapeContractTest:<tier>:lhc_solids:<case>` in the configured
 CTest tier, with a 300 s per-test timeout. Deep Boolean trees dominate: the
 heaviest case takes ~13 s fast and ~41 s medium, and the registered cases take
-about 50 s at medium with `ctest -j 8`. Five Boolean cases need 75-310 s each at
+about 50 s at medium with `ctest -j 8`. Six deep Boolean cases need 75-310 s each at
 the slow tier, so `SHAPE_CONTRACT_LHC_SLOW_EXCLUDED_CASES` keeps them out of a
 slow-tier registration (heaviest remaining ~12 s); run them explicitly with
 `-tier slow` or `-npoints`.
 
-`SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES` in `test/CMakeLists.txt` lists the
-cases that are not registered. They fail a contract with `-tier slow -npoints
-10000000`, hang in a Union `DistanceToOut`
-(`union_box_planar`), or get almost no Boolean surface samples
-(`subtraction_sphere_planarcut_rot`). They remain runnable through `-gdml`.
-Remove a case from the list once its defect is fixed and it passes at 10M points.
+All LHC solids pass every contract family at `-tier slow -npoints 10000000`,
+so all of them are registered. `SHAPE_CONTRACT_LHC_KNOWN_FAILING_CASES` in
+`test/CMakeLists.txt` is empty; a case exposing a new kernel defect can be listed
+there to keep it out of CTest (it stays runnable through `-gdml`) until the defect
+is fixed and the case passes at 10M points.
 Tiers do not share sample prefixes, so the registered set is validated separately
 at fast, medium and slow.
 
