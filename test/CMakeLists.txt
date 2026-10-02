@@ -338,8 +338,8 @@ endif()
 set(VECGEOM_SHAPE_CONTRACT_CTEST_TIER "medium" CACHE STRING
   "ShapeContractTest tier registered in CTest (fast, medium, or slow)")
 set_property(CACHE VECGEOM_SHAPE_CONTRACT_CTEST_TIER PROPERTY STRINGS fast medium slow)
-option(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS
-  "Register ShapeContractTest cases for the curated LHC solid collection (requires VECGEOM_GDML)" OFF)
+cmake_dependent_option(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS
+  "Register ShapeContractTest cases for the curated LHC solid collection" ON "VECGEOM_GDML" OFF)
 set(_VECGEOM_SHAPE_CONTRACT_ALLOWED_CTEST_TIERS fast medium slow)
 if(NOT VECGEOM_SHAPE_CONTRACT_CTEST_TIER IN_LIST _VECGEOM_SHAPE_CONTRACT_ALLOWED_CTEST_TIERS)
   message(FATAL_ERROR
@@ -625,10 +625,7 @@ endif()
 
 # Curated LHC solid collection: one test per non-world volume of the GDML file.
 # Cases exposing known kernel defects stay runnable with -gdml but are not registered.
-if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND NOT VECGEOM_GDML)
-  message(WARNING "VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS requires VECGEOM_GDML; LHC solid tests are not registered.")
-endif()
-if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS AND VECGEOM_GDML)
+if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS)
   set(SHAPE_CONTRACT_LHC_GDML "${PROJECT_SOURCE_DIR}/test/gdml/gdmls/lhc_solids.gdml")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SHAPE_CONTRACT_LHC_GDML}")
   file(STRINGS "${SHAPE_CONTRACT_LHC_GDML}" _lhc_volume_lines REGEX "<volume name=\"[^\"]+\"")
