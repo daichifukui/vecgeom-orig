@@ -35,6 +35,7 @@ The existing `ShapeTester` and `shape_test*` executables still exist. This docum
 | `distance_to_in` | Outside-to-entry distance propagation checks. | sampled outside points plus paired inside targets |
 | `safeties` | Safety magnitude and safety-sphere checks. | sampled inside and outside points |
 | `hit_consistency` | Cross-checks between distances, propagated hit points, `Inside`, and `Normal`. | sampled inside and outside points |
+| `offband` | Opt-in: shallow rays from just beyond the tolerance band (see 8). Not part of `all`. | sampled surface points as seeds |
 | `manual_edge_cases` | Hand-picked reproductions for chosen solids, topologies, and helper families. | curated explicit rays or outside/inside point pairs |
 | `all` | Run every sampled helper family above except `manual_edge_cases` in one process, reusing one sample cache. | same as selected solid/tier sample cache |
 
@@ -186,6 +187,35 @@ Use this family when:
 - you need to exercise a real edge or corner case that is hard to sample automatically,
 - you want one canonical debugging ray for a solid/method/topology combination.
 
+### 8. Off-Band Shallow Rays (`offband`, opt-in)
+
+Rays that start just beyond the tolerance band and run almost parallel to the surface. Random inside and outside
+samples essentially never produce them, yet missed shallow exits, false zero entries and far-cap answers occur
+there. The family was derived from the CMS D110 solid campaign.
+
+From each sampled surface point `q` with unit normal `n` (up to 250, 2500 or 25000 seeds for the fast, medium and
+slow tiers):
+
+- starts `q + s·δ·n` for `s = ±1` and `δ` in {0.25, 2, 32} × kTolerance and max(1024 × kTolerance, 1e-8 × extent);
+- directions `±n` and two orthogonal tangents `±t`, `±u`, each tilted by {0, ±1e-8, ±1e-5} along `n`;
+- the exact tangents from `q` itself.
+
+Offsets and the allowance `A = max(32 × kTolerance, 1e-11 × bounding-box diagonal)` use the geometric surface
+tolerance, not the looser contract tolerance of curved families; the diagonal term keeps 10-100 m solids free of
+rounding false positives.
+
+| Start | Check |
+| --- | --- |
+| classified surface | `DistanceToOut` is finite (`surface_exit_infinite`) and not below `-A` (`surface_exit_negative`) |
+| inside | `DistanceToOut` is finite (`inside_finite_exit`) |
+| inside or outside, finite distance `d` | safety from the start side ≤ `d + A` (`safety_le_directional`) |
+| inside or outside, finite distance `d` | the propagated point is within `A` of the boundary (`missed_exit` from inside; `false_zero_entry` or `entry_off_boundary` from outside) |
+| inside or outside, finite distance `d` | a point `max(16A, 1e-8 d)` before the hit is still on the start side, or within `A` (`before_hit_state`) |
+| inside or outside, finite distance `d` | re-querying from that point returns the remaining step within `max(32A, 1e-7 d)` (`distance_translation`) |
+
+`before_hit_state` catches answers that run to a far face after the ray has already left. Replay a failing seed with
+`-test_family offband ... -replay_index <index>`; it lists every failing ray of that seed with full precision.
+
 ## Sampling Tiers
 
 Current default sampling statistics are:
@@ -224,6 +254,8 @@ The local helper executable is always available for all tiers:
 ```
 
 CTest registers every configured solid case with all sampled helper families.
+The opt-in `offband` family is registered separately, for the built-in and LHC solids, with
+`-DVECGEOM_SHAPE_CONTRACT_OFFBAND=ON` (label `offband`).
 If a new case exposes a real bug, fix the bug before adding that case to the
 CTest registry.
 
@@ -473,6 +505,7 @@ ctest --output-on-failure -R 'ShapeContractTest:'
 | `test/VecGeomTest/TestCaseSolids.h` | sampled solid registry |
 | `test/VecGeomTest/TestCaseGdmlSolids.h` | sampled cases loaded from a GDML solid collection |
 | `test/gdml/gdmls/lhc_solids.gdml` | curated LHC solid collection |
+| `test/VecGeomTest/ShapeOffBandChecks.h` | opt-in off-band shallow-ray family |
 | `test/VecGeomTest/TestCaseManualEdgeCases.h` | curated manual reproductions |
 | `test/CMakeLists.txt` | CTest registration for sampled and manual shape-contract cases |
 | `test/VecGeomTest/ShapeTester.*` | legacy wrapper and whole-solid compatibility path |

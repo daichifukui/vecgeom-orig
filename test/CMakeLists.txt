@@ -340,6 +340,8 @@ set(VECGEOM_SHAPE_CONTRACT_CTEST_TIER "medium" CACHE STRING
 set_property(CACHE VECGEOM_SHAPE_CONTRACT_CTEST_TIER PROPERTY STRINGS fast medium slow)
 cmake_dependent_option(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS
   "Register ShapeContractTest cases for the curated LHC solid collection" ON "VECGEOM_GDML" OFF)
+option(VECGEOM_SHAPE_CONTRACT_OFFBAND
+  "Register the opt-in ShapeContractTest off-band family (built-in and LHC solids)" OFF)
 set(_VECGEOM_SHAPE_CONTRACT_ALLOWED_CTEST_TIERS fast medium slow)
 if(NOT VECGEOM_SHAPE_CONTRACT_CTEST_TIER IN_LIST _VECGEOM_SHAPE_CONTRACT_ALLOWED_CTEST_TIERS)
   message(FATAL_ERROR
@@ -662,6 +664,35 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS)
     set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};lhc_solids"
       TIMEOUT 300)
   endforeach()
+endif()
+
+# Opt-in off-band family: shallow rays from just beyond the tolerance band. Not part of -test_family all;
+# registered only on request while the kernel defects it exposes are being fixed.
+if(VECGEOM_SHAPE_CONTRACT_OFFBAND)
+  foreach(_case ${SHAPE_CONTRACT_SOLID_CASES})
+    set(_test ShapeContractTest:${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}:offband:${_case})
+    add_test(NAME ${_test} COMMAND ShapeContractTest -tier ${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}
+      -test_family offband -case_name ${_case})
+    set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};offband" TIMEOUT 300)
+  endforeach()
+  if(VECGEOM_GDML)
+    foreach(_collection lhc_solids)
+      set(_gdml "${PROJECT_SOURCE_DIR}/test/gdml/gdmls/${_collection}.gdml")
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_gdml}")
+      file(STRINGS "${_gdml}" _volume_lines REGEX "<volume name=\"[^\"]+\"")
+      foreach(_line ${_volume_lines})
+        string(REGEX REPLACE ".*<volume name=\"([^\"]+)\".*" "\\1" _case "${_line}")
+        if(_case STREQUAL "World")
+          continue()
+        endif()
+        set(_test ShapeContractTest:${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}:offband:${_collection}:${_case})
+        add_test(NAME ${_test} COMMAND ShapeContractTest -gdml ${_gdml} -tier ${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}
+          -test_family offband -case_name ${_case})
+        set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};offband;${_collection}"
+          TIMEOUT 300)
+      endforeach()
+    endforeach()
+  endif()
 endif()
 
 ################################################################################
