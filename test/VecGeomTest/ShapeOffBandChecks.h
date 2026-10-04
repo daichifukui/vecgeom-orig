@@ -1,0 +1,237 @@
+// Off-band shallow-ray checks (opt-in "offband" family of ShapeContractTest).
+//
+// Rays start just beyond the surface tolerance band, on either side of a sampled surface point, with tangent
+// directions tilted slightly toward or away from the surface. This is where missed shallow exits, false zero entries
+// and far-cap answers hide; random interior/exterior sampling almost never reaches it. Derived from the CMS D110
+// solid campaign. See docs/shape_testing.md.
+
+#ifndef VECGEOM_TEST_VECGEOMTEST_SHAPEOFFBANDCHECKS_HH
+#define VECGEOM_TEST_VECGEOMTEST_SHAPEOFFBANDCHECKS_HH
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "VecGeom/base/Global.h"
+#include "VecGeomTest/ShapeContractChecks.h"
+
+namespace vecgeom {
+namespace test {
+
+struct ShapeOffBandCheckSummary {
+  int seeds_checked = 0;
+  int rays_checked  = 0;
+  int failed_rays   = 0;
+
+  bool Passed() const { return failed_rays == 0; }
+};
+
+/// One failing off-band ray.
+struct ShapeOffBandFailure {
+  std::string check;
+  Vec_t point;
+  Vec_t direction;
+  Precision distance = 0.;
+  Precision value    = 0.;
+};
+
+struct ShapeOffBandReplay {
+  ShapeCheckContext context;
+  Vec_t surface_point;
+  Vec_t normal;
+  bool has_normal  = false;
+  int rays_checked = 0;
+  std::vector<ShapeOffBandFailure> failures;
+};
+
+/// Acceptance threshold: max(32 kTolerance, 1e-11 bounding-box diagonal). Offsets and allowance use the geometric
+/// surface tolerance kTolerance, not the looser per-family contract tolerance of curved solids.
+template <typename ImplT>
+inline Precision ShapeOffBandAllowance(ImplT const *volume)
+{
+  Vec_t lo, hi;
+  volume->Extent(lo, hi);
+  return std::max(static_cast<Precision>(32.) * kTolerance, static_cast<Precision>(1e-11) * (hi - lo).Mag());
+}
+
+/// Start offsets along the normal: inside the band, just beyond it, farther, and scale-relative.
+template <typename ImplT>
+inline std::array<Precision, 4> ShapeOffBandOffsets(ImplT const *volume)
+{
+  Vec_t lo, hi;
+  volume->Extent(lo, hi);
+  return {static_cast<Precision>(0.25) * kTolerance, static_cast<Precision>(2.) * kTolerance,
+          static_cast<Precision>(32.) * kTolerance,
+          std::max(static_cast<Precision>(1024.) * kTolerance, static_cast<Precision>(1e-8) * (hi - lo).Mag())};
+}
+
+/// Tilts of a tangent direction along the normal.
+inline std::array<Precision, 5> ShapeOffBandTilts() { return {0., -1e-8, 1e-8, -1e-5, 1e-5}; }
+
+template <typename ImplT>
+inline Precision ShapeOffBandSideSafety(ImplT const *volume, const Vec_t &point, Inside_t inside)
+{
+  if (inside == vecgeom::EnumInside::kInside) return volume->SafetyToOut(point);
+  if (inside == vecgeom::EnumInside::kOutside) return volume->SafetyToIn(point);
+  return 0.;
+}
+
+/// Check one ray. Surface starts only assert a finite, non-negative exit; inside and outside starts are checked for
+/// a boundary endpoint, an unchanged state just before it, safety <= distance and distance translation.
+template <typename ImplT>
+void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision allowance,
+                             int &rays_checked, std::vector<ShapeOffBandFailure> &failures)
+{
+  ++rays_checked;
+  auto fail = [&](const char *check, Precision distance, Precision value) {
+    failures.push_back({check, point, direction, distance, value});
+  };
+  const auto inside = volume->Inside(point);
+  if (inside == vecgeom::EnumInside::kSurface) {
+    const Precision exit = volume->DistanceToOut(point, direction);
+    if (!(exit < kInfLength))
+      fail("surface_exit_infinite", exit, 0.);
+    else if (exit < -allowance)
+      fail("surface_exit_negative", exit, 0.);
+    return;
+  }
+  const bool from_inside = inside == vecgeom::EnumInside::kInside;
+  const Precision safety = ShapeOffBandSideSafety(volume, point, inside);
+  const Precision distance =
+      from_inside ? volume->DistanceToOut(point, direction) : volume->DistanceToIn(point, direction);
+  if (from_inside && !(distance >= 0. && distance < kInfLength)) {
+    fail("inside_finite_exit", distance, 0.);
+    return;
+  }
+  if (!(distance >= 0. && distance < kInfLength)) return;
+  if (safety > distance + allowance) fail("safety_le_directional", distance, safety);
+
+  const Vec_t hit            = point + distance * direction;
+  const auto hit_inside      = volume->Inside(hit);
+  const Precision hit_offset = ShapeOffBandSideSafety(volume, hit, hit_inside);
+  if (hit_offset > allowance)
+    fail(from_inside ? "missed_exit" : (distance == 0. ? "false_zero_entry" : "entry_off_boundary"), distance,
+         hit_offset);
+
+  const Precision step = std::max(static_cast<Precision>(16.) * allowance, static_cast<Precision>(1e-8) * distance);
+  if (distance > step) {
+    const Vec_t before         = point + (distance - step) * direction;
+    const auto before_inside   = volume->Inside(before);
+    const bool same_side       = (before_inside == vecgeom::EnumInside::kInside) == from_inside;
+    const Precision off_before = ShapeOffBandSideSafety(volume, before, before_inside);
+    if (before_inside != vecgeom::EnumInside::kSurface && !same_side && off_before > allowance)
+      fail("before_hit_state", distance, off_before);
+  }
+  if (distance > static_cast<Precision>(4.) * step) {
+    const Vec_t closer = point + (distance - step) * direction;
+    if (volume->Inside(closer) == inside) {
+      const Precision rest =
+          from_inside ? volume->DistanceToOut(closer, direction) : volume->DistanceToIn(closer, direction);
+      const Precision band = std::max(static_cast<Precision>(32.) * allowance, static_cast<Precision>(1e-7) * distance);
+      if (!(rest < kInfLength && std::abs(rest - step) <= band)) fail("distance_translation", distance, rest - step);
+    }
+  }
+}
+
+/// All off-band rays seeded by one surface point.
+template <typename ImplT>
+void EvaluateShapeOffBandSeed(ImplT const *volume, const Vec_t &surface_point, Precision allowance,
+                              ShapeOffBandReplay &out)
+{
+  out.surface_point = surface_point;
+  Vec_t normal;
+  out.has_normal = volume->Normal(surface_point, normal) && normal.Mag2() > 0.;
+  if (!out.has_normal) return;
+  normal.Normalize();
+  out.normal       = normal;
+  const Vec_t axis = std::abs(normal.x()) < 0.9 ? Vec_t(1., 0., 0.) : Vec_t(0., 1., 0.);
+  const Vec_t t    = normal.Cross(axis).Unit();
+  const Vec_t u    = normal.Cross(t).Unit();
+  const std::array<Vec_t, 4> tangents{t, -t, u, -u};
+
+  for (auto const &tangent : tangents)
+    EvaluateShapeOffBandRay(volume, surface_point, tangent, allowance, out.rays_checked, out.failures);
+  for (Precision offset : ShapeOffBandOffsets(volume)) {
+    for (Precision sign : {-1., 1.}) {
+      const Vec_t start = surface_point + sign * offset * normal;
+      EvaluateShapeOffBandRay(volume, start, normal, allowance, out.rays_checked, out.failures);
+      EvaluateShapeOffBandRay(volume, start, -normal, allowance, out.rays_checked, out.failures);
+      for (auto const &tangent : tangents)
+        for (Precision tilt : ShapeOffBandTilts())
+          EvaluateShapeOffBandRay(volume, start, (tangent + tilt * normal).Unit(), allowance, out.rays_checked,
+                                  out.failures);
+    }
+  }
+}
+
+inline std::string DescribeShapeOffBandFailure(const ShapeOffBandFailure &failure)
+{
+  std::ostringstream out;
+  out << std::setprecision(17) << "offband " << failure.check << " point=" << FormatVec(failure.point)
+      << " direction=" << FormatVec(failure.direction) << " distance=" << failure.distance
+      << " value=" << failure.value;
+  return out.str();
+}
+
+/// Run the off-band family on up to max_seeds surface samples, evenly strided.
+template <typename ImplT>
+ShapeOffBandCheckSummary RunShapeOffBandChecks(ImplT const *volume, const ShapeContractSampleView &samples,
+                                               Precision solid_tolerance, int max_seeds,
+                                               ShapeContractViolationSink &sink)
+{
+  ShapeOffBandCheckSummary summary;
+  (void)solid_tolerance;
+  const Precision allowance = ShapeOffBandAllowance(volume);
+  const int available       = samples.max_points_surface;
+  const int seeds           = std::max(1, max_seeds);
+  const int stride          = std::max(1, (available + seeds - 1) / seeds); // ceiling: at most max_seeds seeds
+  for (int i = 0; i < available; i += stride) {
+    const int sample_index = samples.offset_surface + i;
+    ShapeOffBandReplay seed;
+    seed.context = MakeShapeCheckContext(samples, sample_index);
+    EvaluateShapeOffBandSeed(volume, samples.Point(sample_index), allowance, seed);
+    ++summary.seeds_checked;
+    summary.rays_checked += seed.rays_checked;
+    summary.failed_rays += static_cast<int>(seed.failures.size());
+    for (auto const &failure : seed.failures)
+      sink.Record("Off-band " + failure.check, failure.point, failure.direction, failure.distance, seed.context);
+  }
+  return summary;
+}
+
+template <typename ImplT>
+ShapeOffBandReplay ReplayShapeOffBandSample(ImplT const *volume, const ShapeContractSampleView &samples,
+                                            int sample_index, Precision solid_tolerance)
+{
+  ShapeOffBandReplay replay;
+  replay.context = MakeShapeCheckContext(samples, sample_index);
+  if (replay.context.sample_group != ShapeSampleCategory::kSurface) return replay;
+  (void)solid_tolerance;
+  EvaluateShapeOffBandSeed(volume, samples.Point(sample_index), ShapeOffBandAllowance(volume), replay);
+  return replay;
+}
+
+inline std::string DescribeShapeOffBandReplay(const ShapeOffBandReplay &replay)
+{
+  std::ostringstream out;
+  out << std::setprecision(17) << "offband seed sample_index=" << replay.context.sample_index
+      << " surface_point=" << FormatVec(replay.surface_point);
+  if (!replay.has_normal) {
+    out << " (not a surface sample or no normal: nothing to replay)";
+    return out.str();
+  }
+  out << " normal=" << FormatVec(replay.normal) << " rays=" << replay.rays_checked
+      << " failures=" << replay.failures.size();
+  for (auto const &failure : replay.failures)
+    out << "\n  " << DescribeShapeOffBandFailure(failure);
+  return out.str();
+}
+
+} // namespace test
+} // namespace vecgeom
+
+#endif
