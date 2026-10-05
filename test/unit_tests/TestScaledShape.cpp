@@ -73,6 +73,17 @@ int TestScaledShape()
   VECGEOM_ASSERT(
       ApproxEqual<Precision>(scaledOrb.DistanceToOut(Vec_t(0.), direction, kInfLength, &flagOnly), expectedDistance));
   VECGEOM_ASSERT(flagOnly.fLeftBehind);
+  // The constituent's finite surface-miss exit and normal must survive nonuniform scaling.
+  const Vec_t missPoint(-.3541561555459895, 2.4698242045112364, 1.1310009494958257);
+  const Vec_t missDirection(8.9501422227912772e-11, .050815112874698622, -.9987080776200481);
+  const Vec_t missNormal = scale.InverseTransformNormal(scale.Transform(missPoint).Unit());
+  VECGEOM_ASSERT(scaledOrb.Inside(missPoint) == vecgeom::EnumInside::kSurface);
+  VECGEOM_ASSERT(scaledOrb.DistanceToIn(missPoint, missDirection) == kInfLength);
+  VECGEOM_ASSERT(scaledOrb.DistanceToOut(missPoint, missDirection) == 0.);
+  VECGEOM_ASSERT(scaledOrb.DistanceToOut(missPoint, missDirection, kInfLength, &hit) == 0.);
+  VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(hitNormal, missNormal));
+  VECGEOM_ASSERT(scaledOrb.DistanceToOut(missPoint, missDirection, kInfLength, &flagOnly) == 0.);
+  VECGEOM_ASSERT(flagOnly.fLeftBehind);
   // Surface starts use the constituent's accepted-exit convention.
   for (Precision offset : {-0.1 * vecgeom::kTolerance, 0., 0.1 * vecgeom::kTolerance}) {
     hitNormal                = Vec_t(7., 8., 9.);
