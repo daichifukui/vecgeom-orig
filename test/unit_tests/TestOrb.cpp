@@ -148,22 +148,40 @@ bool TestOrb()
   VECGEOM_ASSERT(hitInfo.fLeftBehind);
   VECGEOM_ASSERT(ApproxEqual(normal, vx));
 
-  // A tolerated start just outside the mathematical sphere can miss for a
-  // shallow inward direction: the quadratic has no real crossing to report.
+  // A tolerated start whose line misses the sphere must exit at zero, without accepting an entry.
   const Vec_t nearTangent = Vec_t(-1.e-8, 1., 0.).Unit();
   for (Precision offset : {Precision(0.2), Precision(0.5)}) {
     const Vec_t missPoint(fR + offset * vecgeom::kTolerance, 0., 0.);
     normal = Vec_t(2., 3., 4.);
     hitInfo.SetLeftBehind(true);
     VECGEOM_ASSERT(b1.Inside(missPoint) == vecgeom::EnumInside::kSurface);
-    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent) == kInfLength);
-    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent, kInfLength, &hitInfo) == kInfLength);
-    VECGEOM_ASSERT(!hitInfo.fLeftBehind && normal == Vec_t(2., 3., 4.));
+    VECGEOM_ASSERT(b1.DistanceToIn(missPoint, nearTangent) == kInfLength);
+    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent) == 0.);
+    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent, kInfLength, &hitInfo) == 0.);
+    VECGEOM_ASSERT(hitInfo.fLeftBehind && ApproxEqual(normal, vx));
     vecgeom::SurfaceHitView<Precision> flagOnly;
     flagOnly.SetLeftBehind(true);
-    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent, kInfLength, &flagOnly) == kInfLength);
-    VECGEOM_ASSERT(!flagOnly.fLeftBehind);
+    VECGEOM_ASSERT(b1.DistanceToOut(missPoint, nearTangent, kInfLength, &flagOnly) == 0.);
+    VECGEOM_ASSERT(flagOnly.fLeftBehind);
   }
+
+  // A real shallow chord still advances, including from the tolerated exterior band.
+  const Vec_t chordPoint(fR + .25 * vecgeom::kTolerance, 0., 0.);
+  const Vec_t chordDirection   = Vec_t(-1.e-4, std::sqrt(1. - 1.e-8), 0.).Unit();
+  const long double projection = (long double)chordPoint.x() * chordDirection.x();
+  const long double radialTerm = (long double)chordPoint.x() * chordPoint.x() - (long double)fR * fR;
+  const Precision chordExit    = Precision(-projection + std::sqrt(projection * projection - radialTerm));
+  VECGEOM_ASSERT(b1.DistanceToIn(chordPoint, chordDirection) == 0.);
+  VECGEOM_ASSERT(std::abs(b1.DistanceToOut(chordPoint, chordDirection) - chordExit) < 1.e-10);
+  VECGEOM_ASSERT(std::abs(b1.DistanceToOut(ponx, nearTangent) - 2.e-8 * fR) < 1.e-13);
+
+  Orb_t replayOrb("offband-orb-replay", 8.);
+  const Vec_t replayPoint(6.7283957920362605, .55351065367152008, 4.292122554865001);
+  const Vec_t replayDirection(-8.4104947397824982e-9, .99178700216452453, -.12790051734651187);
+  VECGEOM_ASSERT(replayOrb.Inside(replayPoint) == vecgeom::EnumInside::kSurface);
+  VECGEOM_ASSERT(replayOrb.DistanceToIn(replayPoint, replayDirection) == kInfLength);
+  VECGEOM_ASSERT(replayOrb.DistanceToOut(replayPoint, replayDirection, kInfLength, &hitInfo) == 0.);
+  VECGEOM_ASSERT(hitInfo.fLeftBehind && ApproxEqual(normal, replayPoint.Unit()));
 
   Vec_t outsideBandPoint(fR + vecgeom::kTolerance, 0., 0.);
   VECGEOM_ASSERT(b1.Inside(outsideBandPoint) == vecgeom::EnumInside::kOutside);

@@ -126,6 +126,10 @@ struct OrbImplementation {
     tolRadius2            = tolRadius * tolRadius;
     bool isPointOnSurface = (rad2 <= tolRadius2);
     if (isPointOnSurface) {
+      // Reject the rare resolved radial miss before testing the entry sign.
+      // The 8-epsilon radius margin is empirical; it is not a discriminant error bound.
+      const Real_v c = rad2 - Real_v(orb.fR) * Real_v(orb.fR);
+      if (c > Real_v(8. * kEpsilon) * rad2 && pDotV3D * pDotV3D < c) return;
       if (pDotV3D < Real_v(-kTolerance)) distance = Real_v(0.);
       return;
     }
@@ -185,10 +189,10 @@ struct OrbImplementation {
       }
     }
 
-    const bool crossed = DetectIntersectionAndCalculateDistance<Real_v, false>(orb, rad2, pDotV3D, distance);
+    const bool acceptedExit = DetectIntersectionAndCalculateDistance<Real_v, false>(orb, rad2, pDotV3D, distance);
     if constexpr (RecordHitInfo) {
-      // A tolerated exterior start can still miss the mathematical sphere.
-      if (validStart && crossed) SetExitHit(orb, point, direction, distance, hit_info);
+      // Only accepted starts may supply exit metadata, including a tolerated zero exit.
+      if (validStart && acceptedExit) SetExitHit(orb, point, direction, distance, hit_info);
     }
   }
 
@@ -267,7 +271,7 @@ struct OrbImplementation {
   /// @param rad2 Squared radius of the start point.
   /// @param pDotV3D Radial projection of the direction.
   /// @param distance Set to the selected intersection distance when a valid root exists.
-  /// @return True when a valid root was selected.
+  /// @return True when a root or a tolerated zero exit was selected.
   ///
   /// @details
   /// The quadratic is `t^2 + 2 pDotV3D t + (rad2 - r^2) = 0`. Entry uses the
@@ -286,7 +290,13 @@ struct OrbImplementation {
       distance = -pDotV3D - Sqrt(d2);
       return true;
     } else {
-      if (d2 < Real_v(0.)) return false;
+      if (d2 < Real_v(0.)) {
+        // The caller accepted this surface-band start. A resolved miss exits at zero;
+        // an unresolved squared-radius error retains the advancing double root.
+        // Use the same empirical 8-epsilon radius margin as entry.
+        distance = c > Real_v(8. * kEpsilon) * rad2 ? Real_v(0.) : -pDotV3D;
+        return true;
+      }
       distance = -pDotV3D + Sqrt(d2);
       return true;
     }
