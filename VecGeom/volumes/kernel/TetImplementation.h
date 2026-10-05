@@ -194,7 +194,8 @@ struct TetImplementation {
 
     if (safety > distanceTolerance) {
       distance = Real_v(-1.);
-    } else if (Abs(distance) <= distanceTolerance) {
+    } else if (distance < distanceTolerance) {
+      // Accepted surface-band starts may have a negative crossing amplified by a shallow tilt.
       distance = Real_v(0.);
     }
     if (hitInfo && exitFace >= 0 && safety <= Real_v(kHalfTolerance)) {
