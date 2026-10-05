@@ -390,6 +390,9 @@ struct SphereImplementation {
       }
 
       if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, false>(sphere, point, direction)) {
+        // Reject a radial miss while preserving the existing squared-radius roundoff policy.
+        // The empirical 8-epsilon margin passed miss/mirror regressions; it is not a discriminant error bound.
+        if (c > Real_v(8. * kEpsilon) * rad2 && pDotV3d * pDotV3d < c) return;
         distance = Real_v(0.0);
         return;
       }
@@ -397,7 +400,7 @@ struct SphereImplementation {
 
     Real_v sd1(kInfLength);
     Real_v sd2(kInfLength);
-    Real_v d2 = (pDotV3d * pDotV3d - c);
+    Real_v d2 = pDotV3d * pDotV3d - c;
     if (d2 < Real_v(0.) || ((c > Real_v(0.)) && (pDotV3d > Real_v(0.)))) return;
 
     sd1 = -pDotV3d - Sqrt(d2);
@@ -607,9 +610,12 @@ struct SphereImplementation {
       return;
     }
 
-    // Preserve zero exits throughout the radial surface band; angular containment is needed only there.
+    // A surface-band line with a resolved radial miss has no material continuation.
+    // Angular containment is needed only in the radial surface band.
+    // Use the same empirical 8-epsilon radius margin as entry, not a discriminant error bound.
     const bool outerSurfaceExit =
-        rad2 >= MakeMinusTolerantSquare<true>(sphere.fRmax) && pDotV3d > Real_v(-kToleranceDist<Real_v>);
+        rad2 >= MakeMinusTolerantSquare<true>(sphere.fRmax) &&
+        (pDotV3d > Real_v(-kToleranceDist<Real_v>) || (c > Real_v(8. * kEpsilon) * rad2 && pDotV3d * pDotV3d < c));
     const bool innerSurfaceExit =
         sphere.fRmin && rad2 <= MakePlusTolerantSquare<true>(sphere.fRmin) && pDotV3d < Real_v(-kToleranceDist<Real_v>);
     if ((outerSurfaceExit || innerSurfaceExit) && (sphere.fFullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(point)) &&
@@ -621,7 +627,7 @@ struct SphereImplementation {
       return;
     }
 
-    d2 = (pDotV3d * pDotV3d - c);
+    d2 = pDotV3d * pDotV3d - c;
     if (d2 >= Real_v(0.)) sd1 = -pDotV3d + Sqrt(d2);
 
     if (sphere.fRmin) {
@@ -668,7 +674,17 @@ struct SphereImplementation {
       bool intsect2 = false;
       Real_v distTheta1(kInfLength);
       Real_v distTheta2(kInfLength);
-      ThetaDistancesToOut(sphere, point, direction, distTheta1, distTheta2, intsect1, intsect2);
+      // Resolve a common-apex crossing once; coefficient cancellation can invent separate earlier cone roots.
+      const bool towardApex = Abs(rad2 - pDotV3d * pDotV3d) < Real_v(16. * kEpsilon) * rad2 && pDotV3d < Real_v(0.);
+      if (towardApex && point.Cross(direction).Mag2() < Real_v(64. * kEpsilon * kEpsilon) * rad2) {
+        const Real_v apexDistance = -pDotV3d / direction.Mag2();
+        intsect1                  = sphere.fSTheta > 0. && direction.z() > Real_v(sphere.cosSTheta);
+        intsect2                  = sphere.eTheta < kPi && direction.z() < Real_v(sphere.cosETheta);
+        distTheta1                = intsect1 ? apexDistance : Real_v(kInfLength);
+        distTheta2                = intsect2 ? apexDistance : Real_v(kInfLength);
+      } else {
+        ThetaDistancesToOut(sphere, point, direction, distTheta1, distTheta2, intsect1, intsect2);
+      }
       if (thetaNeedsSurfaceCheck) {
         if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction)) {
           distTheta1 = Real_v(0.);
