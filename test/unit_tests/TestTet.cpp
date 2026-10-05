@@ -288,6 +288,46 @@ bool TestTet()
   VECGEOM_ASSERT(tet.DistanceToOut(pnt, dir) == -1);
   VECGEOM_ASSERT(tet.DistanceToOut(pnt, -dir) == -1);
 
+  Tet_t sliver("TestTetSliver", Vec_t(0., 0., .05), Vec_t(0., 0., 0.), Vec_t(100., 0., 0.), Vec_t(.1, 100., 0.));
+  for (Tet_t *solid : {&tet, &sliver}) {
+    const auto &data = solid->GetUnplacedVolume()->GetStruct();
+    for (int face = 0; face < 4; ++face) {
+      const Vec_t faceNormal = data.fPlane[face].n;
+      const Vec_t center     = (data.fVertex[face] + data.fVertex[(face + 1) % 4] + data.fVertex[(face + 2) % 4]) / 3.;
+      const Vec_t tangent    = (data.fVertex[(face + 1) % 4] - data.fVertex[face]).Unit();
+      const Vec_t outward    = (tangent + 1.e-8 * faceNormal).Unit();
+      const Vec_t point      = center + .25 * vecgeom::kTolerance * faceNormal;
+      Vec_t exitNormal(2., 3., 4.);
+      vecgeom::SurfaceHitView<Precision> hit{&exitNormal}, flag;
+      VECGEOM_ASSERT(solid->Inside(point) == vecgeom::kSurface);
+      VECGEOM_ASSERT(solid->DistanceToIn(point, outward) == vecgeom::kInfLength);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, outward) == 0.);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, outward, vecgeom::kInfLength, &hit) == 0.);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, outward, vecgeom::kInfLength, &flag) == 0.);
+      VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind && ApproxEqual(exitNormal, faceNormal));
+      const Vec_t inside       = center - 2. * vecgeom::kTolerance * faceNormal;
+      const Precision realExit = solid->DistanceToOut(inside, outward);
+      VECGEOM_ASSERT(realExit > vecgeom::kTolerance);
+      VECGEOM_ASSERT(solid->Inside(inside + realExit * outward) == vecgeom::kSurface);
+      const Vec_t inward       = (tangent - 1.e-8 * faceNormal).Unit();
+      const Precision nextExit = solid->DistanceToOut(point, inward);
+      VECGEOM_ASSERT(nextExit > vecgeom::kTolerance);
+      VECGEOM_ASSERT(solid->Inside(point + nextExit * inward) == vecgeom::kSurface);
+      exitNormal = Vec_t(2., 3., 4.);
+      hit.SetLeftBehind(true);
+      VECGEOM_ASSERT(solid->DistanceToOut(center + 32. * vecgeom::kTolerance * faceNormal, outward, vecgeom::kInfLength,
+                                          &hit) == -1.);
+      VECGEOM_ASSERT(!hit.fLeftBehind && exitNormal == Vec_t(2., 3., 4.));
+    }
+  }
+  const Vec_t replayPoint(-2.5e-10, .4301648928475017, .62248137301306006);
+  VECGEOM_ASSERT(tet.DistanceToOut(replayPoint, Vec_t(-1.e-8, 0., -1.)) == 0.);
+  VECGEOM_ASSERT(std::abs(tet.DistanceToOut(Vec_t(2. * vecgeom::kTolerance, replayPoint.y(), replayPoint.z()),
+                                            Vec_t(-1.e-8, 0., -1.)) -
+                          .2) < 1.e-12);
+  VECGEOM_ASSERT(
+      sliver.DistanceToOut(Vec_t(37.518782335502827, 55.321346210218536, -2.5e-10), Vec_t(0., -1., -1.e-8)) == 0.);
+
   Precision eps = 0.5 * vecgeom::kHalfTolerance;
   pnt           = Vec_t(0.5, 0.5, -eps);
   VECGEOM_ASSERT(ApproxEqual<Precision>(tet.DistanceToOut(pnt, dir), 1. + eps));
