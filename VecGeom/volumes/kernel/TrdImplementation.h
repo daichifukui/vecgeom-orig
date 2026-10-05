@@ -516,7 +516,8 @@ struct TrdImplementation {
     auto maxXY = Max(trd.fHalfX1plusX2, trd.fHalfY1plusY2);
     bool okzt  = dir.z() * maxXY > kTolerance;
     if (okzt) {
-      Real_v distz = (trd.fDZ - point.z()) * invdir;
+      // An accepted exterior cap start exits now; do not project its footprint backwards.
+      Real_v distz = Max(trd.fDZ - point.z(), Real_v(0.)) * invdir;
       hitx         = Abs(point.x() + distz * dir.x());
       hity         = Abs(point.y() + distz * dir.y());
       okzt &= hitx < MakePlusTolerant<true>(trd.fDX2) && hity < MakePlusTolerant<true>(trd.fDY2);
@@ -531,7 +532,7 @@ struct TrdImplementation {
     // hit bottom Z face?
     bool okzb = dir.z() * maxXY < -kTolerance;
     if (okzb) {
-      Real_v distz = (point.z() + trd.fDZ) * invdir;
+      Real_v distz = Max(point.z() + trd.fDZ, Real_v(0.)) * invdir;
       hitx         = Abs(point.x() + distz * dir.x());
       hity         = Abs(point.y() + distz * dir.y());
       okzb &= hitx < MakePlusTolerant<true>(trd.fDX1) && hity < MakePlusTolerant<true>(trd.fDY1);

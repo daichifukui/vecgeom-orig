@@ -57,6 +57,46 @@ bool TestTrd()
   VECGEOM_ASSERT(ApproxEqual<Precision>(yDominantToleranceTrd.fToleranceY, expectedYTolerance));
   VECGEOM_ASSERT(yDominantToleranceTrd.fToleranceY > 100. * yDominantToleranceTrd.fToleranceX);
 
+  // Tolerated exterior cap starts must not project a shallow outward exit backwards.
+  for (Trd_t *solid : {&trd1, &trd2}) {
+    for (Precision sign : {Precision(-1.), Precision(1.)}) {
+      const Vec_t point(0., 0., sign * (40. + .25 * kTolerance));
+      const Vec_t direction = Vec_t(.6, .8, sign * 1.e-8).Unit();
+      Vec_t capNormal(2., 3., 4.);
+      SurfaceHitView<Precision> hit{&capNormal}, flag;
+      VECGEOM_ASSERT(solid->Inside(point) == EInside::kSurface);
+      VECGEOM_ASSERT(solid->DistanceToIn(point, direction) == kInfLength);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, direction) == 0.);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, direction, kInfLength, &hit) == 0.);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, direction, kInfLength, &flag) == 0.);
+      VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+      VECGEOM_ASSERT(ApproxEqual(capNormal, Vec_t(0., 0., sign)));
+      const Vec_t inside(0., 0., sign * (40. - 2. * kTolerance));
+      const Precision expected = (40. - std::abs(inside.z())) / std::abs(direction.z());
+      VECGEOM_ASSERT(std::abs(solid->DistanceToOut(inside, direction) - expected) < 1.e-12);
+      const Vec_t inwardDirection = Vec_t(.6, .8, -sign * 1.e-8).Unit();
+      const Precision inwardExit  = solid->DistanceToOut(point, inwardDirection);
+      VECGEOM_ASSERT(inwardExit > 1. && inwardExit < 100.);
+      VECGEOM_ASSERT(solid->Inside(point + inwardExit * inwardDirection) == EInside::kSurface);
+      capNormal = Vec_t(2., 3., 4.);
+      hit.SetLeftBehind(true);
+      VECGEOM_ASSERT(
+          solid->DistanceToOut(Vec_t(0., 0., sign * (40. + 32. * kTolerance)), direction, kInfLength, &hit) == -1.);
+      VECGEOM_ASSERT(!hit.fLeftBehind && capNormal == Vec_t(2., 3., 4.));
+    }
+  }
+  const Vec_t replayPoint(-19.751724316603088, 8.619897333858404, 40.000000000249997);
+  VECGEOM_ASSERT(trd1.DistanceToOut(replayPoint, Vec_t(0., 1., 1.e-8)) == 0.);
+  for (Precision sign : {Precision(-1.), Precision(1.)}) {
+    // Backwards projection would put this cap footprint beyond the lateral face.
+    const Vec_t point(-20. + .001, 0., sign * (40. + .25 * kTolerance));
+    const Vec_t direction = Vec_t(1., 0., sign * 1.e-8).Unit();
+    Vec_t capNormal;
+    SurfaceHitView<Precision> hit{&capNormal};
+    VECGEOM_ASSERT(trd1.DistanceToOut(point, direction, kInfLength, &hit) == 0.);
+    VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(capNormal, Vec_t(0., 0., sign)));
+  }
+
   // check Cubic volume
 
   vol      = trd1.Capacity();
