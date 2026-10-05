@@ -962,10 +962,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
 #endif
 
   // Candidate intersection with the Z planes (skip if nearly parallel)
-  Real_v sign         = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
-  Real_v limit        = Real_v(1.); // <- This is a first implementation, we should use the real limit
-  bool skipZ          = Abs(direction.z()) * limit < kToleranceDist<Real_v>;
-  distance            = skipZ ? InfinityLength<Real_v>() : (sign * unplaced.fDz - point.z()) / NonZero(direction.z());
+  Real_v sign  = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
+  Real_v limit = Real_v(1.); // <- This is a first implementation, we should use the real limit
+  bool skipZ   = Abs(direction.z()) * limit < kToleranceDist<Real_v>;
+  // An accepted start just beyond the outgoing cap has already exited.
+  // Clamp its backward cap root before using it as the lateral search limit.
+  distance =
+      skipZ ? InfinityLength<Real_v>() : Max((sign * unplaced.fDz - point.z()) / NonZero(direction.z()), Real_v(0.));
   ExitSurface surface = skipZ ? ExitSurface::kNone : (sign < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax);
 
   // Fall back to lateral surfaces and keep the minimum positive distance

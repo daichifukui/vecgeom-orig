@@ -59,6 +59,46 @@ bool TestGenTrap()
   VECGEOM_ASSERT(contractTwisted->Inside(shallowPoint) == EInside::kSurface);
   VECGEOM_ASSERT(contractTwisted->DistanceToOut(shallowPoint, shallowInward) > kTolerance);
 
+  std::unique_ptr<VPlacedVolume> capSolids[] = {vecgeom::test::MakeGenTrapPlanarTestSolid(),
+                                                vecgeom::test::MakeGenTrapTwistedTestSolid(),
+                                                vecgeom::test::MakeGenTrapRotatedTopTestSolid(),
+                                                vecgeom::test::MakeGenTrapEMECTestSolid(),
+                                                vecgeom::test::MakeGenTrapPartialHeavyTwistTestSolid(),
+                                                vecgeom::test::MakeGenTrapMixedPlanarTwistedTestSolid()};
+  for (auto const &solid : capSolids) {
+    auto const &data = static_cast<UnplacedGenTrap const *>(solid->GetUnplacedVolume())->GetStruct();
+    for (Precision sign : {Precision(-1.), Precision(1.)}) {
+      const int offset   = sign < 0. ? 0 : 4;
+      const Vec_t center = (data.fVertices[offset] + data.fVertices[offset + 1] + data.fVertices[offset + 2] +
+                            data.fVertices[offset + 3]) /
+                           4.;
+      const Vec_t capNormal(0., 0., sign);
+      const Vec_t point   = center + .25 * kTolerance * capNormal;
+      const Vec_t outward = Vec_t(.6, .8, sign * 1.e-8).Unit();
+      Vec_t exitNormal(2., 3., 4.);
+      SurfaceHitView<Precision> hit{&exitNormal}, flag;
+      VECGEOM_ASSERT(solid->Inside(point) == EInside::kSurface);
+      VECGEOM_ASSERT(solid->DistanceToIn(point, outward) == kInfLength);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, outward) == 0.);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, outward, kInfLength, &hit) == 0.);
+      VECGEOM_ASSERT(solid->DistanceToOut(point, outward, kInfLength, &flag) == 0.);
+      VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind && ApproxEqual(exitNormal, capNormal));
+      const Vec_t inside       = center - 2. * kTolerance * capNormal;
+      const Precision expected = (sign * data.fDz - inside.z()) / outward.z();
+      VECGEOM_ASSERT(std::abs(solid->DistanceToOut(inside, outward) - expected) < 1.e-12);
+      const Vec_t inward       = Vec_t(.6, .8, -sign * 1.e-8).Unit();
+      const Precision nextExit = solid->DistanceToOut(point, inward);
+      VECGEOM_ASSERT(nextExit > kTolerance);
+      VECGEOM_ASSERT(solid->Inside(point + nextExit * inward) == EInside::kSurface);
+      exitNormal = Vec_t(2., 3., 4.);
+      hit.SetLeftBehind(true);
+      VECGEOM_ASSERT(solid->DistanceToOut(center + 32. * kTolerance * capNormal, outward, kInfLength, &hit) < 0.);
+      VECGEOM_ASSERT(!hit.fLeftBehind && exitNormal == Vec_t(2., 3., 4.));
+    }
+  }
+  VECGEOM_ASSERT(contractTwisted->DistanceToOut(Vec_t(-1.18791132506324, -2.0788145383257048, -5.00000000025),
+                                                Vec_t(0., -1., -1.e-8)) == 0.);
+
   // Check every twisted patch's edges/corners, together with roots clearly
   // outside its finite bounds. Tolerant edge acceptance must not admit an
   // intersection with an extended face. Entry exercises the full root filter.
