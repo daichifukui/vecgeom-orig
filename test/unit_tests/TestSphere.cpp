@@ -89,6 +89,91 @@ void TestWidePhiAxisExit()
   }
 }
 
+void TestSphereRadialOffBandExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  SimpleSphere shell("offband-shell", 99.9, 100., 0., kTwoPi, 0., kPi);
+  const Vec sampledPoint(42.851175203650328, 36.569021872248939, 82.62253580605622);
+  const Vec sampledDirection(-4.2851175203543211e-9, .91443524658274966, -.40473223223156579);
+  assert(shell.Inside(sampledPoint) == EInside::kSurface);
+  assert(shell.DistanceToOut(sampledPoint, sampledDirection) == 0.);
+
+  // An accepted outer-band start whose line misses the sphere has no material continuation.
+  for (Precision width : {Precision(1.2), kTwoPi - Precision(1.e-4), kTwoPi}) {
+    SimpleSphere sphere("offband-radial", 5., 20., .2, width, 0., kPi);
+    const Precision phi = .2 + .5 * width;
+    const Vec radial(std::cos(phi), std::sin(phi), 0.);
+    const Vec direction = (Vec(-std::sin(phi), std::cos(phi), 0.) - 1.e-8 * radial).Unit();
+    const Vec point     = (20. + .25 * kTolerance) * radial;
+    Vec normal;
+    SurfaceHitView<Precision> hit{&normal}, flag;
+    assert(sphere.Inside(point) == EInside::kSurface);
+    assert(sphere.DistanceToIn(point, direction) == kInfLength);
+    assert(sphere.DistanceToOut(point, direction) == 0.);
+    assert(sphere.DistanceToOut(point, direction, kInfLength, &hit) == 0.);
+    assert(sphere.DistanceToOut(point, direction, kInfLength, &flag) == 0.);
+    assert(hit.fLeftBehind && flag.fLeftBehind);
+    assert((normal - radial).Mag() < 1.e-12);
+    assert(sphere.DistanceToOut((20. - 2. * kTolerance) * radial, direction) > 1.e-5);
+    assert(sphere.DistanceToOut(point, -radial) > 14.9);
+    assert(sphere.DistanceToOut((20. + 32. * kTolerance) * radial, direction) < 0.);
+  }
+  SimpleSphere exact("exact-radial-chord", 5., 20., 0., kTwoPi, 0., kPi);
+  const Vec direction(-1.e-8, std::sqrt(1. - 1.e-16), 0.);
+  assert(exact.DistanceToIn(Vec(20., 0., 0.), direction) == 0.);
+  assert(std::abs(exact.DistanceToOut(Vec(20., 0., 0.), direction) - 4.e-7) < 1.e-13);
+
+  // A large mirror's unresolved radius error must not create simultaneous zero grazing entry and exit.
+  SimpleSphere mirror("large-mirror", 1433800., 1433806., -0.00879137375555794 * kDegToRad,
+                      0.0175827475111419 * kDegToRad, 89.9926072539213 * kDegToRad, 0.0147854921572872 * kDegToRad);
+  const Vec mirrorPoint(1433805.9895394198, 109.14380044775483, 134.47868343097323);
+  const Vec grazing(9.1512923173036714e-6, -.82196339995541223, .56954031380578574);
+  assert(mirror.Inside(mirrorPoint) == EInside::kSurface);
+  assert(mirror.DistanceToIn(mirrorPoint, grazing) == 0.);
+  const Precision mirrorExit = mirror.DistanceToOut(mirrorPoint, grazing);
+  assert(mirrorExit > kTolerance && mirrorExit < kInfLength);
+}
+
+void TestSphereApexExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  SimpleSphere patch("offband-apex", 0., 20., .2, 1.2, 0., .6);
+  const Vec points[]     = {{4.1063431749889263, 7.0962240104854946, 18.242301127934248},
+                            {10.020185572840493, 4.9864841603954133, 16.575005756981383},
+                            {10.274824006501534, 3.4663115373978686, 16.805137161032729}};
+  const Vec directions[] = {{-.20531715876997803, -.3548112005597559, -.9121150564879239},
+                            {-.50100930429370105, -.2493242207851708, -.82875033028108602},
+                            {-.51374122662862753, -.17331558574365144, -.84025690107278983}};
+  // This ray crosses the common angular apex; coefficient cancellation must not invent an earlier cone root.
+  for (int ray = 0; ray < 3; ++ray) {
+    const Vec &point = points[ray], &direction = directions[ray];
+    for (Precision advance : {Precision(0.), Precision(2.e-9), Precision(32.e-9)}) {
+      const Vec start          = point + advance * direction;
+      const Precision expected = -start.Dot(direction) / direction.Mag2();
+      Vec normal;
+      SurfaceHitView<Precision> hit{&normal}, flag;
+      const Precision distance = patch.DistanceToOut(start, direction);
+      assert(std::abs(distance - expected) < 1.e-11);
+      assert(patch.DistanceToOut(start, direction, kInfLength, &hit) == distance);
+      assert(patch.DistanceToOut(start, direction, kInfLength, &flag) == distance);
+      assert(hit.fLeftBehind && flag.fLeftBehind);
+      assert(std::abs(normal.Mag2() - 1.) < 1.e-12 && normal.Dot(direction) > 0.);
+      const Vec thetaNormal(std::cos(.6) * point.x() / point.Perp(), std::cos(.6) * point.y() / point.Perp(),
+                            -std::sin(.6));
+      const Vec phiStartNormal(std::sin(.2), -std::cos(.2), 0.), phiEndNormal(-std::sin(1.4), std::cos(1.4), 0.);
+      assert((normal - thetaNormal).Mag() < 1.e-12 || (normal - phiStartNormal).Mag() < 1.e-12 ||
+             (normal - phiEndNormal).Mag() < 1.e-12);
+      assert(patch.Inside(start + (distance + 1.e-7) * direction) == EInside::kOutside);
+    }
+  }
+  SimpleSphere shell("apex-with-inner-exit", 5., 20., .2, 1.2, 0., .6);
+  assert(std::abs(shell.DistanceToOut(points[0], directions[0]) - 14.999999998) < 1.e-10);
+  SimpleSphere continuation("theta-continuation", 0., 20., 0., kTwoPi, .2, kPi - .4);
+  assert(std::abs(continuation.DistanceToOut(Vec(10., 0., 0.), Vec(-1., 0., 0.)) - 30.) < 1.e-12);
+}
+
 bool TestWrongSidePoint(double Dist, std::string msg)
 {
   bool verbose = false;
@@ -1253,6 +1338,8 @@ int main(int argc, char *argv[])
 {
   TestLargeRadiusThetaBoundary();
   TestWidePhiAxisExit();
+  TestSphereRadialOffBandExit();
+  TestSphereApexExit();
   VECGEOM_ASSERT(TestSphere<vecgeom::SimpleSphere>());
   std::cout << "VecGeomSphere passed\n";
 
