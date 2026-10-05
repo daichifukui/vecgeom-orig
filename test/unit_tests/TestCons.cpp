@@ -1254,6 +1254,49 @@ bool TestCons()
   VECGEOM_ASSERT(Dist <= VECGEOM_NAMESPACE::kConeTolerance);
 
   // CalculateExtent
+  // A tolerated outer-wall start with no quadratic chord leaves at zero;
+  // a genuine inward chord and concave inner-wall continuation must remain positive.
+  Cone_t shallowCylinder("shallow cylinder", 1., 3., 1., 3., 10., 0., kTwoPi);
+  Vec_t bandPoint(3. + .25 * kTolerance, 0., 0.);
+  Vec_t shallowDirection(-1.e-5, std::sqrt(1. - 1.e-10), 0.);
+  Vec_t bandNormal(2., 3., 4.);
+  SurfaceHitView<Precision> bandHit;
+  bandHit.fNormal = &bandNormal;
+  VECGEOM_ASSERT(shallowCylinder.Inside(bandPoint) == EInside::kSurface);
+  Dist = shallowCylinder.DistanceToOut(bandPoint, shallowDirection, kInfLength, &bandHit);
+  VECGEOM_ASSERT(Dist == 0.);
+  VECGEOM_ASSERT(bandHit.fLeftBehind && ApproxEqual(bandNormal, Vec_t(1., 0., 0.)));
+  VECGEOM_ASSERT(shallowCylinder.DistanceToIn(bandPoint, shallowDirection) == kInfLength);
+  VECGEOM_ASSERT(shallowCylinder.DistanceToOut(bandPoint, Vec_t(-1.e-4, std::sqrt(1. - 1.e-8), 0.)) > 1.e-4);
+  VECGEOM_ASSERT(ApproxEqual<Precision>(shallowCylinder.DistanceToOut(Vec_t(1., 0., 0.), vy), std::sqrt(8.)));
+  VECGEOM_ASSERT(shallowCylinder.DistanceToOut(Vec_t(3. + 32. * kConeTolerance, 0., 0.), shallowDirection) == -1.);
+
+  Cone_t largeClosingRing("large closing ring", 1238., 1455.22, 1455.22, 1455.22, 178.65, 0., kTwoPi);
+  const Vec_t closingBandPoint(814.71418331248685, -1205.780265185243, -116.77035412570592);
+  Dist = largeClosingRing.DistanceToOut(closingBandPoint, Vec_t(-.82858967945202633, -.55985635935085021, 0.),
+                                        kInfLength, &bandHit);
+  VECGEOM_ASSERT(Dist == 0.);
+  VECGEOM_ASSERT(bandHit.fLeftBehind &&
+                 ApproxEqual(bandNormal, Vec_t(closingBandPoint.x(), closingBandPoint.y(), 0.).Unit()));
+
+  // At a large transformed wall, squared-radius roundoff must not make both grazing queries zero.
+  Cone_t largeTaper("large taper", 0., 145.632294429708, 0., 68565.2785145889, 2501256.4, 0., kTwoPi);
+  const Vec_t largeBandPoint(24130.454898400119, -22536.721032403253, -97794.538479498588);
+  const Vec_t largeGrazingDirection(-.66450435703808253, -.70662427897355229, -.24313800164209595);
+  VECGEOM_ASSERT(largeTaper.DistanceToIn(largeBandPoint, largeGrazingDirection) > kTolerance ||
+                 largeTaper.DistanceToOut(largeBandPoint, largeGrazingDirection) > kTolerance);
+
+  // A nearly horizontal wall must use the same radial equation for surface entry and exit.
+  Cone_t steepTaper("steep taper", 0., 30., 0., 50., .000500000000000167, 0., kTwoPi);
+  const Vec_t steepPoints[]     = {{-16.571796475710578, 28.426793814718877, -.00035477429738595134},
+                                   {-2.6823411947357716, -38.619206560811776, -.000064387648784247631}};
+  const Vec_t steepDirections[] = {{-.029521155067716621, -.99956415482091554, -.000042433669609619758},
+                                   {.74246816413907879, -.66988135090384404, .000030841316579828153}};
+  for (int i = 0; i < 2; ++i) {
+    VECGEOM_ASSERT(steepTaper.DistanceToIn(steepPoints[i], steepDirections[i]) > kTolerance ||
+                   steepTaper.DistanceToOut(steepPoints[i], steepDirections[i]) > kTolerance);
+  }
+
   Vec_t minExtent, maxExtent;
   t1.Extent(minExtent, maxExtent);
   VECGEOM_ASSERT(ApproxEqual(minExtent, Vec_t(-50, -50, -50)));
