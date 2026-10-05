@@ -198,7 +198,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
   }
 
   Real_v dplanes = Real_v(0.);
-  if (cutplane_state != EInside::kInside) {
+  // Outside the tube but behind both caps, a tolerated start needs only a forward tube entry.
+  if (cutplane_state != EInside::kInside &&
+      (tube_state != EInside::kOutside || pdist0 > Real_v(0.) || pdist1 > Real_v(0.))) {
     Real_v dplane0 = -InfinityLength<Real_v>();
     if (ndd0 < Real_v(0.) && pdist0 > Real_v(-kTolerance)) dplane0 = -pdist0 / NonZero(ndd0);
     Real_v dplane1 = -InfinityLength<Real_v>();
