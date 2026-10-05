@@ -22,6 +22,36 @@ template <class Polycone_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestPolycone()
 {
   {
+    // A distant axial start must enter the thin sloped section before the next cap.
+    const Precision z[]     = {-100., -5., -4.999, 40., 40.001, 100.};
+    const Precision inner[] = {0., 0., 0., 0., 0., 0.};
+    const Precision outer[] = {30., 30., 50., 50., 20., 20.};
+    GenericUnplacedPolycone thinSections(0., kTwoPi, 6, z, inner, outer);
+    const Vec_t point(-3.4545206363147112, -29.800443522583123, -94.143285842008922);
+    const Vec_t axial(0., 0., 1.);
+    const Precision expected = -5. - point.z() + (point.Perp() - 30.) * .001 / 20.;
+    VECGEOM_ASSERT(thinSections.Inside(point) == EInside::kOutside);
+    const Precision entry = thinSections.DistanceToIn(point, axial);
+    VECGEOM_ASSERT(std::abs(entry - expected) < kTolerance);
+    VECGEOM_ASSERT(thinSections.Inside(point + (entry - 1.e-5) * axial) == EInside::kOutside);
+    VECGEOM_ASSERT(thinSections.Inside(point + (entry + 1.e-5) * axial) == EInside::kInside);
+    // Retain a resolved crossing away from the radial tolerance band.
+    const Vec_t resolved(31., 0., point.z());
+    VECGEOM_ASSERT(std::abs(thinSections.DistanceToIn(resolved, axial) - (-5. - point.z() + .00005)) < kTolerance);
+    const Precision mirroredZ[]     = {-100., -40.001, -40., 4.999, 5., 100.};
+    const Precision mirroredOuter[] = {20., 20., 50., 50., 30., 30.};
+    GenericUnplacedPolycone mirrored(0., kTwoPi, 6, mirroredZ, inner, mirroredOuter);
+    VECGEOM_ASSERT(std::abs(mirrored.DistanceToIn(Vec_t(point.x(), point.y(), -point.z()), -axial) - expected) <
+                   kTolerance);
+    VECGEOM_ASSERT(thinSections.DistanceToIn(point, -axial) == kInfLength);
+    VECGEOM_ASSERT(thinSections.DistanceToIn(Vec_t(51., 0., point.z()), axial) == kInfLength);
+    // A tolerated section start beyond its real entry plane must still advance to that plane.
+    const Vec_t beforeCap(11.991535135636544, -27.499727937960131, -5.0000000053739271);
+    const Vec_t capDirection(-1.9985537110173506e-5, 4.5832066287366402e-5, .99999999875000012);
+    VECGEOM_ASSERT(thinSections.Inside(beforeCap) == EInside::kOutside);
+    VECGEOM_ASSERT(thinSections.DistanceToIn(beforeCap, capDirection) > kTolerance);
+  }
+  {
     const Precision z[] = {-10., 0., 10.}, inner[] = {0., 0., 0.}, outer[] = {10., 5., 0.};
     GenericUnplacedPolycone tip(0., kTwoPi, 3, z, inner, outer);
     const Vec_t point(0., 0., 10.), direction(1., 0., 0.), sentinel(17., 19., 23.);

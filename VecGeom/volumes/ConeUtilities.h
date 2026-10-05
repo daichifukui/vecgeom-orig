@@ -407,7 +407,8 @@ public:
 
     distance              = kInfLength;
     bool onConicalSurface = IsOnConicalSurface<Real_v, ForInnerSurface>(cone, point);
-    if (onConicalSurface) {
+    // Inside rejects starts beyond the z band; their entry is still ahead.
+    if (onConicalSurface && (!ForDistToIn || Abs(point.z()) < Real_v(cone.fDz + kTolerance))) {
       Vector3D<Real_v> normal = ConeUtilities::GetNormal<Real_v, ForInnerSurface>(cone, point);
       Real_v normalDot        = direction.Dot(normal);
       if (Abs(normalDot) == zero && !(ForDistToIn && ForInnerSurface)) return false;
@@ -459,6 +460,7 @@ public:
 
       Precision rmin1 = cone.fRmin1;
       Precision rmin2 = cone.fRmin2;
+      Real_v exactB2(0.), exactAC(0.);
       if (rmin1 == rmin2) {
         b = pDotV2D;
         a = direction.Perp2();
@@ -477,10 +479,24 @@ public:
 
         b = pDotV2D - (newPz * dirT);
         c = point.Perp2() - (newPz * newPz);
+        if constexpr (ForDistToIn) {
+          // b^2 - ac == |newPz*v - dirT*p|^2 - (p x v)^2 in xy, without cancellation for distant starts.
+          const Real_v ex = newPz * direction.x() - dirT * point.x();
+          const Real_v ey = newPz * direction.y() - dirT * point.y();
+          const Real_v cr = point.x() * direction.y() - point.y() * direction.x();
+          exactB2         = ex * ex + ey * ey;
+          exactAC         = cr * cr;
+        }
       }
 
       Real_v b2 = b * b;
       Real_v ac = a * c;
+      if constexpr (ForDistToIn) {
+        if (rmin1 != rmin2) {
+          b2 = exactB2;
+          ac = exactAC;
+        }
+      }
       if (b2 < ac) return false;
       Real_v d2 = b2 - ac;
 
@@ -506,6 +522,7 @@ public:
 
     } else {
 
+      Real_v exactB2(0.), exactAC(0.);
       if (cone.fRmax1 == cone.fRmax2) {
         b = pDotV2D;
         a = direction.Perp2();
@@ -518,6 +535,14 @@ public:
         a                  = direction.x() * direction.x() + direction.y() * direction.y() - dirT * dirT;
         b                  = pDotV2D - (newPz * dirT);
         c                  = point.Perp2() - (newPz * newPz);
+        if constexpr (ForDistToIn) {
+          // b^2 - ac == |newPz*v - dirT*p|^2 - (p x v)^2 in xy, without cancellation for distant starts.
+          const Real_v ex = newPz * direction.x() - dirT * point.x();
+          const Real_v ey = newPz * direction.y() - dirT * point.y();
+          const Real_v cr = point.x() * direction.y() - point.y() * direction.x();
+          exactB2         = ex * ex + ey * ey;
+          exactAC         = cr * cr;
+        }
       }
       if constexpr (!ForDistToIn) {
         // Both squared radii contribute roundoff; preserve the unresolved boundary chord.
@@ -525,6 +550,12 @@ public:
       }
       Real_v b2 = b * b;
       Real_v ac = a * c;
+      if constexpr (ForDistToIn) {
+        if (cone.fRmax1 != cone.fRmax2) {
+          b2 = exactB2;
+          ac = exactAC;
+        }
+      }
       if (b2 < ac) {
         if constexpr (ForDistToIn) return false;
         if (!onConicalSurface || a <= zero) return false;
@@ -684,7 +715,8 @@ public:
     distance              = kInfLength;
     bool onConicalSurface = IsOnConicalSurface<Precision, ForInnerSurface>(cone, point);
 
-    if (onConicalSurface) {
+    // Inside rejects starts beyond the z band; their entry is still ahead.
+    if (onConicalSurface && (!ForDistToIn || Abs(point.z()) < cone.fDz + kTolerance)) {
       // The normal calculation contains a sqrt, so pay it only for the rare
       // surface-start convention path and reuse it for the side test.
       Vector3D<Precision> normal = ConeUtilities::GetNormal<Precision, ForInnerSurface>(cone, point);
@@ -761,6 +793,7 @@ public:
     Precision a(kInfLength), b(kInfLength), c(kInfLength);
     if (ForInnerSurface) {
 
+      Precision exactB2(0.), exactAC(0.);
       if (cone.fRmin1 == cone.fRmin2) {
         b = pDotV2D;
         a = direction.Perp2();
@@ -778,10 +811,24 @@ public:
 
         b = pDotV2D - (newPz * dirT);
         c = point.Perp2() - (newPz * newPz);
+        if constexpr (ForDistToIn) {
+          // b^2 - ac == |newPz*v - dirT*p|^2 - (p x v)^2 in xy, without cancellation for distant starts.
+          const Precision ex = newPz * direction.x() - dirT * point.x();
+          const Precision ey = newPz * direction.y() - dirT * point.y();
+          const Precision cr = point.x() * direction.y() - point.y() * direction.x();
+          exactB2            = ex * ex + ey * ey;
+          exactAC            = cr * cr;
+        }
       }
 
       Precision b2 = b * b;
       Precision ac = a * c;
+      if constexpr (ForDistToIn) {
+        if (cone.fRmin1 != cone.fRmin2) {
+          b2 = exactB2;
+          ac = exactAC;
+        }
+      }
       if (b2 < ac) return false;
 
       Precision d2 = b2 - ac;
@@ -808,6 +855,7 @@ public:
 
     } else {
 
+      Precision exactB2(0.), exactAC(0.);
       if (cone.fRmax1 == cone.fRmax2) {
 
         a = direction.Perp2();
@@ -820,12 +868,26 @@ public:
         a                     = direction.x() * direction.x() + direction.y() * direction.y() - dirT * dirT;
         b                     = (pDotV2D - (newPz * dirT));
         c                     = (point.Perp2() - (newPz * newPz));
+        if constexpr (ForDistToIn) {
+          // b^2 - ac == |newPz*v - dirT*p|^2 - (p x v)^2 in xy, without cancellation for distant starts.
+          const Precision ex = newPz * direction.x() - dirT * point.x();
+          const Precision ey = newPz * direction.y() - dirT * point.y();
+          const Precision cr = point.x() * direction.y() - point.y() * direction.x();
+          exactB2            = ex * ex + ey * ey;
+          exactAC            = cr * cr;
+        }
       }
       if constexpr (!ForDistToIn) {
         if (VECGEOM_UNLIKELY(onConicalSurface && c < 8. * kEpsilon * point.Perp2())) c = Min(c, Precision(0.));
       }
       Precision b2 = b * b;
       Precision ac = a * c;
+      if constexpr (ForDistToIn) {
+        if (cone.fRmax1 != cone.fRmax2) {
+          b2 = exactB2;
+          ac = exactAC;
+        }
+      }
       Precision d2 = b2 - ac;
       if (d2 < 0.) {
         if constexpr (ForDistToIn) return false;
