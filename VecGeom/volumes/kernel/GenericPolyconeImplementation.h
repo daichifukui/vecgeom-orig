@@ -43,15 +43,17 @@ struct GenericPolyconeImplementation {
   /// @brief Run one coaxial section exit and optionally retain its winning cone.
   /// @details The ordinary instantiation forwards unchanged to the existing
   /// coaxial-cones kernel. Hit-aware queries use the same maximum-distance
-  /// reduction while retaining only the selected cone index.
-  template <typename Real_v, bool RecordHitInfo>
+  /// reduction while retaining only the selected cone index. A shared-cap
+  /// continuation can recover a radial exit inside the primitive's wider
+  /// surface band without treating that internal cap as a solid boundary.
+  template <typename Real_v, bool RecordHitInfo, bool ContinueThroughCap = false>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SectionDistanceToOut(GenericPolyconeSection const &section,
                                                                                 Vector3D<Real_v> const &point,
                                                                                 Vector3D<Real_v> const &direction,
                                                                                 Real_v const &stepMax, Real_v &distance,
                                                                                 unsigned int &selectedCone)
   {
-    if constexpr (!RecordHitInfo) {
+    if constexpr (!RecordHitInfo && !ContinueThroughCap) {
       CoaxialConesImplementation::template DistanceToOut<Real_v>(*section.fCoaxialCones, point, direction, stepMax,
                                                                  distance);
     } else {
@@ -59,8 +61,64 @@ struct GenericPolyconeImplementation {
       selectedCone = section.fCoaxialCones->fConeStructVector.size();
       for (unsigned int coneIndex = 0; coneIndex < section.fCoaxialCones->fConeStructVector.size(); ++coneIndex) {
         Real_v coneDistance(kInfLength);
-        SectionImpl_t::template DistanceToOut<Real_v>(*section.fCoaxialCones->fConeStructVector[coneIndex], point,
-                                                      direction, stepMax, coneDistance);
+        const auto &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
+        bool continued   = false;
+        if constexpr (ContinueThroughCap) {
+          const Real_v radius      = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
+          const Real_v rho2        = point.Perp2();
+          const Real_v innerRadius = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
+          if (rho2 < MakeMinusTolerantSquare<true>(radius, Real_v(kTolerance) * cone.fSecRMax) &&
+              ((cone.fRmin1 == 0. && cone.fRmin2 == 0.) ||
+               rho2 > MakePlusTolerantSquare<true>(innerRadius, Real_v(kTolerance) * cone.fSecRMin))) {
+            // Select the physical continuation before solving; an internal cap
+            // cannot invoke the primitive's wider radial surface convention.
+            continued      = true;
+            const Real_v a = direction.Perp2();
+            const Real_v b = point.x() * direction.x() + point.y() * direction.y();
+            coneDistance =
+                (direction.z() > Real_v(0.) ? cone.fDz - point.z() : -cone.fDz - point.z()) / NonZero(direction.z());
+            const Real_v outerDirT         = direction.z() * cone.fOuterSlope;
+            const Real_v outerA            = a - outerDirT * outerDirT;
+            const Real_v outerB            = b - radius * outerDirT;
+            const Real_v outerC            = rho2 - radius * radius;
+            const Real_v outerDiscriminant = outerB * outerB - outerA * outerC;
+            if (outerDiscriminant >= Real_v(0.)) {
+              const Real_v delta = Sqrt(outerDiscriminant);
+              const Real_v outerExit =
+                  outerB >= Real_v(0.) ? outerC / NonZero(-outerB - delta) : (-outerB + delta) / NonZero(outerA);
+              if (outerExit > Real_v(0.)) coneDistance = Min(coneDistance, outerExit);
+            }
+            if (cone.fRmin1 > 0. || cone.fRmin2 > 0.) {
+              // Solve the real inner side without the primitive's wider surface shortcut.
+              const Real_v dirT         = direction.z() * cone.fInnerSlope;
+              const Real_v innerA       = a - dirT * dirT;
+              const Real_v innerB       = b - innerRadius * dirT;
+              const Real_v innerC       = rho2 - innerRadius * innerRadius;
+              const Real_v discriminant = innerB * innerB - innerA * innerC;
+              if (discriminant >= Real_v(0.) && (innerB != Real_v(0.) || discriminant != Real_v(0.))) {
+                const Real_v delta = Sqrt(discriminant);
+                const Real_v innerExit =
+                    innerB >= Real_v(0.) ? (-innerB - delta) / NonZero(innerA) : innerC / NonZero(-innerB + delta);
+                if (innerExit >= Real_v(0.)) coneDistance = Min(coneDistance, innerExit);
+              }
+            }
+            if (!cone.IsFullPhi()) {
+              // Keep real phi exits, including an outward start on a phi face.
+              Real_v phiExit(kInfLength);
+              bool validPhi     = false;
+              const auto &wedge = cone.fPhiWedge;
+              ConeUtilities::PhiPlaneTrajectoryIntersection<Real_v, ConeTypes::UniversalCone, true, false>(
+                  cone.fAlongPhi1x, cone.fAlongPhi1y, wedge.GetNormal1().x(), wedge.GetNormal1().y(), cone, point,
+                  direction, phiExit, validPhi);
+              if (validPhi) coneDistance = Min(coneDistance, phiExit);
+              ConeUtilities::PhiPlaneTrajectoryIntersection<Real_v, ConeTypes::UniversalCone, true, false>(
+                  cone.fAlongPhi2x, cone.fAlongPhi2y, wedge.GetNormal2().x(), wedge.GetNormal2().y(), cone, point,
+                  direction, phiExit, validPhi);
+              if (validPhi) coneDistance = Min(coneDistance, phiExit);
+            }
+          }
+        }
+        if (!continued) SectionImpl_t::template DistanceToOut<Real_v>(cone, point, direction, stepMax, coneDistance);
         if (coneDistance > distance) {
           distance = coneDistance;
           // Keep the failed-solve sentinel, but do not record it as a boundary.
@@ -739,8 +797,25 @@ struct GenericPolyconeImplementation {
     int increment = (v.z() > 0) ? 1 : -1;
     if (Abs(v.z()) < kTolerance) increment = 0;
     int index = polycone.GetSectionIndex(p.z());
-    if (index == -1) index = 0;
-    if (index == -2) index = polycone.GetNSections() - 1;
+    if (index < 0) {
+      const bool lowerCap  = index == -1;
+      index                = lowerCap ? 0 : polycone.GetNSections() - 1;
+      const Precision capZ = polycone.GetZAtPlane(lowerCap ? 0 : polycone.GetNSections());
+      const bool outsideZ  = lowerCap ? p.z() < Real_v(capZ - kTolerance) : p.z() > Real_v(capZ + kTolerance);
+      if (outsideZ) {
+        if (lowerCap ? v.z() <= Real_v(0.) : v.z() >= Real_v(0.)) return;
+        const Real_v toCap = (Real_v(capZ) - p.z()) / v.z();
+        const auto &sec    = polycone.GetSection(index);
+        auto capPoint      = p + toCap * v;
+        capPoint.z()       = Real_v(capZ) - Real_v(sec.fShift);
+        bool onRing        = false;
+        // The full solid owns its terminal cap, including a collapsed annulus.
+        if (IsOnZPlaneBand(*sec.fCoaxialCones, Vector3D<Precision>(capPoint), lowerCap, capPoint.Perp2(), onRing)) {
+          distance = toCap;
+          return;
+        }
+      }
+    }
 
     if (index >= 0 && index < polycone.GetNSections()) {
       GenericPolyconeSection const &sec = polycone.GetSection(index);
@@ -778,20 +853,21 @@ struct GenericPolyconeImplementation {
         const Real_v localHitZ        = p.z() + distance * v.z() - Real_v(sec.fShift);
         const bool onSectionZBoundary = Abs(localHitZ - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
                                         Abs(localHitZ + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
-        if (onSectionZBoundary) {
+        if (onSectionZBoundary && localHitZ * v.z() < Real_v(0.)) {
           const Vector3D<Real_v> hit = p + distance * v;
           const Vector3D<Precision> localHitPrecision(hit.x(), hit.y(), localHitZ);
-          // Positive section hits can land on internal z hand-offs. Skip those;
-          // exposed z hits are snapped to the exact section plane so Normal()
-          // sees the same boundary the distance query selected.
-          if (IsNonExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(hit.x(), hit.y(), hit.z()),
-                                           localHitPrecision)) {
-            distance = kInfLength;
-          } else if (Abs(v.z()) > Real_v(0.)) {
-            const Real_v planeZ =
-                Real_v(sec.fShift) + (localHitPrecision.z() > Precision(0.) ? Real_v(sec.fCoaxialCones->fDz)
-                                                                            : -Real_v(sec.fCoaxialCones->fDz));
-            distance = (planeZ - p.z()) / v.z();
+          const Real_v planeZ =
+              Real_v(sec.fShift) + (localHitPrecision.z() > Precision(0.) ? Real_v(sec.fCoaxialCones->fDz)
+                                                                          : -Real_v(sec.fCoaxialCones->fDz));
+          const Real_v planeDistance = (planeZ - p.z()) / v.z();
+          // Only an incoming cap candidate may be snapped; a neighboring radial root keeps its travel.
+          if (distance <= planeDistance) {
+            if (IsNonExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(hit.x(), hit.y(), hit.z()),
+                                             localHitPrecision)) {
+              distance = kInfLength;
+            } else {
+              distance = planeDistance;
+            }
           }
         }
       }
@@ -997,7 +1073,12 @@ struct GenericPolyconeImplementation {
           }
         } else {
           unsigned int selectedCone = 0;
-          SectionDistanceToOut<Real_v, RecordHitInfo>(section, pn, dir, stepMax, dist, selectedCone);
+          if (VECGEOM_UNLIKELY(count > 1 &&
+                               Abs(Abs(pn.z()) - Real_v(section.fCoaxialCones->fDz)) < Real_v(kTolerance) &&
+                               pn.z() * dir.z() < Real_v(0.)))
+            SectionDistanceToOut<Real_v, RecordHitInfo, true>(section, pn, dir, stepMax, dist, selectedCone);
+          else
+            SectionDistanceToOut<Real_v, RecordHitInfo>(section, pn, dir, stepMax, dist, selectedCone);
           if constexpr (RecordHitInfo) {
             finalSectionIndex = index;
             finalConeIndex    = selectedCone;

@@ -47,6 +47,19 @@ bool OutRange(Vector3D<Precision> actual, Vector3D<Precision> wanted)
 template <class Cone_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestCons()
 {
+  {
+    // The outer surface band overlaps the inner hole near this closing cap.
+    // A real inner-wall entry must survive the early outer-wall rejection.
+    Cone_t thinCap("thin closing cap", 1., 1., 1., 5., .5, 0., kTwoPi);
+    const Vec_t point(.9301022439850658, .36729971567302838, -.49999999465399569);
+    const Precision expected = std::sqrt(1. - point.x() * point.x()) - point.y();
+    VECGEOM_ASSERT(std::abs(thinCap.DistanceToIn(point, Vec_t(0., 1., 1.e-8)) - expected) < kTolerance);
+    const Precision opposite = std::sqrt(1. - point.x() * point.x()) + point.y();
+    VECGEOM_ASSERT(std::abs(thinCap.DistanceToIn(point, Vec_t(0., -1., 1.e-8)) - opposite) < kTolerance);
+    Cone_t upperCap("upper thin closing cap", 1., 5., 1., 1., .5, 0., kTwoPi);
+    const Vec_t mirrored(point.x(), point.y(), -point.z());
+    VECGEOM_ASSERT(std::abs(upperCap.DistanceToIn(mirrored, Vec_t(0., 1., -1.e-8)) - expected) < kTolerance);
+  }
   Vec_t pzero(0, 0, 0);
 
   Vec_t pplx(120, 0, 0), pply(0, 120, 0), pplz(0, 0, 120);
