@@ -225,15 +225,15 @@ bool TestTubs()
   Dist = t1.DistanceToOut(ponlowcircle, vz);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 100));
 
-  // A tolerated surface start can produce a small negative exit distance and
-  // still has a valid supporting normal. A rejected outside start does not.
+  // A tolerated outward cap start exits at zero with its supporting normal.
+  // A rejected outside start does not have an exit normal.
   vecgeom::SurfaceHitView<Precision> hitInfo;
   Vec_t surfaceBandPoint(0., 0., 50. + 0.25 * kCarTolerance);
   VECGEOM_ASSERT(t1.Inside(surfaceBandPoint) == vecgeom::EInside::kSurface);
   normal          = Vec_t(2., 3., 4.);
   hitInfo.fNormal = &normal;
   Dist            = t1.DistanceToOut(surfaceBandPoint, vz, kInfLength, &hitInfo);
-  VECGEOM_ASSERT(Dist < 0. && Dist == 50. - surfaceBandPoint.z());
+  VECGEOM_ASSERT(Dist == 0.);
   VECGEOM_ASSERT(hitInfo.fLeftBehind);
   VECGEOM_ASSERT(ApproxEqual(normal, vz));
 
@@ -245,6 +245,78 @@ bool TestTubs()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, -1.));
   VECGEOM_ASSERT(!hitInfo.fLeftBehind);
   VECGEOM_ASSERT(normal == Vec_t(2., 3., 4.));
+
+  // Shallow outward rays must not amplify a tolerated cap excess by 1 / dir.z().
+  for (Precision sign : {-1., 1.}) {
+    const Vec_t point(0., 0., sign * (50. + 0.25 * kCarTolerance));
+    const Vec_t direction(1., 0., sign * 1.e-8);
+    normal = Vec_t(2., 3., 4.);
+    VECGEOM_ASSERT(t1.Inside(point) == vecgeom::EInside::kSurface);
+    VECGEOM_ASSERT(t1.DistanceToOut(point, direction) == 0.);
+    VECGEOM_ASSERT(t1.DistanceToOut(point, direction, kInfLength, &hitInfo) == 0.);
+    VECGEOM_ASSERT(hitInfo.fLeftBehind && ApproxEqual(normal, Vec_t(0., 0., sign)));
+  }
+
+  Tube_t shallowTube("near-axial tube rays", 0., 10., 20., 0., kTwoPi);
+  const Vec_t shallowInside(10. - 2. * kCarTolerance, 0., 0.);
+  const Vec_t shallowOutside(10. + 32. * kCarTolerance, 0., 0.);
+  VECGEOM_ASSERT(shallowTube.Inside(shallowInside) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(shallowTube.Inside(shallowOutside) == vecgeom::EInside::kOutside);
+  for (Precision sign : {-1., 1.}) {
+    const Vec_t exiting(1.e-8, 0., sign);
+    const Vec_t entering(-1.e-8, 0., sign);
+    const Precision expectedExit  = (10. - shallowInside.x()) / exiting.x();
+    const Precision expectedEntry = (10. - shallowOutside.x()) / entering.x();
+    VECGEOM_ASSERT(Abs(shallowTube.DistanceToOut(shallowInside, exiting) - expectedExit) < 1.e-6);
+    VECGEOM_ASSERT(Abs(shallowTube.DistanceToIn(shallowOutside, entering) - expectedEntry) < 1.e-6);
+    VECGEOM_ASSERT(shallowTube.DistanceToIn(shallowOutside, exiting) == kInfLength);
+    VECGEOM_ASSERT(ApproxEqual(shallowTube.DistanceToOut(shallowInside, Vec_t(0., 0., sign)), 20.));
+  }
+
+  // An inward-tilted ray from the outer surface band can still miss the cylinder entirely.
+  const Vec_t noChordPoint(10. + 0.25 * kCarTolerance, 0., 0.);
+  const Vec_t noChordDirection(-1.e-8, 1., 0.);
+  VECGEOM_ASSERT(shallowTube.Inside(noChordPoint) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(shallowTube.DistanceToIn(noChordPoint, noChordDirection) == kInfLength);
+  VECGEOM_ASSERT(shallowTube.DistanceToOut(noChordPoint, noChordDirection) == 0.);
+  VECGEOM_ASSERT(shallowTube.DistanceToOut(noChordPoint, noChordDirection, kInfLength, &hitInfo) == 0.);
+  VECGEOM_ASSERT(hitInfo.fLeftBehind && ApproxEqual(normal, vx));
+  VECGEOM_ASSERT(ApproxEqual(shallowTube.DistanceToOut(noChordPoint, vmx), 20. + 0.25 * kCarTolerance));
+
+  // A transformed boundary point has a squared-radius excess of only two ulps.
+  // Its shallow inward chord must survive, including when the tube is a Boolean cutter.
+  Tube_t roundoffTube("transformed cutter boundary", 0., 3., 10., 0., kTwoPi);
+  const Vec_t roundoffPoint(-2.8671768097572188, -0.88277808173426076, 9.1031005085626475);
+  const Vec_t roundoffDirection(0.16581682079986371, -0.53855679825108416, 0.82611219395271418);
+  VECGEOM_ASSERT(roundoffTube.Inside(roundoffPoint) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(roundoffTube.DistanceToIn(roundoffPoint, roundoffDirection) == 0.);
+  const Precision roundoffExit = roundoffTube.DistanceToOut(roundoffPoint, roundoffDirection);
+  VECGEOM_ASSERT(roundoffExit > kCarTolerance && roundoffExit < 1.e-6);
+
+  // CMS D110 F12: a half-tube phi crossing at the axis precedes the opposite radial wall.
+  Tube_t halfTube("CMS D110 axis crossing", 0., 725., 415., -kPi / 2., kPi);
+  const Vec_t axisPoint(211.05034313338285, -693.60129228569167, 358.75421171830322);
+  const Vec_t axisDirection(-0.29110392156408976, 0.95669143763807585, 0.);
+  for (Precision shift : {-1.e-7, 0., 1.e-7}) {
+    // Move perturbed starts inward so they remain valid DistanceToOut inputs.
+    const Vec_t point = shift == 0. ? axisPoint : axisPoint + 1.e-5 * axisDirection + Vec_t(shift, 0., 0.);
+    VECGEOM_ASSERT(halfTube.Inside(point) == vecgeom::EInside::kInside);
+    const Precision expected = -point.x() / axisDirection.x();
+    VECGEOM_ASSERT(Abs(halfTube.DistanceToOut(point, axisDirection) - expected) < 1.e-6);
+    VECGEOM_ASSERT(Abs(halfTube.DistanceToOut(point, axisDirection, kInfLength, &hitInfo) - expected) < 1.e-6);
+    VECGEOM_ASSERT(hitInfo.fLeftBehind && ApproxEqual(normal, vmx));
+  }
+
+  // The same axis cancellation can reject both phi exits of a narrow sector.
+  Tube_t narrowTube("ALICE radial axis crossing", 0., 72.300000190734863, 19.900000095367432, 0., kPi / 4.);
+  const Vec_t narrowPoint(71.648998533466084, 9.6804458628947074, -3.2473197607127311);
+  const Vec_t narrowDirection(-0.99099582816266263, -0.13389275023016958, 0.);
+  const Precision narrowExit = -narrowPoint.y() / narrowDirection.y();
+  VECGEOM_ASSERT(narrowTube.Inside(narrowPoint) == vecgeom::EInside::kInside);
+  VECGEOM_ASSERT(Abs(narrowTube.DistanceToOut(narrowPoint, narrowDirection) - narrowExit) < 1.e-6);
+  VECGEOM_ASSERT(Abs(narrowTube.DistanceToOut(narrowPoint, narrowDirection, kInfLength, &hitInfo) - narrowExit) <
+                 1.e-6);
+  VECGEOM_ASSERT(hitInfo.fLeftBehind && normal.Dot(narrowDirection) > 0.);
 
   // Points in the cap surface band must retain a usable inward exit distance.
   for (Precision sign : {-1., 1.}) {

@@ -279,7 +279,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PhiPlaneTrajectoryIntersection
     if (PositiveDirectionOfPhiVector) {
       Real_v hitx = pos.x() + dist * dir.x();
       Real_v hity = pos.y() + dist * dir.y();
-      ok          = ok && (hitx * alongX + hity * alongY) >= Real_v(0.);
+      // The axis belongs to both phi boundaries; tolerate cancellation in its along-plane projection.
+      ok = ok && (hitx * alongX + hity * alongY) > -kHalfTolerance;
     }
   }
 }
@@ -602,8 +603,9 @@ struct TubeImplementation {
     // outside of outer tube and going away?
     Real_v rsq   = point.x() * point.x() + point.y() * point.y();
     Real_v rdotn = point.x() * dir.x() + point.y() * dir.y();
-    Real_v nsq   = Real_v(1.) - dir.z() * dir.z();
-    done         = rsq > tube.fTolIrmax2 && rdotn >= 0;
+    // Preserve transverse motion even when the longitudinal component rounds to one.
+    Real_v nsq = dir.x() * dir.x() + dir.y() * dir.y();
+    done       = rsq > tube.fTolIrmax2 && rdotn >= 0;
     if (done) return;
 
     //=== Next, check all dimensions of the tube, whether points are inside -->
@@ -670,7 +672,11 @@ struct TubeImplementation {
     bool movingInsideOuter      = false;
     if (isOnOuterSurface) {
       const Real_v radialProjectionTolerance = Real_v(0.5) * kToleranceDist<Real_v> * nsq;
-      movingInsideOuter                      = rdotn < -radialProjectionTolerance;
+      // A small inward projection alone does not guarantee a chord from just outside the cylinder.
+      // Squared-radius roundoff cannot distinguish an exact boundary point from a tiny exterior excess.
+      const Real_v radialRoundoff = Real_v(4.) * kEpsilonT<Real_v> * tube.fRmax2;
+      movingInsideOuter           = rdotn < -radialProjectionTolerance &&
+                                    (rsq - tube.fRmax2 < radialRoundoff || rdotn * rdotn > nsq * (rsq - tube.fRmax2));
     }
     if (isOnOuterSurface && !movingInsideOuter) {
       distance = kInfLength;
@@ -849,7 +855,8 @@ struct TubeImplementation {
       const Real_v invdirz = Real_v(1.) / NonZero(dir.z());
       const Real_v distz   = (dir.z() < 0) ? (-tube.fZ - point.z()) * invdirz : (tube.fZ - point.z()) * invdirz;
       if (Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) {
-        distance = distz;
+        // Clamp only an accepted cap candidate; do not amplify an outward surface-band excess.
+        distance = Max(Real_v(0.), distz);
         if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
       }
     }
@@ -859,7 +866,7 @@ struct TubeImplementation {
      * Here I compute values used in both rmin and rmax calculations.
      */
 
-    Real_v invnsq = Real_v(1.) / NonZero(Real_v(1.) - dir.z() * dir.z());
+    Real_v invnsq = Real_v(1.) / NonZero(dir.x() * dir.x() + dir.y() * dir.y());
     Real_v b      = invnsq * rdotn;
     // Ignore cylindrical surface crossings for directions near-parallel to Z
     // The upper limit matches the direction for which a point on the surface could still hit the cylinder before
@@ -876,7 +883,7 @@ struct TubeImplementation {
         isOnInnerSurface = crmin >= tube.fTolOrmin2 - tube.fRmin2;
       }
       if (isOnInnerSurface) {
-        const Real_v nsq                       = Real_v(1.) - dir.z() * dir.z();
+        const Real_v nsq                       = dir.x() * dir.x() + dir.y() * dir.y();
         const Real_v radialProjectionTolerance = Real_v(0.5) * kToleranceDist<Real_v> * nsq;
         if (rdotn < -radialProjectionTolerance) {
           if constexpr (RecordHitInfo) {
@@ -909,7 +916,7 @@ struct TubeImplementation {
       }
       bool exitsOuterSurfaceImmediately = false;
       if (isOnOuterSurface) {
-        const Real_v nsq             = Real_v(1.) - dir.z() * dir.z();
+        const Real_v nsq             = dir.x() * dir.x() + dir.y() * dir.y();
         exitsOuterSurfaceImmediately = rdotn >= -Real_v(0.5) * kToleranceDist<Real_v> * nsq;
       }
       if (exitsOuterSurfaceImmediately) {
@@ -921,9 +928,16 @@ struct TubeImplementation {
       } else {
         Real_v dist_rmax = kInfLength;
         bool ok_rmax     = false;
+        // Preserve the inward chord of an exact surface point perturbed only by squared-radius roundoff.
+        if (isOnOuterSurface && crmax < Real_v(4.) * kEpsilonT<Real_v> * tube.fRmax2) crmax = Min(crmax, Real_v(0.));
         crmax *= invnsq;
         CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, false>(b, crmax, tube, point, dir,
                                                                                        dist_rmax, ok_rmax);
+        // A surface-band point with no accepted forward root has no inward continuation.
+        if (!ok_rmax && isOnOuterSurface) {
+          dist_rmax = Real_v(0.);
+          ok_rmax   = true;
+        }
         if (ok_rmax && dist_rmax < distance) {
           distance = dist_rmax;
           if constexpr (RecordHitInfo) hitSurface = ExitSurface::kOuter;
