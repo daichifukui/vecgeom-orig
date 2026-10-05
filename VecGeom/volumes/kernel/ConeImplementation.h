@@ -253,7 +253,13 @@ struct ConeImplementation {
     Real_v rsq                   = point.Perp2();
     bool outsideOuterAndGoingOut = (rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance)) &&
                                    (dir.Dot(GetNormal<Real_v, false>(cone, point)) >= -kHalfTolerance);
-    if (outsideOuterAndGoingOut) return;
+    if (outsideOuterAndGoingOut) {
+      // Near a closing cap the outer band can overlap the inner hole. A point
+      // below the nominal outer wall may still enter through the inner side.
+      if (!checkRminTreatment<coneTypeT>(cone) || rsq >= outerRad * outerRad) return;
+      const Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
+      if (rsq >= innerRad * innerRad) return;
+    }
 
     //=== Next, check all dimensions of the cone: for points inside --> return -1
     distance = Real_v(-1.0);
@@ -263,9 +269,11 @@ struct ConeImplementation {
 
     inside &= rsq < MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
 
+    bool inInnerHole = false;
     if (checkRminTreatment<coneTypeT>(cone)) {
       Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       inside &= rsq > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+      inInnerHole = distz < zero && rsq < MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
     }
     if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
       if (checkPhiTreatment<coneTypeT>(cone) && inside) {
@@ -323,9 +331,12 @@ struct ConeImplementation {
     }
 
     Real_v dist_rOuter(kInfLength);
-    bool ok_outerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
-        template DetectIntersectionAndCalculateDistanceToConicalSurface<true, false>(cone, point, dir, dist_rOuter,
-                                                                                     externalWedge);
+    // A start in the inner hole cannot enter through the outer wall, even
+    // when the two surface tolerance bands overlap near a closing cap.
+    bool ok_outerCone = !inInnerHole &&
+                        ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
+                            template DetectIntersectionAndCalculateDistanceToConicalSurface<true, false>(
+                                cone, point, dir, dist_rOuter, externalWedge);
     if (ok_outerCone && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, dist_rOuter)) {
       ok_outerCone = false;
     }

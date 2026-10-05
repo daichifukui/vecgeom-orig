@@ -23,6 +23,80 @@ using vecgeom::Precision;
 template <class GenericPolycone_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestGenericPolycone()
 {
+  {
+    const Precision r[] = {5., 20., 20., 30., 30., 5.};
+    const Precision z[] = {-20., -20., 0., 0., 20., 20.};
+    for (Precision span : {Precision(2.), Precision(3.5)}) {
+      vecgeom::UnplacedGenericPolycone sector(.2, span, 6, r, z);
+      const Vec_t point = span == 2. ? Vec_t(15.811726781019484, 12.477303067238521, -2.e-9)
+                                     : Vec_t(-20.167174844764599, .31311455587948905, -2.e-9);
+      const Vec_t direction(span == 2. ? -1. : 1., 0., 1.e-8);
+      // The cylindrical side is reached before the adjacent section plane.
+      const Precision expected = std::abs(point.x()) - std::sqrt(400. - point.y() * point.y());
+      const Precision entry    = sector.DistanceToIn(point, direction);
+      VECGEOM_ASSERT(std::abs(entry - expected) < kTolerance);
+      const Vec_t innerPoint(2.0595399579978668, 4.5561283346072674, -.096739497465009094);
+      const Vec_t innerDirection(-4.1190790722023871e-6, -9.1122548025691419e-6, .99999999995);
+      const Precision innerExit = (innerPoint.Perp() - 5.) / innerDirection.Perp();
+      // The inner cylinder continues through the sector's internal z seam.
+      VECGEOM_ASSERT(std::abs(sector.DistanceToOut(innerPoint, innerDirection) - innerExit) < kTolerance);
+    }
+  }
+  {
+    const Precision r[] = {10., 20., 40., 15., 45., 18., 50., 10.};
+    const Precision z[] = {-140., -120., -60., -20., 10., 40., 80., 140.};
+    vecgeom::UnplacedGenericPolycone zigzag(0., vecgeom::kTwoPi, 8, r, z);
+    const Vec_t point(9.9439693223555405, -1.057106482835054, -140.000000032);
+    const Precision entry = zigzag.DistanceToIn(point, Vec_t(0., 0., 1.));
+    // A primitive surface band cannot admit a start below the full solid's cap.
+    VECGEOM_ASSERT(entry > kTolerance && entry < vecgeom::kConeTolerance);
+    VECGEOM_ASSERT(zigzag.DistanceToIn(point, Vec_t(0., 0., -1.)) == kInfLength);
+    VECGEOM_ASSERT(zigzag.DistanceToIn(point, Vec_t(1., 0., 0.)) == kInfLength);
+    VECGEOM_ASSERT(std::abs(zigzag.DistanceToIn(Vec_t(11., 0., point.z()), Vec_t(0., 0., 1.)) -
+                            (2. - 140. - point.z())) < kTolerance);
+    const Vec_t nearSide(10. + .5 * vecgeom::kConeTolerance, 0., point.z());
+    VECGEOM_ASSERT(std::abs(zigzag.DistanceToIn(nearSide, Vec_t(0., 0., 1.)) -
+                            (2. * (nearSide.x() - 10.) - 140. - point.z())) < kTolerance);
+  }
+  {
+    const Precision r[] = {1., 5., 3., 4., 9., 9., 3., 3., 2., 1.};
+    const Precision z[] = {0., 1., 2., 3., 0., 5., 4., 3., 2., 1.};
+    vecgeom::UnplacedGenericPolycone irregular(0., vecgeom::kTwoPi, 10, r, z);
+    const Vec_t point(-8.0895032044053305, 3.944606377563789, 1.904241196339);
+    const Vec_t direction(-8.9883379160074004e-6, 4.3828964735279533e-6, .99999999995);
+    // The radial exit remains ahead after crossing the artificial z=2 seam.
+    const Precision expected = (9. - point.Perp()) / direction.Perp();
+    Vec_t normal;
+    vecgeom::SurfaceHitView<Precision> hit;
+    hit.fNormal          = &normal;
+    const Precision exit = irregular.DistanceToOut(point, direction, kInfLength, &hit);
+    VECGEOM_ASSERT(std::abs(exit - expected) < kTolerance);
+    VECGEOM_ASSERT(exit == irregular.DistanceToOut(point, direction));
+    VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal, Vec_t(point.x(), point.y(), 0.).Unit()));
+    VECGEOM_ASSERT(irregular.Inside(point + (exit - .02) * direction) == vecgeom::EInside::kInside);
+    VECGEOM_ASSERT(irregular.Inside(point + (exit + .02) * direction) == vecgeom::EInside::kOutside);
+    const Vec_t innerPoint(.98170714403259818, .19040255081381707, .90264147070774081);
+    const Vec_t innerDirection(-9.8170613871642704e-6, -1.9040235583228464e-6, .99999999995000011);
+    const Precision capTravel     = (1. - innerPoint.z()) / innerDirection.z();
+    const Precision innerExpected = (innerPoint.Perp() - innerPoint.z()) / (innerDirection.z() + innerDirection.Perp());
+    VECGEOM_ASSERT(innerExpected > capTravel);
+    VECGEOM_ASSERT(std::abs(irregular.DistanceToOut(innerPoint, innerDirection) - innerExpected) < kTolerance);
+    // Moving closer to a thin closing ring must retain the remaining side entry.
+    const Vec_t translated(.9301022439850658, .36729971567302838, 5.3460043134609269e-9);
+    const Precision remaining = std::sqrt(1. - translated.x() * translated.x()) - translated.y();
+    VECGEOM_ASSERT(std::abs(irregular.DistanceToIn(translated, Vec_t(0., 1., 1.e-8)) - remaining) < kTolerance);
+    const Vec_t taperPoint(3.1579874079376729, -.010228317239946657, .53950204851498818);
+    const Vec_t taperDirection(.97014281817564485, .00019638334149792684, .2425342734044017);
+    const Precision toSeam = (1. - taperPoint.z()) / taperDirection.z();
+    const Vec_t seam       = taperPoint + toSeam * taperDirection;
+    const Precision a      = taperDirection.Perp2() - 4. * taperDirection.z() * taperDirection.z();
+    const Precision b      = seam.x() * taperDirection.x() + seam.y() * taperDirection.y() + 10. * taperDirection.z();
+    const Precision c      = seam.Perp2() - 25.;
+    const Precision taperExpected = toSeam + c / (-b - std::sqrt(b * b - a * c));
+    // A taper change can leave a short real exit beyond the internal seam.
+    VECGEOM_ASSERT(taperExpected > toSeam + kTolerance);
+    VECGEOM_ASSERT(std::abs(irregular.DistanceToOut(taperPoint, taperDirection) - taperExpected) < kTolerance);
+  }
   /*
    * Add the required unit test
    *
