@@ -385,6 +385,8 @@ public:
   /// @details Surface starts may return zero distance when the direction crosses
   /// the selected conical side and the phi-sector check accepts the point. Other
   /// candidates are filtered by the quadratic root, z extent, and phi sector.
+  /// Outer surface-band starts require a real entry chord; no-continuation exits
+  /// return zero. Squared-radius roundoff preserves transformed boundary chords.
   /// @tparam ForDistToIn True for entering-distance convention, false for
   /// exiting-distance convention.
   /// @tparam ForInnerSurface Selects the inner conical side when true.
@@ -415,6 +417,15 @@ public:
       bool movingAcrossSurface = ForDistToIn ? normalDot <= zero : normalDot >= zero;
 
       if (movingAcrossSurface) {
+        if constexpr (ForDistToIn && !ForInnerSurface) {
+          const Real_v radius = GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
+          const Real_v dirT   = direction.z() * cone.fOuterSlope;
+          const Real_v a      = direction.Perp2() - dirT * dirT;
+          const Real_v b      = point.x() * direction.x() + point.y() * direction.y() - radius * dirT;
+          const Real_v c      = point.Perp2() - radius * radius;
+          // Tolerance alone cannot admit an outer start whose line never reaches material.
+          if (a > zero && c > Real_v(8. * kEpsilon) * point.Perp2() && b * b < a * c) return false;
+        }
         if (externalWedge) {
           if (externalWedge->ContainsWithBoundary(point)) {
             distance = zero;
@@ -501,41 +512,47 @@ public:
         c = point.Perp2() - cone.fRmax2 * cone.fRmax2;
       } else {
 
-        Precision t = cone.fTanOuterApexAngle;
-        Real_v newPz(0.);
-        if (cone.fRmax2 > cone.fRmax1)
-          newPz = (point.z() + fDz + cone.fOuterConeApex) * t;
-        else
-          newPz = (point.z() - fDz - cone.fOuterConeApex) * t;
-        Real_v dirT = direction.z() * t;
-        a           = direction.x() * direction.x() + direction.y() * direction.y() - dirT * dirT;
-        b           = pDotV2D - (newPz * dirT);
-        c           = point.Perp2() - (newPz * newPz);
+        // Match the surface-start predicate; apex reconstruction can disagree by roundoff on steep walls.
+        const Real_v newPz = GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
+        Real_v dirT        = direction.z() * cone.fOuterSlope;
+        a                  = direction.x() * direction.x() + direction.y() * direction.y() - dirT * dirT;
+        b                  = pDotV2D - (newPz * dirT);
+        c                  = point.Perp2() - (newPz * newPz);
+      }
+      if constexpr (!ForDistToIn) {
+        // Both squared radii contribute roundoff; preserve the unresolved boundary chord.
+        if (VECGEOM_UNLIKELY(onConicalSurface && c < Real_v(8. * kEpsilon) * point.Perp2())) c = Min(c, zero);
       }
       Real_v b2 = b * b;
       Real_v ac = a * c;
-      if (b2 < ac) return false;
-      Real_v d2    = b2 - ac;
-      Real_v delta = Sqrt(Abs(d2));
-
-      if (ForDistToIn) {
-        if (b == zero && delta == zero) return false;
-        if (b > zero) {
-          distance = (-b - delta) / NonZero(a);
-        } else {
-          distance = c / NonZero(-b + delta);
-        }
-        Real_v newZ = point.z() + (direction.z() * distance);
-        if (Abs(newZ) >= cone.fDz + kHalfTolerance) return false;
+      if (b2 < ac) {
+        if constexpr (ForDistToIn) return false;
+        if (!onConicalSurface || a <= zero) return false;
+        // A tolerated outer-wall start with no real chord has no material continuation.
+        distance = zero;
       } else {
-        if (b < zero) {
-          distance = (-b + delta) / NonZero(a);
-        } else if (onConicalSurface) {
-          distance = (-b - delta) / NonZero(a);
+        Real_v d2    = b2 - ac;
+        Real_v delta = Sqrt(Abs(d2));
+
+        if (ForDistToIn) {
+          if (b == zero && delta == zero) return false;
+          if (b > zero) {
+            distance = (-b - delta) / NonZero(a);
+          } else {
+            distance = c / NonZero(-b + delta);
+          }
+          Real_v newZ = point.z() + (direction.z() * distance);
+          if (Abs(newZ) >= cone.fDz + kHalfTolerance) return false;
         } else {
-          distance = c / NonZero(-b - delta);
+          if (b < zero) {
+            distance = (-b + delta) / NonZero(a);
+          } else if (onConicalSurface) {
+            distance = (-b - delta) / NonZero(a);
+          } else {
+            distance = c / NonZero(-b - delta);
+          }
+          if (distance <= zero) return false;
         }
-        if (distance <= zero) return false;
       }
     }
 
@@ -646,6 +663,8 @@ public:
   /// @details Surface starts may return zero distance when the direction crosses
   /// the selected conical side and the phi-sector check accepts the point. Other
   /// candidates are filtered by the quadratic root, z extent, and phi sector.
+  /// Outer surface-band starts require a real entry chord; no-continuation exits
+  /// return zero. Squared-radius roundoff preserves transformed boundary chords.
   /// @tparam ForDistToIn True for entering-distance convention, false for
   /// exiting-distance convention.
   /// @tparam ForInnerSurface Selects the inner conical side when true.
@@ -677,6 +696,16 @@ public:
         // fixed positive dot-product tolerances would be scale-dependent.
         bool isMovingInside = normalDot <= 0.;
 
+        if constexpr (!ForInnerSurface) {
+          if (isMovingInside) {
+            const Precision radius = GetRadiusOfConeAtPoint<Precision, false>(cone, point.z());
+            const Precision dirT   = direction.z() * cone.fOuterSlope;
+            const Precision a      = direction.Perp2() - dirT * dirT;
+            const Precision b      = point.x() * direction.x() + point.y() * direction.y() - radius * dirT;
+            const Precision c      = point.Perp2() - radius * radius;
+            if (a > 0. && c > 8. * kEpsilon * point.Perp2() && b * b < a * c) return false;
+          }
+        }
         if (externalWedge) {
           if (isMovingInside && externalWedge->ContainsWithBoundary(point)) {
             distance = 0.;
@@ -786,40 +815,46 @@ public:
         c = (point.Perp2() - cone.fRmax2 * cone.fRmax2);
       } else {
 
-        Precision newPz(0.);
-        if (cone.fRmax2 > cone.fRmax1)
-          newPz = (point.z() + cone.fDz + cone.fOuterConeApex) * cone.fTanOuterApexAngle;
-        else
-          newPz = (point.z() - cone.fDz - cone.fOuterConeApex) * cone.fTanOuterApexAngle;
-        Precision dirT = direction.z() * cone.fTanOuterApexAngle;
-        a              = direction.x() * direction.x() + direction.y() * direction.y() - dirT * dirT;
-        b              = (pDotV2D - (newPz * dirT));
-        c              = (point.Perp2() - (newPz * newPz));
+        const Precision newPz = GetRadiusOfConeAtPoint<Precision, false>(cone, point.z());
+        Precision dirT        = direction.z() * cone.fOuterSlope;
+        a                     = direction.x() * direction.x() + direction.y() * direction.y() - dirT * dirT;
+        b                     = (pDotV2D - (newPz * dirT));
+        c                     = (point.Perp2() - (newPz * newPz));
+      }
+      if constexpr (!ForDistToIn) {
+        if (VECGEOM_UNLIKELY(onConicalSurface && c < 8. * kEpsilon * point.Perp2())) c = Min(c, Precision(0.));
       }
       Precision b2 = b * b;
       Precision ac = a * c;
       Precision d2 = b2 - ac;
-      if (d2 < 0) return false;
-      Precision delta = Sqrt(d2);
-
-      if (ForDistToIn) {
-        if (b == 0. && delta == 0.) return false;
-        if (b > 0.) {
-          distance = (-b - delta) / NonZero(a);
-        } else {
-          distance = (c / NonZero(-b + delta));
-        }
-        Precision newZ = point.z() + (direction.z() * distance);
-        ok             = (Abs(newZ) < cone.fDz + kHalfTolerance);
+      if (d2 < 0.) {
+        if constexpr (ForDistToIn) return false;
+        if (!onConicalSurface || a <= 0.) return false;
+        // Keep the zero candidate through the common phi and external-wedge filters.
+        distance = 0.;
+        ok       = true;
       } else {
-        if (b < 0.) {
-          distance = (-b + delta) / NonZero(a);
-        } else if (onConicalSurface) {
-          distance = (-b - delta) / NonZero(a);
+        Precision delta = Sqrt(d2);
+
+        if (ForDistToIn) {
+          if (b == 0. && delta == 0.) return false;
+          if (b > 0.) {
+            distance = (-b - delta) / NonZero(a);
+          } else {
+            distance = (c / NonZero(-b + delta));
+          }
+          Precision newZ = point.z() + (direction.z() * distance);
+          ok             = (Abs(newZ) < cone.fDz + kHalfTolerance);
         } else {
-          distance = (c / NonZero(-b - delta));
+          if (b < 0.) {
+            distance = (-b + delta) / NonZero(a);
+          } else if (onConicalSurface) {
+            distance = (-b - delta) / NonZero(a);
+          } else {
+            distance = (c / NonZero(-b - delta));
+          }
+          ok = distance > 0.;
         }
-        ok = distance > 0.;
       }
 
       if (distance < 0.) return false;
