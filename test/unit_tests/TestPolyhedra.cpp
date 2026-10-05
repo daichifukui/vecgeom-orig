@@ -131,6 +131,38 @@ void TestSurfaceBandExits()
   assert(seam.DistanceToOut(seamStart, Vec(-0.70873787839808078, -0.12496960818080255, -0.69431492620778668)) == 0.);
 }
 
+// A shallow ray can reach an endcap next to the hole before crossing a lateral.
+void TestEndcapNextToHole()
+{
+  using namespace vecgeom;
+  using Vec     = Vector3D<Precision>;
+  Precision z[] = {-8., 0., 8.}, inner[] = {1., 1., 1.}, outer[] = {5., 6., 5.};
+  SimplePolyhedron solid("cap-hole", 0., kTwoPi, 6, 3, z, inner, outer);
+  const Vec point(.35866473472750393, -1.0000000320000002, 4.8975540247300353);
+  const Vec direction(0., 1.e-8, 1.);
+  const Precision expected = (8. - point.z()) / direction.z();
+  Vec normal(11., 22., 33.);
+  SurfaceHitView<Precision> hit{&normal}, flag;
+  assert(solid.Inside(point) == EInside::kInside);
+  assert(std::abs(solid.DistanceToOut(point, direction) - expected) < 1.e-12);
+  assert(std::abs(solid.DistanceToOut(point, direction, kInfLength, &hit) - expected) < 1.e-12);
+  assert(std::abs(solid.DistanceToOut(point, direction, kInfLength, &flag) - expected) < 1.e-12);
+  assert(normal == Vec(0., 0., 1.) && hit.fLeftBehind && flag.fLeftBehind);
+  for (Precision sign : {Precision(-1.), Precision(1.)}) {
+    for (Precision gap : {Precision(.25), Precision(.75), Precision(2.)}) {
+      const Vec start(.2, -1. - 32. * kTolerance, sign * (8. - (32. - gap) * kTolerance / 1.e-8));
+      const Vec ray(0., 1.e-8, sign);
+      const Precision capDistance = (sign * 8. - start.z()) / ray.z();
+      assert(std::abs(solid.DistanceToOut(start, ray) - capDistance) < 1.e-12);
+    }
+    // Crossing the hole before the cap must still select the physical lateral.
+    const Vec start(.2, -1. - 32. * kTolerance, sign * 4.);
+    assert(std::abs(solid.DistanceToOut(start, Vec(0., 1.e-8, sign)) - 32. * kTolerance / 1.e-8) < 1.e-7);
+    // A cap projection clearly in the hole cannot become an entry.
+    assert(solid.DistanceToIn(Vec(.2, -1. + 32. * kTolerance, sign * 9.), Vec(0., 0., -sign)) == kInfLength);
+  }
+}
+
 // Face planes must pass through their own corners, also for a 0.01 mm tall
 // segment 2.4 m from the axis (CMS HGCAL absorber).
 void TestThinSegmentPlanes()
@@ -857,6 +889,7 @@ int main(int argc, char *argv[])
 {
   TestInnerEdgeExit();
   TestSurfaceBandExits();
+  TestEndcapNextToHole();
   TestThinSegmentPlanes();
   TestSafetyRZOutline();
   TestSafetyWithoutInnerSurface();
