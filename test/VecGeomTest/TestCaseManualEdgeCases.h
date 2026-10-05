@@ -2112,6 +2112,18 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(0.46997756897067333, 0.5375170920854937, 0.70014031478009531), false, Vec_t(0., 0., 0.), 0.,
        "Smooth cut-plane surface replay whose grazing direction previously drove the embedded infinite-z tube path "
        "through invalid z-plane arithmetic."},
+      {"cuttube_section_inner_cap_band_radial_entry", "cuttube_section_inner", "distance_to_in",
+       ShapeSampleCategory::kOutside, Vec_t(1.4317397622622761, 2.6363081205685708, -7.0010203138069933),
+       Vec_t(0., 0., 0.), true,
+       Vec_t(1.4317397622622761, 2.6363081205685708, -7.0010203138069933) +
+           0.1 * Vec_t(.93541434315795147, -.2314550310668623, .26726124898349218),
+       0.,
+       "Start in the inner hole behind both cut planes: a backward lower-cap intersection must not reject the "
+       "forward radial entry."},
+      {"cuttube_section_inner_upper_cap_band_radial_entry", "cuttube_section_inner", "distance_to_in",
+       ShapeSampleCategory::kOutside, Vec_t(-1.4317397622622761, 2.6363081205685708, 7.0010203138069933),
+       Vec_t(0., 0., 0.), true, Vec_t(-1.5, 2.6131626174618847, 6.9742941889086438), 0.,
+       "Start in the inner hole behind the upper cut plane must retain its forward radial entry."},
 
       // CutTube DistanceToOut exit-normal contract. The section covers all
       // six surfaces, all twelve pairwise edge classes, and all eight
