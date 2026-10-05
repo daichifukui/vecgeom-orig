@@ -183,9 +183,10 @@ struct EllipticalTubeImplementation {
     Real_v D  = B * B - A * C;
 
     // Check if point leaving shape
-    Real_v distZ     = Abs(pz) - ellipticaltube.fDz;
-    Real_v distR     = ellipticaltube.fQ1 * rr - ellipticaltube.fQ2;
-    bool parallelToZ = (A < kEpsilon || Abs(vz) >= Real_v(1.));
+    Real_v distZ = Abs(pz) - ellipticaltube.fDz;
+    Real_v distR = ellipticaltube.fQ1 * rr - ellipticaltube.fQ2;
+    // A rounded longitudinal component does not imply zero transverse motion.
+    bool parallelToZ = (A == Real_v(0.));
     bool leaving     = (distZ >= -kHalfTolerance && pz * vz >= Real_v(0.)) ||
                        (distR >= -kHalfTolerance && (B >= Real_v(0.) || parallelToZ));
 
@@ -224,7 +225,7 @@ struct EllipticalTubeImplementation {
   /// @details
   /// The method intersects the forward z-slab exit with the forward root of
   /// the scaled lateral-cylinder quadratic. Tangential or non-intersecting
-  /// lateral candidates leave the cap distance as the selected exit.
+  /// lateral candidates return zero. Tolerated outward starts exit at zero.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &ellipticaltube,
                                                                          Vector3D<Real_v> const &point,
@@ -266,9 +267,9 @@ struct EllipticalTubeImplementation {
     // Two cases where D <= 0:
     //   1) trajectory parallel to Z axis (A = 0, B = 0, C - any, D = 0)
     //   2) touch (D = 0) or no intersection (D < 0) with lateral surface
-    bool parallelToZ = (A < kEpsilon || Abs(vz) >= Real_v(1.));
+    bool parallelToZ = (A == Real_v(0.));
     if (parallelToZ) {
-      distance = tzmax; // 1)
+      distance = Max(Real_v(0.), tzmax); // 1)
       if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, true, hitInfo);
       return;
     }
@@ -280,13 +281,14 @@ struct EllipticalTubeImplementation {
 
     // Set distance
     Real_v sqrtD = Sqrt(D);
+    // Clamp the selected exit once: outward cap/wall excesses must not grow under shallow division.
     if (B >= Real_v(0.)) {
       const Real_v trmax = -C / (sqrtD + B);
-      distance           = Min(tzmax, trmax);
+      distance           = Max(Real_v(0.), Min(tzmax, trmax));
       if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, tzmax <= trmax, hitInfo);
     } else {
       const Real_v trmax = (sqrtD - B) / A;
-      distance           = Min(tzmax, trmax);
+      distance           = Max(Real_v(0.), Min(tzmax, trmax));
       if (hitInfo) SetExitHit(ellipticaltube, px, py, pz, vx, vy, vz, distance, tzmax <= trmax, hitInfo);
     }
   }

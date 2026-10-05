@@ -10,6 +10,7 @@
 #undef NDEBUG
 
 #include <iomanip>
+#include <algorithm>
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/EllipticUtilities.h"
@@ -542,6 +543,44 @@ bool TestEllipticalTube()
   //
   std::cout << "=== Check DistanceToOut()" << std::endl;
 
+  // CMS D110 near-axial rays retain their transverse intersections even when dir.z() rounds to one.
+  EllipticalTube_t shallowTube("near-axial elliptical tube", 5., 4., 20.);
+  const Vec_t shallowInside(5. - 2. * kTolerance, 0., 0.);
+  const Vec_t shallowOutside(5. + 32. * kTolerance, 0., 0.);
+  for (double sign : {-1., 1.}) {
+    const Vec_t exiting(1.e-8, 0., sign), entering(-1.e-8, 0., sign);
+    const double expectedExit  = (5. - shallowInside.x()) / exiting.x();
+    const double expectedEntry = (5. - shallowOutside.x()) / entering.x();
+    VECGEOM_ASSERT(shallowTube.Inside(shallowInside) == vecgeom::kInside);
+    VECGEOM_ASSERT(shallowTube.Inside(shallowOutside) == vecgeom::kOutside);
+    VECGEOM_ASSERT(std::abs(shallowTube.DistanceToOut(shallowInside, exiting) - expectedExit) < 1.e-6);
+    VECGEOM_ASSERT(std::abs(shallowTube.DistanceToIn(shallowOutside, entering) - expectedEntry) < 1.e-6);
+    VECGEOM_ASSERT(shallowTube.DistanceToIn(shallowOutside, exiting) == kInfLength);
+
+    const Vec_t capPoint(0., 0., sign * (20. + 0.25 * kTolerance));
+    const Vec_t capDirection(1., 0., sign * 1.e-8);
+    Vec_t exitNormal(2., 3., 4.);
+    vecgeom::SurfaceHitView<double> hitInfo;
+    hitInfo.fNormal = &exitNormal;
+    VECGEOM_ASSERT(shallowTube.Inside(capPoint) == vecgeom::kSurface);
+    VECGEOM_ASSERT(shallowTube.DistanceToOut(capPoint, capDirection) == 0.);
+    VECGEOM_ASSERT(shallowTube.DistanceToOut(capPoint, capDirection, kInfLength, &hitInfo) == 0.);
+    VECGEOM_ASSERT(hitInfo.fLeftBehind && ApproxEqual(exitNormal, Vec_t(0., 0., sign)));
+    VECGEOM_ASSERT(ApproxEqual(shallowTube.DistanceToOut(capPoint, Vec_t(0., 0., -sign)), 40. + 0.25 * kTolerance));
+  }
+
+  const Vec_t wallPoint(5. + 0.25 * kTolerance, 0., 0.);
+  Vec_t wallDirection(1.e-4, 1., 0.);
+  wallDirection.Normalize();
+  Vec_t wallNormal(2., 3., 4.);
+  vecgeom::SurfaceHitView<double> wallHit;
+  wallHit.fNormal = &wallNormal;
+  VECGEOM_ASSERT(shallowTube.Inside(wallPoint) == vecgeom::kSurface);
+  VECGEOM_ASSERT(shallowTube.DistanceToOut(wallPoint, wallDirection) == 0.);
+  VECGEOM_ASSERT(shallowTube.DistanceToOut(wallPoint, wallDirection, kInfLength, &wallHit) == 0.);
+  VECGEOM_ASSERT(wallHit.fLeftBehind && ApproxEqual(wallNormal, Vec_t(1., 0., 0.)));
+  VECGEOM_ASSERT(ApproxEqual(shallowTube.DistanceToOut(wallPoint, Vec_t(-1., 0., 0.)), 10. + 0.25 * kTolerance));
+
   // check directions parallel to Z axis
   for (int ix = 0; ix < np; ++ix) {
     for (int iy = 0; iy < np; ++iy) {
@@ -550,11 +589,11 @@ bool TestEllipticalTube()
 
         dist = tube.DistanceToOut(pnt, dir = Vec_t(0, 0, 1));
         if (tube.Inside(pnt) == vecgeom::kOutside) VECGEOM_ASSERT(dist == -1);
-        if (tube.Inside(pnt) != vecgeom::kOutside) VECGEOM_ASSERT(dist == (z - pnt.z()));
+        if (tube.Inside(pnt) != vecgeom::kOutside) VECGEOM_ASSERT(dist == std::max(0., z - pnt.z()));
 
         dist = tube.DistanceToOut(pnt, dir = Vec_t(0, 0, -1));
         if (tube.Inside(pnt) == vecgeom::kOutside) VECGEOM_ASSERT(dist == -1);
-        if (tube.Inside(pnt) != vecgeom::kOutside) VECGEOM_ASSERT(dist == (z + pnt.z()));
+        if (tube.Inside(pnt) != vecgeom::kOutside) VECGEOM_ASSERT(dist == std::max(0., z + pnt.z()));
       }
     }
   }
