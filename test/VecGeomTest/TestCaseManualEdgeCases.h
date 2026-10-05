@@ -518,9 +518,7 @@ inline void AppendSphereExitNormalCases(std::vector<ManualEdgeCase> &cases, std:
 
   auto radialNormal = [](Precision phi, Precision theta) { return SphereTopologyPoint(1., phi, theta); };
   auto phiNormal    = [](bool start) { return start ? ConePhiStartNormal(sphi) : ConePhiEndNormal(ephi); };
-  auto thetaNormal  = [stheta, etheta](Precision phi, bool start) {
-    return SphereThetaNormal(phi, start ? stheta : etheta, start);
-  };
+  auto thetaNormal  = [=](Precision phi, bool start) { return SphereThetaNormal(phi, start ? stheta : etheta, start); };
 
   append("outer_surface", "surface", "outer", SphereTopologyPoint(rmax, phimid, thetamid), 1,
          {radialNormal(phimid, thetamid)}, {radialNormal(phimid, thetamid)});
