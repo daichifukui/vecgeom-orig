@@ -682,7 +682,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<inner
   // Intersection point must be inside outer shell and outside inner shell
   if (!segment->outer.Contains<Precision>(intersection)) return false;
   if (TreatInner<innerRadiiT>(segment->hasInnerRadius())) {
-    if (segment->inner.Contains<Precision>(intersection)) return false;
+    if constexpr (pointInsideT) {
+      // Keep the hole's surface band in the cap footprint: a shallow material
+      // ray can reach this band before crossing any finite inner face.
+      bool inHole = true;
+      for (int i = 0; inHole && i < segment->inner.size(); ++i)
+        inHole = intersection.Dot(segment->inner.GetNormal(i)) + segment->inner.GetDistance(i) < -kTolerance;
+      if (inHole) return false;
+    } else {
+      if (segment->inner.Contains<Precision>(intersection)) return false;
+    }
   }
   // Intersection point must not be in phi cutout wedge
   if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
