@@ -18,6 +18,64 @@
 
 using namespace vecgeom;
 
+void TestOffBandExit()
+{
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {Precision(.1), Precision(1.), Precision(100.)}) {
+    for (bool apex : {false, true}) {
+      const Precision height = 10. * scale, cut = (apex ? 10. : 5.) * scale;
+      SimpleEllipticalCone cone("off-band", .5, .4, height, cut);
+      auto check = [&](Vec const &point, Vec const &direction, bool immediate) {
+        Vec normal(123., 456., 789.);
+        SurfaceHitView<Precision> hit{&normal}, flag;
+        const Precision distance = cone.DistanceToOut(point, direction);
+        VECGEOM_ASSERT(cone.Inside(point) == kSurface);
+        VECGEOM_ASSERT(cone.DistanceToOut(point, direction, kInfLength, &hit) == distance);
+        VECGEOM_ASSERT(cone.DistanceToOut(point, direction, kInfLength, &flag) == distance);
+        VECGEOM_ASSERT(std::isfinite(distance) && distance >= 0. && distance < kInfLength);
+        VECGEOM_ASSERT(immediate ? distance == 0. : distance > 0.);
+        VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+        VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+        VECGEOM_ASSERT(normal.Dot(direction) >= 0.);
+      };
+      const Vec sideNormal = Vec(2., 0., 1.).Unit();
+      const Vec side       = Vec(.5 * height, 0., 0.) + kTolerance / 4. * sideNormal;
+      for (Precision tilt : {Precision(1.e-8), Precision(1.e-4), Precision(1.)}) {
+        const Vec tangent(0., std::sqrt(1. - tilt * tilt), 0.);
+        check(side, tangent + tilt * sideNormal, true);
+        if (tilt >= 1.e-4) check(side, tangent - tilt * sideNormal, false);
+      }
+      for (Precision sign : {Precision(-1.), Precision(1.)}) {
+        const Vec cap(0., 0., sign * (cut + kTolerance / 4.));
+        if (apex && sign > 0.) {
+          check(cap, Vec(0., 0., 1.), true);
+        } else {
+          check(cap, Vec(1., 0., sign * 1.e-8).Unit(), true);
+          check(cap, Vec(1., 0., -sign * 1.e-8).Unit(), false);
+        }
+      }
+      // The axial exit reaches the upper cut, including an apex cut.
+      const Vec axialStart(0., 0., -cut - kTolerance / 4.);
+      check(axialStart, Vec(0., 0., 1.), false);
+      VECGEOM_ASSERT(std::abs(cone.DistanceToOut(axialStart, Vec(0., 0., 1.)) - (2. * cut + kTolerance / 4.)) <
+                     kHalfTolerance);
+      Vec normal(123., 456., 789.);
+      SurfaceHitView<Precision> hit{&normal};
+      hit.fLeftBehind = true;
+      const Vec outside(0., 0., -cut - 2. * kTolerance);
+      VECGEOM_ASSERT(cone.DistanceToOut(outside, Vec(0., 0., -1.), kInfLength, &hit) == -1.);
+      VECGEOM_ASSERT(!hit.fLeftBehind && normal == Vec(123., 456., 789.));
+    }
+  }
+  // First failing sampled ray for each configured cone: backward lateral exit.
+  SimpleEllipticalCone truncated("replay", .5, .4, 10., 5.);
+  SimpleEllipticalCone apex("apex replay", .5, .4, 10., 10.);
+  VECGEOM_ASSERT(truncated.DistanceToOut(Vec(1.6703965979607296, 4.5810421156883283, -1.9299231796663028),
+                                         Vec(2.105828683212957e-6, .38462786976990654, -.92307172082770972)) == 0.);
+  VECGEOM_ASSERT(apex.DistanceToOut(Vec(1.0044136690945711, .98165181446999139, 6.8285430712387987),
+                                    Vec(5.028283421450013e-6, .45920367299435255, -.88833101188870589)) == 0.);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 // Check DistanceToIn() for set of points, p.y() should be positive (!!!)
@@ -274,7 +332,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
       if (p.z() >= h) {
         VECGEOM_ASSERT(dist == 0);
       } else {
-        exp = rho - p.y();
+        exp = std::max(0., rho - p.y());
         VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kHalfTolerance);
       }
     }
@@ -301,9 +359,9 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
         VECGEOM_ASSERT(dist == 0);
       } else {
         if (std::abs(p.y()) <= rtop) {
-          VECGEOM_ASSERT(std::abs(dist - (zcut - p.z())) < 0.01 * kTolerance);
+          VECGEOM_ASSERT(std::abs(dist - std::max(0., zcut - p.z())) < 0.01 * kTolerance);
         } else {
-          exp = (h - std::abs(p.y()) / b) - p.z();
+          exp = std::max(0., (h - std::abs(p.y()) / b) - p.z());
           VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kTolerance);
         }
       }
@@ -314,7 +372,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
     if (cone.Inside(p) == vecgeom::kOutside) {
       VECGEOM_ASSERT(dist < 0);
     } else {
-      VECGEOM_ASSERT(std::abs(dist - (p.z() + zcut)) < 0.01 * kTolerance);
+      VECGEOM_ASSERT(std::abs(dist - std::max(0., p.z() + zcut)) < 0.01 * kTolerance);
     }
 
     // Check vright (\)
@@ -328,12 +386,12 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
         if (p.y() > rho + 0.01 * kHalfTolerance) {
           VECGEOM_ASSERT(dist <= 0);
         } else if (p.y() > rho - 0.01 * kHalfTolerance) {
-          double dztop = zcut - p.z();
+          double dztop = std::max(0., zcut - p.z());
           exp          = dztop * sqrt(1 + b * b);
           VECGEOM_ASSERT(std::abs(dist) < kHalfTolerance || std::abs(dist - exp) < 0.01 * kHalfTolerance);
         } else if (p.y() > rho - kHalfTolerance) {
           if (zcut < h) {
-            double dztop = zcut - p.z();
+            double dztop = std::max(0., zcut - p.z());
             exp          = dztop * sqrt(1 + b * b);
             VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kHalfTolerance);
           } else { // zcut == h
@@ -345,7 +403,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
             double exp1  = -C / (B + B);
             double dztop = zcut - p.z();
             double exp2  = dztop * sqrt(1 + b * b);
-            exp          = std::min(exp1, exp2);
+            exp          = std::max(0., std::min(exp1, exp2));
             VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kTolerance);
           }
         } else {
@@ -354,7 +412,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
           double D   = B * rtop - C * zcut;
           double del = B * p.y() + C * p.z() + D; // distance to the line
           if (del > 0) {
-            double dztop = zcut - p.z();
+            double dztop = std::max(0., zcut - p.z());
             exp          = dztop * sqrt(1 + b * b);
             VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kHalfTolerance);
           } else {
@@ -376,7 +434,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
       } else if (p.y() >= rho) {
         VECGEOM_ASSERT(dist <= 0.);
       } else {
-        double dzbot = p.z() + zcut;
+        double dzbot = std::max(0., p.z() + zcut);
         exp          = dzbot * sqrt(1 + b * b);
         VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kTolerance);
       }
@@ -395,11 +453,11 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
         double D   = -B * rtop - C * zcut;
         double del = B * p.y() + C * p.z() + D; // distance to the line
         if (del >= 0.) {
-          double dztop = zcut - p.z();
+          double dztop = std::max(0., zcut - p.z());
           exp          = dztop * sqrt(1 + b * b);
           VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kHalfTolerance);
         } else {
-          double dy = (rho - p.y()) / 2.;
+          double dy = std::max(0., (rho - p.y()) / 2.);
           exp       = dy * std::sqrt(1 + b * b) / b;
           VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kTolerance);
         }
@@ -414,7 +472,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
       if (p.z() >= h && p.y() <= rho) {
         VECGEOM_ASSERT(dist == 0.);
       } else {
-        double dzbot = p.z() + zcut;
+        double dzbot = std::max(0., p.z() + zcut);
         exp          = dzbot * sqrt(1 + b * b);
         VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kTolerance);
       }
@@ -926,7 +984,7 @@ bool TestEllipticalCone()
   }
 
   // Check points on lateral surface (1)
-  // - small distances of different sign if point is moving to outside
+  // - nonnegative small distances if point is moving to outside
   for (double dz = 0.2, z = -zcut + dz; z < zcut - 0.01; z += dz) {
     for (double dphi = 10. * deg, phi = 0.; phi < kTwoPi; phi += dphi) {
       double x = a * (h - z) * std::cos(phi);
@@ -936,7 +994,7 @@ bool TestEllipticalCone()
       // point is moving to outside
       Vec_t v     = Vec_t(x, y, z).Unit();
       double dist = cone.DistanceToOut(p, v);
-      VECGEOM_ASSERT(dist != 0 && std::abs(dist) < kHalfTolerance);
+      VECGEOM_ASSERT(dist >= 0. && dist < kHalfTolerance);
     }
   }
 
@@ -1021,6 +1079,7 @@ bool TestEllipticalCone()
 
 int main()
 {
+  TestOffBandExit();
   VECGEOM_ASSERT(TestEllipticalCone<SimpleEllipticalCone>());
   std::cout << "\n   Test EllipticalCone passed\n" << std::endl;
 

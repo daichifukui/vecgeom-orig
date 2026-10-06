@@ -304,6 +304,17 @@ struct EllipticalConeImplementation {
     Real_v Ar = vx * vx + vy * vy;
     Real_v Br = px * vx + py * vy;
     Real_v Cr = px * px + py * py;
+    // Find intersection with Z planes
+    Real_v tzout = kMaximum;
+    if (vz != Real_v(0.)) tzout = (CopySign(Real_v(ellipticalcone.fZCut), vz) - pz) / direction.z();
+
+    // An axial ray from the axis exits through a cut; no quadratic is needed.
+    if (Cr == Real_v(0.) && Ar == Real_v(0.)) {
+      distance = Max(Real_v(0.), tzout);
+      if (hitInfo) SetExitHit(ellipticalcone, point, direction, distance, true, hitInfo);
+      return;
+    }
+
     // 1) Check if A = 0
     // If so, slightly modify vz to avoid degeneration of the quadratic equation
     // The magnitude of vz will be modified in a way that point is leaving the solid
@@ -336,10 +347,6 @@ struct EllipticalConeImplementation {
       return;
     }
 
-    // Find intersection with Z planes
-    Real_v tzout = kMaximum;
-    if (vz != Real_v(0.)) tzout = (CopySign(Real_v(ellipticalcone.fZCut), vz) - pz) / direction.z();
-
     // Find roots of the quadratic equation
     Real_v tmp = -B - CopySign(Sqrt(D), B);
     Real_v t1  = tmp / A;
@@ -369,9 +376,8 @@ struct EllipticalConeImplementation {
       if (vz > Real_v(0.)) trout = tmin;
     }
 
-    // Set distance
-    // No special check for inside points, distance for inside points will be negative
-    distance = Min(tzout, trout);
+    // A backward exit from an accepted surface start means it is already outside.
+    distance = Max(Real_v(0.), Min(tzout, trout));
     if (hitInfo) SetExitHit(ellipticalcone, point, direction, distance, tzout <= trout, hitInfo);
   }
 
