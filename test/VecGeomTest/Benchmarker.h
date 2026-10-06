@@ -23,6 +23,7 @@
 #include <list>
 #include <vector>
 #include <utility>
+#include <cmath>
 
 #if defined(VECGEOM_TEST_VTUNE)
 #include <ittnotify.h>
@@ -32,6 +33,42 @@ namespace vecgeom {
 
 VECGEOM_HOST_FORWARD_DECLARE(class VPlacedVolume;);
 VECGEOM_DEVICE_FORWARD_DECLARE(class VolumePointers;);
+
+/**
+ * Compare finite ray hits using geometric tolerance when ray distances differ.
+ * The two hits and their midpoint must remain on the surface, with consistent
+ * outward normals and displacement along either normal within tolerance.
+ * Opposite crossings, unequal sentinels and non-finite values do not agree.
+ * @param volume Solid in whose local coordinates the ray is expressed.
+ * @param point Ray start in local coordinates.
+ * @param direction Unit ray direction in local coordinates.
+ * @param first First reported distance.
+ * @param second Second reported distance.
+ * @param tolerance Allowed distance or normal displacement.
+ * @return Whether the results agree within the geometric contract.
+ */
+inline bool BenchmarkDistancesAgree(VUnplacedVolume const &volume, Vector3D<Precision> const &point,
+                                    Vector3D<Precision> const &direction, Precision first, Precision second,
+                                    Precision tolerance)
+{
+  if (!std::isfinite(first) || !std::isfinite(second)) return false;
+  if (first == second) return true;
+  if (first < 0. || second < 0. || first == kInfLength || second == kInfLength) return false;
+  const Precision difference = second - first;
+  if (std::abs(difference) <= tolerance) return true;
+  const auto firstHit  = point + first * direction;
+  const auto secondHit = point + second * direction;
+  if (volume.Inside(firstHit) != kSurface || volume.Inside(secondHit) != kSurface ||
+      volume.Inside(point + (first + difference / 2.) * direction) != kSurface)
+    return false;
+  Vector3D<Precision> firstNormal, secondNormal;
+  if (!volume.Normal(firstHit, firstNormal) || !volume.Normal(secondHit, secondNormal)) return false;
+  // Near tangency, compare boundary displacement rather than amplified ray distance.
+  const Precision firstProjection  = direction.Dot(firstNormal);
+  const Precision secondProjection = direction.Dot(secondNormal);
+  return firstNormal.Dot(secondNormal) > 0. && firstProjection * secondProjection >= 0. &&
+         std::abs(difference * firstProjection) <= tolerance && std::abs(difference * secondProjection) <= tolerance;
+}
 
 /// \brief Benchmarks geometry methods of arbitrary volumes for different
 ///        backends and compares to any included external libraries.
@@ -301,7 +338,7 @@ private:
 #ifdef VECGEOM_ENABLE_CUDA
                        Precision const *const cuda,
 #endif
-                       char const *const method);
+                       char const *const method, bool toIn);
 
   // internal method to crosscheck results from boundary; fills a container with problematic cases
   int CheckDistancesFromBoundary(Precision expected, SOA3D<Precision> *points, SOA3D<Precision> *directions,

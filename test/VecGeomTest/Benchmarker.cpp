@@ -134,7 +134,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
 #ifdef VECGEOM_ENABLE_CUDA
                                   Precision const *const cuda,
 #endif
-                                  char const *const method)
+                                  char const *const method, bool toIn)
 {
 
   fProblematicRays.clear();
@@ -161,11 +161,23 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
     for (unsigned i = 0; i < fPointCount; ++i) {
       bool mismatch = false;
       std::stringstream mismatchOutput;
+      // Result arrays retain the last benchmarked volume. Entry rays are placed;
+      // exit rays (and benchmarkTop rays) are already in local coordinates.
+      auto const *volume = fVolumes.back().Specialized();
+      auto point         = (*points)[i];
+      auto direction     = (*directions)[i];
+      if (toIn && !fBenchmarkTop) {
+        point     = volume->GetTransformation()->Transform(point);
+        direction = volume->GetTransformation()->TransformDirection(direction);
+      }
+      auto agree = [&](Precision other) {
+        return BenchmarkDistancesAgree(*volume->GetUnplacedVolume(), point, direction, specialized[i], other,
+                                       fTolerance);
+      };
       if (fVerbosity > 2) {
         mismatchOutput << specialized[i] << " / " << unspecialized[i];
       }
-      if (!(specialized[i] == kInfLength && unspecialized[i] == kInfLength) &&
-          std::fabs(specialized[i] - unspecialized[i]) > fTolerance) {
+      if (!agree(unspecialized[i])) {
         mismatch = true;
         if (fVerbosity > 2) mismatchOutput << " (" << unspecialized[i] - specialized[i] << ") ";
       }
@@ -175,7 +187,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
         // where
         // the returned distance is scaled with respect to the unscaled value
         if (fVerbosity > 2) mismatchOutput << " / " << root[i];
-        if (std::fabs(specialized[i] - root[i]) > fTolerance && !(specialized[i] == kInfLength && root[i] > 1e20)) {
+        if (!(specialized[i] == kInfLength && root[i] > 1e20) && !agree(root[i])) {
           mismatch = true;
           if (fVerbosity > 2) mismatchOutput << " (" << root[i] - specialized[i] << ") ";
         }
@@ -185,8 +197,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
       if (fOkToRunG4) {
         if (geant4) {
           if (fVerbosity > 2) mismatchOutput << " / " << geant4[i];
-          if (!(specialized[i] == kInfLength && geant4[i] == ::kInfinity) &&
-              std::fabs(specialized[i] - geant4[i]) > fTolerance) {
+          if (!(specialized[i] == kInfLength && geant4[i] == ::kInfinity) && !agree(geant4[i])) {
             mismatch = true;
             if (fVerbosity > 2) mismatchOutput << " (" << geant4[i] - specialized[i] << ") ";
           }
@@ -195,8 +206,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
 #endif
 #ifdef VECGEOM_ENABLE_CUDA
       if (fVerbosity > 2) mismatchOutput << " / " << cuda[i];
-      if (!(specialized[i] == kInfLength && cuda[i] == kInfLength) &&
-          std::fabs(specialized[i] - cuda[i]) > fTolerance) {
+      if (!agree(cuda[i])) {
         mismatch = true;
         if (fVerbosity > 2) mismatchOutput << " (" << cuda[i] - specialized[i] << ") ";
       }
@@ -848,7 +858,7 @@ int Benchmarker::RunToInBenchmark()
 #ifdef VECGEOM_ENABLE_CUDA
                                    distancesCuda,
 #endif
-                                   "DistanceToIn");
+                                   "DistanceToIn", true);
 
   // Clean up memory
   FreeAligned(distancesSpecialized);
@@ -1001,7 +1011,7 @@ int Benchmarker::RunToOutBenchmark()
 #ifdef VECGEOM_ENABLE_CUDA
                                    distancesCuda,
 #endif
-                                   "DistanceToOut");
+                                   "DistanceToOut", false);
 
   // Clean up memory
   FreeAligned(distancesSpecialized);
@@ -1166,7 +1176,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
 #ifdef VECGEOM_ENABLE_CUDA
                                    distancesCuda,
 #endif
-                                   "DistanceToOutFromBoundary");
+                                   "DistanceToOutFromBoundary", false);
 
   // Clean up memory
   FreeAligned(distancesSpecialized);
@@ -1314,7 +1324,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ENABLE_CUDA
                                    distancesCuda,
 #endif
-                                   "DistanceToOutFromBoundaryExiting");
+                                   "DistanceToOutFromBoundaryExiting", false);
 
   // Clean up memory
   FreeAligned(distancesSpecialized);
@@ -1608,7 +1618,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ENABLE_CUDA
                                    distancesCuda,
 #endif
-                                   "DistanceToInFromBoundary");
+                                   "DistanceToInFromBoundary", true);
 
   // Clean up memory
   FreeAligned(distancesSpecialized);

@@ -6,6 +6,7 @@
 #define VOLUMES_HYPEUTILITIES_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/base/Assert.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -417,7 +418,7 @@ public:
   /// @param point Local start point.
   /// @param direction Unit local direction.
   /// @param[out] dist Selected distance or infinity for a rejected negative root.
-  /// @return True when a finite quadratic root exists inside the z extent.
+  /// @return True when a finite selected root exists inside the z extent.
   VECCORE_ATT_HOST_DEVICE
   static bool GetPointOfIntersectionWithHyperbolicSurface(HypeStruct<Precision> const &hype,
                                                           Vector3D<Real_v> const &point,
@@ -431,10 +432,23 @@ public:
       if (!(disc > Real_v(0.))) return false;
       Real_v sqrtDisc = Sqrt(disc);
 
-      if (ForDistToIn)
-        dist = (b < Real_v(0.)) ? ((-b + sqrtDisc) / a) : (c / (-b - sqrtDisc));
-      else
-        dist = (b > Real_v(0.)) ? ((-b - sqrtDisc) / a) : (c / (-b + sqrtDisc));
+      // At a=0, the c/denominator form already gives the linear crossing.
+      // The other root has the wrong derivative sign and must not divide by a.
+      if (ForDistToIn) {
+        if (b < Real_v(0.)) {
+          if (VECGEOM_UNLIKELY(a == Real_v(0.))) return false;
+          dist = (-b + sqrtDisc) / a;
+        } else {
+          dist = c / (-b - sqrtDisc);
+        }
+      } else {
+        if (b > Real_v(0.)) {
+          if (VECGEOM_UNLIKELY(a == Real_v(0.))) return false;
+          dist = (-b - sqrtDisc) / a;
+        } else {
+          dist = c / (-b + sqrtDisc);
+        }
+      }
 
       if (!ForDistToIn && Abs(c) < hype.innerRadToleranceLevel && Abs(b) <= kToleranceDist<Real_v> &&
           dist <= kToleranceDist<Real_v> && a > Real_v(0.)) {
@@ -451,10 +465,22 @@ public:
       if (!(disc > Real_v(0.))) return false;
       Real_v sqrtDisc = Sqrt(disc);
 
-      if (ForDistToIn)
-        dist = (b >= Real_v(0.)) ? ((-b - sqrtDisc) / a) : (c / (-b + sqrtDisc));
-      else
-        dist = (b < Real_v(0.)) ? ((-b + sqrtDisc) / a) : (c / (-b - sqrtDisc));
+      // As for the inner surface, only the direct quotient needs an a=0 guard.
+      if (ForDistToIn) {
+        if (b >= Real_v(0.)) {
+          if (VECGEOM_UNLIKELY(a == Real_v(0.))) return false;
+          dist = (-b - sqrtDisc) / a;
+        } else {
+          dist = c / (-b + sqrtDisc);
+        }
+      } else {
+        if (b < Real_v(0.)) {
+          if (VECGEOM_UNLIKELY(a == Real_v(0.))) return false;
+          dist = (-b + sqrtDisc) / a;
+        } else {
+          dist = c / (-b - sqrtDisc);
+        }
+      }
 
       if (!ForDistToIn && Abs(c) < hype.outerRadToleranceLevel && Abs(b) <= kToleranceDist<Real_v> &&
           dist <= kToleranceDist<Real_v> && a < Real_v(0.)) {
