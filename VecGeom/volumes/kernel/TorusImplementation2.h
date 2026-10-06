@@ -178,13 +178,15 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
     // divides f below: polish it with one Newton step.
     if (Abs(xx[0]) < T(1.e-2) * scale) {
       const T ca = 2. * e, cb = e * e - 4. * g, cc = -f * f;
+      // With g<=0, this test implies e>0 and cb>=e^2. If f^2/cb
+      // is below epsilon*e, nonlinear terms change the root only at rounding scale.
+      // Start there instead of polishing a cancellation-damaged Cardano root.
+      if (g <= T(0.) && -cc < kEpsilonT<T> * e * cb) xx[0] = -cc / cb;
       const T slope = (T(3.) * xx[0] + T(2.) * ca) * xx[0] + cb;
       if (slope != T(0.)) xx[0] -= (((xx[0] + ca) * xx[0] + cb) * xx[0] + cc) / slope;
     }
-    if (Abs(f) <= T(1.e-3) * scale && xx[0] <= T(1.e-8) * scale) {
-      unsigned int nbiquadratic = SolveBiquadratic<T>(a, e, g, x);
-      if (nbiquadratic > 0) return nbiquadratic;
-    }
+    // Retain f even for a small resolvent root: dropping it can move a close
+    // positive crossing behind the start or beyond a phi face before filtering.
     if (xx[0] <= 0) return 0;
     h = Sqrt(xx[0]);
   } else {
@@ -311,35 +313,15 @@ struct TorusImplementation2 {
     Real_v rtor            = torus.rtor();
     ExitSurface hitSurface = ExitSurface::kNone;
 
-    //=== First, for points outside --> return infinity
-    bool done = false;
-    distance  = kInfLength;
+    distance = kInfLength;
 
-    // very simple calculations -- only if can save some time
-    Real_v distz = Abs(point.z()) - torus.rmax();
-    done |= distz > kHalfTolerance;
-
-    // outside of bounding tube?
-    Real_v rsq = point.x() * point.x() + point.y() * point.y();
-    // Real_v rdotv = point.x()*dir.x() + point.y()*dir.y();
-    Precision outerExclRadius = torus.rtor() + torus.rmax() + kHalfTolerance;
-    done |= rsq > outerExclRadius * outerExclRadius;
-    Precision innerExclRadius = torus.rtor() - torus.rmax() - kHalfTolerance;
-    done |= rsq < innerExclRadius * innerExclRadius;
-    if (done) {
-      distance = Real_v(-1.);
-      return;
-    }
-
-    //=== Classify the point locally, and if outside --> return -1
+    // Use the classifier's radial surface band; nominal cylinder bounds with
+    // kHalfTolerance would reject points that Inside still considers surface.
     TorusLocalState state = ClassifyLocalState<Real_v>(torus, point, hasphi);
     bool surfaceStart     = state.surface;
     if (state.outside) {
-      if (!IsOnAnySurfaceAndMoving<Real_v, true>(torus, point, dir, hasrmin, hasphi)) {
-        distance = Real_v(-1.);
-        return;
-      }
-      surfaceStart = true;
+      distance = Real_v(-1.);
+      return;
     }
     bool skipZeroOuterBoundary = false;
     bool skipZeroInnerBoundary = false;
