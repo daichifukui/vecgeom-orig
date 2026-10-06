@@ -721,6 +721,7 @@ struct TessellatedImplementation {
   {
     distance                     = InfinityLength<Real_v>();
     int nearestFacet             = -1;
+    int exteriorSurfaceFacet     = -1;
     const auto intersectionError = RayIntersectionError(tessellated, point, true);
     if constexpr (RecordFacet) *hitFacet = -1;
 
@@ -741,7 +742,15 @@ struct TessellatedImplementation {
           return true;
         }
       }
-      if (wrong_orientation) return false;
+      if (wrong_orientation) {
+        // A shallow inward ray from just outside can leave the finite face
+        // before reaching its plane. Retain a zero exit only if no later
+        // material exit is found by this same traversal.
+        if (plane_dist > Real_v(0.) && plane_dist < kToleranceDist<Real_v> &&
+            facet.template SafetySq<Real_v>(point) < kToleranceDistSquared<Real_v>)
+          exteriorSurfaceFacet = primID;
+        return false;
+      }
       // the -kHalfTolerance is to get 0 if we are on surface
       const auto this_dist = facet.template Distance<true, -1>(point, direction, -kHalfTolerance, intersectionError);
       if (this_dist < distance) {
@@ -762,6 +771,10 @@ struct TessellatedImplementation {
           nearestFacet = -1;
         }
       }
+    }
+    if (exteriorSurfaceFacet >= 0 && nearestFacet < 0 && stepMax == InfinityLength<Real_v>()) {
+      distance     = Real_v(0.);
+      nearestFacet = exteriorSurfaceFacet;
     }
     if constexpr (RecordFacet) *hitFacet = nearestFacet;
     if (distance == InfinityLength<Real_v>() && stepMax < InfinityLength<Real_v>()) {

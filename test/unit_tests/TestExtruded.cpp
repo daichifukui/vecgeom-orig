@@ -12,6 +12,7 @@
 #include "VecGeom/volumes/Extruded.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeomTest/ApproxEqual.h"
+#include "VecGeomTest/TestCaseExtruded.h"
 
 #include <cmath>
 #include <iostream>
@@ -632,6 +633,48 @@ void TestLongSlantedEdge()
 }
 } // namespace
 
+void TestExteriorSurfaceRayMiss()
+{
+  auto multilayer          = vecgeom::test::MakeExtrudedMultiLayerTestSolid();
+  auto shifted             = vecgeom::test::MakeExtrudedShiftedConcaveTestSolid();
+  auto star                = vecgeom::test::MakeExtrudedConcaveStarTestSolid();
+  VPlacedVolume *solids[]  = {multilayer.get(), shifted.get(), star.get(), star.get()};
+  const Vec_t points[]     = {{-2.7487173793894377, 2.4848938226692243, -0.24871737903588376},
+                              {-40.889356582518744, -42.696299426785458, -21.691882126500534},
+                              {22.139027850369544, 49.275290468882361, -79.991899829793283},
+                              {-42.226018543812621, 42.0975376952236, -80.000000000249997}};
+  const Vec_t directions[] = {{7.0710678118654759e-09, 1., -7.0710678118654759e-09},
+                              {9.8801203375110146e-09, -1., -1.5437688027360961e-09},
+                              {-0.029141630954200713, 1.3230092870321484e-09, -0.99957529248442767},
+                              {-1., 0., 1.e-8}};
+  for (int i = 0; i < 4; ++i) {
+    auto const &solid     = *static_cast<UnplacedExtruded const *>(solids[i]->GetUnplacedVolume());
+    const auto &point     = points[i];
+    const auto &direction = directions[i];
+    VECGEOM_ASSERT(solid.Inside(point) == EInside::kSurface);
+    // These shallow inward rays leave the finite face before reaching its plane.
+    VECGEOM_ASSERT(solid.DistanceToOut(point, direction) == 0.);
+    Vec_t expectedNormal, normal(42.);
+    VECGEOM_ASSERT(solid.Normal(point, expectedNormal));
+    vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+    VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &hit) == 0.);
+    VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &flag) == 0.);
+    VECGEOM_ASSERT(ApproxEqual(normal, expectedNormal));
+    VECGEOM_ASSERT(hit.fLeftBehind == flag.fLeftBehind);
+
+    // An inward ray that actually enters must retain its later physical exit.
+    const Vec_t inward      = -expectedNormal;
+    const Precision advance = 4. * vecgeom::kTolerance;
+    const Vec_t insidePoint = point + advance * inward;
+    VECGEOM_ASSERT(solid.Inside(insidePoint) == EInside::kInside);
+    const auto expected = solid.DistanceToOut(insidePoint, inward) + advance;
+    VECGEOM_ASSERT(expected > vecgeom::kTolerance && expected < kInfLength);
+    VECGEOM_ASSERT(ApproxEqual(solid.DistanceToOut(point, inward), expected));
+    // A finite step limit is a bound, not proof that the ray misses the solid.
+    VECGEOM_ASSERT(solid.DistanceToOut(point, inward, expected * .5) >= expected * .5);
+  }
+}
+
 int main()
 {
   TestConstructionAndProperties();
@@ -644,6 +687,7 @@ int main()
   TestContainsSurfaceBand();
   TestPlacedExtrusion();
   TestLongSlantedEdge();
+  TestExteriorSurfaceRayMiss();
 
   std::cout << "VecGeom Extruded passed\n";
   return 0;
