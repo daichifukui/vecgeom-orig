@@ -270,7 +270,8 @@ struct HypeImplementation {
     }
 
     HypeUtilities::GetPointOfIntersectionWithZPlane<Real_v, hypeTypeT, false>(hype, point, direction, zDist);
-    if (zDist < Real_v(0.)) zDist = InfinityLength<Real_v>();
+    // Clearly outside starts were rejected; a backward cap is a zero surface exit.
+    if (zDist < Real_v(0.)) zDist = Real_v(0.);
 
     HypeHelpers<Real_v, false, false>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction, dist);
     if (dist < Real_v(0.)) dist = InfinityLength<Real_v>();

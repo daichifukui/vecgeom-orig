@@ -11,9 +11,11 @@
 #include "VecGeom/volumes/Box.h"
 #include "VecGeom/volumes/Hype.h"
 #include "ApproxEqual.h"
+#include "VecGeomTest/Benchmarker.h"
 #include <iomanip>
 #include "VecGeom/base/Assert.h"
 #include <cmath>
+#include <limits>
 #include <string>
 
 using vecgeom::kInfLength;
@@ -55,6 +57,107 @@ bool TestHype()
   Hype_t b2("Solid VecGeomHype #2", 10, 20, kPi / 4, kPi / 4, 50);
   Hype_t b3("VECGEOM-657", 10, 20, 0., 2 * kPi, 10);
   VECGEOM_ASSERT(b3.GetTIn2() == 0.);
+
+  // Saved grazing rays stay in the surface band throughout the nominal chord.
+  // Check geometry, not ill-conditioned agreement of ray distances.
+  for (int shape = 0; shape < 2; ++shape) {
+    Hype_t grazing("grazing-entry", shape == 0 ? 0. : 5., 20., 0., shape == 0 ? kPi / 3. : 0., 50.);
+    const Vec_t point     = shape == 0 ? Vec_t(40.161764680535242, -6.4603443286503826, 3.6205774722294137)
+                                       : Vec_t(-41.717079452926015, -25.912344365665216, -153.80560056588206);
+    const Vec_t direction = shape == 0 ? Vec_t(-0.91171516001814534, -0.36306817812725595, -0.19224194397800615)
+                                       : Vec_t(0.35539520216007753, 0.048771420964191965, 0.93344287387002489);
+    const Precision entry = grazing.DistanceToIn(point, direction);
+    VECGEOM_ASSERT(entry > 0. && entry < kInfLength);
+    VECGEOM_ASSERT(grazing.Inside(point + entry * direction) == vecgeom::EInside::kSurface);
+    const Precision t2 = grazing.GetTOut2();
+    const Precision a  = direction.Perp2() - t2 * direction.z() * direction.z();
+    const Precision b  = point.x() * direction.x() + point.y() * direction.y() - t2 * point.z() * direction.z();
+    VECGEOM_ASSERT(grazing.Inside(point - (b / a) * direction) == vecgeom::EInside::kSurface);
+    // Recorded GPU results differ along the ray but satisfy the boundary tolerance.
+    const Precision gpuEntry = shape == 0 ? 37.765138251475342 : 125.03325194053173;
+    VECGEOM_ASSERT(std::abs(entry - gpuEntry) > vecgeom::kTolerance);
+    auto agrees = [&](Precision other) {
+      return vecgeom::BenchmarkDistancesAgree(*grazing.GetUnplacedVolume(), point, direction, entry, other,
+                                              vecgeom::kTolerance);
+    };
+    VECGEOM_ASSERT(agrees(gpuEntry));
+    VECGEOM_ASSERT(!agrees(entry - 1.));          // An off-boundary hit still fails.
+    VECGEOM_ASSERT(!agrees(-2. * b / a - entry)); // The opposite crossing is not equivalent.
+    VECGEOM_ASSERT(!agrees(kInfLength));
+    VECGEOM_ASSERT(!agrees(-1.));
+    VECGEOM_ASSERT(!agrees(std::numeric_limits<Precision>::quiet_NaN()));
+    VECGEOM_ASSERT(!agrees(std::numeric_limits<Precision>::infinity()));
+  }
+
+  // Surface classification alone must not excuse a resolved normal displacement.
+  Hype_t comparisonCylinder("distance-comparison", 5., 20., 0., 0., 50.);
+  auto compare = [&](Precision first, Precision second) {
+    return vecgeom::BenchmarkDistancesAgree(*comparisonCylinder.GetUnplacedVolume(), Vec_t(10., 0., 60.), vmz, first,
+                                            second, vecgeom::kTolerance);
+  };
+  const Precision capOffset = comparisonCylinder.GetUnplacedVolume()->GetStruct().zToleranceLevel / 2.;
+  VECGEOM_ASSERT(capOffset > vecgeom::kTolerance);
+  VECGEOM_ASSERT(comparisonCylinder.Inside(Vec_t(10., 0., 50. - capOffset)) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(!compare(10., 10. + capOffset));
+  VECGEOM_ASSERT(compare(10., 10. + vecgeom::kTolerance / 2.));
+  VECGEOM_ASSERT(compare(kInfLength, kInfLength));
+  VECGEOM_ASSERT(compare(-1., -1.));
+  VECGEOM_ASSERT(!compare(-1., -1. + vecgeom::kTolerance / 2.));
+
+  // The outer quadratic is linear for this recorded inner-cone normal ray.
+  // Its unavailable outer exit must not divide by zero or hide the inner exit.
+  Hype_t innerApex("linear-outer-quadratic", 0., 20., kPi / 6., kPi / 3., 50.);
+  const Vec_t linearPoint(-9.4804495294971005, 18.411568966947595, -35.869128579198524);
+  const Vec_t linearDirection(0.3964599881834534, -0.76994771106197613, -0.50000000000000022);
+  const Precision linearExit = innerApex.DistanceToOut(linearPoint, linearDirection);
+  VECGEOM_ASSERT(linearExit > 0. && linearExit < 64. * vecgeom::kTolerance);
+  Vec_t linearNormal;
+  vecgeom::SurfaceHitView<Precision> linearHit{&linearNormal}, linearFlag;
+  auto const *linearSolid = innerApex.GetUnplacedVolume();
+  VECGEOM_ASSERT(linearSolid->DistanceToOut(linearPoint, linearDirection, kInfLength, &linearHit) == linearExit);
+  VECGEOM_ASSERT(linearSolid->DistanceToOut(linearPoint, linearDirection, kInfLength, &linearFlag) == linearExit);
+  VECGEOM_ASSERT(ApproxEqual(linearNormal, linearDirection));
+  VECGEOM_ASSERT(!linearHit.fLeftBehind && !linearFlag.fLeftBehind);
+
+  // Recorded cap rays are kSurface under Hype's z tolerance, despite lying
+  // more than kTolerance outside. A backward cap root is then a zero exit.
+  for (int shape = 0; shape < 2; ++shape) {
+    Hype_t capSolid("exterior-cap", shape == 0 ? 5. : 0., 20., 0., shape == 0 ? 0. : kPi / 3., 50.);
+    auto const *solid  = capSolid.GetUnplacedVolume();
+    const Vec_t sample = shape == 0 ? Vec_t(9.7796986694606005, 7.0565170342803718, -50.)
+                                    : Vec_t(-54.220186397406408, -59.471604343452256, 50.);
+    for (Precision side : {-1., 1.}) {
+      const Vec_t outward(0., 0., side);
+      for (Precision offset : {2. * vecgeom::kTolerance, 32. * vecgeom::kTolerance}) {
+        const Vec_t point(sample.x(), sample.y(), side * (50. + offset));
+        VECGEOM_ASSERT(solid->Inside(point) == vecgeom::EInside::kSurface);
+        for (Vec_t direction : {outward, Vec_t(1., 0., side * 1.e-8).Unit()}) {
+          Vec_t normal(2., 3., 4.);
+          vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+          VECGEOM_ASSERT(solid->DistanceToOut(point, direction) == 0.);
+          VECGEOM_ASSERT(solid->DistanceToOut(point, direction, kInfLength, &hit) == 0.);
+          VECGEOM_ASSERT(solid->DistanceToOut(point, direction, kInfLength, &flag) == 0.);
+          VECGEOM_ASSERT(ApproxEqual(normal, outward));
+          VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+          VECGEOM_ASSERT(solid->DistanceToOut(point, direction, 1.) == 0.);
+        }
+        const Vec_t insidePoint = point - (offset + 64. * vecgeom::kTolerance) * outward;
+        VECGEOM_ASSERT(solid->Inside(insidePoint) == vecgeom::EInside::kInside);
+        const Precision exit = solid->DistanceToOut(insidePoint, -outward) + offset + 64. * vecgeom::kTolerance;
+        VECGEOM_ASSERT(exit > 1. && exit < kInfLength);
+        VECGEOM_ASSERT(ApproxEqual(solid->DistanceToOut(point, -outward), exit));
+      }
+      const Vec_t insidePoint(sample.x(), sample.y(), side * (50. - 64. * vecgeom::kTolerance));
+      const Precision expected = 50. - std::abs(insidePoint.z());
+      VECGEOM_ASSERT(ApproxEqual(solid->DistanceToOut(insidePoint, outward), expected));
+      const Vec_t outsidePoint(sample.x(), sample.y(), side * (50. + 64. * vecgeom::kTolerance));
+      VECGEOM_ASSERT(solid->Inside(outsidePoint) == vecgeom::EInside::kOutside);
+      Vec_t untouched(2., 3., 4.);
+      vecgeom::SurfaceHitView<Precision> invalid{&untouched};
+      VECGEOM_ASSERT(solid->DistanceToOut(outsidePoint, outward, kInfLength, &invalid) == -1.);
+      VECGEOM_ASSERT(untouched == Vec_t(2., 3., 4.) && !invalid.fLeftBehind);
+    }
+  }
 
   // Zero-stereo walls must select the cylindrical area/safety formulas before
   // evaluating expressions with the stereo tangent in a denominator.
