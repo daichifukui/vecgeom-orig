@@ -910,10 +910,9 @@ struct TubeImplementation {
      */
 
     if (checkTube) {
-      bool isOnOuterSurface = false;
-      if (crmax >= tube.fTolIrmax2 - tube.fRmax2) {
-        isOnOuterSurface = crmax <= tube.fTolOrmax2 - tube.fRmax2;
-      }
+      // The wrong-side check already bounds the accepted exterior band. Include
+      // all of it here so an outward surface start cannot skip the radial exit.
+      const bool isOnOuterSurface       = crmax >= tube.fTolIrmax2 - tube.fRmax2;
       bool exitsOuterSurfaceImmediately = false;
       if (isOnOuterSurface) {
         const Real_v nsq             = dir.x() * dir.x() + dir.y() * dir.y();
