@@ -340,15 +340,9 @@ struct ParaboloidImplementation {
     distance = InfinityLength<Real_v>();
 
     Real_v distZ = InfinityLength<Real_v>();
-    // Use a positive denominator: -0 compares nonnegative when selecting the cap.
-    Real_v dirZinv = Real_v(1.) / NonZeroAbs(direction.z());
-
-    bool dir_mask = direction.z() < 0;
-    if (dir_mask) {
-      distZ = (paraboloid.fDz + point.z()) * dirZinv;
-    } else {
-      distZ = (paraboloid.fDz - point.z()) * dirZinv;
-    }
+    // Select the forward cap by its sign; either zero sign has no cap intersection.
+    if (direction.z() != Real_v(0.))
+      distZ = (CopySign(Real_v(paraboloid.fDz), direction.z()) - point.z()) / NonZero(direction.z());
 
     Real_v dirRho2 = direction.Perp2();
     Real_v pDotV2D = point.x() * direction.x() + point.y() * direction.y();
@@ -357,7 +351,8 @@ struct ParaboloidImplementation {
     Real_v c       = paraboloid.fB + paraboloid.fA * rho2 - point.z();
     Real_v d2      = b * b - a * c;
 
-    Real_v distParab = InfinityLength<Real_v>();
+    // Without a side intersection, a tolerated start is already outside: exit at zero.
+    Real_v distParab = Real_v(0.);
     if (d2 >= Real_v(0.) && (b > Real_v(0.))) {
       distParab = (b + Sqrt(d2)) * (Real_v(1.) / NonZero(a));
     }
