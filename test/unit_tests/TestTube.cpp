@@ -728,6 +728,15 @@ bool TestTubs()
 
 int main(int argc, char *argv[])
 {
+  // Boolean traversal pushes beyond the radial boundary while still in the
+  // accepted exit band. An outward ray must stop here, not at the distant cap.
+  SimpleTube surfaceTube("boolean_surface_exit", 0., 3., 6., 0., kTwoPi);
+  const Vector3D<Precision> pushedPoint(-0.9226052597272556, -2.8546102253260965, 4.75991096700628);
+  const Vector3D<Precision> outward(-0.99730354595056381, -0.011580761734424858, 0.072467393992624085);
+  VECGEOM_ASSERT(surfaceTube.Inside(pushedPoint) == kSurface);
+  VECGEOM_ASSERT(surfaceTube.DistanceToOut(pushedPoint, outward) == 0.);
+  VECGEOM_ASSERT(surfaceTube.DistanceToOut(pushedPoint, -outward) > kTolerance);
+
   TestTubs<vecgeom::SimpleTube>();
   std::cout << "VecGeom tube passed\n";
 
