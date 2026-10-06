@@ -21,6 +21,52 @@
 #define PI 3.14159265358979323846
 
 template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
+bool TestParaboloidParallelCap()
+{
+  using Precision = vecgeom::Precision;
+  for (Precision scale : {Precision(.1), Precision(1.), Precision(100.)}) {
+    for (Precision lowerRadius : {Precision(0.), Precision(6.)}) {
+      Paraboloid_t solid("parallel-cap", lowerRadius * scale, 10. * scale, 10. * scale);
+      const auto &data = solid.GetUnplacedVolume()->GetStruct();
+      for (Precision sign : {Precision(-1.), Precision(1.)}) {
+        for (Precision offset : {-2. * vecgeom::kTolerance, -vecgeom::kTolerance / 4., Precision(0.),
+                                 vecgeom::kTolerance / 4., 2. * vecgeom::kTolerance}) {
+          const Vec_t point(0., 0., sign * (data.fDz + offset));
+          for (Precision zero : {Precision(0.), Precision(-0.)}) {
+            const Vec_t direction(1., 0., zero);
+            Vec_t normal(123., 456., 789.);
+            vecgeom::SurfaceHitView<Precision> hit{&normal}, flag;
+            hit.fLeftBehind = flag.fLeftBehind = true;
+            const Precision distance           = solid.DistanceToOut(point, direction);
+            VECGEOM_ASSERT(solid.DistanceToOut(point, direction, vecgeom::kInfLength, &hit) == distance);
+            VECGEOM_ASSERT(solid.DistanceToOut(point, direction, vecgeom::kInfLength, &flag) == distance);
+            if (solid.Inside(point) == vecgeom::EInside::kOutside) {
+              VECGEOM_ASSERT(distance == -1. && !hit.fLeftBehind && !flag.fLeftBehind);
+              VECGEOM_ASSERT(normal == Vec_t(123., 456., 789.));
+              continue;
+            }
+            // At fixed z, the side is a circle; the axis-to-side exit is its radius.
+            const Precision radius2 = data.fK1 * point.z() + data.fK2;
+            VECGEOM_ASSERT(std::isfinite(distance) && distance >= 0. && distance < vecgeom::kInfLength);
+            // Near the apex, use the cached squared-radius surface tolerance.
+            VECGEOM_ASSERT(std::abs(distance * distance - radius2) <= vecgeom::kTolerance);
+            VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+            VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+            VECGEOM_ASSERT(normal.Dot(direction) >= 0.);
+          }
+        }
+      }
+      const Vec_t point(0., 0., data.fDz + vecgeom::kTolerance / 4.);
+      // A nonzero axial direction must still distinguish immediate cap exit
+      // from inward continuation, however small the component is.
+      VECGEOM_ASSERT(solid.DistanceToOut(point, Vec_t(1., 0., 1.e-20)) == 0.);
+      VECGEOM_ASSERT(solid.DistanceToOut(point, Vec_t(1., 0., -1.e-20)) > 0.);
+    }
+  }
+  return true;
+}
+
+template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestParaboloidOuterTolerance()
 {
   using Precision = vecgeom::Precision;
@@ -223,6 +269,7 @@ int main(int argc, char *argv[])
   VECGEOM_ASSERT(TestParaboloidOuterTolerance<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidApexNormal<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidSignedZero<vecgeom::SimpleParaboloid>());
+  VECGEOM_ASSERT(TestParaboloidParallelCap<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloid<vecgeom::SimpleParaboloid>());
   std::cout << "VecGeomParaboloid passed\n";
 
