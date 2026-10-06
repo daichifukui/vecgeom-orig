@@ -464,12 +464,108 @@ void TestSmallResolventRootEntry()
     VECGEOM_ASSERT(std::abs(ring.DistanceToIn(start + (entry - before) * dir, dir) - before) < 1.e-5);
 }
 
+// The exit path must accept the same radial surface band as Inside, including
+// its extrema beyond the nominal bounding cylinder.
+void TestToleranceBandExit()
+{
+  using Vec_t = vecgeom::Vector3D<Precision>;
+  using Impl  = vecgeom::TorusImplementation2;
+  vecgeom::TorusStruct2<Precision> torus(0., 10., 30., 0., vecgeom::kTwoPi);
+  for (Precision offset : {2. * vecgeom::kTolerance, 32. * vecgeom::kTolerance}) {
+    const Vec_t points[]  = {Vec_t(40. + offset, 0., 0.), Vec_t(20. - offset, 0., 0.), Vec_t(30., 0., 10. + offset),
+                             Vec_t(30., 0., -10. - offset)};
+    const Vec_t outward[] = {Vec_t(1., 0., 0.), Vec_t(-1., 0., 0.), Vec_t(0., 0., 1.), Vec_t(0., 0., -1.)};
+    for (int i = 0; i < 4; ++i) {
+      vecgeom::Inside_t inside;
+      Impl::Inside(torus, points[i], inside);
+      VECGEOM_ASSERT(inside == vecgeom::EInside::kSurface);
+      for (const Vec_t &dir : {outward[i], -outward[i], Vec_t(0., 1., 0.)}) {
+        Precision ordinary, flagged, withNormal;
+        Vec_t normal;
+        vecgeom::SurfaceHitView<Precision> flag, hit{&normal};
+        Impl::DistanceToOut(torus, points[i], dir, vecgeom::kInfLength, ordinary);
+        Impl::DistanceToOut(torus, points[i], dir, vecgeom::kInfLength, flagged, &flag);
+        Impl::DistanceToOut(torus, points[i], dir, vecgeom::kInfLength, withNormal, &hit);
+        VECGEOM_ASSERT(ordinary >= 0. && ordinary < vecgeom::kInfLength);
+        VECGEOM_ASSERT(ordinary == flagged && ordinary == withNormal && flag.fLeftBehind == hit.fLeftBehind);
+        if (dir == outward[i]) {
+          VECGEOM_ASSERT(ordinary == 0.);
+          VECGEOM_ASSERT(ApproxEqual(normal, outward[i]));
+        }
+      }
+    }
+  }
+  Precision distance;
+  Impl::DistanceToOut(torus, Vec_t(41., 0., 0.), Vec_t(-1., 0., 0.), vecgeom::kInfLength, distance);
+  VECGEOM_ASSERT(distance == -1.);
+
+  // A radial surface behind the phi sector remains outside the complete solid.
+  vecgeom::TorusStruct2<Precision> sector(0., 10., 30., 0., vecgeom::kHalfPi);
+  for (Precision offset : {0., 32. * vecgeom::kTolerance}) {
+    const Vec_t point(-40. - offset, 0., 0.), dir(1., 0., 0.);
+    Vec_t normal(123., 456., 789.);
+    vecgeom::SurfaceHitView<Precision> hit{&normal};
+    vecgeom::Inside_t inside;
+    Impl::Inside(sector, point, inside);
+    VECGEOM_ASSERT(inside == vecgeom::EInside::kOutside);
+    Impl::DistanceToOut(sector, point, dir, vecgeom::kInfLength, distance, &hit);
+    VECGEOM_ASSERT(distance == -1. && !hit.fLeftBehind && normal == Vec_t(123., 456., 789.));
+    Impl::DistanceToIn(sector, point, dir, vecgeom::kInfLength, distance);
+    VECGEOM_ASSERT(std::abs(distance - 60. - offset) < vecgeom::kTolerance);
+  }
+}
+
+// A small resolvent root does not justify dropping the linear coefficient:
+// biased candidate roots can be rejected before their Newton refinement.
+void TestCloseQuarticExit()
+{
+  using Vec_t = vecgeom::Vector3D<Precision>;
+  using Impl  = vecgeom::TorusImplementation2;
+  struct Case {
+    Precision rmin, rmax, rtor, dphi;
+    Vec_t point, dir;
+  };
+  const Case cases[] = {
+      {0., 12.5, 50., vecgeom::kTwoPi, Vec_t(-4.8198606410846283, 62.313872524918402, -0.0014952663019617463),
+       Vec_t(7.7117772015023049e-7, 0.00011000839888957493, 0.9999999939487787)},
+      {1., 5., 100., vecgeom::kTwoPi, Vec_t(5.1099049062289819, -104.87558460709211, -0.00023384325701938401),
+       Vec_t(0., -4.6824160218303432e-5, 0.99999999890374902)},
+      {0., 2., 642., vecgeom::kTwoPi, Vec_t(-570.61871763406816, 289.81770546588035, -3.9887685551675825e-5),
+       Vec_t(8.9159172070508041e-6, 3.951368334814774e-5, -0.99999999917958771)},
+      {0., 1.25, 40., vecgeom::kHalfPi, Vec_t(0.010513150775747533, 41.153088984043777, 0.48257656178415387),
+       Vec_t(-0.99999997223240722, 0.00021738910812833722, 9.0978901951311431e-5)},
+      {1.25, 2.0000000298023224, 4.0000000596046448, vecgeom::kHalfPi,
+       Vec_t(2.0000002066829375e-9, 3.3753885191906718, 1.8511352476599552),
+       Vec_t(9.9999999995000007e-6, -6.1232339954306044e-22, 0.99999999995)}};
+  for (const auto &c : cases) {
+    vecgeom::TorusStruct2<Precision> torus(c.rmin, c.rmax, c.rtor, 0., c.dphi);
+    vecgeom::Inside_t inside;
+    Impl::Inside(torus, c.point, inside);
+    VECGEOM_ASSERT(inside == vecgeom::EInside::kInside);
+    Precision ordinary, flagged, withNormal;
+    Vec_t normal;
+    vecgeom::SurfaceHitView<Precision> flag, hit{&normal};
+    Impl::DistanceToOut(torus, c.point, c.dir, vecgeom::kInfLength, ordinary);
+    Impl::DistanceToOut(torus, c.point, c.dir, vecgeom::kInfLength, flagged, &flag);
+    Impl::DistanceToOut(torus, c.point, c.dir, vecgeom::kInfLength, withNormal, &hit);
+    VECGEOM_ASSERT(ordinary > 0. && ordinary < vecgeom::kInfLength);
+    VECGEOM_ASSERT(ordinary == flagged && ordinary == withNormal && flag.fLeftBehind == hit.fLeftBehind);
+    const Vec_t point      = c.point + ordinary * c.dir;
+    const Precision radius = std::hypot(std::hypot(point.x(), point.y()) - c.rtor, point.z());
+    VECGEOM_ASSERT(std::abs(radius - c.rmax) < vecgeom::kTolerance);
+    VECGEOM_ASSERT(std::abs(normal.Mag2() - 1.) < vecgeom::kTolerance && normal.Dot(c.dir) > 0.);
+    VECGEOM_ASSERT(point.x() >= 0. || c.dphi == vecgeom::kTwoPi);
+  }
+}
+
 int main()
 {
 #ifdef NDEBUG
   G4Exception("FAIL: *** Assertions must be compiled in! ***");
 #endif
   TestSmallResolventRootEntry();
+  TestToleranceBandExit();
+  TestCloseQuarticExit();
   VECGEOM_ASSERT(testTorus<vecgeom::SimpleTorus2>());
   return 0;
 }
