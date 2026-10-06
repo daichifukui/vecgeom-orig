@@ -21,6 +21,59 @@ bool testvecgeom = false;
 
 using namespace vecgeom;
 
+template <class Ellipsoid_t>
+bool TestEllipsoidOffBandExit()
+{
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {Precision(.1), Precision(1.), Precision(100.)}) {
+    Ellipsoid_t solid("off-band", 3. * scale, 4. * scale, 5. * scale, -4.5 * scale, 3.5 * scale);
+    auto check = [&](Vec const &point, Vec const &direction, bool immediate) {
+      Vec normal(123., 456., 789.);
+      SurfaceHitView<Precision> hit{&normal}, flag;
+      const Precision distance = solid.DistanceToOut(point, direction);
+      VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &hit) == distance);
+      VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &flag) == distance);
+      VECGEOM_ASSERT(solid.Inside(point) == kSurface);
+      VECGEOM_ASSERT(std::isfinite(distance) && distance >= 0. && distance < kInfLength);
+      VECGEOM_ASSERT(immediate ? distance == 0. : distance > 0.);
+      VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+      VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+      VECGEOM_ASSERT(normal.Dot(direction) >= 0.);
+    };
+    const Vec side(3. * scale + kTolerance / 4., 0., 0.);
+    for (Precision tilt : {Precision(1.e-8), Precision(1.e-4), Precision(1.)}) {
+      check(side, Vec(tilt, std::sqrt(1. - tilt * tilt), 0.), true);
+      if (tilt >= 1.e-4) check(side, Vec(-tilt, std::sqrt(1. - tilt * tilt), 0.), false);
+    }
+    for (Precision sign : {Precision(-1.), Precision(1.)}) {
+      const Precision cut = sign > 0. ? 3.5 * scale : -4.5 * scale;
+      const Vec cap(0., 0., cut + sign * kTolerance / 4.);
+      const Vec outward(1., 0., sign * 1.e-8);
+      check(cap, outward.Unit(), true);
+      check(cap, Vec(1., 0., -sign * 1.e-8).Unit(), false);
+    }
+    Vec normal(123., 456., 789.);
+    SurfaceHitView<Precision> hit{&normal};
+    hit.fLeftBehind = true;
+    const Vec outside(3. * scale + 2. * kTolerance, 0., 0.);
+    VECGEOM_ASSERT(solid.DistanceToOut(outside, Vec(1., 0., 0.), kInfLength, &hit) == -1.);
+    VECGEOM_ASSERT(!hit.fLeftBehind && normal == Vec(123., 456., 789.));
+  }
+  // First failing sampled ray: a tolerated curved-surface start moving outward.
+  Ellipsoid_t solid("replay", 3., 4., 5., -4.5, 3.5);
+  const Vec point(1.6530099799889959, -3.2619485504042118, -0.88566447585825425);
+  const Vec direction(6.6382407188888475e-06, -0.17121071105435726, 0.98523443523670817);
+  VECGEOM_ASSERT(solid.Inside(point) == kSurface);
+  VECGEOM_ASSERT(solid.DistanceToOut(point, direction) == 0.);
+  // A cut through the equator also exercises the unresolved curved-root path.
+  Ellipsoid_t rim("rim", 3., 4., 5., -4.5, 0.);
+  Vec normal;
+  SurfaceHitView<Precision> hit{&normal};
+  VECGEOM_ASSERT(rim.DistanceToOut(Vec(3., 0., kTolerance / 4.), Vec(-1.e-9, 0., 1.).Unit(), kInfLength, &hit) == 0.);
+  VECGEOM_ASSERT(hit.fLeftBehind && normal == Vec(0., 0., 1.));
+  return true;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 // Estimate normal to the surface at given z and phi
@@ -596,10 +649,10 @@ bool TestEllipsoid()
           if ((p.x() * p.x() / (a * a) + p.y() * p.y() / (b * b)) >= 1.) {
             VECGEOM_ASSERT(dist == 0.);
           } else if (solid.Inside(Vec_t(p.x(), p.y(), ztop)) == vecgeom::kSurface) {
-            VECGEOM_ASSERT(std::abs(dist - (ztop - p.z())) < 0.01 * kHalfTolerance);
+            VECGEOM_ASSERT(std::abs(dist - std::max(Precision(0.), ztop - p.z())) < 0.01 * kHalfTolerance);
           } else {
             Precision z = c * std::sqrt(1. - p.x() * p.x() / (a * a) - p.y() * p.y() / (b * b));
-            VECGEOM_ASSERT(std::abs(dist - (z - p.z())) < 0.01 * kHalfTolerance);
+            VECGEOM_ASSERT(std::abs(dist - std::max(Precision(0.), z - p.z())) < 0.01 * kHalfTolerance);
           }
         }
       }
@@ -619,10 +672,10 @@ bool TestEllipsoid()
           if ((p.x() * p.x() / (a * a) + p.y() * p.y() / (b * b)) >= 1.) {
             VECGEOM_ASSERT(dist == 0.);
           } else if (solid.Inside(Vec_t(p.x(), p.y(), zbottom)) == vecgeom::kSurface) {
-            VECGEOM_ASSERT(std::abs(dist - (p.z() - zbottom)) < 0.01 * kHalfTolerance);
+            VECGEOM_ASSERT(std::abs(dist - std::max(Precision(0.), p.z() - zbottom)) < 0.01 * kHalfTolerance);
           } else {
             Precision z = c * std::sqrt(1. - p.x() * p.x() / (a * a) - p.y() * p.y() / (b * b));
-            VECGEOM_ASSERT(std::abs(dist - (p.z() + z)) < 0.01 * kHalfTolerance);
+            VECGEOM_ASSERT(std::abs(dist - std::max(Precision(0.), p.z() + z)) < 0.01 * kHalfTolerance);
           }
         }
       }
@@ -643,7 +696,7 @@ bool TestEllipsoid()
             VECGEOM_ASSERT(dist == 0.);
           } else {
             Precision y = b * std::sqrt(1. - p.x() * p.x() / (a * a) - p.z() * p.z() / (c * c));
-            VECGEOM_ASSERT(std::abs(dist - (p.y() + y)) < 0.01 * kHalfTolerance);
+            VECGEOM_ASSERT(std::abs(dist - std::max(Precision(0.), p.y() + y)) < 0.01 * kHalfTolerance);
           }
         }
       }
@@ -664,7 +717,7 @@ bool TestEllipsoid()
             VECGEOM_ASSERT(dist == 0.);
           } else {
             Precision x = a * std::sqrt(1. - p.y() * p.y() / (b * b) - p.z() * p.z() / (c * c));
-            VECGEOM_ASSERT(std::abs(dist - (x - p.x())) < 0.01 * kHalfTolerance);
+            VECGEOM_ASSERT(std::abs(dist - std::max(Precision(0.), x - p.x())) < 0.01 * kHalfTolerance);
           }
         }
       }
@@ -712,6 +765,7 @@ bool TestEllipsoid()
 
 int main(int argc, char *argv[])
 {
+  VECGEOM_ASSERT(TestEllipsoidOffBandExit<vecgeom::SimpleEllipsoid>());
   VECGEOM_ASSERT(TestEllipsoid<vecgeom::SimpleEllipsoid>());
   std::cout << "VecGeom Ellipsoid passed\n";
 
