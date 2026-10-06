@@ -259,16 +259,17 @@ struct EllipsoidImplementation {
     if (vz != Real_v(0.)) tzmax = (CopySign(Real_v(dzcut), vz) - pzcut) / vz;
 
     // Find intersection with sphere
-    Real_v B   = pv / vv;
-    Real_v C   = (rr - ellipsoid.fR * ellipsoid.fR) / vv;
-    Real_v D   = B * B - C;
-    Real_v EPS = Real_v(2.) * rr * vv * kEpsilon;
+    const Real_v invvv = Real_v(1.) / vv;
+    Real_v B           = pv * invvv;
+    Real_v C           = (rr - ellipsoid.fR * ellipsoid.fR) * invvv;
+    Real_v D           = B * B - C;
+    Real_v EPS         = Real_v(2.) * rr * vv * kEpsilon;
     if (D <= EPS) {
       const bool hasCurvedExit =
           C <= Real_v(0.) && distR > -kTolerance && distR < kTolerance && B < -Real_v(0.5 * kTolerance);
       if (hasCurvedExit) {
         const Real_v curvedDistance = -Real_v(2.) * B;
-        distance                    = Min(tzmax, curvedDistance);
+        distance                    = Max(Real_v(0.), Min(tzmax, curvedDistance));
         if (hitInfo) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, tzmax <= curvedDistance, hitInfo);
       } else if (hitInfo) {
         const bool onCurved = distR > -kTolerance && distR < kTolerance;
@@ -280,8 +281,8 @@ struct EllipsoidImplementation {
     Real_v sqrtD = Sqrt(D);
     Real_v trmax = -B + sqrtD;
 
-    // Set distance
-    distance = Min(tzmax, trmax);
+    // A backward exit from an accepted surface start means it is already outside.
+    distance = Max(Real_v(0.), Min(tzmax, trmax));
     if (hitInfo) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, tzmax <= trmax, hitInfo);
   }
 
