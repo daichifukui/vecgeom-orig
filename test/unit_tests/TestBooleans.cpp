@@ -17,6 +17,8 @@
 #include "VecGeom/management/BooleanFactory.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
 #include "VecGeom/volumes/UnplacedHalfSpace.h"
+#include "VecGeomTest/ShapeOffBandChecks.h"
+#include "VecGeomTest/TestCaseMultiUnion.h"
 #include "ApproxEqual.h"
 #include <cmath>
 #include <memory>
@@ -490,6 +492,63 @@ void TestBooleanExitNormal()
   }
 }
 
+void TestMultiUnionOffBandTranslation()
+{
+  auto volume = vecgeom::test::MakeMultiUnionBoxesTestSolid();
+  const Vec3D_t point(1.6569665385167807, 2.7057947188754037, 2.999999968);
+  const Vec3D_t direction(-1., 0., 1.e-8);
+  int rays = 0;
+  std::vector<vecgeom::test::ShapeOffBandFailure> failures;
+  vecgeom::test::EvaluateShapeOffBandRay(volume.get(), point, direction,
+                                         vecgeom::test::ShapeOffBandAllowance(volume.get()), rays, failures);
+  VECGEOM_ASSERT(rays == 1 && failures.empty());
+
+  const Precision distance = volume->DistanceToOut(point, direction);
+  const Precision step     = 16. * vecgeom::test::ShapeOffBandAllowance(volume.get());
+  const Vec3D_t closer     = point + (distance - step) * direction;
+  const Precision shifted  = distance - step + volume->DistanceToOut(closer, direction);
+  // The replay exceeds the ray-distance band but has sub-tolerance normal displacement.
+  VECGEOM_ASSERT(std::abs(shifted - distance) > 32. * vecgeom::test::ShapeOffBandAllowance(volume.get()));
+  VECGEOM_ASSERT(std::abs((shifted - distance) * direction.z()) < kTolerance);
+  VECGEOM_ASSERT(
+      BenchmarkDistancesAgree(*volume->GetUnplacedVolume(), point, direction, distance, shifted, kTolerance));
+  VECGEOM_ASSERT(
+      !BenchmarkDistancesAgree(*volume->GetUnplacedVolume(), point, direction, distance, distance + 1., kTolerance));
+  VECGEOM_ASSERT(
+      !BenchmarkDistancesAgree(*volume->GetUnplacedVolume(), point, direction, distance, kInfLength, kTolerance));
+  VECGEOM_ASSERT(!BenchmarkDistancesAgree(*volume->GetUnplacedVolume(), point, direction, distance, -1., kTolerance));
+
+  // A genuine translated-query error, including a wrong-side sentinel or miss,
+  // must still be reported by the evaluator rather than just its comparator.
+  class BadTranslationBox : public SimpleBox {
+  public:
+    using SimpleBox::SimpleBox;
+    Precision shiftedExit = 0.;
+    Precision DistanceToOut(Vec3D_t const &p, Vec3D_t const &dir, Precision limit = kInfLength) const override
+    {
+      return p.x() == 0. ? SimpleBox::DistanceToOut(p, dir, limit) : shiftedExit;
+    }
+  };
+  UnplacedBox box(3., 4., 5.);
+  LogicalVolume logical("bad-translation", &box);
+  BadTranslationBox broken(&logical, &Transformation3D::kIdentity);
+  for (Precision exit : {Precision(0.01), Precision(-1.), Precision(kInfLength)}) {
+    broken.shiftedExit = exit;
+    failures.clear();
+    vecgeom::test::EvaluateShapeOffBandRay(&broken, Vec3D_t(0.), Vec3D_t(1., 0., 0.),
+                                           vecgeom::test::ShapeOffBandAllowance(&broken), rays, failures);
+    VECGEOM_ASSERT(failures.size() == 1 && failures.front().check == "distance_translation");
+  }
+
+  // Distinct crossings cannot agree just because their endpoints are surface.
+  VECGEOM_ASSERT(!BenchmarkDistancesAgree(box, Vec3D_t(6., 0., 0.), Vec3D_t(-1., 0., 0.), 3., 9., kTolerance));
+  UnplacedMultiUnion disjoint;
+  disjoint.AddNode(new UnplacedBox(1., 1., 1.), Transformation3D());
+  disjoint.AddNode(new UnplacedBox(1., 1., 1.), Transformation3D(0., 4., 0.));
+  disjoint.Close();
+  VECGEOM_ASSERT(!BenchmarkDistancesAgree(disjoint, Vec3D_t(1., 0., 0.), Vec3D_t(0., 1., 0.), 0., 4., kTolerance));
+}
+
 void TestMultiUnionExitNormal()
 {
   auto check = [](UnplacedMultiUnion const &solid, Vec3D_t const &point, Vec3D_t const &direction, bool expectedSupport,
@@ -722,6 +781,7 @@ int TestBooleans()
   TestMultiUnionInternalContact();
   TestUnionSharedFaceExit();
   TestMultiUnionExitNormal();
+  TestMultiUnionOffBandTranslation();
   TestBooleanExitNormal();
   TestIntersectionEntryProgress();
   TestSubtractionPositiveEntryProgress();

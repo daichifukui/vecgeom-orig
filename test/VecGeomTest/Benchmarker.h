@@ -39,15 +39,17 @@ VECGEOM_DEVICE_FORWARD_DECLARE(class VolumePointers;);
  * The two hits and their midpoint must remain on the surface, with consistent
  * outward normals and displacement along either normal within tolerance.
  * Opposite crossings, unequal sentinels and non-finite values do not agree.
- * @param volume Solid in whose local coordinates the ray is expressed.
- * @param point Ray start in local coordinates.
- * @param direction Unit ray direction in local coordinates.
+ * @tparam VolumeT Placed or unplaced solid providing Inside and Normal.
+ * @param volume Solid in whose query coordinates the ray is expressed.
+ * @param point Ray start in the solid's query coordinates.
+ * @param direction Unit ray direction in the solid's query coordinates.
  * @param first First reported distance.
  * @param second Second reported distance.
  * @param tolerance Allowed distance or normal displacement.
  * @return Whether the results agree within the geometric contract.
  */
-inline bool BenchmarkDistancesAgree(VUnplacedVolume const &volume, Vector3D<Precision> const &point,
+template <typename VolumeT>
+inline bool BenchmarkDistancesAgree(VolumeT const &volume, Vector3D<Precision> const &point,
                                     Vector3D<Precision> const &direction, Precision first, Precision second,
                                     Precision tolerance)
 {
