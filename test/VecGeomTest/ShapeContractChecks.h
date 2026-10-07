@@ -3065,6 +3065,12 @@ bool ExitNormalProbeEnters(ImplT const *volume, const Vec_t &point, const Vec_t 
     if (step <= min_step) break;
     step = std::max(min_step, step * Precision(0.1));
   }
+  // The reproduced Sphere phi gap is about 4*kTolerance wide, below min_step.
+  // Start beyond the Cartesian band at 2*kTolerance and double up to min_step;
+  // only an outside witness excuses the normal, not a surface-band point.
+  for (step = Precision(2.) * kTolerance; step < min_step; step *= Precision(2.)) {
+    if (volume->Inside(point + step * normal) == vecgeom::EnumInside::kOutside) return false;
+  }
   return DetectSurfaceKind(volume, point, normal, solid_tolerance) == ShapeSurfaceKind::kSmooth;
 }
 

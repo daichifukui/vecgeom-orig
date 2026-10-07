@@ -862,6 +862,31 @@ void CheckConeClosingRingSurfaceNormalReplay()
   VECGEOM_ASSERT(replay.valid_normal);
 }
 
+void CheckExitNormalAcrossNarrowPhiGap()
+{
+  auto sphere = vecgeom::test::MakeSphereAlmostFullPhiTestSolid();
+  const Vec_t point(1.7407797716236928, 9.4803907667958285, 17.082919682372136);
+  const Vec_t direction(-.18009493362164183, -.98082950427456828, .074426463225933742);
+  Vec_t normal;
+  vecgeom::SurfaceHitView<Precision> hit_info{&normal};
+  const Precision distance = sphere->DistanceToOut(point, direction, vecgeom::kInfLength, &hit_info);
+  const Vec_t hit          = point + distance * direction;
+  // The outward normal crosses a resolved phi gap before a large probe reenters material.
+  VECGEOM_ASSERT(sphere->Inside(hit + 2. * vecgeom::kTolerance * normal) == vecgeom::EnumInside::kOutside);
+  VECGEOM_ASSERT(sphere->Inside(hit + 25. * vecgeom::kTolerance * normal) == vecgeom::EnumInside::kInside);
+  VECGEOM_ASSERT(!vecgeom::test::ExitNormalProbeEnters(sphere.get(), hit, normal, vecgeom::kConeTolerance, distance));
+  // The exit-normal caller independently rejects the reversed normal by its ray projection.
+  VECGEOM_ASSERT(normal.Dot(direction) > vecgeom::kConeTolerance);
+  // A scripted flat boundary whose supplied normal enters material must still be rejected.
+  ScriptedContractVolume inward;
+  ScriptedProfile profile;
+  inward.SetProfile(0, profile);
+  profile.inside_result = vecgeom::EnumInside::kInside;
+  inward.SetProfile(1, profile);
+  VECGEOM_ASSERT(vecgeom::test::ExitNormalProbeEnters(&inward, Vec_t(std::nextafter(1., 0.), 0., 0.), Vec_t(1., 0., 0.),
+                                                      vecgeom::kConeTolerance, 10.));
+}
+
 void CheckSurfaceNormalValidityBit()
 {
   ScriptedContractVolume volume;
@@ -2097,6 +2122,7 @@ int main()
   CheckSurfaceGrazingToleranceTiltsRay();
   CheckCurvedSurfaceDetectorReprojectsSphereAndTubeTangentialProbes();
   CheckConeClosingRingSurfaceNormalReplay();
+  CheckExitNormalAcrossNarrowPhiGap();
   CheckSurfaceNormalValidityBit();
   CheckSurfaceNormalUnitLengthBit();
   CheckInsideExitNormalAlwaysWritten();
