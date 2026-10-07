@@ -90,10 +90,12 @@ bool TestGenTrap()
       const Precision nextExit = solid->DistanceToOut(point, inward);
       VECGEOM_ASSERT(nextExit > kTolerance);
       VECGEOM_ASSERT(solid->Inside(point + nextExit * inward) == EInside::kSurface);
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
       exitNormal = Vec_t(2., 3., 4.);
       hit.SetLeftBehind(true);
       VECGEOM_ASSERT(solid->DistanceToOut(center + 32. * kTolerance * capNormal, outward, kInfLength, &hit) < 0.);
       VECGEOM_ASSERT(!hit.fLeftBehind && exitNormal == Vec_t(2., 3., 4.));
+#endif
     }
   }
   VECGEOM_ASSERT(contractTwisted->DistanceToOut(Vec_t(-1.18791132506324, -2.0788145383257048, -5.00000000025),
@@ -348,8 +350,10 @@ bool TestGenTrap()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 5.));
   Dist = trap1.DistanceToOut(ponyp, Vec_t(0., -1., 0.));
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 5.));
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   Dist = trap1.DistanceToOut(pbig, Vec_t(0., -1., 0.));
   VECGEOM_ASSERT(Dist < 0.);
+#endif
 
   // This numerically tangent ray has a roundoff-sized outward projection.
   // A tolerance-limited zero or the next cap is permitted, but not a backward
@@ -400,6 +404,9 @@ bool TestGenTrap()
   const Vec_t sidePoint(2.5, 0., 0.);
   const Vec_t sideNormal = trap1.GetUnplacedVolume()->GetStruct().fSurf[2].GetPlaneNormal();
   for (Precision offset : {0., 0.25 * kTolerance, 4. * kTolerance}) {
+#ifdef VECGEOM_NO_WRONGSIDE_CONV
+    if (offset > kTolerance) continue; // Wrong-side queries have no signed contract in this configuration.
+#endif
     const Vec_t start = sidePoint + offset * sideNormal;
     for (Precision tilt : {3.e-10, 2.e-9, 1.}) {
       const Vec_t ray = Vec_t(tilt, 1., 0.).Unit();
@@ -418,10 +425,12 @@ bool TestGenTrap()
     }
   }
 
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   // An inside entry query tangent to a lateral must retain the wrong-side result.
   const Vec_t planarInside(-0.42567816636429079, -0.96656729380353257, -0.14641340116614998);
   const Vec_t planarEntryTangent(-0.086151990442447549, -0.50036116322966739, 0.8615199016124111);
   VECGEOM_ASSERT(trap1.DistanceToIn(planarInside, planarEntryTangent) < 0.);
+#endif
 
   // Keep planar faces on the per-face path by twisting the other two laterals.
   // A nearly parallel inward direction must not turn a backward plane root
@@ -670,6 +679,23 @@ bool TestGenTrap()
 
 int main(int argc, char *argv[])
 {
+  using namespace vecgeom;
+  // The mixed planar/twisted cutter from subtraction_arb8_planarcut. A shallow
+  // entry must survive rounding in the bounding-box approach point.
+  const Precision cutterX[8] = {32.16, 6.025, -6.025, -32.16, 12., 12., -12., -12.};
+  const Precision cutterY[8] = {42., -42., -42., 42., -18.000000000000005, -42., -42., -17.999999999999996};
+  SimpleGenTrap cutter("boolean_cutter", cutterX, cutterY, 76.751);
+  const Vector3D<Precision> direction(0., 1.e-8, -1.);
+  for (Precision offset : {2. * kTolerance, 32. * kTolerance}) {
+    const Vector3D<Precision> point(1.9888848393947463, -42. - offset, 50.934740397239381);
+    const Precision expected = -(point.y() + 42.) / direction.y();
+    const Precision distance = cutter.DistanceToIn(point, direction);
+    VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+    VECGEOM_ASSERT(Abs((distance - expected) * direction.y()) < kTolerance);
+    // The opposite ray has no forward crossing of this finite face.
+    VECGEOM_ASSERT(cutter.DistanceToIn(point, -direction) == kInfLength);
+  }
+
   TestGenTrap();
   std::cout << "VecGeom GenTrap passed\n";
   return 0;
