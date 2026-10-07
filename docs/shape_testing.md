@@ -211,7 +211,14 @@ rounding false positives.
 | inside or outside, finite distance `d` | safety from the start side ≤ `d + A` (`safety_le_directional`) |
 | inside or outside, finite distance `d` | the propagated point is within `A` of the boundary (`missed_exit` from inside; `false_zero_entry` or `entry_off_boundary` from outside) |
 | inside or outside, finite distance `d` | a point `max(16A, 1e-8 d)` before the hit is still on the start side, or within `A` (`before_hit_state`) |
-| inside or outside, finite distance `d` | re-querying from that point returns the remaining step within `max(32A, 1e-7 d)` (`distance_translation`) |
+| inside or outside, finite distance `d` | re-querying from that point returns the remaining step within `max(32A, 1e-7 d)`, or geometrically consistent surface-band hits (`distance_translation`) |
+
+For shallow rays, translation compares boundary displacement when the ray-distance
+difference exceeds that band: both hits and their midpoint must be surface, their
+normals must describe consistent crossings, and displacement along either normal
+must be within `A`, not the wider ray-distance band. Unequal sentinels and
+non-finite results fail.
+This reuses the benchmark's geometric comparator; no solid kernel is changed.
 
 `before_hit_state` catches answers that run to a far face after the ray has already left. Replay a failing seed with
 `-test_family offband ... -replay_index <index>`; it lists every failing ray of that seed with full precision.

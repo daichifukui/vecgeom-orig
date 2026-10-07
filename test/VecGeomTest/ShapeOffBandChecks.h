@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "VecGeom/base/Global.h"
+#include "VecGeomTest/Benchmarker.h"
 #include "VecGeomTest/ShapeContractChecks.h"
 
 namespace vecgeom {
@@ -132,7 +133,11 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
       const Precision rest =
           from_inside ? volume->DistanceToOut(closer, direction) : volume->DistanceToIn(closer, direction);
       const Precision band = std::max(static_cast<Precision>(32.) * allowance, static_cast<Precision>(1e-7) * distance);
-      if (!(rest < kInfLength && std::abs(rest - step) <= band)) fail("distance_translation", distance, rest - step);
+      // A shallow ray amplifies surface-band displacement into ray distance.
+      // Use the geometric allowance for that displacement, not the wider ray-distance band.
+      if (!(rest >= 0. && rest < kInfLength && std::abs(rest - step) <= band) &&
+          !BenchmarkDistancesAgree(*volume, closer, direction, step, rest, allowance))
+        fail("distance_translation", distance, rest - step);
     }
   }
 }
