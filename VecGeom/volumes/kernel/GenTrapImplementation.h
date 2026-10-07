@@ -825,17 +825,17 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
 
   // -------- Hoist v(t) in [0,1] window once (face-independent) --------
   // We gate by stepMax here to avoid generating candidates beyond the transport step.
-  // IMPORTANT: We do not cap tmax by the AABB distance; instead we raise lmin later
-  // with the (possibly finite) AABB entry so that faces cannot return hits before
-  // the box is actually entered, while still allowing v-window to rule out ranges.
+  // The finite face checks determine the actual entry; the AABB only brings the
+  // query closer and rejects rays that cannot reach the solid.
   Real_v tmin_v, tmax_v;
   if (!GenTrap_VInterval(p0.z(), direction.z(), unplaced.fDz2, step_budget, tmin_v, tmax_v)) {
     // Ray never reaches z within [-Dz,+Dz] in forward t within stepMax
     return;
   }
 
-  // Do not accept hits before we actually pierce the AABB. From p0 the box entry is ~eps_bb ahead.
-  Real_v lmin = Max(tmin_v, (t_approach > Real_v(0)) ? kToleranceArb4<Real_v> : Real_v(0));
+  // A shallow crossing can round to before the nominal AABB entry from p0.
+  // Keep only the z window: each candidate still passes its finite face bounds.
+  Real_v lmin = tmin_v;
   Real_v lmax = tmax_v;
   if (lmin > lmax) return;
 
