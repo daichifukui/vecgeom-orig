@@ -198,15 +198,12 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryInter
   ok                     = (insectorCheck ? normalDot : -normalDot) > zero;
   if (!ok) return;
 
-  Real_v dirDotXY = (dir.y() * alongX) - (dir.x() * alongY);
-  if (dirDotXY == 0.) {
-    ok = false;
-    return;
-  }
   // Apply the tolerance to the plane distance, not along the ray: for shallow
   // rays a start within tolerance of the plane maps to a large negative root.
-  const Real_v planeDistance = (alongY * pos.x()) - (alongX * pos.y());
-  dist                       = planeDistance / NonZero(dirDotXY);
+  // Reuse the admitted projection: independently fused equivalent products
+  // can have opposite signs for a tangent ray. Admission excludes a zero divisor.
+  const Real_v planeDistance = -(normal_x * pos.x() + normal_y * pos.y());
+  dist                       = planeDistance / normalDot;
   if (dist < zero) {
     if (Abs(planeDistance) > Real_v(kConeTolerance)) {
       ok = false;
