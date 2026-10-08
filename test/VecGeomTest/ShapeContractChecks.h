@@ -2082,12 +2082,8 @@ bool EvaluateSurfacePointSample(
     replay->grazing_distance_to_in  = grazing_distance_to_in;
     replay->grazing_distance_to_out = grazing_distance_to_out;
   }
-  if (grazing_distance_to_in <= vecgeom::kTolerance && grazing_distance_to_out <= vecgeom::kTolerance) {
-    passed = false;
-    record_failure({context.sample_index, context.sample_group, kSurfaceGrazingNotBothZero},
-                   "DistanceToIn and DistanceToOut cannot both be zero for grazing Surface ray.",
-                   grazing_distance_to_out);
-  }
+  const bool grazing_both_zero =
+      grazing_distance_to_in <= vecgeom::kTolerance && grazing_distance_to_out <= vecgeom::kTolerance;
   if (options.require_surface_distance_to_out_finite) {
     check_distance_to_out_finite(grazing_distance_to_out, solid_tolerance);
   }
@@ -2095,8 +2091,9 @@ bool EvaluateSurfacePointSample(
   // Tangential material continuation is meant for curved concave boundaries. If
   // all local tangent probes already sit on a surface plateau, a farther inside
   // probe is a finite face/section transition rather than an immediate entry.
-  if (options.enable_tangential_material_continuation && ShouldCheckShallowSurfaceRays(context) &&
-      !all_tangential_probes_on_surface) {
+  const bool check_material_continuation = options.enable_tangential_material_continuation &&
+                                           ShouldCheckShallowSurfaceRays(context) && !all_tangential_probes_on_surface;
+  if (grazing_both_zero || check_material_continuation) {
     const Precision extent_distance     = max_extent_distance > 0. ? max_extent_distance : ShapeExtentDistance(volume);
     const Precision material_probe_step = ShapeTangentialMaterialProbeStep(solid_tolerance, extent_distance);
     const Vec_t material_probe_point    = point + material_probe_step * grazing_direction;
@@ -2109,11 +2106,25 @@ bool EvaluateSurfacePointSample(
     }
 
     if (material_probe_inside == vecgeom::EnumInside::kInside) {
+      // On a surface plateau, material only ahead can follow another edge or
+      // section transition. Require material on both sides before rejecting
+      // its ambiguous two-zero grazing convention.
+      if (grazing_both_zero) {
+        const bool material_through_start =
+            !all_tangential_probes_on_surface ||
+            volume->Inside(point - material_probe_step * grazing_direction) == vecgeom::EnumInside::kInside;
+        if (material_through_start) {
+          passed = false;
+          record_failure({context.sample_index, context.sample_group, kSurfaceGrazingNotBothZero},
+                         "DistanceToIn and DistanceToOut cannot both be zero for grazing Surface ray.",
+                         grazing_distance_to_out);
+        }
+      }
       const Precision zero_tolerance = ShapeTangentialProbeBaseTolerance(solid_tolerance);
       const bool distance_to_in_zero = grazing_distance_to_in < kInfLength && grazing_distance_to_in <= zero_tolerance;
       const bool distance_to_out_continues =
           grazing_distance_to_out > zero_tolerance && grazing_distance_to_out < kInfLength;
-      if (!distance_to_in_zero || !distance_to_out_continues) {
+      if (check_material_continuation && (!distance_to_in_zero || !distance_to_out_continues)) {
         passed = false;
         record_failure({context.sample_index, context.sample_group, kSurfaceTangentContinuation},
                        "Tangential Surface ray with material continuation should have zero DistanceToIn and finite "

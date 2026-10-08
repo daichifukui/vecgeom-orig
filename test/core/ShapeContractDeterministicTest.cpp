@@ -160,12 +160,18 @@ private:
 
 class GrazingSurfaceVolume {
 public:
-  explicit GrazingSurfaceVolume(Precision zero_band = static_cast<Precision>(vecgeom::kTolerance))
-      : fZeroBand(zero_band)
+  explicit GrazingSurfaceVolume(Precision zero_band                = static_cast<Precision>(vecgeom::kTolerance),
+                                vecgeom::EnumInside material_probe = vecgeom::EnumInside::kInside)
+      : fZeroBand(zero_band), fMaterialProbe(material_probe)
   {
   }
 
-  vecgeom::EnumInside Inside(const Vec_t &) const { return vecgeom::EnumInside::kSurface; }
+  vecgeom::EnumInside Inside(const Vec_t &point) const
+  {
+    return std::abs(point.y()) > vecgeom::test::ShapeTangentialProbeStep(vecgeom::kTolerance)
+               ? fMaterialProbe
+               : vecgeom::EnumInside::kSurface;
+  }
 
   bool Normal(const Vec_t &, Vec_t &normal) const
   {
@@ -196,6 +202,7 @@ public:
 
 private:
   Precision fZeroBand = static_cast<Precision>(vecgeom::kTolerance);
+  vecgeom::EnumInside fMaterialProbe;
 };
 
 class ShallowSurfaceVolume {
@@ -664,6 +671,39 @@ void CheckSurfaceGrazingNotBothZeroBit()
   VECGEOM_ASSERT(replay.surface_kind == vecgeom::test::ShapeSurfaceKind::kSmooth);
   VECGEOM_ASSERT(replay.failures.size() == 1);
   VECGEOM_ASSERT(replay.failures.front().context.convention_bit == vecgeom::test::kSurfaceGrazingNotBothZero);
+}
+
+void CheckSurfaceGrazingAllowsSurfaceBandAndOutside()
+{
+  // Rounded tangents with no definite material ahead may report two zeros.
+  // CheckSurfaceGrazingNotBothZeroBit retains the negative control for material.
+  for (auto classification : {vecgeom::EnumInside::kSurface, vecgeom::EnumInside::kOutside}) {
+    GrazingSurfaceVolume volume(vecgeom::kTolerance, classification);
+    auto samples = MakeManualSamples({}, {{Vec_t(1., 0., 0.), Vec_t(1., 1., 0.).Unit()}}, {});
+    auto view    = vecgeom::test::MakeShapeContractSampleView(samples);
+    auto replay  = vecgeom::test::ReplayShapeSurfaceSample(&volume, view, samples.offset_surface, vecgeom::kTolerance,
+                                                           0., MakeGrazingSurfaceDistanceToOutCaller());
+    VECGEOM_ASSERT(replay.grazing_distance_to_in == 0.);
+    VECGEOM_ASSERT(replay.grazing_distance_to_out == 0.);
+    VECGEOM_ASSERT(replay.Passed());
+    VECGEOM_ASSERT(replay.checked_tangential_material_continuation);
+    VECGEOM_ASSERT(replay.tangential_material_probe_inside == classification);
+  }
+}
+
+void CheckSurfaceGrazingAllowsLaterBooleanEntry()
+{
+  auto volume = vecgeom::test::MakeBooleanNestedTransformedSubtractionTestSolid();
+  // The farther tangent probe enters material after leaving a nearby cutter
+  // edge; it does not prove immediate material continuation from this start.
+  const Vec_t point(3.9320594215893512, 2.0392155646202075, .94077143790744833);
+  const Vec_t direction(.028354431352223229, .80113902706990914, -.5978062274083229);
+  auto samples = MakeManualSamples({}, {{point, direction}}, {});
+  auto view    = vecgeom::test::MakeShapeContractSampleView(samples);
+  auto caller  = [](auto const *shape, auto const &p, auto const &d, auto &n) { return shape->DistanceToOut(p, d, n); };
+  auto replay = vecgeom::test::ReplayShapeSurfaceSample(volume.get(), view, samples.offset_surface, vecgeom::kTolerance,
+                                                        0., caller);
+  VECGEOM_ASSERT(replay.Passed());
 }
 
 void CheckSurfaceShallowInwardBit()
@@ -2115,6 +2155,8 @@ int main()
   CheckSurfaceDistanceToOutRejectsNegativeBit();
   CheckSurfaceDistanceToOutAllowsToleranceNegativeBit();
   CheckSurfaceGrazingNotBothZeroBit();
+  CheckSurfaceGrazingAllowsSurfaceBandAndOutside();
+  CheckSurfaceGrazingAllowsLaterBooleanEntry();
   CheckSurfaceShallowInwardBit();
   CheckSurfaceShallowOutwardBit();
   CheckSurfaceShallowOutwardRejectsNegativeBit();
