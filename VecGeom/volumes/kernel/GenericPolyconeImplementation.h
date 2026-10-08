@@ -190,7 +190,10 @@ struct GenericPolyconeImplementation {
       Vector3D<Precision> normal(0., 0., dir.z() > Real_v(0.) ? 1. : -1.);
       const bool stepExit =
           Abs(Abs(localPoint.z()) - Real_v(section.fCoaxialCones->fDz)) < Real_v(kTolerance) && dir.z() != Real_v(0.);
-      if (!stepExit) TryGetStrictSectionSurfaceNormal(section, Vector3D<Precision>(localPoint), normal);
+      // The winning cone also supplies its nearest normal for tolerance-sized
+      // exits whose hit point has rounded past the strict surface band.
+      if (!stepExit)
+        section.fCoaxialCones->fConeStructVector[coneIndex]->Normal(Vector3D<Precision>(localPoint), normal);
       hitInfo->SetNormal(Vector3D<Real_v>(normal));
     }
   }
