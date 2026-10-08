@@ -28,6 +28,21 @@ bool TestGenericPolycone()
     const Precision z[] = {-20., -20., 0., 0., 20., 20.};
     for (Precision span : {Precision(2.), Precision(3.5)}) {
       vecgeom::UnplacedGenericPolycone sector(.2, span, 6, r, z);
+      {
+        const Vec_t radial(std::cos(1.2), std::sin(1.2), 0.);
+        const Vec_t direction(radial.x(), radial.y(), -1.);
+        // A tolerance-sized exit at the recessed step can land just beyond
+        // both strict faces. It still needs an outward unit normal.
+        const Vec_t hitPoint =
+            (20. + .5 * vecgeom::kConeTolerance) * radial + Vec_t(0., 0., -.5 * vecgeom::kConeTolerance);
+        Vec_t normal;
+        vecgeom::SurfaceHitView<Precision> hit{&normal};
+        vecgeom::GenericPolyconeImplementation::SetSupportingExitHit(sector.GetStruct(), 0, 0, hitPoint, direction,
+                                                                     &hit);
+        VECGEOM_ASSERT(!hit.fLeftBehind);
+        VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+        VECGEOM_ASSERT(normal.Dot(direction) > 0.);
+      }
       const Vec_t point = span == 2. ? Vec_t(15.811726781019484, 12.477303067238521, -2.e-9)
                                      : Vec_t(-20.167174844764599, .31311455587948905, -2.e-9);
       const Vec_t direction(span == 2. ? -1. : 1., 0., 1.e-8);
