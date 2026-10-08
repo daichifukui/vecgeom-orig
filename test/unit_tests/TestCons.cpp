@@ -24,6 +24,51 @@
 using namespace vecgeom;
 bool testingvecgeom = true;
 
+// Exercise FMA even when the library's x86 baseline does not enable it. These
+// exact CMS rays returned zero on a Mac build but passed unfused x86 builds.
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
+__attribute__((target("fma"), noinline))
+#endif
+void CheckPhiPlaneTangent(ConeStruct<Precision> const &cone, Vector3D<Precision> const &point,
+                          Vector3D<Precision> const &direction, bool entering)
+{
+  using Kernel = ConeImplementation<ConeTypes::UniversalCone>;
+  Precision distance;
+  Inside_t state;
+  Kernel::Inside(cone, point, state);
+  if (entering) {
+    VECGEOM_ASSERT(state == EnumInside::kOutside);
+    Kernel::DistanceToIn(cone, point, direction, kInfLength, distance);
+    VECGEOM_ASSERT(distance == kInfLength);
+  } else {
+    VECGEOM_ASSERT(state == EnumInside::kInside);
+    Kernel::DistanceToOut(cone, point, direction, kInfLength, distance);
+    VECGEOM_ASSERT(distance > kConeTolerance && distance < kInfLength);
+  }
+}
+
+void TestPhiPlaneProjectionConsistency()
+{
+  if (sizeof(Precision) != sizeof(double)) return;
+  // Keep the recorded inputs at runtime: constant folding would bypass FMA.
+  volatile Precision startPhi = 75. * kDegToRad;
+  const ConeStruct<Precision> startSector(924.3, 2630., 890., 2630., 245., Precision(startPhi), 30. * kDegToRad);
+  volatile double startRay[] = {628.16965874895334,  2344.3610821006587,  -147.79689117362858,
+                                -.25881904510252074, -.96592582628906831, 0.};
+  const Vector3D<Precision> outsideStart(startRay[0], startRay[1], startRay[2]);
+  const Vector3D<Precision> inwardStart(startRay[3], startRay[4], startRay[5]);
+  CheckPhiPlaneTangent(startSector, outsideStart, inwardStart, true);
+
+  volatile Precision endStartPhi = -1.25 * kDegToRad;
+  const ConeStruct<Precision> endSector(218.681086364664, 222.318913635336, 1144.00413737624, 1144.70509222259, 224.75,
+                                        Precision(endStartPhi), 2.5 * kDegToRad);
+  volatile double endRay[] = {816.81635534473389, 17.822996244655357,  65.384595996739492,
+                              .99976202707990913, .021814885034560701, 0.};
+  const Vector3D<Precision> insideEnd(endRay[0], endRay[1], endRay[2]);
+  const Vector3D<Precision> outwardEnd(endRay[3], endRay[4], endRay[5]);
+  CheckPhiPlaneTangent(endSector, insideEnd, outwardEnd, false);
+}
+
 // Returns false if actual is within wanted+/- DELTA
 //         true if error
 bool OutRange(Precision actual, Precision wanted)
@@ -1365,6 +1410,14 @@ bool TestCons()
 
 int main(int argc, char *argv[])
 {
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
+  if (__builtin_cpu_supports("fma"))
+    TestPhiPlaneProjectionConsistency();
+  else
+    std::cout << "FMA phi-plane regression skipped: CPU has no FMA\n";
+#else
+  TestPhiPlaneProjectionConsistency();
+#endif
   TestCons<vecgeom::SimpleCone>();
   std::cout << "VecGeom Cone passed\n";
   return 0;
