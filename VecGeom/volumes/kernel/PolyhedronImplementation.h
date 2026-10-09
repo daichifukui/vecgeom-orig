@@ -414,12 +414,14 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
 
   // If the outer shell is hit, this will always be the correct result, except
   // for a zero crossing at a knife edge (rmin = rmax) that leaves an incident
-  // inner plane into the hole: it does not enter the solid.
+  // inner face into the hole: it does not enter the solid. The start must be on
+  // that face, not only in its plane: same-z steps have coplanar inner and outer rings.
   distance = segment.outer.DistanceToIn<Real_v, false>(point, direction);
   if (TreatInner<innerRadiiT>(segment.hasInnerRadius()) && distance < kTolerance) {
     for (int i = 0; i < segment.inner.size(); ++i) {
       auto const normal = segment.inner.GetNormal(i);
-      if (Abs(point.Dot(normal) + segment.inner.GetDistance(i)) < kTolerance && direction.Dot(normal) < -kTolerance) {
+      if (Abs(point.Dot(normal) + segment.inner.GetDistance(i)) < kTolerance && direction.Dot(normal) < -kTolerance &&
+          segment.inner.RayHitsQuadrilateral(i, point)) {
         distance = InfinityLength<Real_v>();
         break;
       }
@@ -448,7 +450,8 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
     if (distrmin < kTolerance) {
       for (int i = 0; i < segment.outer.size(); ++i) {
         auto const normal = segment.outer.GetNormal(i);
-        if (Abs(point.Dot(normal) + segment.outer.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance) {
+        if (Abs(point.Dot(normal) + segment.outer.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance &&
+            segment.outer.RayHitsQuadrilateral(i, point)) {
           distrmin = InfinityLength<Real_v>();
           break;
         }
@@ -674,9 +677,12 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<inner
     }
   }
 
-  Precision distanceTest = (zPlane - point[2]) / NonZero(direction[2]);
+  // Decide on the plane distance: a start inside the cap's tolerance band crosses it now, however grazing the ray.
+  const Precision ahead = direction[2] < 0 ? point[2] - zPlane : zPlane - point[2];
+  if (ahead < -kTolerance) return false;
+  Precision distanceTest = Max(ahead, Precision(0.)) / NonZero(Abs(direction[2]));
   // If the distance is not better there's no reason to check for validity
-  if (distanceTest < -kTolerance || distanceTest >= distance) return false;
+  if (distanceTest >= distance) return false;
 
   Vector3D<Precision> intersection = point + distanceTest * direction;
   // Intersection point must be inside outer shell and outside inner shell
