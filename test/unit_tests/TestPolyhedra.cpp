@@ -747,6 +747,29 @@ bool TestPolyhedra()
 // matches the old exact value exactly, and even the worst near-corner
 // case retains a useful bound. Facets spanning more than pi/2 now use
 // finite-face distances to keep the entry ratio at least 1/sqrt(2).
+void TestBandEntryAtStepsAndCaps()
+{
+  using namespace vecgeom;
+  using Vec_t            = Vector3D<Precision>;
+  const Precision z[]    = {-20., 0., 0., 30.};
+  const Precision rMin[] = {0., 5., 3., 3.};
+  const Precision rMax[] = {10., 15., 12., 20.};
+  const Precision deg    = kPi / 180.;
+  SimplePolyhedron solid("steps-and-caps", 20. * deg, 270. * deg, 6, 4, z, rMin, rMax);
+  // Starts in the band of a same-z step face enter it: the outer step faces +z, the inner step -z. Their rings are
+  // coplanar, which must not make one ring veto entries through the other.
+  for (Precision dz : {Precision(6.e-10), Precision(2.e-10), Precision(0.), Precision(-2.e-10), Precision(-6.e-10)}) {
+    const Precision outerStep =
+        solid.DistanceToIn(Vec_t(1.5188204760146284, 13.974627718000374, dz), Vec_t(0., 0., -1.));
+    assert(outerStep == Max(dz, Precision(0.)));
+    const Precision innerStep = solid.DistanceToIn(Vec_t(1., 4.5, dz), Vec_t(0., 0., 1.));
+    assert(innerStep == Max(-dz, Precision(0.)));
+  }
+  // A grazing start inside the band of the bottom cap enters at zero distance.
+  const Vec_t capPoint(-5.7966736903459566, 4.2892475848975895, -20. + 2.e-10);
+  assert(solid.DistanceToIn(capPoint, Vec_t(-0.15050788833953763, -0.98855823073179316, 0.01)) == 0.);
+}
+
 void TestSafetyRZOutline()
 {
   using namespace vecgeom;
@@ -890,6 +913,7 @@ int main(int argc, char *argv[])
   TestInnerEdgeExit();
   TestSurfaceBandExits();
   TestEndcapNextToHole();
+  TestBandEntryAtStepsAndCaps();
   TestThinSegmentPlanes();
   TestSafetyRZOutline();
   TestSafetyWithoutInnerSurface();
