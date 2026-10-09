@@ -151,44 +151,38 @@ struct BooleanImplementation<kSubtraction> {
           }
         }
         if (!surfaceSurfaceBoundary) {
-          const Real_v zero(0.);
           const Real_v probeStep = Real_v(4.) * kToleranceCone<Real_v>;
           bool foundMaterial     = false;
           bool foundVoid         = false;
-
-          const auto xPlus       = p + Vector3D<Real_v>(probeStep, zero, zero);
-          const bool xPlusInside = fPtrSolidA->Contains(xPlus) && !fPtrSolidB->Contains(xPlus);
-          foundMaterial |= xPlusInside;
-          foundVoid |= !xPlusInside;
-
-          const auto xMinus       = p - Vector3D<Real_v>(probeStep, zero, zero);
-          const bool xMinusInside = fPtrSolidA->Contains(xMinus) && !fPtrSolidB->Contains(xMinus);
-          foundMaterial |= xMinusInside;
-          foundVoid |= !xMinusInside;
-
-          const auto yPlus       = p + Vector3D<Real_v>(zero, probeStep, zero);
-          const bool yPlusInside = fPtrSolidA->Contains(yPlus) && !fPtrSolidB->Contains(yPlus);
-          foundMaterial |= yPlusInside;
-          foundVoid |= !yPlusInside;
-
-          const auto yMinus       = p - Vector3D<Real_v>(zero, probeStep, zero);
-          const bool yMinusInside = fPtrSolidA->Contains(yMinus) && !fPtrSolidB->Contains(yMinus);
-          foundMaterial |= yMinusInside;
-          foundVoid |= !yMinusInside;
-
-          const auto zPlus       = p + Vector3D<Real_v>(zero, zero, probeStep);
-          const bool zPlusInside = fPtrSolidA->Contains(zPlus) && !fPtrSolidB->Contains(zPlus);
-          foundMaterial |= zPlusInside;
-          foundVoid |= !zPlusInside;
-
-          const auto zMinus       = p - Vector3D<Real_v>(zero, zero, probeStep);
-          const bool zMinusInside = fPtrSolidA->Contains(zMinus) && !fPtrSolidB->Contains(zMinus);
-          foundMaterial |= zMinusInside;
-          foundVoid |= !zMinusInside;
-
-          // Equal or unavailable operand normals can be an exact cancellation
-          // or just a tolerance-shell section seam. Local Boolean membership
-          // distinguishes the two without adding a general Inside call.
+          auto probe             = [&](Vector3D<Real_v> const &q) {
+            const bool material = fPtrSolidA->Contains(q) && !fPtrSolidB->Contains(q);
+            foundMaterial |= material;
+            foundVoid |= !material;
+          };
+          if (validNormalA) {
+            // Equal normals: the faces either cancel or meet at a seam where the right face ends. Probes in the
+            // shared plane are decided by rounding, so step off it: above is outside the left operand, and below,
+            // material remains only across a seam.
+            const Vector3D<Real_v> axis(Abs(normalA.x()) < Real_v(0.5) ? Real_v(1.) : Real_v(0.),
+                                        Abs(normalA.x()) < Real_v(0.5) ? Real_v(0.) : Real_v(1.), Real_v(0.));
+            const Vector3D<Real_v> t1    = normalA.Cross(axis).Unit();
+            const Vector3D<Real_v> t2    = normalA.Cross(t1);
+            const Vector3D<Real_v> below = p - probeStep * normalA;
+            probe(p + probeStep * normalA);
+            probe(below);
+            probe(below + probeStep * t1);
+            probe(below - probeStep * t1);
+            probe(below + probeStep * t2);
+            probe(below - probeStep * t2);
+          } else {
+            // Without a left normal, distinguish a cancellation from a section seam by local membership.
+            for (int axis = 0; axis < 3; ++axis) {
+              Vector3D<Real_v> step(Real_v(0.), Real_v(0.), Real_v(0.));
+              step[axis] = probeStep;
+              probe(p + step);
+              probe(p - step);
+            }
+          }
           surfaceSurfaceBoundary = foundMaterial && foundVoid;
         }
       }

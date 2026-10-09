@@ -8,6 +8,7 @@
 #include "VecGeom/volumes/BooleanVolume.h"
 #include "VecGeom/volumes/Tube.h"
 #include "VecGeom/volumes/Box.h"
+#include "VecGeom/volumes/Trd.h"
 #include "VecGeom/volumes/Orb.h"
 #include "VecGeom/volumes/Torus2.h"
 #include "VecGeom/volumes/SExtru.h"
@@ -771,6 +772,28 @@ void TestBooleanFactory()
 }
 } // namespace
 
+void TestSubtractionCoincidentFaceInside()
+{
+  // CMS csc_ME13AlumFrame: a slot cut from the top face of a block (coincident +y faces) leaves an open groove. On
+  // the shared plane the groove mouth is air, its edge a seam of the solid, and the face beyond the slot the solid's
+  // own surface, whatever the rounding of the point.
+  auto *block = GeoManager::MakeInstance<UnplacedTrd>(432.1, 589.25, 90.2285, 90.2285, 896.5);
+  auto *slot  = GeoManager::MakeInstance<UnplacedTrd>(351.1, 508.25, 3.048, 3.048, 815.5);
+  LogicalVolume blockLogical(block), slotLogical(slot);
+  Transformation3D identity, up(0., 87.1805, 0.);
+  std::unique_ptr<VPlacedVolume> a(blockLogical.Place(&identity)), b(slotLogical.Place(&up));
+  UnplacedBooleanVolume<kSubtraction> frame(kSubtraction, a.get(), b.get());
+  const Precision z = 429.77994009115031, slotHalf = 351.1 + 157.15 * (z + 815.5) / 1631.,
+                  blockHalf = 432.1 + 157.15 * (z + 896.5) / 1793.;
+  for (Precision dy : {0., 4.e-13, -4.e-13, 3.e-10, -3.e-10}) {
+    const Precision y = 90.2285 + dy;
+    VECGEOM_ASSERT(frame.Inside(Vec3D_t(-460.41711684151409, y, z)) == kOutside);
+    VECGEOM_ASSERT(frame.Inside(Vec3D_t(0., y, z)) == kOutside);
+    VECGEOM_ASSERT(frame.Inside(Vec3D_t(slotHalf, y, z)) == kSurface);
+    VECGEOM_ASSERT(frame.Inside(Vec3D_t(0.5 * (slotHalf + blockHalf), y, z)) == kSurface);
+  }
+}
+
 int TestBooleans()
 {
   TestDeepSubtractionEntry();
@@ -785,6 +808,7 @@ int TestBooleans()
   TestBooleanExitNormal();
   TestIntersectionEntryProgress();
   TestSubtractionPositiveEntryProgress();
+  TestSubtractionCoincidentFaceInside();
   TestScaledBooleanUnlimitedStep();
   TestBooleanFactory();
   double L = 10.; // global scale
