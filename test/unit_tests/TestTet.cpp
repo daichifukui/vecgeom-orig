@@ -407,8 +407,28 @@ bool TestTet()
   return true;
 }
 
+// Starts inside the surface band of a face: leaving through it, the ray cannot re-enter the convex solid; entering
+// through it, the crossing is at zero distance; outside starts keep their positive entry distance.
+void TestBandCrossings()
+{
+  using Vec_t = vecgeom::Vector3D<Precision>;
+  vecgeom::SimpleTet tet("TestTetBand", Vec_t(0., 0., 0.), Vec_t(10., 0., 0.), Vec_t(0., 12., 0.), Vec_t(0., 0., 14.));
+  for (Precision tilt : {Precision(1.), Precision(.3), Precision(.01), Precision(.001)}) {
+    const Precision along = std::sqrt(1. - tilt * tilt);
+    const Vec_t out(along, 0., -tilt), in(along, 0., tilt);
+    for (Precision depth : {Precision(.2), Precision(.45)}) {
+      const Vec_t inside(2., 3., depth * vecgeom::kTolerance), outside(2., 3., -depth * vecgeom::kTolerance);
+      VECGEOM_ASSERT(tet.DistanceToIn(inside, out) == vecgeom::kInfLength);
+      VECGEOM_ASSERT(tet.DistanceToIn(inside, in) == 0.);
+      const Precision entry = tet.DistanceToIn(outside, in);
+      VECGEOM_ASSERT(entry >= 0. && entry <= vecgeom::kTolerance / tilt);
+    }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestBandCrossings();
   VECGEOM_ASSERT(TestTet<vecgeom::SimpleTet>());
   std::cout << "VecGeomTet passed\n";
 
