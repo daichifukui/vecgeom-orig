@@ -115,16 +115,16 @@ struct TetImplementation {
     for (int i = 0; i < 4; ++i) {
       const Real_v proj = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
       const Real_v safe = Vector3D<Real_v>(tet.fPlane[i].n).Dot(point) + tet.fPlane[i].d;
-      // An outside plane with no inward crossing rules out the entire ray.
-      if (safe > distanceTolerance && proj >= -directionTolerance) {
+      // An outside plane with no inward crossing rules out the entire ray, and so does leaving a plane from its
+      // surface band: decide on the plane distance, not on the along-ray crossing, which grazing rays inflate.
+      if ((safe > distanceTolerance && proj >= -directionTolerance) ||
+          (safe >= -distanceTolerance && proj > directionTolerance)) {
         distance = Real_v(kInfLength);
         return;
       }
       const Real_v dist = -safe / NonZero(proj);
-      Real_v crossing   = dist;
-      if (Abs(crossing) <= distanceTolerance || (Abs(safe) <= distanceTolerance && Abs(proj) <= directionTolerance)) {
-        crossing = Real_v(0.);
-      }
+      // A start in the plane's surface band crosses it now.
+      const Real_v crossing = Abs(safe) <= distanceTolerance ? Real_v(0.) : dist;
       if (proj < Real_v(0.)) distance = Max(distance, crossing);
       if (safe <= distanceTolerance && proj > Real_v(0.)) distanceOut = Min(distanceOut, crossing);
     }
