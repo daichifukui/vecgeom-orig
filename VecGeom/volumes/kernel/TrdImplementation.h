@@ -159,9 +159,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
   dist                  = signedDistance / (dir.z() * alongV - dirV * alongZ + kTiny);
   if (dist <= Real_v(MakeMinusTolerant<true>(0.))) {
     if constexpr (toInside) {
-      bool varyingFace      = (forY ? trd.fY2minusY1 : trd.fX2minusX1) != Precision(0.);
-      bool zeroSurfaceEntry = varyingFace && signedDistance <= Real_v(0.) &&
-                              signedDistance >= -Real_v(forY ? trd.fToleranceY : trd.fToleranceX);
+      bool zeroSurfaceEntry =
+          signedDistance <= Real_v(0.) && signedDistance >= -Real_v(forY ? trd.fToleranceY : trd.fToleranceX);
       if (!zeroSurfaceEntry) return false;
       dist = Real_v(0.);
     } else {
@@ -178,7 +177,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
   Real_v dK   = halfKplus - fK * hitz; // width of the varying dimension at hitz
   if (Abs(hitk) >= MakePlusTolerant<true>(dK)) return false;
 
-  if (Abs(dist) < kHalfTolerance) dist = Real_v(0.0);
+  // Near-zero roots, including small backward ones from band starts, enter at zero.
+  if (dist < kHalfTolerance) dist = Real_v(0.0);
   return true;
 }
 
@@ -384,15 +384,16 @@ struct TrdImplementation {
     bool okz = towardsZ;
     okz &= !inz;
     if (okz) {
-      Real_v distz = (Abs(point.z()) - trd.fDZ) / Abs(direction.z());
+      // A start inside the full tolerance band enters at zero distance.
+      Real_v distz = Max(Abs(point.z()) - trd.fDZ, Real_v(0.)) / Abs(direction.z());
       // exclude case in which particle is going away
       hitx = Abs(point.x() + distz * direction.x());
       hity = Abs(point.y() + distz * direction.y());
 
       // hitting top face?
-      bool okzt = point.z() > (trd.fDZ - kHalfTolerance) && hitx <= trd.fDX2 && hity <= trd.fDY2;
+      bool okzt = point.z() > MakeMinusTolerant<true>(trd.fDZ) && hitx <= trd.fDX2 && hity <= trd.fDY2;
       // hitting bottom face?
-      bool okzb = point.z() < (-trd.fDZ + kHalfTolerance) && hitx <= trd.fDX1 && hity <= trd.fDY1;
+      bool okzb = point.z() < -MakeMinusTolerant<true>(trd.fDZ) && hitx <= trd.fDX1 && hity <= trd.fDY1;
 
       okz &= (okzt | okzb);
       if (okz) {
@@ -431,11 +432,12 @@ struct TrdImplementation {
       }
     } else {
       if (!iny) {
-        disty /= Abs(direction.y());
+        // A start inside the surface band enters at zero distance, however grazing the direction.
+        disty       = Max(disty, Real_v(0.)) / Abs(direction.y());
         Real_v zhit = point.z() + disty * direction.z();
         Real_v xhit = point.x() + disty * direction.x();
         Real_v dx   = trd.fHalfX1plusX2 - trd.fFx * zhit;
-        bool oky    = point.y() * direction.y() < 0 && disty > -kHalfTolerance && Abs(xhit) < dx && Abs(zhit) < trd.fDZ;
+        bool oky    = point.y() * direction.y() < 0 && Abs(xhit) < dx && Abs(zhit) < trd.fDZ;
         if (oky) distance = disty;
       }
     }
