@@ -69,6 +69,27 @@ void TestPhiPlaneProjectionConsistency()
   CheckPhiPlaneTangent(endSector, insideEnd, outwardEnd, false);
 }
 
+// Starts inside the full kTolerance band of a z cap, moving inward, enter at zero distance; outside starts keep
+// their plane distance.
+void TestCapBandEntry()
+{
+  using Vec_t = Vector3D<Precision>;
+  SimpleCone cone("cap-band", 0., 10., 0., 10., 30., 0., kTwoPi);
+  SimpleCone hollow("cap-band-hollow", 5., 10., 7., 15., 30., 20. * kDegToRad, 270. * kDegToRad);
+  for (SimpleCone *solid : {&cone, &hollow}) {
+    for (Precision sign : {Precision(-1.), Precision(1.)}) {
+      for (Precision depth : {Precision(.2), Precision(.6), Precision(.9)}) {
+        const Vec_t point(0., 8., sign * (30. - depth * kTolerance));
+        VECGEOM_ASSERT(solid->Inside(point) == EInside::kSurface);
+        for (Vec_t dir : {Vec_t(0., 0., -1.), Vec_t(0., .6, -.8), Vec_t(0., -.99, -.01)})
+          VECGEOM_ASSERT(solid->DistanceToIn(point, Vec_t(dir.x(), dir.y(), sign * dir.z()).Unit()) == 0.);
+        const Vec_t outside(0., 8., sign * (30. + depth * kTolerance));
+        VECGEOM_ASSERT(solid->DistanceToIn(outside, Vec_t(0., 0., -sign)) == std::abs(outside.z()) - 30.);
+      }
+    }
+  }
+}
+
 // Returns false if actual is within wanted+/- DELTA
 //         true if error
 bool OutRange(Precision actual, Precision wanted)
@@ -1418,6 +1439,7 @@ int main(int argc, char *argv[])
 #else
   TestPhiPlaneProjectionConsistency();
 #endif
+  TestCapBandEntry();
   TestCons<vecgeom::SimpleCone>();
   std::cout << "VecGeom Cone passed\n";
   return 0;

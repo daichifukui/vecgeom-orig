@@ -22,6 +22,19 @@ template <class Polycone_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestPolycone()
 {
   {
+    // Starts inside the full kTolerance band of a cap, moving inward, enter at zero distance.
+    const Precision z[] = {-20., 30.}, inner[] = {0., 0.}, outer[] = {10., 20.};
+    Polycone_t capped("cap-band", 0., kTwoPi, 2, z, inner, outer);
+    for (Precision depth : {Precision(.2), Precision(.6), Precision(.9)}) {
+      const Vec_t bottom(0., 8., -20. + depth * kTolerance), top(0., 8., 30. - depth * kTolerance);
+      VECGEOM_ASSERT(capped.Inside(bottom) == EInside::kSurface && capped.Inside(top) == EInside::kSurface);
+      for (Precision dz : {Precision(1.), Precision(.3), Precision(.01)}) {
+        VECGEOM_ASSERT(capped.DistanceToIn(bottom, Vec_t(0., std::sqrt(1. - dz * dz), dz)) == 0.);
+        VECGEOM_ASSERT(capped.DistanceToIn(top, Vec_t(0., -std::sqrt(1. - dz * dz), -dz)) == 0.);
+      }
+    }
+  }
+  {
     // A distant axial start must enter the thin sloped section before the next cap.
     const Precision z[]     = {-100., -5., -4.999, 40., 40.001, 100.};
     const Precision inner[] = {0., 0., 0., 0., 0., 0.};

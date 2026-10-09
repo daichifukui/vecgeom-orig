@@ -297,14 +297,15 @@ struct ConeImplementation {
     }
 
     if (distz >= -kTolerance && dir.z() != zero) {
-      Real_v distToZ = distz / NonZero(Abs(dir.z()));
+      // A start inside the cap's tolerance band enters at zero distance, however grazing the ray.
+      Real_v distToZ = Max(distz, zero) / NonZero(Abs(dir.z()));
 
       Real_v hitx = point.x() + distToZ * dir.x();
       Real_v hity = point.y() + distToZ * dir.y();
 
       Real_v r2 = (hitx * hitx) + (hity * hity);
 
-      Precision innerZTol       = cone.fTolIz;
+      Precision innerZTol       = cone.fDz - kTolerance;
       bool isHittingTopPlane    = (point.z() >= innerZTol) && (r2 <= cone.fSqRmax2 + kTolerance);
       bool isHittingBottomPlane = (point.z() <= -innerZTol) && (r2 <= cone.fSqRmax1 + kTolerance);
       bool okz                  = isHittingTopPlane || isHittingBottomPlane;
