@@ -97,6 +97,28 @@ bool TestTrd()
     VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(capNormal, Vec_t(0., 0., sign)));
   }
 
+  // Grazing inward starts inside the full kTolerance surface band enter at zero distance, on constant faces and z
+  // caps too; outside starts keep their positive entry distance.
+  for (Trd_t *solid : {&trd1, &trd2}) {
+    for (Vec_t facePoint : {Vec_t(20., 5., 0.), Vec_t(-20., 5., 0.), Vec_t(5., 30., 0.), Vec_t(5., -30., 0.),
+                            Vec_t(5., 5., 40.), Vec_t(5., 5., -40.)}) {
+      Vec_t n;
+      VECGEOM_ASSERT(solid->Normal(facePoint, n));
+      const Vec_t along     = n.Cross(std::abs(n.x()) > .5 ? vy : vx).Unit();
+      const Vec_t direction = (-1.e-3 * n + std::sqrt(1. - 1.e-6) * along).Unit();
+      for (Precision depth : {Precision(1.e-12), Precision(.4 * kTolerance), Precision(.9 * kTolerance)}) {
+        VECGEOM_ASSERT(solid->Inside(facePoint - depth * n) == EInside::kSurface);
+        VECGEOM_ASSERT(solid->DistanceToIn(facePoint - depth * n, direction) == 0.);
+        const Precision entry = solid->DistanceToIn(facePoint + depth * n, direction);
+        VECGEOM_ASSERT(entry > 0. && entry < kTolerance / 1.e-3);
+      }
+    }
+  }
+  // CMS CSC layer replay: constant-Y face start a hair inside, n.d = -1.8e-3.
+  Trd_t cscLayer("CSC layer", 419.50, 733.45, 12.70, 12.70, 1670.95);
+  VECGEOM_ASSERT(cscLayer.DistanceToIn(Vec_t(373.68856855281865, 12.699999999999035, -385.08225202755381),
+                                       Vec_t(0.61135140110553343, -0.001767789959497444, -0.79135727663613487)) == 0.);
+
   // check Cubic volume
 
   vol      = trd1.Capacity();
