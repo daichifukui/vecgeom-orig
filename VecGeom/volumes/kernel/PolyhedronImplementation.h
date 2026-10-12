@@ -1029,6 +1029,18 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
     return;
   }
 
+  // With a phi cutout the shell planes extend beyond the phi span: phi decides first whether the point can be on the
+  // solid at all.
+  bool onSurface = false;
+  if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
+    Inside_t insidePhi = segment.phi.Inside<Precision, Inside_t>(localPoint);
+    if (insidePhi == EInside::kOutside) {
+      inside = EInside::kOutside;
+      return;
+    }
+    onSurface = insidePhi == EInside::kSurface;
+  }
+
   {
     Inside_t insideOuter = segment.outer.Inside<Precision, Inside_t>(localPoint);
     if (insideOuter != EInside::kInside) {
@@ -1049,12 +1061,9 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
     }
   }
 
-  if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-    Inside_t insidePhi = segment.phi.Inside<Precision, Inside_t>(localPoint);
-    if (insidePhi != EInside::kInside) {
-      inside = insidePhi;
-      return;
-    }
+  if (onSurface) {
+    inside = EInside::kSurface;
+    return;
   }
 
   // After the radial and phi checks, the point can still be on the global Z

@@ -908,6 +908,28 @@ void TestSafetyOutsidePhiWedge()
   }
 }
 
+// One-sided, narrow-phi plate (CMS HB spacer): its shell planes extend beyond the phi span. A point on the inner or
+// outer plane but outside the phi wedge is outside, not on the surface; points on the faces themselves stay surface.
+void TestShellPlaneOutsidePhiWedge()
+{
+  using Vec        = vecgeom::Vector3D<vecgeom::Precision>;
+  const double deg = M_PI / 180.;
+  const double z[] = {0, 3103.25824748416, 3113.69256728545}, rmin[] = {1787, 1787, 1793}, rmax[] = {1793, 1793, 1793};
+  vecgeom::SimplePolyhedron plate("plate", 355.839197931387 * deg, 8.32160413722561 * deg, 1, 3, z, rmin, rmax);
+  const double t = std::tan(4.16080206861281 * deg); // half span; the sector is centred on +x
+  for (double r : {1787., 1793.}) {
+    for (double out : {2.63637e-5, 1.e-4, 1.e-2}) {
+      // beyond the lower and the upper phi face, on the shell plane x = r
+      assert(plate.Inside(Vec(r, -r * t - out, 157.5)) == vecgeom::EInside::kOutside);
+      assert(plate.Inside(Vec(r, r * t + out, 1666.7)) == vecgeom::EInside::kOutside);
+    }
+    assert(plate.Inside(Vec(r, 0., 157.5)) == vecgeom::EInside::kSurface);     // on the shell face
+    assert(plate.Inside(Vec(r, -r * t, 157.5)) == vecgeom::EInside::kSurface); // on the shell/phi edge
+  }
+  assert(plate.Inside(Vec(1790., -1790. * t, 157.5)) == vecgeom::EInside::kSurface); // on the phi face
+  assert(plate.Inside(Vec(1790., 0., 157.5)) == vecgeom::EInside::kInside);
+}
+
 int main(int argc, char *argv[])
 {
   TestInnerEdgeExit();
@@ -918,6 +940,7 @@ int main(int argc, char *argv[])
   TestSafetyRZOutline();
   TestSafetyWithoutInnerSurface();
   TestSafetyOutsidePhiWedge();
+  TestShellPlaneOutsidePhiWedge();
   VECGEOM_ASSERT(TestPolyhedra<vecgeom::SimplePolyhedron>());
   std::cout << "VecGeom Polyhedron passed\n";
 
