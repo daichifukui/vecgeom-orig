@@ -162,9 +162,11 @@ struct PolyconeStruct {
     outerRadii.push_back(rOuter[0]);
     innerRadii.push_back(rInner[0]);
     zPl.push_back(zPlane[0]);
-    for (unsigned int j = 1; j < fNz; j++) {
+    // Keep a fixed bound across the temporary-vector allocations.
+    const unsigned int numZPlanes = fNz;
+    for (unsigned int j = 1; j < numZPlanes; j++) {
 
-      if (j == fNz - 1) {
+      if (j == numZPlanes - 1) {
         outerRadii.push_back(rOuter[j]);
         innerRadii.push_back(rInner[j]);
         zPl.push_back(zPlane[j]);
