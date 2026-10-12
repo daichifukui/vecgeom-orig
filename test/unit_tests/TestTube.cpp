@@ -737,6 +737,16 @@ int main(int argc, char *argv[])
   VECGEOM_ASSERT(surfaceTube.DistanceToOut(pushedPoint, outward) == 0.);
   VECGEOM_ASSERT(surfaceTube.DistanceToOut(pushedPoint, -outward) > kTolerance);
 
+  // The navigator's boundary push leaves an exiting start inside the bore,
+  // still in the accepted band (ATLAS EMB fold). It must exit here, not cross the bore.
+  SimpleTube foldTube("bore_surface_exit", 1.678315, 3.881685, 1500., 46.2025302213573 * kDegToRad,
+                      88.7400471261374 * kDegToRad);
+  const Vector3D<Precision> borePoint(-1.0128455336655999, 1.338239575522467, -992.68618438747103);
+  const Vector3D<Precision> intoBore(-0.33875554443313532, -0.35591957215325798, 0.87095691011326848);
+  VECGEOM_ASSERT(foldTube.Inside(borePoint) == kSurface);
+  VECGEOM_ASSERT(foldTube.DistanceToOut(borePoint, intoBore) == 0.);
+  VECGEOM_ASSERT(foldTube.DistanceToOut(borePoint, -intoBore) > kTolerance);
+
   TestTubs<vecgeom::SimpleTube>();
   std::cout << "VecGeom tube passed\n";
 

@@ -878,10 +878,9 @@ struct TubeImplementation {
      */
 
     if (checkTube && checkRminTreatment<tubeTypeT>(tube)) {
-      bool isOnInnerSurface = false;
-      if (crmin <= tube.fTolIrmin2 - tube.fRmin2) {
-        isOnInnerSurface = crmin >= tube.fTolOrmin2 - tube.fRmin2;
-      }
+      // The wrong-side check already bounds the accepted bore band. Include all
+      // of it here so an inward surface start cannot skip the radial exit.
+      const bool isOnInnerSurface = crmin <= tube.fTolIrmin2 - tube.fRmin2;
       if (isOnInnerSurface) {
         const Real_v nsq                       = dir.x() * dir.x() + dir.y() * dir.y();
         const Real_v radialProjectionTolerance = Real_v(0.5) * kToleranceDist<Real_v> * nsq;
