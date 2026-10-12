@@ -1999,6 +1999,53 @@ ShapeSurfaceKind DetectSurfaceKind(ImplT const *volume, const Vec_t &point, cons
   return all_probes_stable ? ShapeSurfaceKind::kSmooth : ShapeSurfaceKind::kEdgeCandidate;
 }
 
+/// @brief Check a shallow outward DistanceToOut that continues in material past a concave surface.
+/// @details `distance` is accepted only if (1) the ray from the surface point to the strictly inside point at `reach`
+/// leaves material at most within the surface band, and (2) it agrees with the exit found from that inside point.
+/// (1) walks back from `reach`: each backward exit opens an outside interval, ending at the backward re-entry or at
+/// the start, which is probed every solid_tolerance; none may be outside, so with the distance to material 1-Lipschitz
+/// along the ray, the interval stays within 1.5 tolerances. Longer intervals than kMaxProbes tolerances are not
+/// certified. (2) bounds the mismatch across the exit surface by solid_tolerance. The check relies on the solid's
+/// Inside and on its backward and inside-start distances, which the other contracts test.
+template <typename ImplT, typename DistanceToOutCaller>
+bool ShallowOutwardContinuesInMaterial(ImplT const *volume, const Vec_t &point, const Vec_t &direction,
+                                       Precision distance, Precision projection, Precision solid_tolerance,
+                                       DistanceToOutCaller &&call_distance_to_out)
+{
+  constexpr int kMaxProbes = 1024;
+  const Precision reach    = vecCore::math::Min(Precision(0.5) * distance, 2. * solid_tolerance / projection);
+  const Vec_t probe        = point + reach * direction;
+  if (volume->Inside(probe) != vecgeom::EnumInside::kInside) return false;
+
+  Vec_t exit_normal(0., 0., 0.);
+  const Precision ahead = call_distance_to_out(volume, probe, direction, exit_normal);
+  if (!(ahead >= 0. && ahead < kInfLength)) return false;
+  const Precision exit_projection =
+      vecCore::math::Abs(exit_normal.Mag2() - 1.) < 1.e-6 ? vecCore::math::Abs(exit_normal.Dot(direction)) : 1.;
+  if (vecCore::math::Abs(reach + ahead - distance) * exit_projection > solid_tolerance) return false;
+
+  Precision along = reach;
+  Vec_t normal;
+  for (int interval = 0; interval < 8; ++interval) {
+    const Precision back = call_distance_to_out(volume, point + along * direction, -direction, normal);
+    if (!(back >= 0. && back < kInfLength)) return false;
+    along -= back;
+    if (along <= solid_tolerance) return true;
+    // Backward re-entry; none before the start means the interval reaches it.
+    Precision gap = volume->DistanceToIn(point + along * direction, -direction);
+    if (!(gap > 0.)) return false;
+    gap = vecCore::math::Min(gap, along);
+    if (gap > kMaxProbes * solid_tolerance) return false;
+    const int probes = static_cast<int>(vecCore::math::Ceil(gap / solid_tolerance));
+    for (int k = 0; k <= probes; ++k) {
+      if (volume->Inside(point + (along - k * gap / probes) * direction) == vecgeom::EnumInside::kOutside) return false;
+    }
+    along -= gap;
+    if (along <= solid_tolerance) return true;
+  }
+  return false;
+}
+
 template <typename ImplT, typename DistanceToOutCaller>
 bool EvaluateSurfacePointSample(
     ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision solid_tolerance,
@@ -2184,10 +2231,17 @@ bool EvaluateSurfacePointSample(
 
   const Precision shallow_outward_projection          = shallow_outward_direction.Dot(normal);
   const Precision shallow_negative_distance_tolerance = ShapeSurfaceNegativeDistanceTolerance(solid_tolerance);
+  // On a concave material surface (a thin bore, a cone near its apex) the tilted ray crosses the hole in a chord of
+  // about 2 R |n.d| and continues in material: accept a continuation that leaves material only within the band.
+  const bool shallow_outward_reenters =
+      shallow_outward_projection > 0. && shallow_outward_distance_to_out < kInfLength &&
+      ShallowOutwardContinuesInMaterial(volume, point, shallow_outward_direction, shallow_outward_distance_to_out,
+                                        shallow_outward_projection, solid_tolerance, call_distance_to_out);
   const bool shallow_outward_ok =
       shallow_outward_distance_to_out >= -shallow_negative_distance_tolerance &&
       shallow_outward_distance_to_out < kInfLength &&
-      vecCore::math::Abs(shallow_outward_distance_to_out * shallow_outward_projection) <= solid_tolerance;
+      (vecCore::math::Abs(shallow_outward_distance_to_out * shallow_outward_projection) <= solid_tolerance ||
+       shallow_outward_reenters);
   if (!shallow_outward_ok) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kSurfaceShallowOutward},

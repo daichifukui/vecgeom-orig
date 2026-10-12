@@ -33,8 +33,7 @@ bool TestGenericPolycone()
         const Vec_t direction(radial.x(), radial.y(), -1.);
         // A tolerance-sized exit at the recessed step can land just beyond
         // both strict faces. It still needs an outward unit normal.
-        const Vec_t hitPoint =
-            (20. + .5 * vecgeom::kConeTolerance) * radial + Vec_t(0., 0., -.5 * vecgeom::kConeTolerance);
+        const Vec_t hitPoint = (20. + .5 * kTolerance) * radial + Vec_t(0., 0., -.5 * kTolerance);
         Vec_t normal;
         vecgeom::SurfaceHitView<Precision> hit{&normal};
         vecgeom::GenericPolyconeImplementation::SetSupportingExitHit(sector.GetStruct(), 0, 0, hitPoint, direction,
@@ -77,6 +76,26 @@ bool TestGenericPolycone()
     const Precision r[] = {1., 5., 3., 4., 9., 9., 3., 3., 2., 1.};
     const Precision z[] = {0., 1., 2., 3., 0., 5., 4., 3., 2., 1.};
     vecgeom::UnplacedGenericPolycone irregular(0., vecgeom::kTwoPi, 10, r, z);
+    // At closing vertices the ray can enter the cap half-space while leaving a conical face.
+    const Vec_t vertexPoints[]     = {Vec_t(-3.2871271089708474, 8.3782334277262152, 5.),
+                                      Vec_t(.99198040946173316, -.12639172142245761, 0.)};
+    const Vec_t vertexDirections[] = {Vec_t(.68433725202027473, -.72865564171402974, -.027266853424159469),
+                                      Vec_t(.56971204799961994, .81581687897318267, .099352918158120765)};
+    for (int i = 0; i < 2; ++i) {
+      const Vec_t direction      = vertexDirections[i].Unit();
+      const Vec_t radial         = Vec_t(vertexPoints[i].x(), vertexPoints[i].y(), 0.).Unit();
+      const Vec_t expectedNormal = (i == 0 ? -radial + Vec_t(0., 0., 6.) : radial - Vec_t(0., 0., 4.)).Unit();
+      Vec_t normal;
+      vecgeom::SurfaceHitView<Precision> normalHit{&normal}, flagHit;
+      const Precision plainDistance = irregular.DistanceToOut(vertexPoints[i], direction);
+      VECGEOM_ASSERT(plainDistance == 0.);
+      VECGEOM_ASSERT(irregular.DistanceToOut(vertexPoints[i], direction, kInfLength, &normalHit) == plainDistance);
+      VECGEOM_ASSERT(irregular.DistanceToOut(vertexPoints[i], direction, kInfLength, &flagHit) == plainDistance);
+      VECGEOM_ASSERT(ApproxEqual(normal, expectedNormal));
+      VECGEOM_ASSERT(normal.Dot(direction) > 0.);
+      VECGEOM_ASSERT(!normalHit.fLeftBehind && !flagHit.fLeftBehind);
+      VECGEOM_ASSERT(irregular.Inside(vertexPoints[i] + 1.e-5 * direction) == vecgeom::EInside::kOutside);
+    }
     const Vec_t point(-8.0895032044053305, 3.944606377563789, 1.904241196339);
     const Vec_t direction(-8.9883379160074004e-6, 4.3828964735279533e-6, .99999999995);
     // The radial exit remains ahead after crossing the artificial z=2 seam.

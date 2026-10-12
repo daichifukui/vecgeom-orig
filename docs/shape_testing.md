@@ -44,8 +44,9 @@ The existing `ShapeTester` and `shape_test*` executables still exist. This docum
 The tables below describe the public shape-level rules checked by the helper suite. They are written as API-level conventions, not as the internal implementation steps used by the tests. Failure reports still print an internal `convention_bit` from `ShapeConventionBit`, but that bitset is only the lower-level breakdown used to report which supporting check failed.
 
 `solid_tolerance` is resolved per configured sampled solid. The default is
-`vecgeom::kTolerance`. Planar-only solid families use `vecgeom::kTolerance`,
-while second-order families use `vecgeom::kConeTolerance`. Larger values should
+`vecgeom::kTolerance`. Planar-only and cone families (cone, polycone, generic
+polycone) use `vecgeom::kTolerance`, while other second-order families use
+`vecgeom::kConeTolerance`. Larger values should
 only be configured explicitly for a family that demonstrably needs them.
 
 ### 1. Classification and Wrong-Side Rules
@@ -393,7 +394,7 @@ Per-case properties are derived from the loaded solid:
 | Property | Rule |
 | --- | --- |
 | `family` | built-in family label of the solid type (`boolean` for Boolean solids) |
-| `solid_tolerance` | planar types `kTolerance`, twisted GenTrap `kToleranceArb4`, elliptic types `1e-6`, other curved types `kConeTolerance`; Booleans use the loosest leaf tolerance |
+| `solid_tolerance` | planar types `kTolerance`, twisted GenTrap `kToleranceArb4`, elliptic types `1e-6`, cone types `kTolerance`, other curved types `kConeTolerance`; Booleans use the loosest leaf tolerance |
 | `seed`, `stream_id` | hash of the case name, so sampling does not depend on file order |
 
 Any GDML geometry can be used this way, including a full detector file, to check

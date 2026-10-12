@@ -2073,7 +2073,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(0., 0., 0.), true, Vec_t(-8.9902453107837061, -0.22544771082342585, 2.3235363794225434), 0.,
        "A zero entry after reaching the surface band must still run the propagated-hit consistency checks."},
       {"generic_polycone_irregular_surface_entering_outer_shell", "generic_polycone_irregular", "contracts",
-       ShapeSampleCategory::kSurface, Vec_t(2.2348126399610928, 8.7181198360926615, 0.5),
+       ShapeSampleCategory::kSurface, Vec_t(2.234812625997622, 8.71811978162044, 0.5),
        Vec_t(0.2898461953301249, -0.7252236297254806, 0.62453172052382588), false, Vec_t(0., 0., 0.), 0.,
        "Surface-entering replay ray on the irregular generic polycone outer shell where DistanceToIn and SafetyToIn "
        "previously stayed positive on a surface point."},
@@ -2088,7 +2088,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "Outside-to-inside replay ray whose ApproachSolid point landed near the mid outer shell and previously "
        "collapsed to DistanceToIn == 0."},
       {"generic_polycone_irregular_shallow_surface_entry_outer_shell", "generic_polycone_irregular", "contracts",
-       ShapeSampleCategory::kSurface, Vec_t(-5.1352140257766186, 7.391182482398392, 0.12297458592897575),
+       ShapeSampleCategory::kSurface, Vec_t(-5.135213975735361, 7.391182410373338, 0.12297458592897575),
        Vec_t(-0.18865236894158444, -0.13111298697105264, -0.97325210934282436), false, Vec_t(0., 0., 0.), 0.,
        "Shallow inward ray from the exact outer shell where the section cone kernel reported the later crossing "
        "instead of the zero DistanceToIn entry."},
@@ -2853,7 +2853,7 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        "HEC liquid-argon replay from gpu_region_boundary_reproducer.gdml where a point just above the internal "
        "z=280.5 section join must classify as inside, not as an artificial cone-cap surface."},
       {"polycone_cms_like_outer_surface_shallow_entry", "polycone_cms_like", "contracts", ShapeSampleCategory::kSurface,
-       Vec_t(-976.19849303455044, -1079.213487108427, 1362.7027647827215),
+       Vec_t(-976.1984929977509, -1079.2134870677442, 1362.7027647827215),
        Vec_t(0.74011640214303753, -0.6694684497540464, -0.0635586820407682), false, Vec_t(0., 0., 0.), 0.,
        "Surface-entry replay from the 10M polycone_cms_like stress run where an outer cylindrical section surface "
        "point must be accepted by DistanceToIn despite a shallow inward normal component."},

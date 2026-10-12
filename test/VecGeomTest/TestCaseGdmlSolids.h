@@ -61,7 +61,7 @@ namespace test {
  *
  * Families reuse the built-in `-family` labels. Tolerances follow the built-in
  * registry: planar families use kTolerance, twisted GenTrap kToleranceArb4,
- * elliptic families 1e-6, other curved families kConeTolerance. Booleans take
+ * elliptic families 1e-6, cone families kTolerance, other curved families kConeTolerance. Booleans take
  * the loosest tolerance of their leaves.
  */
 inline void ClassifyGdmlTestSolid(VUnplacedVolume const *unplaced, std::string &family, Precision &tolerance)
@@ -99,9 +99,9 @@ inline void ClassifyGdmlTestSolid(VUnplacedVolume const *unplaced, std::string &
   }
   if (dynamic_cast<UnplacedCutTube const *>(unplaced)) return curved("cuttube");
   if (dynamic_cast<UnplacedTube const *>(unplaced)) return curved("tube");
-  if (dynamic_cast<UnplacedCone const *>(unplaced)) return curved("cone");
-  if (dynamic_cast<UnplacedPolycone const *>(unplaced)) return curved("polycone");
-  if (dynamic_cast<UnplacedGenericPolycone const *>(unplaced)) return curved("generic_polycone");
+  if (dynamic_cast<UnplacedCone const *>(unplaced)) return curved("cone", kTolerance);
+  if (dynamic_cast<UnplacedPolycone const *>(unplaced)) return curved("polycone", kTolerance);
+  if (dynamic_cast<UnplacedGenericPolycone const *>(unplaced)) return curved("generic_polycone", kTolerance);
   if (dynamic_cast<UnplacedTorus2 const *>(unplaced)) return curved("torus2");
   if (dynamic_cast<UnplacedSphere const *>(unplaced)) return curved("sphere");
   if (dynamic_cast<UnplacedOrb const *>(unplaced)) return curved("orb");

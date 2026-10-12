@@ -134,6 +134,7 @@ struct GenericPolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetOuterExitHit(GenericPolyconeSection const &section,
                                                                            unsigned int coneIndex,
                                                                            Vector3D<Real_v> const &hitPoint,
+                                                                           Vector3D<Real_v> const &dir,
                                                                            SurfaceHitView<Real_v> *hitInfo)
   {
     if (coneIndex >= section.fOuterFaceSupports.size() || !section.fOuterFaceSupports[coneIndex]) return;
@@ -141,7 +142,8 @@ struct GenericPolyconeImplementation {
     ConeStruct<Precision> const &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
     const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), Real_v(section.fShift));
     const Real_v rho                  = localPoint.Perp();
-    if (Abs(StrictOuterSurfaceDistance(cone, Vector3D<Precision>(localPoint), rho)) >= kConeTolerance) return;
+    if (Abs(StrictOuterSurfaceDistance(cone, Vector3D<Precision>(localPoint), rho)) >= kTolerance) return;
+    if (localPoint.x() * dir.x() + localPoint.y() * dir.y() - rho * cone.fOuterSlope * dir.z() < Real_v(0.)) return;
 
     hitInfo->SetLeftBehind(true);
     if (hitInfo->WantsNormal()) {
@@ -160,23 +162,24 @@ struct GenericPolyconeImplementation {
     const bool lowerCap = Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(0))) < Real_v(kTolerance);
     const bool upperCap =
         Abs(hitPoint.z() - Real_v(polycone.GetZAtPlane(polycone.GetNSections()))) < Real_v(kTolerance);
-    if (lowerCap || upperCap) {
+    // At a closing vertex an incident cap can face against the actual exit.
+    if ((lowerCap && dir.z() < Real_v(0.)) || (upperCap && dir.z() > Real_v(0.))) {
       SectionImpl_t::SetZExitHit(hitInfo, upperCap);
       return;
     }
 
     GenericPolyconeSection const &section = polycone.GetSection(sectionIndex);
-    SetOuterExitHit(section, coneIndex, hitPoint, hitInfo);
+    SetOuterExitHit(section, coneIndex, hitPoint, dir, hitInfo);
     if (hitInfo->fLeftBehind) return;
 
     const Vector3D<Real_v> localPoint = hitPoint - Vector3D<Real_v>(Real_v(0.), Real_v(0.), Real_v(section.fShift));
     if (polycone.fDPhi < kTwoPi && coneIndex < section.fCoaxialCones->fConeStructVector.size()) {
       ConeStruct<Precision> const &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
-      if (ConeUtilities::IsOnStartPhi<Real_v>(cone, localPoint)) {
+      if (ConeUtilities::IsOnStartPhi<Real_v>(cone, localPoint) && dir.Dot(cone.fPhiWedge.GetNormal1()) < Real_v(0.)) {
         SectionImpl_t::template SetPhiExitHit<Real_v, true>(cone, hitInfo);
         return;
       }
-      if (ConeUtilities::IsOnEndPhi<Real_v>(cone, localPoint)) {
+      if (ConeUtilities::IsOnEndPhi<Real_v>(cone, localPoint) && dir.Dot(cone.fPhiWedge.GetNormal2()) < Real_v(0.)) {
         SectionImpl_t::template SetPhiExitHit<Real_v, false>(cone, hitInfo);
         return;
       }
@@ -188,12 +191,27 @@ struct GenericPolyconeImplementation {
     hitInfo->SetLeftBehind(false);
     if (hitInfo->WantsNormal()) {
       Vector3D<Precision> normal(0., 0., dir.z() > Real_v(0.) ? 1. : -1.);
-      const bool stepExit =
-          Abs(Abs(localPoint.z()) - Real_v(section.fCoaxialCones->fDz)) < Real_v(kTolerance) && dir.z() != Real_v(0.);
+      const bool stepExit = Abs(Abs(localPoint.z()) - Real_v(section.fCoaxialCones->fDz)) < Real_v(kTolerance) &&
+                            localPoint.z() * dir.z() > Real_v(0.);
       // The winning cone also supplies its nearest normal for tolerance-sized
       // exits whose hit point has rounded past the strict surface band.
-      if (!stepExit)
-        section.fCoaxialCones->fConeStructVector[coneIndex]->Normal(Vector3D<Precision>(localPoint), normal);
+      if (!stepExit) {
+        const auto &cone = *section.fCoaxialCones->fConeStructVector[coneIndex];
+        // Select the departing side rather than averaging entering and exiting faces at a vertex.
+        if (ConeUtilities::IsOnConicalSurface<Real_v, false>(cone, localPoint) &&
+            dir.Dot(ConeUtilities::GetNormal<Real_v, false>(cone, localPoint)) > Real_v(0.)) {
+          SectionImpl_t::template SetConicalExitHit<Real_v, false>(cone, localPoint, dir, Real_v(0.), hitInfo);
+          hitInfo->SetLeftBehind(false);
+          return;
+        }
+        if ((cone.fRmin1 > 0. || cone.fRmin2 > 0.) &&
+            ConeUtilities::IsOnConicalSurface<Real_v, true>(cone, localPoint) &&
+            dir.Dot(ConeUtilities::GetNormal<Real_v, true>(cone, localPoint)) > Real_v(0.)) {
+          SectionImpl_t::template SetConicalExitHit<Real_v, true>(cone, localPoint, dir, Real_v(0.), hitInfo);
+          return;
+        }
+        cone.Normal(Vector3D<Precision>(localPoint), normal);
+      }
       hitInfo->SetNormal(Vector3D<Real_v>(normal));
     }
   }
@@ -351,9 +369,9 @@ struct GenericPolyconeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsNearSectionSurface(GenericPolyconeSection const &section,
                                                                                 Vector3D<Precision> const &localPoint)
   {
-    const Precision rawMinRadius = section.fCoaxialCones->fMinR - kConeTolerance;
+    const Precision rawMinRadius = section.fCoaxialCones->fMinR - kTolerance;
     const Precision minRadius    = rawMinRadius > Precision(0.) ? rawMinRadius : Precision(0.);
-    const Precision maxRadius    = section.fCoaxialCones->fMaxR + kConeTolerance;
+    const Precision maxRadius    = section.fCoaxialCones->fMaxR + kTolerance;
     const Precision rho2         = localPoint.Perp2();
     if (Abs(localPoint.z()) > section.fCoaxialCones->fDz + kTolerance || rho2 < minRadius * minRadius ||
         rho2 > maxRadius * maxRadius) {
@@ -365,8 +383,26 @@ struct GenericPolyconeImplementation {
       if (IsOnStrictConeSurface(*cone, localPoint, rho)) return true;
     }
 
-    return Abs(rho - section.fCoaxialCones->fMinR) < kConeTolerance ||
-           Abs(rho - section.fCoaxialCones->fMaxR) < kConeTolerance;
+    return Abs(rho - section.fCoaxialCones->fMinR) < kTolerance || Abs(rho - section.fCoaxialCones->fMaxR) < kTolerance;
+  }
+
+  /// @brief Check that a ray from a section surface point travels through section material.
+  /// @details An inward face normal is not enough at a profile vertex, where the ray can leave the material wedge.
+  /// @param remaining Section exit distance from the point pushed by kTolerance along the ray.
+  /// @return True if the pushed point is not outside and more than kTolerance from the section exit.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool TravelsIntoSection(GenericPolyconeSection const &section,
+                                                                              Vector3D<Precision> const &localPoint,
+                                                                              Vector3D<Precision> const &direction,
+                                                                              Precision &remaining)
+  {
+    const Vector3D<Precision> pushedPoint = localPoint + direction * kTolerance;
+    Inside_t pushedInside                 = EInside::kOutside;
+    CoaxialConesImplementation::template Inside<Precision>(*section.fCoaxialCones, pushedPoint, pushedInside);
+    remaining = kInfLength;
+    if (pushedInside == EInside::kOutside) return false;
+    CoaxialConesImplementation::template DistanceToOut<Precision>(*section.fCoaxialCones, pushedPoint, direction,
+                                                                  kInfLength, remaining);
+    return remaining > kTolerance && remaining < kInfLength;
   }
 
   /// @brief Check whether a section z boundary is exposed to the polycone exterior.
@@ -519,14 +555,14 @@ struct GenericPolyconeImplementation {
       const Precision outerRadius = Abs(cone->fRmax1 - cone->fRmax2) < cone->fOuterTolerance
                                         ? cone->fRmax2
                                         : cone->fRmax2 - cone->fDz * cone->fTanRMax + localPoint.z() * cone->fTanRMax;
-      const Precision outerLimit  = outerRadius + kConeTolerance * cone->fSecRMax;
+      const Precision outerLimit  = outerRadius + kTolerance * cone->fSecRMax;
       if (r2 > outerLimit * outerLimit) continue;
 
       if (cone->fRmin1 > Precision(0.) || cone->fRmin2 > Precision(0.)) {
         const Precision innerRadius = Abs(cone->fRmin1 - cone->fRmin2) < cone->fInnerTolerance
                                           ? cone->fRmin2
                                           : cone->fRmin2 - cone->fDz * cone->fTanRMin + localPoint.z() * cone->fTanRMin;
-        const Precision innerLimit  = Max(Precision(0.), innerRadius - kConeTolerance * cone->fSecRMin);
+        const Precision innerLimit  = Max(Precision(0.), innerRadius - kTolerance * cone->fSecRMin);
         if (r2 < innerLimit * innerLimit) continue;
       }
 
@@ -538,11 +574,11 @@ struct GenericPolyconeImplementation {
       }
 
       Precision coneSafety = -StrictOuterSurfaceDistance(*cone, localPoint, r);
-      if (coneSafety < -kConeTolerance) continue;
+      if (coneSafety < -kTolerance) continue;
 
       if (cone->fRmin1 > Precision(0.) || cone->fRmin2 > Precision(0.)) {
         const Precision innerSafety = StrictInnerSurfaceDistance(*cone, localPoint, r);
-        if (innerSafety < -kConeTolerance) continue;
+        if (innerSafety < -kTolerance) continue;
         coneSafety = Min(coneSafety, innerSafety);
       }
 
@@ -904,6 +940,7 @@ struct GenericPolyconeImplementation {
               surfaceEntry = sec.fCoaxialCones->Normal(localPointPrecision, normal);
             }
             const Real_v normalApproach = -v.Dot(normal);
+            Precision remaining         = kInfLength;
             if (surfaceEntry &&
                 // Shallow inward rays from an exact section surface can make
                 // the cone kernel report the next crossing instead of the zero
@@ -920,7 +957,8 @@ struct GenericPolyconeImplementation {
                 (!onSectionZBoundary ||
                  IsExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(p.x(), p.y(), p.z()),
                                            localPointPrecision)) &&
-                normalApproach > Real_v(0.) && distance * normalApproach > Real_v(kConeTolerance)) {
+                normalApproach > Real_v(0.) && distance * normalApproach > Real_v(kTolerance) &&
+                TravelsIntoSection(sec, localPointPrecision, Vector3D<Precision>(v.x(), v.y(), v.z()), remaining)) {
               distance = Real_v(0.);
             }
           }
@@ -1097,7 +1135,7 @@ struct GenericPolyconeImplementation {
               // Starting exactly on an exposed section boundary and heading
               // inward must not make DistanceToOut report the current surface.
               // Probe inside the same section and add back the local push.
-              const Vector3D<Real_v> pushedPoint = pn + dir * Real_v(kConeTolerance);
+              const Vector3D<Real_v> pushedPoint = pn + dir * Real_v(kTolerance);
               Inside_t pushedInside              = EInside::kOutside;
               CoaxialConesImplementation::template Inside<Real_v>(*section.fCoaxialCones, pushedPoint, pushedInside);
               if (pushedInside != EInside::kOutside) {
@@ -1105,8 +1143,9 @@ struct GenericPolyconeImplementation {
                 unsigned int pushedCone  = 0;
                 SectionDistanceToOut<Real_v, RecordHitInfo>(section, pushedPoint, dir, stepMax, pushedDistance,
                                                             pushedCone);
-                if (pushedDistance >= 0. && pushedDistance < kInfLength) {
-                  dist = pushedDistance + kConeTolerance;
+                // A vertex start can face an inward normal while leaving the material wedge.
+                if (pushedDistance > kTolerance && pushedDistance < kInfLength) {
+                  dist = pushedDistance + kTolerance;
                   if constexpr (RecordHitInfo) finalConeIndex = pushedCone;
                 }
               }
@@ -1186,7 +1225,7 @@ struct GenericPolyconeImplementation {
       CoaxialConesImplementation::template SafetyToIn<Real_v>(*sec.fCoaxialCones,
                                                               p - Vector3D<Precision>(0, 0, sec.fShift), safety);
 
-    if (!needZ && safety < Real_v(kConeTolerance) &&
+    if (!needZ && safety < Real_v(kTolerance) &&
         RepairSafetyToInNearSurface<Real_v>(polycone, index, sec, point, safety)) {
       return;
     }
@@ -1260,7 +1299,7 @@ struct GenericPolyconeImplementation {
     CoaxialConesImplementation::template SafetyToOut<Real_v>(*sec.fCoaxialCones, p, safety);
 
     Precision minSafety = safety;
-    if (minSafety >= Precision(0.) && minSafety < kConeTolerance) {
+    if (minSafety >= Precision(0.) && minSafety < kTolerance) {
       const Vector3D<Precision> globalPoint(point.x(), point.y(), point.z());
       const Vector3D<Precision> localPoint(p.x(), p.y(), p.z());
       if (IsNonExposedSectionZBoundary(polycone, index, sec, globalPoint, localPoint)) {
@@ -1290,7 +1329,7 @@ struct GenericPolyconeImplementation {
 
       CoaxialConesImplementation::template SafetyToIn<Real_v>(*sect.fCoaxialCones, p, safety);
 
-      if (safety >= Real_v(0.) && safety < Real_v(kConeTolerance)) {
+      if (safety >= Real_v(0.) && safety < Real_v(kTolerance)) {
         const Vector3D<Precision> globalPoint(point.x(), point.y(), point.z());
         const Vector3D<Precision> localPoint(p.x(), p.y(), p.z());
         if (IsNonExposedSectionZBoundary(polycone, i, sect, globalPoint, localPoint)) {
@@ -1311,7 +1350,7 @@ struct GenericPolyconeImplementation {
 
         CoaxialConesImplementation::template SafetyToIn<Real_v>(*sect.fCoaxialCones, p, safety);
 
-        if (safety >= Real_v(0.) && safety < Real_v(kConeTolerance)) {
+        if (safety >= Real_v(0.) && safety < Real_v(kTolerance)) {
           const Vector3D<Precision> globalPoint(point.x(), point.y(), point.z());
           const Vector3D<Precision> localPoint(p.x(), p.y(), p.z());
           if (IsNonExposedSectionZBoundary(polycone, i, sect, globalPoint, localPoint)) {

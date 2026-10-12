@@ -69,8 +69,8 @@ struct RadialConeStruct {
     fOuterSlope     = -(fRmax1 - fRmax2) / (2. * fDz);
     fInnerOffset    = fRmin2 - fInnerSlope * fDz;
     fOuterOffset    = fRmax2 - fOuterSlope * fDz;
-    fInnerTolerance = kConeTolerance * fSecRMin;
-    fOuterTolerance = kConeTolerance * fSecRMax;
+    fInnerTolerance = kTolerance * fSecRMin;
+    fOuterTolerance = kTolerance * fSecRMax;
 
     if (fRmin2 > fRmin1) {
       fInnerConeApex     = 2 * fDz * fRmin1 / (fRmin2 - fRmin1);

@@ -809,6 +809,66 @@ void CheckSurfaceShallowOutwardAllowsToleranceNegativeBit()
   VECGEOM_ASSERT(score == 0);
 }
 
+/// Surface-point check of one sample with the production shallow-ray options; `inject` replaces the DistanceToOut of
+/// the shallow outward ray (outward normal `normal`) when >= 0.
+std::uint64_t ShallowOutwardScore(vecgeom::VPlacedVolume const &volume, const Vec_t &point, const Vec_t &direction,
+                                  const Vec_t &normal, Precision inject)
+{
+  auto samples = MakeManualSamples({}, {{point, direction}}, {});
+  auto view    = vecgeom::test::MakeShapeContractSampleView(samples);
+  vecgeom::test::ShapeCheckResult result;
+  vecgeom::test::ShapeContractViolationSink sink(result, 1);
+  std::uint64_t score                             = 0;
+  auto options                                    = ShallowSurfaceOptions();
+  options.enable_tangential_material_continuation = true;
+  auto distance_to_out = [&](const vecgeom::VPlacedVolume *placed, const Vec_t &p, const Vec_t &d, Vec_t &n) {
+    const Precision projection = d.Dot(normal);
+    if (inject >= 0. && p == point && projection > 0. && projection < 1.e-6) return inject;
+    return placed->DistanceToOut(p, d, n);
+  };
+  vecgeom::test::CheckSurfacePoints(&volume, view, vecgeom::kTolerance, 0., distance_to_out, sink, score, options);
+  return score;
+}
+
+void CheckSurfaceShallowOutwardSkippedRecessBit()
+{
+  // A shallow outward ray along r = 10 crosses an empty recess (r <= 9) for 0.1 < z < top before material resumes.
+  // The last start, 300 tolerances below a 500-tolerance recess (beyond the tangential edge probes), makes the
+  // excursion short enough to be scanned rather than rejected for its length.
+  constexpr std::uint64_t kShallowOutwardBit = std::uint64_t(1) << vecgeom::test::kSurfaceShallowOutward;
+  const Vec_t direction(0., 0., 1.), normal(1., 0., 0.);
+  const std::pair<Precision, Precision> starts_tops[] = {
+      {0., .5}, {0., .101}, {.1 - 300. * vecgeom::kTolerance, .1 + 500. * vecgeom::kTolerance}};
+  for (auto const &[start, top] : starts_tops) {
+    const Precision r[] = {0., 10., 10., 9., 9., 11., 11., 0.};
+    const Precision z[] = {-2., -2., .1, .1, top, top, 2., 2.};
+    vecgeom::SimpleGenericPolycone recess("test-generic-polycone-recess", 0., vecgeom::kTwoPi, 8, r, z);
+    const Vec_t point(10., 0., start);
+    VECGEOM_ASSERT(ShallowOutwardScore(recess, point, direction, normal, -1.) == 0);
+    // An exit that skips the recess must not pass as a concave-surface continuation.
+    VECGEOM_ASSERT(ShallowOutwardScore(recess, point, direction, normal, 2. - start) & kShallowOutwardBit);
+  }
+}
+
+void CheckSurfaceShallowOutwardConcaveApexContinuation()
+{
+  // Near the inner cone apex the shallow outward ray enters the bore far less than kTolerance deep and continues in
+  // material up to the outer cone.
+  vecgeom::SimpleCone cone("test-cone-halfhollow-taper", 0., 5., 45., 50., 12.5, 0., vecgeom::kTwoPi);
+  const Vec_t points[]     = {Vec_t(-0.004081329693063785, -0.0039160720130838348, -12.496857653228385),
+                              Vec_t(-0.0045875955153276563, -0.0013747853997455577, -12.497339354743421)};
+  const Vec_t directions[] = {Vec_t(0.15421231682411884, -0.73612372162514039, 0.65904508783579474),
+                              Vec_t(-0.6951449216824086, 0.22882791349382936, -0.68147730986821453)};
+  constexpr std::uint64_t kShallowOutwardBit = std::uint64_t(1) << vecgeom::test::kSurfaceShallowOutward;
+  for (int i = 0; i < 2; ++i) {
+    Vec_t normal;
+    VECGEOM_ASSERT(cone.Normal(points[i], normal));
+    VECGEOM_ASSERT(ShallowOutwardScore(cone, points[i], directions[i], normal, -1.) == 0);
+    // A continuation that stops in material, short of the exit through the outer cone, is not accepted.
+    VECGEOM_ASSERT(ShallowOutwardScore(cone, points[i], directions[i], normal, 5.) & kShallowOutwardBit);
+  }
+}
+
 void CheckSurfaceGrazingToleranceTiltsRay()
 {
   constexpr Precision kZeroBand         = 1.e-5;
@@ -875,7 +935,7 @@ void CheckConeClosingRingSurfaceNormalReplay()
 {
   auto cone = vecgeom::test::MakeConeClosingRingTestSolid();
 
-  const Vec_t point(-68.594588934506035, -1453.6024322171252, 178.65000000000009);
+  const Vec_t point(-68.59458893161288, -1453.602432155816, 178.65000000000009);
   const Vec_t direction(0.76816543155439787, 0.6314785050975541, -0.10562559994908471);
 
   VECGEOM_ASSERT(cone->Inside(point) == vecgeom::EnumInside::kSurface);
@@ -2161,6 +2221,8 @@ int main()
   CheckSurfaceShallowOutwardBit();
   CheckSurfaceShallowOutwardRejectsNegativeBit();
   CheckSurfaceShallowOutwardAllowsToleranceNegativeBit();
+  CheckSurfaceShallowOutwardSkippedRecessBit();
+  CheckSurfaceShallowOutwardConcaveApexContinuation();
   CheckSurfaceGrazingToleranceTiltsRay();
   CheckCurvedSurfaceDetectorReprojectsSphereAndTubeTangentialProbes();
   CheckConeClosingRingSurfaceNormalReplay();

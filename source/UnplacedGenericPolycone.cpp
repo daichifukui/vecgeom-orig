@@ -159,7 +159,7 @@ bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<
 
       const Precision length2 = dr * dr + dz * dz;
       if (length2 == 0.) continue;
-      const Precision tolerance = dz == 0. ? kHalfTolerance : kConeTolerance;
+      const Precision tolerance = dz == 0. ? kHalfTolerance : kTolerance;
       const Precision along     = rr * dr + zz * dz;
       // Squared distance to the finite segment, without a division per edge.
       if (along < 0.) {
