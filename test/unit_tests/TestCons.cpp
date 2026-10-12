@@ -570,9 +570,9 @@ bool TestCons()
   // safety
 
   Precision dist;
-  // Radial tolerance-band points are navigation boundaries, while z keeps the tighter global tolerance.
-  Vec_t const outerToleranceOutside(100. + 0.5 * vecgeom::kConeTolerance, 0., 0.);
-  Vec_t const outerToleranceInside(100. - 0.5 * vecgeom::kConeTolerance, 0., 0.);
+  // Radial tolerance-band points are navigation boundaries.
+  Vec_t const outerToleranceOutside(100. + 0.5 * vecgeom::kTolerance, 0., 0.);
+  Vec_t const outerToleranceInside(100. - 0.5 * vecgeom::kTolerance, 0., 0.);
   VECGEOM_ASSERT(c1.Inside(outerToleranceOutside) == vecgeom::EInside::kSurface);
   VECGEOM_ASSERT(c1.Contains(outerToleranceOutside));
   VECGEOM_ASSERT(c1.DistanceToIn(outerToleranceOutside, vmx) == 0.);
@@ -580,9 +580,9 @@ bool TestCons()
   VECGEOM_ASSERT(c1.Inside(outerToleranceInside) == vecgeom::EInside::kSurface);
   VECGEOM_ASSERT(c1.DistanceToOut(outerToleranceInside, vx) == 0.);
   VECGEOM_ASSERT(c1.SafetyToOut(outerToleranceInside) == 0.);
-  Precision const toleranceRadius = 10000. * vecgeom::kConeTolerance;
+  Precision const toleranceRadius = 10000. * vecgeom::kTolerance;
   Cone_t toleranceCone("Tolerance endpoint tube", 0., toleranceRadius, 0., toleranceRadius, 1., 0., vecgeom::kTwoPi);
-  Precision const lowerOuterRadius = toleranceRadius - vecgeom::kConeTolerance;
+  Precision const lowerOuterRadius = toleranceRadius - vecgeom::kTolerance;
   Vec_t const lowerOuterEndpoint(lowerOuterRadius, 0., 0.);
   VECGEOM_ASSERT(toleranceCone.Inside(lowerOuterEndpoint) == vecgeom::EInside::kSurface);
   VECGEOM_ASSERT(toleranceCone.DistanceToOut(lowerOuterEndpoint, vx) == 0.);

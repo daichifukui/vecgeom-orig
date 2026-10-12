@@ -147,8 +147,7 @@ struct ConeImplementation {
                                                                               Precision alongX, Precision alongY)
   {
     const Real_v planeDistance = (-point.x() * alongY) + (point.y() * alongX);
-    return ((point.x() * alongX) + (point.y() * alongY) >= Real_v(0.)) &&
-           (Abs(planeDistance) <= Real_v(kConeTolerance));
+    return ((point.x() * alongX) + (point.y() * alongY) >= Real_v(0.)) && (Abs(planeDistance) <= Real_v(kTolerance));
   }
 
   template <typename Real_v>
@@ -169,7 +168,7 @@ struct ConeImplementation {
     }
 
     Real_v zSurfaceDistance = Abs(point.z()) - cone.fDz;
-    leavingOtherBoundary |= (Abs(zSurfaceDistance) < kConeTolerance) && ((point.z() * dir.z()) > Real_v(0.));
+    leavingOtherBoundary |= (Abs(zSurfaceDistance) < kTolerance) && ((point.z() * dir.z()) > Real_v(0.));
     return leavingOtherBoundary;
   }
 
@@ -368,7 +367,7 @@ struct ConeImplementation {
             ok_phi);
         if (ok_phi && dist_phi < distance) {
           bool ignoreStartPhiRoot = false;
-          if (dist_phi <= Real_v(kConeTolerance)) {
+          if (dist_phi <= Real_v(kTolerance)) {
             if (IsOnPhiBoundaryRay(point, cone.fAlongPhi1x, cone.fAlongPhi1y))
               ignoreStartPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
           }
@@ -384,7 +383,7 @@ struct ConeImplementation {
                                                                         point, dir, dist_phi, ok_phi);
           if (ok_phi && dist_phi < distance) {
             bool ignoreEndPhiRoot = false;
-            if (dist_phi <= Real_v(kConeTolerance)) {
+            if (dist_phi <= Real_v(kTolerance)) {
               if (IsOnPhiBoundaryRay(point, cone.fAlongPhi2x, cone.fAlongPhi2y))
                 ignoreEndPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
             }
@@ -409,7 +408,7 @@ struct ConeImplementation {
       const Real_v dist_phi = usePhi1 ? dist_phi1 : dist_phi2;
       if ((ok_phi1 || ok_phi2) && dist_phi < distance) {
         bool rejectZeroPhiRoot = false;
-        if (dist_phi <= Real_v(kConeTolerance)) {
+        if (dist_phi <= Real_v(kTolerance)) {
           const bool onPhiBoundary = usePhi1 ? IsOnPhiBoundaryRay(point, along1.x(), along1.y())
                                              : IsOnPhiBoundaryRay(point, along2.x(), along2.y());
           if (onPhiBoundary) rejectZeroPhiRoot = IsLeavingOtherBoundaryForPhiRoot(cone, point, dir, rsq, outerRad);
@@ -442,7 +441,7 @@ struct ConeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsIncidentOnZSurface(UnplacedStruct_t const &cone,
                                                                                 Vector3D<Real_v> const &point)
   {
-    return Abs(Abs(point.z()) - Real_v(cone.fDz)) < Real_v(kConeTolerance);
+    return Abs(Abs(point.z()) - Real_v(cone.fDz)) < Real_v(kTolerance);
   }
 
   template <typename Real_v, bool RecordHitInfo, bool RecordZHit>
@@ -464,7 +463,7 @@ struct ConeImplementation {
     // Reject points that are already outside before looking for an exit.
     distance = Real_v(-1.0);
 
-    bool outside = distz > Real_v(kConeTolerance);
+    bool outside = distz > Real_v(kTolerance);
 
     Real_v rsq      = point.Perp2();
     Real_v outerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
@@ -710,7 +709,7 @@ struct ConeImplementation {
     Real_v distz  = Abs(point.z()) - fDz;
 
     // For points inside z-range, return -1
-    bool inside = distz < -kConeTolerance;
+    bool inside = distz < -kTolerance;
 
     // This logic to check if the point is inside is far better than
     // using GenericKernel and will improve performance.
@@ -780,7 +779,7 @@ struct ConeImplementation {
 
     // This logic to check if the point is outside is far better then
     // using GenericKernel and will improve performance.
-    bool outside = distz > Real_v(kConeTolerance);
+    bool outside = distz > Real_v(kTolerance);
 
     Real_v outerRad = GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
     outside |= rsq > MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance);

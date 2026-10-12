@@ -37,7 +37,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsCyclicalSectorSmaller
 /// @details The predicate uses only the signed cross products against the two
 /// phi boundary rays. For spans up to pi both side tests must pass; for wider
 /// sectors either side test is sufficient. The tolerance is explicit because
-/// distance checks conventionally use `kConeTolerance`, while Inside-consistent
+/// distance checks conventionally use `kTolerance`, while Inside-consistent
 /// handoff checks use `kTolerance`.
 /// @tparam Real_v Scalar or vector arithmetic type.
 /// @tparam ShapeType Cone shape tag carrying the phi-sector category.
@@ -52,7 +52,7 @@ template <typename Real_v, typename ShapeType, bool onSurfaceT, bool includeSurf
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PointInCyclicalSector(UnplacedStruct_t const &volume,
                                                                                Real_v const &x, Real_v const &y,
                                                                                bool &ret,
-                                                                               Precision tolerance = kConeTolerance)
+                                                                               Precision tolerance = kTolerance)
 {
   Real_v startx = volume.fAlongPhi1x;
   Real_v starty = volume.fAlongPhi1y;
@@ -205,7 +205,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryInter
   const Real_v planeDistance = -(normal_x * pos.x() + normal_y * pos.y());
   dist                       = planeDistance / normalDot;
   if (dist < zero) {
-    if (Abs(planeDistance) > Real_v(kConeTolerance)) {
+    if (Abs(planeDistance) > Real_v(kTolerance)) {
       ok = false;
       return;
     }
@@ -293,7 +293,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnConicalSurface(Cone
   const Precision tolerance  = (ForInnerSurface) ? cone.fInnerTolerance : cone.fOuterTolerance;
   const Real_v toleranceBand = Real_v(2. * tolerance) * coneRad;
   return (rho >= coneRad2 - toleranceBand) && (rho <= coneRad2 + toleranceBand) &&
-         (Abs(point.z()) < (cone.fDz + kConeTolerance));
+         (Abs(point.z()) < (cone.fDz + kTolerance));
 }
 
 /// @brief Test whether a surface-start direction leaves the selected cone side.
