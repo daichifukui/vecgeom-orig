@@ -154,16 +154,15 @@ struct PolyconeStruct {
   }
 
   VECCORE_ATT_HOST_DEVICE
-  bool CheckContinuity(const Precision rOuter[], const Precision rInner[], const Precision zPlane[],
-                       Vector<Precision> &newROuter, Vector<Precision> &newRInner, Vector<Precision> &newZPlane)
+  bool CheckContinuity(unsigned int numZPlanes, const Precision rOuter[], const Precision rInner[],
+                       const Precision zPlane[], Vector<Precision> &newROuter, Vector<Precision> &newRInner,
+                       Vector<Precision> &newZPlane)
   {
     Vector<Precision> outerRadii, innerRadii;
     Vector<Precision> zPl;
     outerRadii.push_back(rOuter[0]);
     innerRadii.push_back(rInner[0]);
     zPl.push_back(zPlane[0]);
-    // Keep a fixed bound across the temporary-vector allocations.
-    const unsigned int numZPlanes = fNz;
     for (unsigned int j = 1; j < numZPlanes; j++) {
 
       if (j == numZPlanes - 1) {
@@ -352,7 +351,8 @@ struct PolyconeStruct {
     }
 
     Vector<Precision> newROuter, newZPlane, newRInner;
-    fContinuityOverAll &= CheckContinuity(rOuterR, rInnerR, zPlaneR, newROuter, newRInner, newZPlane);
+    // Pass the array extent directly so inlined bounds checks do not depend on fNz.
+    fContinuityOverAll &= CheckContinuity(numZPlanes, rOuterR, rInnerR, zPlaneR, newROuter, newRInner, newZPlane);
     fConvexityPossible &= (newRInner[0] == 0.);
 
     Precision startRmax = newROuter[0];
