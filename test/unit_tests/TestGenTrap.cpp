@@ -40,13 +40,12 @@ bool TestGenTrap()
   const Vec_t edgePoint(0.47409767833728811, 5.2290152851178862, 0.);
   const Vec_t edgeDirection(-0.15038329405834167, 0.97504128222447128, 0.16333818545037571);
   VECGEOM_ASSERT(rotated->Inside(edgePoint) == EInside::kSurface);
-  VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection)) < kToleranceArb4<Precision>);
-  VECGEOM_ASSERT(Abs(rotated->DistanceToIn(edgePoint, -edgeDirection)) < kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection)) < kTolerance);
+  VECGEOM_ASSERT(Abs(rotated->DistanceToIn(edgePoint, -edgeDirection)) < kTolerance);
   VECGEOM_ASSERT(rotated->DistanceToOut(edgePoint, -edgeDirection) > 9.);
   Vec_t edgeNormal(123., 456., 789.);
   SurfaceHitView<Precision> edgeInfo{&edgeNormal};
-  VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection, kInfLength, &edgeInfo)) <
-                 kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(Abs(rotated->DistanceToOut(edgePoint, edgeDirection, kInfLength, &edgeInfo)) < kTolerance);
   // The edge exit is not supporting but still reports a unit normal along the leaving ray.
   VECGEOM_ASSERT(!edgeInfo.fLeftBehind && ApproxEqual<Precision>(edgeNormal.Mag2(), 1.) &&
                  edgeNormal.Dot(edgeDirection) >= -kTolerance);
@@ -485,10 +484,10 @@ bool TestGenTrap()
   VECGEOM_ASSERT(emecTrap.DistanceToOut(planarFacePoint, shallowPlanarOut) == 0.);
   const Vec_t twistedFacePoint(-8.1360738215997266, 861.42041252059084, 6.8670846834876471);
   const Vec_t shallowTwistedIn(0.48660233305330353, 0.44262430134928438, -0.75319446182386396);
-  VECGEOM_ASSERT(Abs(emecTrap.DistanceToIn(twistedFacePoint, shallowTwistedIn)) < kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(Abs(emecTrap.DistanceToIn(twistedFacePoint, shallowTwistedIn)) < kTolerance);
   const Vec_t otherTwistedFacePoint(-17.365461266498642, 1628.1641876132583, 5.5948444766663776);
   const Vec_t shallowTwistedOut(0.66242373024926748, 0.52547883807656715, -0.53391646569135387);
-  VECGEOM_ASSERT(Abs(emecTrap.DistanceToOut(otherTwistedFacePoint, shallowTwistedOut)) < kToleranceArb4<Precision>);
+  VECGEOM_ASSERT(Abs(emecTrap.DistanceToOut(otherTwistedFacePoint, shallowTwistedOut)) < kTolerance);
 
   for (int i = 0; i < 8; i++) {
     // Shoot to every vertex of the twisted trapezoid
@@ -695,6 +694,89 @@ int main(int argc, char *argv[])
     // The opposite ray has no forward crossing of this finite face.
     VECGEOM_ASSERT(cutter.DistanceToIn(point, -direction) == kInfLength);
   }
+
+  // Twisted EMEC absorber, planar outer face at y = 2033.8526711998. A start
+  // pushed into the solid by the navigator boundary push is inside beyond the
+  // kTolerance band; one within the band must enter at once.
+  const Precision absorberX[8] = {7.99756590366123,  5.47694531302481,  20.2404602561651,  24.4808466651534,
+                                  -5.52619769127065, -8.05255557122508, -24.4808466651534, -20.2404602561651};
+  const Precision absorberY[8] = {630.101343737238, 630.101343737238, 2033.8526711998, 2033.8526711998,
+                                  634.784381049799, 634.784381049799, 2033.8526711998, 2033.8526711998};
+  SimpleGenTrap absorber("emec_absorber", absorberX, absorberY, 14.1666666666667);
+  const Vector3D<Precision> entering(0.69339979313604805, -0.4898807167344893, 0.52840667127751972);
+  const Vector3D<Precision> pushedPoint(-2.5366860493734293, 2033.8526711949012, 2.1393047346182357);
+  VECGEOM_ASSERT(absorber.Inside(pushedPoint) == kInside);
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
+  VECGEOM_ASSERT(absorber.DistanceToIn(pushedPoint, entering) == -1.);
+#else
+  VECGEOM_ASSERT(absorber.DistanceToIn(pushedPoint, entering) == 0.);
+#endif
+  const Vector3D<Precision> bandPoint(-2.5366860493734293, 2033.8526711998 - 0.5 * kTolerance, 2.1393047346182357);
+  VECGEOM_ASSERT(absorber.Inside(bandPoint) == kSurface);
+  VECGEOM_ASSERT(absorber.DistanceToIn(bandPoint, entering) == 0.);
+  VECGEOM_ASSERT(absorber.DistanceToIn(bandPoint, -entering) > kTolerance);
+
+  // Planar GenTrap (ALICE union operand): a shallow ray starting within the
+  // band of the bottom cap and moving down reaches the slanted lateral face
+  // long before it leaves the band, so it must enter there.
+  const Precision planarX[8] = {0.9, 0.9, 8.9, 8.9, -8.9, -8.9, -0.9, -0.9};
+  const Precision planarY[8] = {-456.10000610351562, 456.10000610351562, 456.10000610351562, -456.10000610351562,
+                                -456.10000610351562, 456.10000610351562, 456.10000610351562, -456.10000610351562};
+  SimpleGenTrap planarTrap("planar_cap_band", planarX, planarY, 23.5);
+  const Vector3D<Precision> capBandPoint(8.900000511834401, 0., -23.499999999205784);
+  const Vector3D<Precision> shallowDown(-1., 0., -1.e-8);
+  VECGEOM_ASSERT(planarTrap.Inside(capBandPoint) == kOutside);
+  const Precision capBandEntry = planarTrap.DistanceToIn(capBandPoint, shallowDown);
+  VECGEOM_ASSERT(capBandEntry > 0. && capBandEntry < 1.e-6);
+
+  // Planar GenTrap (ATLAS ITkStrip hybrid PCB): a start within the band of the
+  // bottom cap, laterally inside and leaving through the cap, has no entry. The
+  // slab entry bound lies behind the start and is not a distance.
+  const Precision pcbX[8] = {-12.25, -7.25, -7.25, -12.25, -12.25, -7.25, -7.25, -12.25};
+  const Precision pcbY[8] = {48.725, 48.725, 25.525, 30.525, 48.725, 48.725, 25.525, 30.525};
+  SimpleGenTrap pcb("itk_hybrid_pcb", pcbX, pcbY, 0.308);
+  const Vector3D<Precision> pcbCapPoint(-7.571427790179704, 30.555800321395157, -0.30799999999996236);
+  const Vector3D<Precision> pcbLeaving(0.624890247538633, 0.18829896745386987, -0.7576646206514548);
+  VECGEOM_ASSERT(pcb.Inside(pcbCapPoint) == kSurface);
+  VECGEOM_ASSERT(pcb.DistanceToIn(pcbCapPoint, pcbLeaving) > kTolerance);
+  VECGEOM_ASSERT(pcb.DistanceToOut(pcbCapPoint, pcbLeaving) < kTolerance);
+  // Same query on the facet helper used on the device.
+  auto const *pcbHelper = pcb.GetUnplacedVolume()->GetStruct().fTslHelper;
+  const Precision pcbHelperEntry =
+      pcbHelper->DistanceToIn<false, 4>(pcbCapPoint, pcbLeaving, 1. / pcbLeaving.z(), kInfLength);
+  VECGEOM_ASSERT(pcbHelperEntry > kTolerance);
+
+  // Planar box-shaped GenTrap (MR review): a start within the top cap band,
+  // laterally inside and leaving through the cap at any slope, has no entry on
+  // either path, even when its forward cap exit is beyond kTolerance.
+  const Precision boxX[8] = {-1., -1., 1., 1., -1., -1., 1., 1.};
+  const Precision boxY[8] = {-1., 1., 1., -1., -1., 1., 1., -1.};
+  SimpleGenTrap capBox("cap_band_box", boxX, boxY, 1.);
+  auto const *boxHelper = capBox.GetUnplacedVolume()->GetStruct().fTslHelper;
+  const Vector3D<Precision> boxCapPoint(0., 0., 1. - 0.5 * kTolerance);
+  VECGEOM_ASSERT(capBox.Inside(boxCapPoint) == kSurface);
+  for (Precision slope : {Precision(1.e-3), Precision(0.1), Precision(0.5)}) {
+    const Vector3D<Precision> up = Vector3D<Precision>(1., 0., slope).Unit();
+    VECGEOM_ASSERT(capBox.DistanceToIn(boxCapPoint, up) == kInfLength);
+    const Precision helperEntry = boxHelper->DistanceToIn<false, 4>(boxCapPoint, up, 1. / up.z(), kInfLength);
+    VECGEOM_ASSERT(helperEntry == kInfLength);
+    // The same start moving down crosses the box: inside, no entry ahead.
+    VECGEOM_ASSERT(capBox.DistanceToOut(boxCapPoint, -up) > 1.);
+  }
+
+  // Twisted EMEC lead plate: from a surface start nearly tangent to a twisted
+  // face, the root just ahead is crossed inward. The exit is the long chord,
+  // not a sliver that would make the navigator bounce between plate and glue.
+  const Precision leadX[8] = {-5.75715362927484, -7.61311554160151, -23.9253375286047, -20.7959693927138,
+                              7.66735359921104,  5.807157617475,    20.7959693927138,  23.9253375286047};
+  const Precision leadY[8] = {625.418306424677, 625.418306424677, 2033.8526711998, 2033.8526711998,
+                              630.101343737238, 630.101343737238, 2033.8526711998, 2033.8526711998};
+  SimpleGenTrap lead("emec_lead", leadX, leadY, 14.1666666666667);
+  const Vector3D<Precision> grazing(-0.31599590437993308, -0.90516808336611521, -0.2842838885171336);
+  const Vector3D<Precision> leadStart =
+      Vector3D<Precision>(5.4879397520021485, 1426.2516084649392, 3.8031665491821514) - 10. * kTolerance * grazing;
+  VECGEOM_ASSERT(lead.Inside(leadStart) == kSurface);
+  VECGEOM_ASSERT(lead.DistanceToOut(leadStart, grazing) > 1.);
 
   TestGenTrap();
   std::cout << "VecGeom GenTrap passed\n";

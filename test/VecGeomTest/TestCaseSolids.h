@@ -74,7 +74,6 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
   constexpr Precision kSecondOrderTolerance = vecgeom::kConeTolerance;
   constexpr Precision kSphereApexTolerance  = 4. * vecgeom::kConeTolerance;
   constexpr Precision kEllipticTolerance    = 1.e-6;
-  constexpr Precision kArb4Tolerance        = vecgeom::kToleranceArb4<Precision>;
 
   // clang-format off
   static const std::vector<TestCaseSolid> solids = {
@@ -321,19 +320,19 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
        false, false, kPlanarTolerance},
       {"gentrap_twisted", &MakeGenTrapTwistedTestSolid, "GenTrapImplementation",
        MakeFastContractSampling(10000, 67, 45, 4., 25.), MakeMediumContractSampling(100000, 67, 45, 4., 25.), {},
-       false, false, kArb4Tolerance},
+       false, false, vecgeom::kTolerance},
       {"gentrap_rotated_top", &MakeGenTrapRotatedTopTestSolid, "GenTrapImplementation",
        MakeFastContractSampling(10000, 109, 87, 4., 25.), MakeMediumContractSampling(100000, 109, 87, 4., 25.), {},
-       false, false, kArb4Tolerance},
+       false, false, vecgeom::kTolerance},
       {"gentrap_emec", &MakeGenTrapEMECTestSolid, "GenTrapImplementation",
        MakeFastContractSampling(10000, 94, 72, 4., 25.), MakeMediumContractSampling(100000, 94, 72, 4., 25.), {}, false,
-       false, kArb4Tolerance},
+       false, vecgeom::kTolerance},
       {"gentrap_partial_heavy_twist", &MakeGenTrapPartialHeavyTwistTestSolid, "GenTrapImplementation",
        MakeFastContractSampling(10000, 95, 73, 4., 25.), MakeMediumContractSampling(100000, 95, 73, 4., 25.), {}, false,
-       false, kArb4Tolerance},
+       false, vecgeom::kTolerance},
       {"gentrap_mixed_planar_twisted", &MakeGenTrapMixedPlanarTwistedTestSolid, "GenTrapImplementation",
        MakeFastContractSampling(10000, 101, 79, 4., 25.), MakeMediumContractSampling(100000, 101, 79, 4., 25.), {}, false,
-       false, kArb4Tolerance},
+       false, vecgeom::kTolerance},
 
       // SExtru
       {"sextru_circular", &MakeSExtruCircularTestSolid, "SExtruImplementation",

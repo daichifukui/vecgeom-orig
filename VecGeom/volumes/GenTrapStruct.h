@@ -748,6 +748,16 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
     // bottom segments are not parallel (cross product not null)
 
     int ntwisted = 0;
+    // Coordinate bounds of the solid, widened to cover band starts, for the band bounds
+    T xm = 0., ym = 0.;
+    for (int k = 0; k < 8; ++k) {
+      xm = Max(xm, Abs(fVertices[k].x()));
+      ym = Max(ym, Abs(fVertices[k].y()));
+    }
+    const T margin = T(2.) * T(kTolerance);
+    xm += margin;
+    ym += margin;
+    const T zm = fDz + margin;
 
     for (int i = 0; i < 4; ++i) {
       auto j         = (i + 1) % 4;
@@ -778,18 +788,36 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
         f = 2. * fDz * (p3.CrossZ(p4) - p1.CrossZ(p2));
         g = -fDz * fDz * ((p4 + p2).CrossZ(p1 + p3));
 
-        // Normalize by the magnitude of (d,e,f) to reduce scale sensitivity and store planar faces normalized
-        // coefficients
+        // Normalize by the magnitude of (d,e,f) to reduce scale sensitivity, then by an upper bound of
+        // |grad f| = |(a z + d, b z + e, a x + b y + 2 c z + f)| over the widened box. Then |grad f| <= 1 there,
+        // so |f| > kTolerance places a point beyond the kTolerance band without computing the gradient.
         auto magnitude = Vertex_t(d, e, f).Mag();
         VECGEOM_VALIDATE(magnitude > kToleranceDist<T>, << "Wrong twist parameters");
-        a /= magnitude;
-        b /= magnitude;
-        c /= magnitude;
-        d /= magnitude;
-        e /= magnitude;
-        f /= magnitude;
-        g /= magnitude;
+        const T gx = (Abs(a) * zm + Abs(d)) / magnitude, gy = (Abs(b) * zm + Abs(e)) / magnitude;
+        const T gz    = (Abs(a) * xm + Abs(b) * ym + T(2.) * Abs(c) * zm + Abs(f)) / magnitude;
+        const T scale = magnitude * Sqrt(gx * gx + gy * gy + gz * gz);
+        a /= scale;
+        b /= scale;
+        c /= scale;
+        d /= scale;
+        e /= scale;
+        f /= scale;
+        g /= scale;
         fSurf[i].Set(a, b, c, d, e, f, g);
+#if GENTRAP_USE_HYBRID_COEFFS
+        // The ray-quadratic terms (only used by the twisted intersection) build
+        // c = dMid x p + MM + z (dT x p + MT + z TT), with
+        // |grad c|^2 = |dMid + z dT|^2 + (dT x p + MT + 2 z TT)^2. Scaling them by
+        // its bound over the widened box keeps the roots and makes |grad c| <= 1.
+        const T ds2    = Max((fDmid[i] - fDT[i] * zm).Mag2(), (fDmid[i] + fDT[i] * zm).Mag2());
+        const T cz     = Abs(fDT[i].x()) * ym + Abs(fDT[i].y()) * xm + Abs(fMT[i]) + T(2.) * Abs(fTT[i]) * zm;
+        const T cScale = T(1.) / Sqrt(ds2 + cz * cz);
+        fDmid[i] *= cScale;
+        fDT[i] *= cScale;
+        fMM[i] *= cScale;
+        fMT[i] *= cScale;
+        fTT[i] *= cScale;
+#endif
       } else {
         // Compute normal
         auto normal = Vertex_t::Cross(p3 - p2, p4 - p1);

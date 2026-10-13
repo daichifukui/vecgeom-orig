@@ -60,7 +60,7 @@ namespace test {
  * @brief Classify one unplaced solid into a registry family and contract tolerance.
  *
  * Families reuse the built-in `-family` labels. Tolerances follow the built-in
- * registry: planar families use kTolerance, twisted GenTrap kToleranceArb4,
+ * registry: planar families and GenTrap use kTolerance,
  * elliptic families 1e-6, cone families kTolerance, other curved families kConeTolerance. Booleans take
  * the loosest tolerance of their leaves.
  */
@@ -92,11 +92,7 @@ inline void ClassifyGdmlTestSolid(VUnplacedVolume const *unplaced, std::string &
   if (dynamic_cast<UnplacedSExtruVolume const *>(unplaced)) return planar("sextru");
   if (dynamic_cast<UnplacedExtruded const *>(unplaced)) return planar("extruded");
   if (dynamic_cast<UnplacedTessellated const *>(unplaced)) return planar("tessellated");
-  if (auto const *gentrap = dynamic_cast<UnplacedGenTrap const *>(unplaced)) {
-    family    = "gentrap";
-    tolerance = gentrap->GetStruct().IsPlanar() ? kTolerance : kToleranceArb4<Precision>;
-    return;
-  }
+  if (dynamic_cast<UnplacedGenTrap const *>(unplaced)) return planar("gentrap");
   if (dynamic_cast<UnplacedCutTube const *>(unplaced)) return curved("cuttube");
   if (dynamic_cast<UnplacedTube const *>(unplaced)) return curved("tube");
   if (dynamic_cast<UnplacedCone const *>(unplaced)) return curved("cone", kTolerance);

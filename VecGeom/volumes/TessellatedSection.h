@@ -539,12 +539,17 @@ public:
 
     T pz = point.z() - fZ;
     if (!skipZ) {
-      if ((Abs(pz) - fDz) > -kTolerance && pz * direction.z() >= 0) return InfinityLength<T>();
+      // A shallow ray from within the slab, even inside the end-plane band, can
+      // still enter laterally before it leaves the slab.
+      if ((Abs(pz) - fDz) >= 0 && pz * direction.z() >= 0) return InfinityLength<T>();
     }
     const T ddz   = CopySign(fDz, invdirz);
     const T distz = -(pz + ddz) * invdirz;
     T distance    = distz;
     T limit       = Min(-(pz - ddz) * invdirz, stepmax);
+    // A start within an end-plane band leaving through that plane enters only
+    // through a side plane: the slab bound is the opposite end plane, behind it.
+    const bool lateralOnly = skipZ || (Abs(pz) > fDz - kTolerance && pz * direction.z() >= 0);
 
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
     if (fFacetBatches.size() != 0) {
@@ -553,12 +558,9 @@ public:
       for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
         if (!DistanceToInConvexBatch(fFacetBatches[ibatch], pointv, directionv, distance, limit))
           return InfinityLength<T>();
-        if (distance >= limit - kTolerance) return InfinityLength<T>();
+        if (Max(distance, T(0.)) >= limit - kTolerance) return InfinityLength<T>();
       }
-      if (skipZ) {
-        if (distance > distz) return distance;
-        return InfinityLength<T>();
-      }
+      if (lateralOnly && !(distance > distz)) return InfinityLength<T>();
       return distance;
     }
 #endif
@@ -584,12 +586,11 @@ public:
       }
     }
     // Entry can only increase and the exit limit can only decrease, so an
-    // inverted interval cannot become valid again in a later iteration.
-    if (distance >= limit - kTolerance) return InfinityLength<T>();
-    if (skipZ) {
-      if (distance > distz) return distance;
-      return InfinityLength<T>();
-    }
+    // inverted interval cannot become valid again in a later iteration. Only the
+    // part ahead of the start counts: a start within an end-plane band leaving
+    // the slab has an entry bound behind it and no entry.
+    if (Max(distance, T(0.)) >= limit - kTolerance) return InfinityLength<T>();
+    if (lateralOnly && !(distance > distz)) return InfinityLength<T>();
     return distance;
   }
 
