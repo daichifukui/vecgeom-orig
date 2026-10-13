@@ -1617,11 +1617,13 @@ bool EvaluateInsideConventionSample(
 
   Precision dist = volume->DistanceToIn(point, direction);
   if (replay) replay->distance_to_in = dist;
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   if (!(dist < 0.)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kInsideDistanceToIn},
                    "DistanceToIn for Inside Point should be Negative (-1.) (Wrong side)", dist);
   }
+#endif
 
   Vec_t norm(0., 0., 0.);
   dist = call_distance_to_out(volume, point, direction, norm);
@@ -1634,11 +1636,13 @@ bool EvaluateInsideConventionSample(
 
   dist = volume->SafetyToIn(point);
   if (replay) replay->safety_to_in = dist;
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   if (!(dist <= 0.)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kInsideSafetyToIn},
                    "SafetyToIn for Inside Point should be nonpositive (Wrong side)", dist);
   }
+#endif
 
   dist = volume->SafetyToOut(point);
   if (replay) replay->safety_to_out = dist;
@@ -1724,11 +1728,13 @@ bool EvaluateOutsideConventionSample(
   Vec_t norm(0., 0., 0.);
   dist = call_distance_to_out(volume, point, direction, norm);
   if (replay) replay->distance_to_out = dist;
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   if (!(dist < 0.)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kOutsideDistanceToOut},
                    "DistanceToOut for Outside Point should be Negative (-1.) (Wrong side).", dist);
   }
+#endif
 
   dist = volume->SafetyToIn(point);
   if (replay) replay->safety_to_in = dist;
@@ -1740,11 +1746,13 @@ bool EvaluateOutsideConventionSample(
 
   dist = volume->SafetyToOut(point);
   if (replay) replay->safety_to_out = dist;
+#ifndef VECGEOM_NO_WRONGSIDE_CONV
   if (!(dist <= 0.)) {
     passed = false;
     record_failure({context.sample_index, context.sample_group, kOutsideSafetyToOut},
                    "SafetyToOut for Outside Point should be nonpositive (Wrong side)", dist);
   }
+#endif
 
   return passed;
 }

@@ -403,33 +403,47 @@ void CheckSurfaceDistanceToInEnteringBit()
                  "convention)");
 }
 
-void CheckInsideDistanceToInBit()
+void CheckWrongSideConventionBits()
 {
   ScriptedContractVolume volume;
   ScriptedProfile inside_profile;
   inside_profile.inside_result   = vecgeom::EnumInside::kInside;
   inside_profile.distance_to_in  = 0.;
   inside_profile.distance_to_out = 2.;
-  inside_profile.safety_to_in    = -1.;
+  inside_profile.safety_to_in    = 1.;
   inside_profile.safety_to_out   = 1.;
   volume.SetProfile(0, inside_profile);
 
-  auto samples = MakeManualSamples({{Vec_t(0., 0., 0.), Vec_t(0., 1., 0.)}}, {}, {});
-  auto view    = vecgeom::test::MakeShapeContractSampleView(samples);
+  ScriptedProfile outside_profile;
+  outside_profile.inside_result   = vecgeom::EnumInside::kOutside;
+  outside_profile.distance_to_in  = 1.;
+  outside_profile.distance_to_out = 2.;
+  outside_profile.safety_to_in    = 1.;
+  outside_profile.safety_to_out   = 1.;
+  volume.SetProfile(2, outside_profile);
 
+  auto samples =
+      MakeManualSamples({{Vec_t(0., 0., 0.), Vec_t(0., 1., 0.)}}, {}, {{Vec_t(2., 0., 0.), Vec_t(1., 0., 0.)}});
+  auto view = vecgeom::test::MakeShapeContractSampleView(samples);
   vecgeom::test::ShapeCheckResult result;
   vecgeom::test::ShapeContractViolationSink sink(result, 1);
-  std::uint64_t score = 0;
+  auto summary =
+      vecgeom::test::RunShapeConventionChecks(&volume, view, vecgeom::kTolerance, MakeDistanceToOutCaller(), sink);
 
-  bool passed = vecgeom::test::CheckInsideConventions(&volume, view, MakeDistanceToOutCaller(), sink, score);
-
-  VECGEOM_ASSERT(!passed);
-  VECGEOM_ASSERT(score == (std::uint64_t(1) << vecgeom::test::kInsideDistanceToIn));
-  VECGEOM_ASSERT(result.CountErrors() == 1);
-
-  auto const *violation = FindViolation(result, "DistanceToIn for Inside Point should be Negative (-1.) (Wrong side)");
-  VECGEOM_ASSERT(violation != nullptr);
-  VECGEOM_ASSERT(violation->count == 1);
+#ifdef VECGEOM_NO_WRONGSIDE_CONV
+  VECGEOM_ASSERT(summary.Passed());
+  VECGEOM_ASSERT(summary.score == 0);
+  VECGEOM_ASSERT(result.CountErrors() == 0);
+#else
+  const std::uint64_t expected_score = (std::uint64_t(1) << vecgeom::test::kInsideDistanceToIn) |
+                                       (std::uint64_t(1) << vecgeom::test::kInsideSafetyToIn) |
+                                       (std::uint64_t(1) << vecgeom::test::kOutsideDistanceToOut) |
+                                       (std::uint64_t(1) << vecgeom::test::kOutsideSafetyToOut);
+  VECGEOM_ASSERT(!summary.Passed());
+  VECGEOM_ASSERT(summary.score == expected_score);
+  VECGEOM_ASSERT(result.CountErrors() == 4);
+  VECGEOM_ASSERT(result.CountViolationTypes() == 4);
+#endif
 }
 
 void CheckOutsideDistanceToInBit()
@@ -468,8 +482,8 @@ void CheckAggregatedSummaryAcrossFamilies()
 
   ScriptedProfile inside_profile;
   inside_profile.inside_result   = vecgeom::EnumInside::kInside;
-  inside_profile.distance_to_in  = 0.;
-  inside_profile.distance_to_out = 2.;
+  inside_profile.distance_to_in  = -1.;
+  inside_profile.distance_to_out = vecgeom::kInfLength;
   inside_profile.safety_to_in    = -1.;
   inside_profile.safety_to_out   = 1.;
   volume.SetProfile(0, inside_profile);
@@ -508,7 +522,7 @@ void CheckAggregatedSummaryAcrossFamilies()
   VECGEOM_ASSERT(!summary.outside_points_passed);
 
   const std::uint64_t expected_score = (std::uint64_t(1) << vecgeom::test::kSurfaceDistanceToInEntering) |
-                                       (std::uint64_t(1) << vecgeom::test::kInsideDistanceToIn) |
+                                       (std::uint64_t(1) << vecgeom::test::kInsideDistanceToOut) |
                                        (std::uint64_t(1) << vecgeom::test::kOutsideDistanceToIn);
   VECGEOM_ASSERT(summary.score == expected_score);
   VECGEOM_ASSERT(result.CountErrors() == 3);
@@ -2207,7 +2221,7 @@ void CheckHitConsistencyHappyPathAndReplay()
 int main()
 {
   CheckSurfaceDistanceToInEnteringBit();
-  CheckInsideDistanceToInBit();
+  CheckWrongSideConventionBits();
   CheckOutsideDistanceToInBit();
   CheckAggregatedSummaryAcrossFamilies();
   CheckSurfaceRayNotBothZeroBit();
