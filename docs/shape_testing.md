@@ -61,6 +61,11 @@ only be configured explicitly for a family that demonstrably needs them.
 | `SafetyToIn(point)` from inside | wrong-side value |
 | `SafetyToOut(point)` from outside | wrong-side value |
 
+With `VECGEOM_NO_WRONGSIDE_CONV=ON`, the checker skips the four wrong-side
+distance/safety sign requirements above. Classification, surface behavior and
+correct-side distance/safety checks remain enabled. Replays still report the
+measured wrong-side values for diagnostics.
+
 ### 2. Surface Distance Rules
 
 | API / situation | Convention |
