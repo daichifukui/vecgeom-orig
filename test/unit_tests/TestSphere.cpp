@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <iomanip>
+#include <limits>
 
 #define PI 3.14159265358979323846
 #define deg PI / 180.
@@ -124,15 +125,15 @@ void TestSphereRadialOffBandExit()
   assert(exact.DistanceToIn(Vec(20., 0., 0.), direction) == 0.);
   assert(std::abs(exact.DistanceToOut(Vec(20., 0., 0.), direction) - 4.e-7) < 1.e-13);
 
-  // A large mirror's unresolved radius error must not create simultaneous zero grazing entry and exit.
+  // A large mirror must not create simultaneous zero grazing entry and exit. The start lies 0.06 kTolerance outside
+  // the outer radius on a line that misses the ball (long double reference): no entry, immediate exit.
   SimpleSphere mirror("large-mirror", 1433800., 1433806., -0.00879137375555794 * kDegToRad,
                       0.0175827475111419 * kDegToRad, 89.9926072539213 * kDegToRad, 0.0147854921572872 * kDegToRad);
   const Vec mirrorPoint(1433805.9895394198, 109.14380044775483, 134.47868343097323);
   const Vec grazing(9.1512923173036714e-6, -.82196339995541223, .56954031380578574);
   assert(mirror.Inside(mirrorPoint) == EInside::kSurface);
-  assert(mirror.DistanceToIn(mirrorPoint, grazing) == 0.);
-  const Precision mirrorExit = mirror.DistanceToOut(mirrorPoint, grazing);
-  assert(mirrorExit > kTolerance && mirrorExit < kInfLength);
+  assert(mirror.DistanceToIn(mirrorPoint, grazing) == kInfLength);
+  assert(mirror.DistanceToOut(mirrorPoint, grazing) == 0.);
 }
 
 void TestSphereApexExit()
@@ -1334,8 +1335,63 @@ bool TestSphere()
   return true;
 }
 
+// LHCb RICH1 mirror segment: radius 2.654 km, 0.44 m patch. In the sphere frame |p|^2 - R^2 cancels to about
+// 0.6 kTolerance; evaluated relative to the patch, landings from exact points are far inside the band.
+void TestFarPatchMirrorPrecision()
+{
+  using namespace vecgeom;
+  using LD             = long double;
+  const Precision rmin = 2654100., rmax = 2654106.;
+  const Precision sTheta = 89.996006284901 * vecgeom::kDegToRad, dTheta = 0.00798743019799986 * vecgeom::kDegToRad;
+  const Precision sPhi = -0.0047492828268044 * vecgeom::kDegToRad, dPhi = 0.00949856565364371 * vecgeom::kDegToRad;
+  vecgeom::SimpleSphere mirror("rich1_mirror", rmin, rmax, sPhi, dPhi, sTheta, dTheta);
+  auto radius = [](Vector3D<Precision> const &p, Precision t, Vector3D<Precision> const &d) {
+    const LD x = p.x() + (LD)t * d.x(), y = p.y() + (LD)t * d.y(), z = p.z() + (LD)t * d.z();
+    return std::sqrt(x * x + y * y + z * z);
+  };
+  LD worstIn = 0., worstOut = 0.;
+  for (int i = 0; i < 400; ++i) {
+    const Precision th = sTheta + (0.1 + 0.8 * (i % 20) / 19.) * dTheta;
+    const Precision ph = sPhi + (0.1 + 0.8 * (i / 20) / 19.) * dPhi;
+    const Vector3D<Precision> n(Sin(th) * Cos(ph), Sin(th) * Sin(ph), Cos(th));
+    const Vector3D<Precision> d = (-n + Vector3D<Precision>(0., 0.05 * Sin(i), 0.05 * Cos(i))).Unit();
+    // Entry from 300 mm outside onto the outer sphere, exit from the middle of the shell through it.
+    const Vector3D<Precision> outside = (rmax + 300.) * n;
+    const Precision in                = mirror.DistanceToIn(outside, d);
+    VECGEOM_ASSERT(in > 0. && in < 400.);
+    worstIn                         = std::max(worstIn, std::abs(radius(outside, in, d) - (LD)rmax));
+    const Vector3D<Precision> shell = (rmin + 3.) * n;
+    const Precision out             = mirror.DistanceToOut(shell, -d);
+    VECGEOM_ASSERT(out > 0. && out < 4.);
+    worstOut = std::max(worstOut, std::abs(radius(shell, out, -d) - (LD)rmax));
+  }
+  // The reference resolves landings below a double ULP only with an extended long double (not on Apple ARM64).
+  if constexpr (std::numeric_limits<LD>::digits > std::numeric_limits<Precision>::digits)
+    VECGEOM_ASSERT(worstIn < 0.01 * kTolerance && worstOut < 0.01 * kTolerance);
+  // Points along the normal at 0.5 kTolerance from the outer surface classify as surface, at 2 kTolerance not.
+  const Vector3D<Precision> n(1., 0., 0.);
+  VECGEOM_ASSERT(mirror.Inside((rmax + 0.5 * kTolerance) * n) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(mirror.Inside((rmax - 0.5 * kTolerance) * n) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(mirror.Inside((rmax + 2. * kTolerance) * n) == vecgeom::EInside::kOutside);
+  VECGEOM_ASSERT(mirror.Inside((rmax - 2. * kTolerance) * n) == vecgeom::EInside::kInside);
+}
+
+// A ray through the centre of a quarter sphere without rmin, outside the material on both sides, enters nowhere.
+void TestPhiAxisGrazeNoEntry()
+{
+  using namespace vecgeom;
+  SimpleSphere quarter("quarter", 0., 20., 0., kHalfPi, 0., kPi);
+  VECGEOM_ASSERT(quarter.DistanceToIn(Vector3D<Precision>(-1., 1., 0.), Vector3D<Precision>(1., -1., 0.).Unit()) ==
+                 kInfLength);
+  // Control: an ordinary entry through the start phi plane.
+  VECGEOM_ASSERT(std::abs(quarter.DistanceToIn(Vector3D<Precision>(5., -1., 0.), Vector3D<Precision>(0., 1., 0.)) -
+                          1.) < kTolerance);
+}
+
 int main(int argc, char *argv[])
 {
+  TestFarPatchMirrorPrecision();
+  TestPhiAxisGrazeNoEntry();
   TestLargeRadiusThetaBoundary();
   TestWidePhiAxisExit();
   TestSphereRadialOffBandExit();
