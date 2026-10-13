@@ -102,7 +102,7 @@ int main(int argc, char *argv[])
   tester.setStat(stat);
   tester.SetMaxPoints(npoints);
   tester.SetErrorOnZeroDoutGrazing(false);
-  tester.SetSolidTolerance(vecgeom::kToleranceArb4<Precision>);
+  tester.SetSolidTolerance(vecgeom::kTolerance);
 
   // tester.SetTestBoundaryErrors(true);
   int errCode = tester.Run(solid);

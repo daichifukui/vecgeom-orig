@@ -394,7 +394,7 @@ Per-case properties are derived from the loaded solid:
 | Property | Rule |
 | --- | --- |
 | `family` | built-in family label of the solid type (`boolean` for Boolean solids) |
-| `solid_tolerance` | planar types `kTolerance`, twisted GenTrap `kToleranceArb4`, elliptic types `1e-6`, cone types `kTolerance`, other curved types `kConeTolerance`; Booleans use the loosest leaf tolerance |
+| `solid_tolerance` | planar types and GenTrap `kTolerance`, elliptic types `1e-6`, cone types `kTolerance`, other curved types `kConeTolerance`; Booleans use the loosest leaf tolerance |
 | `seed`, `stream_id` | hash of the case name, so sampling does not depend on file order |
 
 Any GDML geometry can be used this way, including a full detector file, to check
