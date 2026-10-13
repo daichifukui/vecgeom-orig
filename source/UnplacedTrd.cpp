@@ -318,13 +318,13 @@ bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &
   Precision safmin = Min(Abs(distmx), Abs(distpx));
   safmin           = Min(safmin, Min(Abs(distmy), Abs(distpy)));
   safmin           = Min(safmin, Abs(distz));
-  bool valid       = safmin <= kHalfTolerance;
+  bool valid       = safmin <= kTolerance;
 
-  const int onXMinus   = Abs(distmx) - safmin <= kHalfTolerance;
-  const int onXPlus    = Abs(distpx) - safmin <= kHalfTolerance;
-  const int onYPlus    = Abs(distpy) - safmin <= kHalfTolerance;
-  const int onYMinus   = Abs(distmy) - safmin <= kHalfTolerance;
-  const int onZ        = Abs(distz) - safmin <= kHalfTolerance;
+  const int onXMinus   = Abs(distmx) - safmin <= kTolerance;
+  const int onXPlus    = Abs(distpx) - safmin <= kTolerance;
+  const int onYPlus    = Abs(distpy) - safmin <= kTolerance;
+  const int onYMinus   = Abs(distmy) - safmin <= kTolerance;
+  const int onZ        = Abs(distz) - safmin <= kTolerance;
   const int noSurfaces = onXMinus + onXPlus + onYPlus + onYMinus + onZ;
 
   // Opposite lateral faces differ only in their transverse component.
