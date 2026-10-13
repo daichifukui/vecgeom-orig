@@ -48,18 +48,71 @@ inline T GetRadiusInRing(T rmin, T rmax)
 namespace SphereUtilities {
 using UnplacedStruct_t = SphereStruct<Precision>;
 
+/// (p - O).(p + O) with the radial origin O of a far section: |p|^2 - |O|^2 free of the cancellation of the squares.
 template <class Real_v>
-VECCORE_ATT_HOST_DEVICE bool IsPointOnInnerRadius(UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v ShiftedSquare(UnplacedStruct_t const &unplaced,
+                                                                  Vector3D<Real_v> const &point)
 {
-  auto mag2 = point.Mag2();
-  return mag2 <= MakePlusTolerantSquare<true>(unplaced.fRmin) && mag2 >= MakeMinusTolerantSquare<true>(unplaced.fRmin);
+  Vector3D<Real_v> const origin = unplaced.fRadialOrigin;
+  return (point - origin).Dot(point + origin);
 }
 
+/// Square term of the radial residuals |p|^2 - R^2 = RadialSquare + fRadialOffset(Min|Max): |p|^2, or the shifted
+/// square for a far section (SphereStruct::fFarSection, selected at compile time by the kernels).
+template <class Real_v, bool FarSection>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v RadialSquare(UnplacedStruct_t const &unplaced,
+                                                                 Vector3D<Real_v> const &point)
+{
+  if constexpr (FarSection)
+    return ShiftedSquare<Real_v>(unplaced, point);
+  else
+    return point.Mag2();
+}
+
+/// Radial residual |p|^2 - R^2 of the inner or outer radius.
+template <class Real_v, bool Inner, bool FarSection>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v RadialResidual(UnplacedStruct_t const &unplaced,
+                                                                   Vector3D<Real_v> const &point)
+{
+  return RadialSquare<Real_v, FarSection>(unplaced, point) +
+         (Inner ? unplaced.fRadialOffsetMin : unplaced.fRadialOffsetMax);
+}
+
+/// Whether the radial residuals put the point between the inner and outer radius.
+template <class Real_v, bool FarSection>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool InRadialRange(UnplacedStruct_t const &unplaced,
+                                                                Vector3D<Real_v> const &point)
+{
+  const Real_v square = RadialSquare<Real_v, FarSection>(unplaced, point);
+  return square + unplaced.fRadialOffsetMin >= Real_v(0.) && square + unplaced.fRadialOffsetMax <= Real_v(0.);
+}
+
+/// Whether the point lies strictly between the inner and outer radius.
+template <class Real_v, bool FarSection>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool StrictlyInRadialRange(UnplacedStruct_t const &unplaced,
+                                                                        Vector3D<Real_v> const &point)
+{
+  const Real_v square = RadialSquare<Real_v, FarSection>(unplaced, point);
+  return square + unplaced.fRadialOffsetMin > Real_v(0.) && square + unplaced.fRadialOffsetMax < Real_v(0.);
+}
+
+/// Half width of the radial surface band on the residual: |p| = R +- tol is |p|^2 - R^2 = +-2 R tol to first order.
 template <class Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v RadialBand(Precision radius)
+{
+  return Real_v(2. * kToleranceDist<Real_v> * radius);
+}
+
+template <class Real_v, bool FarSection>
+VECCORE_ATT_HOST_DEVICE bool IsPointOnInnerRadius(UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point)
+{
+  return Abs(RadialResidual<Real_v, true, FarSection>(unplaced, point)) <= RadialBand<Real_v>(unplaced.fRmin);
+}
+
+template <class Real_v, bool FarSection>
 VECCORE_ATT_HOST_DEVICE bool IsPointOnOuterRadius(UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point)
 {
-  auto mag2 = point.Mag2();
-  return mag2 <= MakePlusTolerantSquare<true>(unplaced.fRmax) && mag2 >= MakeMinusTolerantSquare<true>(unplaced.fRmax);
+  return Abs(RadialResidual<Real_v, false, FarSection>(unplaced, point)) <= RadialBand<Real_v>(unplaced.fRmax);
 }
 
 template <class Real_v>
@@ -96,13 +149,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnEndTheta(UnplacedStru
   return unplaced.fThetaCone.IsOnSurfaceGeneric<Real_v, false>(point);
 }
 
-template <class Real_v>
+template <class Real_v, bool FarSection>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(UnplacedStruct_t const &unplaced,
                                                                       Vector3D<Real_v> const &localPoint)
 {
 
-  Real_v rad              = localPoint.Mag();
-  bool outsideRadiusRange = (rad > (unplaced.fRmax + kTolerance)) || (rad < (unplaced.fRmin - kTolerance));
+  // |p| > R + tol is |p|^2 - R^2 > tol (2 R + tol).
+  const Real_v square = RadialSquare<Real_v, FarSection>(unplaced, localPoint);
+  bool outsideRadiusRange =
+      square + unplaced.fRadialOffsetMax > Real_v(kTolerance * (2. * unplaced.fRmax + kTolerance)) ||
+      square + unplaced.fRadialOffsetMin < Real_v(-kTolerance * (2. * unplaced.fRmin - kTolerance));
   bool outsidePhiRange = false, insidePhiRange = false;
   unplaced.fPhiWedge.GenericKernelForContainsAndInside<Real_v, true>(localPoint, insidePhiRange, outsidePhiRange);
   bool outsideThetaRange = unplaced.fThetaCone.IsCompletelyOutside<Real_v>(localPoint);
@@ -110,12 +166,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(UnplacedSt
   return completelyoutside;
 }
 
-template <class Real_v>
+template <class Real_v, bool FarSection>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(UnplacedStruct_t const &unplaced,
                                                                      Vector3D<Real_v> const &localPoint)
 {
-  Real_v rad             = localPoint.Mag();
-  bool insideRadiusRange = (rad < (unplaced.fRmax - kTolerance)) && (rad > (unplaced.fRmin + kTolerance));
+  const Real_v square = RadialSquare<Real_v, FarSection>(unplaced, localPoint);
+  bool insideRadiusRange =
+      square + unplaced.fRadialOffsetMax < Real_v(-kTolerance * (2. * unplaced.fRmax - kTolerance)) &&
+      square + unplaced.fRadialOffsetMin > Real_v(kTolerance * (2. * unplaced.fRmin + kTolerance));
   bool outsidePhiRange = false, insidePhiRange = false;
   unplaced.fPhiWedge.GenericKernelForContainsAndInside<Real_v, true>(localPoint, insidePhiRange, outsidePhiRange);
   bool insideThetaRange = unplaced.fThetaCone.IsCompletelyInside<Real_v>(localPoint);
@@ -123,7 +181,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(UnplacedStr
   return completelyinside;
 }
 
-template <class Real_v, bool ForInnerRadius, bool MovingOut>
+template <class Real_v, bool ForInnerRadius, bool MovingOut, bool FarSection>
 VECCORE_ATT_HOST_DEVICE bool IsPointOnRadialSurfaceAndMovingOut(UnplacedStruct_t const &unplaced,
                                                                 Vector3D<Real_v> const &point,
                                                                 Vector3D<Real_v> const &dir)
@@ -131,15 +189,15 @@ VECCORE_ATT_HOST_DEVICE bool IsPointOnRadialSurfaceAndMovingOut(UnplacedStruct_t
   // Rays from rmax+tolerance or rmin-tolerance can be moving out even if not going fully "backward"
   if (MovingOut) {
     if (ForInnerRadius) {
-      return IsPointOnInnerRadius<Real_v>(unplaced, point) && (dir.Dot(-point) > kToleranceDist<Real_v>);
+      return IsPointOnInnerRadius<Real_v, FarSection>(unplaced, point) && (dir.Dot(-point) > kToleranceDist<Real_v>);
     } else {
-      return IsPointOnOuterRadius<Real_v>(unplaced, point) && (dir.Dot(point) > -kToleranceDist<Real_v>);
+      return IsPointOnOuterRadius<Real_v, FarSection>(unplaced, point) && (dir.Dot(point) > -kToleranceDist<Real_v>);
     }
   } else {
     if (ForInnerRadius) {
-      return IsPointOnInnerRadius<Real_v>(unplaced, point) && (dir.Dot(-point) < -kToleranceDist<Real_v>);
+      return IsPointOnInnerRadius<Real_v, FarSection>(unplaced, point) && (dir.Dot(-point) < -kToleranceDist<Real_v>);
     } else
-      return IsPointOnOuterRadius<Real_v>(unplaced, point) && (dir.Dot(point) < -kToleranceDist<Real_v>);
+      return IsPointOnOuterRadius<Real_v, FarSection>(unplaced, point) && (dir.Dot(point) < -kToleranceDist<Real_v>);
   }
 }
 
@@ -185,15 +243,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnThetaSurfaceAndMoving
   return IsThetaConeMotion<Real_v, ForStartTheta, MovingOut>(unplaced, motion);
 }
 
-template <class Real_v, bool MovingOut>
+template <class Real_v, bool MovingOut, bool FarSection>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOut(UnplacedStruct_t const &unplaced,
                                                                                Vector3D<Real_v> const &point,
                                                                                Vector3D<Real_v> const &dir)
 {
 
-  bool tempOuterRad = IsPointOnRadialSurfaceAndMovingOut<Real_v, false, MovingOut>(unplaced, point, dir);
+  bool tempOuterRad = IsPointOnRadialSurfaceAndMovingOut<Real_v, false, MovingOut, FarSection>(unplaced, point, dir);
   bool tempInnerRad = false, tempStartPhi = false, tempEndPhi = false, tempStartTheta = false, tempEndTheta = false;
-  if (unplaced.fRmin) tempInnerRad = IsPointOnRadialSurfaceAndMovingOut<Real_v, true, MovingOut>(unplaced, point, dir);
+  if (unplaced.fRmin)
+    tempInnerRad = IsPointOnRadialSurfaceAndMovingOut<Real_v, true, MovingOut, FarSection>(unplaced, point, dir);
   if (unplaced.fDPhi < (kTwoPi - kHalfTolerance)) {
     tempStartPhi = unplaced.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, true, MovingOut>(point, dir);
     tempEndPhi   = unplaced.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, false, MovingOut>(point, dir);
@@ -203,13 +262,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOut(U
     tempEndTheta   = IsPointOnThetaSurfaceAndMovingOut<Real_v, false, MovingOut>(unplaced, point, dir);
   }
 
+  const bool inRadialRange = (tempStartPhi || tempEndPhi || tempStartTheta || tempEndTheta) &&
+                             InRadialRange<Real_v, FarSection>(unplaced, point);
   bool isPointOnSurfaceAndMovingOut =
       ((tempOuterRad || tempInnerRad) && unplaced.fPhiWedge.Contains<Real_v>(point) &&
        unplaced.fThetaCone.Contains<Real_v>(point)) ||
-      ((tempStartPhi || tempEndPhi) && (point.Mag2() >= unplaced.fRmin * unplaced.fRmin) &&
-       (point.Mag2() <= unplaced.fRmax * unplaced.fRmax) && unplaced.fThetaCone.Contains<Real_v>(point)) ||
-      ((tempStartTheta || tempEndTheta) && (point.Mag2() >= unplaced.fRmin * unplaced.fRmin) &&
-       (point.Mag2() <= unplaced.fRmax * unplaced.fRmax) && unplaced.fPhiWedge.Contains<Real_v>(point));
+      ((tempStartPhi || tempEndPhi) && inRadialRange && unplaced.fThetaCone.Contains<Real_v>(point)) ||
+      ((tempStartTheta || tempEndTheta) && inRadialRange && unplaced.fPhiWedge.Contains<Real_v>(point));
 
   return isPointOnSurfaceAndMovingOut;
 }

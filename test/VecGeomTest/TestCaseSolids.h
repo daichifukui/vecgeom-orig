@@ -281,6 +281,9 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       {"sphere_section", &MakeSphereSectionTestSolid, "SphereImplementation",
        MakeFastContractSampling(10000, 28, 6, 4., 25.), MakeMediumContractSampling(100000, 28, 6, 4., 25.), {},
        false, false, kSecondOrderTolerance},
+      {"sphere_far_patch_mirror", &MakeSphereFarPatchMirrorTestSolid, "SphereImplementation",
+       MakeFastContractSampling(10000, 97, 76, 4., 25.), MakeMediumContractSampling(100000, 97, 76, 4., 25.), {},
+       false, false, vecgeom::kTolerance},
 
       // Torus2
       {"torus2_simple", &MakeTorus2SimpleTestSolid, "TorusImplementation2",

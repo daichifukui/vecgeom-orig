@@ -11,6 +11,8 @@
 #include "VecGeom/volumes/Wedge_Evolution.h"
 #include "VecGeom/volumes/ThetaCone_Evolution.h"
 #include "VecGeom/base/Global.h"
+#include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/kernel/GenericKernels.h"
 
 namespace vecgeom {
 
@@ -39,6 +41,7 @@ struct SphereStruct {
 
   // Flags for identification of section, shell or full sphere
   bool fFullPhiSphere, fFullThetaSphere, fFullSphere;
+  bool fFarSection{false}; ///< section far from the centre: radial residuals from fRadialOrigin, see below
 
   Precision fCubicVolume, fSurfaceArea;
 
@@ -47,6 +50,63 @@ struct SphereStruct {
   ThetaCone fThetaCone;
 
   Precision kAngTolerance;
+
+  /// Origin O of the radial residual |p|^2 - R^2 = (p - O).(p + O) + (|O|^2 - R^2), used for a section far from the
+  /// sphere centre, where the squares of the coordinates would cancel to eps * R. Zero otherwise.
+  Vector3D<Precision> fRadialOrigin;
+  Precision fRadialOffsetMax{0.}, fRadialOffsetMin{0.}; ///< |O|^2 - fRmax^2 and |O|^2 - fRmin^2
+
+  /// Sum of n products a[i] * b[i] with error-free products and sums, rounded once.
+  VECCORE_ATT_HOST_DEVICE
+  static Precision AccurateSumOfProducts(int n, Precision const *a, Precision const *b)
+  {
+    Precision sum = 0., err = 0.;
+    for (int i = 0; i < n; ++i) {
+      const Precision p = a[i] * b[i];
+      const Precision s = sum + p;
+      const Precision v = s - sum;
+      err += fma_hd(a[i], b[i], -p) + ((sum - (s - v)) + (p - v));
+      sum = s;
+    }
+    return sum + err;
+  }
+
+  /// Use the centre of the section extent as radial origin when it lies more than 10 times the section size from the
+  /// sphere centre and eps * |O| exceeds 0.01 kTolerance (kilometre-radius mirrors); O = 0 otherwise.
+  VECCORE_ATT_HOST_DEVICE
+  void InitializeRadialOrigin()
+  {
+    fFarSection = false;
+    fRadialOrigin.Set(0., 0., 0.);
+    fRadialOffsetMax = -(fRmax * fRmax);
+    fRadialOffsetMin = -(fRmin * fRmin);
+    // Extent from the corners, edge midpoints and face centres of the section.
+    Vector3D<Precision> lo(kInfLength, kInfLength, kInfLength), hi(-kInfLength, -kInfLength, -kInfLength);
+    const int nphi = fFullPhiSphere ? 8 : 3;
+    for (int ir = 0; ir < 2; ++ir) {
+      const Precision r = ir == 0 ? fRmin : fRmax;
+      for (int it = 0; it < 3; ++it) {
+        const Precision th = fSTheta + 0.5 * it * fDTheta;
+        for (int ip = 0; ip < nphi; ++ip) {
+          const Precision ph = fFullPhiSphere ? ip * kTwoPi / nphi : fSPhi + 0.5 * ip * fDPhi;
+          const Vector3D<Precision> p(r * Sin(th) * Cos(ph), r * Sin(th) * Sin(ph), r * Cos(th));
+          lo = Vector3D<Precision>(Min(lo.x(), p.x()), Min(lo.y(), p.y()), Min(lo.z(), p.z()));
+          hi = Vector3D<Precision>(Max(hi.x(), p.x()), Max(hi.y(), p.y()), Max(hi.z(), p.z()));
+        }
+      }
+    }
+    const Vector3D<Precision> origin = 0.5 * (lo + hi);
+    const Precision far              = origin.Mag();
+    if (far <= 10. * (hi - lo).Max() || far * kEpsilon <= 0.01 * kTolerance) return;
+    fFarSection          = true;
+    fRadialOrigin        = origin;
+    const Precision a[4] = {origin.x(), origin.y(), origin.z(), -fRmax};
+    const Precision b[4] = {origin.x(), origin.y(), origin.z(), fRmax};
+    fRadialOffsetMax     = AccurateSumOfProducts(4, a, b);
+    const Precision c[4] = {origin.x(), origin.y(), origin.z(), -fRmin};
+    const Precision d[4] = {origin.x(), origin.y(), origin.z(), fRmin};
+    fRadialOffsetMin     = AccurateSumOfProducts(4, c, d);
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -268,6 +328,7 @@ struct SphereStruct {
   {
     fCubicVolume = 0.;
     fSurfaceArea = 0.;
+    InitializeRadialOrigin();
   }
 
   // Constructor
@@ -288,6 +349,7 @@ struct SphereStruct {
 
     CheckPhiAngles(pSPhi, pDPhi);
     CheckThetaAngles(pSTheta, pDTheta);
+    InitializeRadialOrigin();
 #ifndef VECCORE_CUDA
     CalcCapacity();
     CalcSurfaceArea();

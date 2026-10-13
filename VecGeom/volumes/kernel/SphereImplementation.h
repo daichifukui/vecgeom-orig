@@ -156,28 +156,27 @@ struct SphereImplementation {
   /// @param sphere Sphere parameters and cached angular state.
   /// @param point Local point classified on the surface.
   /// @param direction Normalized local exit direction.
-  template <typename Real_v>
+  template <typename Real_v, bool FarSection>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static ExitSurface SelectSurfaceExit(UnplacedStruct_t const &sphere,
                                                                                     Vector3D<Real_v> const &point,
                                                                                     Vector3D<Real_v> const &direction)
   {
-    const Real_v rad2 = point.Mag2();
-    if (SphereUtilities::IsPointOnRadialSurfaceAndMovingOut<Real_v, false, true>(sphere, point, direction) &&
+    const bool inRadialRange = SphereUtilities::InRadialRange<Real_v, FarSection>(sphere, point);
+    if (SphereUtilities::IsPointOnRadialSurfaceAndMovingOut<Real_v, false, true, FarSection>(sphere, point,
+                                                                                             direction) &&
         sphere.fPhiWedge.Contains<Real_v>(point) && sphere.fThetaCone.Contains<Real_v>(point))
       return ExitSurface::kOuter;
     if (sphere.fRmin &&
-        SphereUtilities::IsPointOnRadialSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction) &&
+        SphereUtilities::IsPointOnRadialSurfaceAndMovingOut<Real_v, true, true, FarSection>(sphere, point, direction) &&
         sphere.fPhiWedge.Contains<Real_v>(point) && sphere.fThetaCone.Contains<Real_v>(point))
       return ExitSurface::kInner;
-    if (!sphere.fFullThetaSphere && rad2 >= sphere.fRmin * sphere.fRmin && rad2 <= sphere.fRmax * sphere.fRmax &&
-        sphere.fPhiWedge.Contains<Real_v>(point)) {
+    if (!sphere.fFullThetaSphere && inRadialRange && sphere.fPhiWedge.Contains<Real_v>(point)) {
       if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction))
         return ExitSurface::kThetaStart;
       if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, false, true>(sphere, point, direction))
         return ExitSurface::kThetaEnd;
     }
-    if (!sphere.fFullPhiSphere && rad2 >= sphere.fRmin * sphere.fRmin && rad2 <= sphere.fRmax * sphere.fRmax &&
-        sphere.fThetaCone.Contains<Real_v>(point)) {
+    if (!sphere.fFullPhiSphere && inRadialRange && sphere.fThetaCone.Contains<Real_v>(point)) {
       if (sphere.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, direction))
         return ExitSurface::kPhiStart;
       if (sphere.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, direction))
@@ -306,21 +305,21 @@ struct SphereImplementation {
       UnplacedStruct_t const &sphere, Vector3D<Real_v> const &localPoint, bool &completelyinside,
       bool &completelyoutside)
   {
-    Real_v rad2 = localPoint.Mag2();
-
-    // Check radial surfaces
-    // Radial check for GenericKernel Start
-    if (sphere.fRmin)
-      completelyinside =
-          rad2 <= MakeMinusTolerantSquare<true>(sphere.fRmax) && rad2 >= MakePlusTolerantSquare<true>(sphere.fRmin);
-    else
-      completelyinside = rad2 <= MakeMinusTolerantSquare<true>(sphere.fRmax);
-
-    if (sphere.fRmin)
-      completelyoutside =
-          rad2 >= MakePlusTolerantSquare<true>(sphere.fRmax) || rad2 <= MakeMinusTolerantSquare<true>(sphere.fRmin);
-    else
-      completelyoutside = rad2 >= MakePlusTolerantSquare<true>(sphere.fRmax);
+    // Radial surfaces, on the residuals |p|^2 - R^2 against the band +-2 R tol.
+    // The far-section square is chosen once per solid.
+    const Real_v square        = VECGEOM_UNLIKELY(sphere.fFarSection)
+                                     ? SphereUtilities::RadialSquare<Real_v, true>(sphere, localPoint)
+                                     : SphereUtilities::RadialSquare<Real_v, false>(sphere, localPoint);
+    const Real_v outerResidual = square + sphere.fRadialOffsetMax;
+    const Real_v outerBand     = SphereUtilities::RadialBand<Real_v>(sphere.fRmax);
+    completelyinside           = outerResidual <= -outerBand;
+    completelyoutside          = outerResidual >= outerBand;
+    if (sphere.fRmin) {
+      const Real_v innerResidual = square + sphere.fRadialOffsetMin;
+      const Real_v innerBand     = SphereUtilities::RadialBand<Real_v>(sphere.fRmin);
+      completelyinside &= innerResidual >= innerBand;
+      completelyoutside |= innerResidual <= -innerBand;
+    }
 
     // Phi boundaries  : Do not check if it has no phi boundary!
     if (!sphere.fFullPhiSphere) {
@@ -368,7 +367,21 @@ struct SphereImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &sphere,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> const &direction,
-                                                                        Real_v const & /* stepMax */, Real_v &distance)
+                                                                        Real_v const &stepMax, Real_v &distance)
+  {
+    if (VECGEOM_UNLIKELY(sphere.fFarSection))
+      FarDistanceToIn(sphere, point, direction, stepMax, distance);
+    else
+      DistanceToInImpl<Real_v, false>(sphere, point, direction, stepMax, distance);
+  }
+
+  /// @tparam FarSection Radial residuals from the radial origin and roots free of cancellation (see SphereStruct).
+  template <typename Real_v, bool FarSection>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInImpl(UnplacedStruct_t const &sphere,
+                                                                            Vector3D<Real_v> const &point,
+                                                                            Vector3D<Real_v> const &direction,
+                                                                            Real_v const & /* stepMax */,
+                                                                            Real_v &distance)
   {
     distance  = kInfLength;
     bool done = false;
@@ -376,23 +389,24 @@ struct SphereImplementation {
     bool fullPhiSphere   = sphere.fFullPhiSphere;
     bool fullThetaSphere = sphere.fFullThetaSphere;
 
-    // General Precalcs
-    Real_v rad2    = point.Mag2();
-    Real_v pDotV3d = point.Dot(direction);
+    // General Precalcs. Radial residuals |p|^2 - R^2 = radialSquare + offset, see SphereUtilities::RadialSquare.
+    const Real_v rad2         = point.Mag2();
+    const Real_v radialSquare = FarSection ? SphereUtilities::ShiftedSquare<Real_v>(sphere, point) : rad2;
+    Real_v pDotV3d            = point.Dot(direction);
 
-    Real_v c = rad2 - sphere.fRmax * sphere.fRmax;
+    Real_v c = radialSquare + sphere.fRadialOffsetMax;
 
     // Beyond the outer radial tolerance, neither an inside nor a surface start is possible.
-    if (rad2 <= MakePlusTolerantSquare<true>(sphere.fRmax)) {
-      if (SphereUtilities::IsCompletelyInside<Real_v>(sphere, point)) {
+    if (c <= SphereUtilities::RadialBand<Real_v>(sphere.fRmax)) {
+      if (SphereUtilities::IsCompletelyInside<Real_v, FarSection>(sphere, point)) {
         distance = Real_v(-1.0);
         return;
       }
 
-      if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, false>(sphere, point, direction)) {
+      if (SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, false, FarSection>(sphere, point, direction)) {
         // Reject a radial miss while preserving the existing squared-radius roundoff policy.
         // The empirical 8-epsilon margin passed miss/mirror regressions; it is not a discriminant error bound.
-        if (c > Real_v(8. * kEpsilon) * rad2 && pDotV3d * pDotV3d < c) return;
+        if (c > Real_v(8. * kEpsilon) * (FarSection ? Abs(radialSquare) : rad2) && pDotV3d * pDotV3d < c) return;
         distance = Real_v(0.0);
         return;
       }
@@ -403,7 +417,9 @@ struct SphereImplementation {
     Real_v d2 = pDotV3d * pDotV3d - c;
     if (d2 < Real_v(0.) || ((c > Real_v(0.)) && (pDotV3d > Real_v(0.)))) return;
 
+    // Nearer root; a far section avoids the cancellation for an incoming ray (no forward root otherwise, c <= 0).
     sd1 = -pDotV3d - Sqrt(d2);
+    if (FarSection && pDotV3d < Real_v(0.)) sd1 = c / (-pDotV3d + Sqrt(d2));
 
     Real_v outerDist(kInfLength);
     Real_v innerDist(kInfLength);
@@ -420,10 +436,17 @@ struct SphereImplementation {
       }
     }
 
+    const Real_v outerResidual = c;
+    Real_v innerResidual(0.);
     if (sphere.fRmin) {
-      c  = rad2 - sphere.fRmin * sphere.fRmin;
-      d2 = pDotV3d * pDotV3d - c;
-      if (d2 >= Real_v(0.)) sd2 = -pDotV3d + Sqrt(d2);
+      c             = radialSquare + sphere.fRadialOffsetMin;
+      innerResidual = c;
+      d2            = pDotV3d * pDotV3d - c;
+      // Farther root; a far section avoids the cancellation for an outgoing ray.
+      if (d2 >= Real_v(0.)) {
+        sd2 = -pDotV3d + Sqrt(d2);
+        if (FarSection && pDotV3d > Real_v(0.)) sd2 = -c / (pDotV3d + Sqrt(d2));
+      }
       const bool innerTangentContinuation = (c <= Real_v(2. * kTolerance) * sphere.fRmin) &&
                                             (c >= -Real_v(2. * kTolerance) * sphere.fRmin) &&
                                             (pDotV3d >= -kToleranceDist<Real_v>);
@@ -448,7 +471,7 @@ struct SphereImplementation {
     distance = Min(outerDist, innerDist);
 
     if (!fullPhiSphere) {
-      GetMinDistFromPhi<Real_v, true>(sphere, point, direction, done, distance);
+      GetMinDistFromPhi<Real_v, true, false, FarSection>(sphere, point, direction, done, distance);
     }
 
     Real_v distThetaMin(kInfLength);
@@ -458,8 +481,6 @@ struct SphereImplementation {
       bool intsect2 = false;
       Real_v distTheta1(kInfLength), distCone1(kInfLength);
       Real_v distTheta2(kInfLength), distCone2(kInfLength);
-      Real_v rmin2 = sphere.fRmin * sphere.fRmin;
-      Real_v rmax2 = sphere.fRmax * sphere.fRmax;
       Vector3D<Real_v> coneIntSecPt1;
       Vector3D<Real_v> coneIntSecPt2;
 
@@ -475,8 +496,10 @@ struct SphereImplementation {
       Real_v dirZ2         = direction.z() * direction.z();
 
       if (candidateCone1) {
-        distCone1 = rad2 + distTheta1 * (Real_v(2.) * pDotV3d + distTheta1);
-        candidateCone1 &= distCone1 >= rmin2 && distCone1 <= rmax2;
+        // |hit|^2 - |p|^2, shifting both radial residuals to the hit point.
+        distCone1 = distTheta1 * (Real_v(2.) * pDotV3d + distTheta1);
+        candidateCone1 &=
+            (!sphere.fRmin || innerResidual + distCone1 >= Real_v(0.)) && outerResidual + distCone1 <= Real_v(0.);
         if (candidateCone1) {
           Real_v motion1 = -direction.z();
           Real_v a       = Real_v(0.);
@@ -492,7 +515,7 @@ struct SphereImplementation {
           if (cone1ZeroRoot && !cone1MovesIn && Abs(motion1) <= kToleranceDist<Real_v>) {
             cone1MovesIn = (sphere.fSTheta <= kHalfPi) ? (a > Real_v(0.)) : (a < Real_v(0.));
           }
-          cone1EntersApex = (sphere.fRmin == 0.) && (distCone1 <= Real_v(kTolerance * kTolerance)) &&
+          cone1EntersApex = (sphere.fRmin == 0.) && (rad2 + distCone1 <= Real_v(kTolerance * kTolerance)) &&
                             sphere.fThetaCone.Contains<Real_v>(direction);
           if (!fullPhiSphere) cone1EntersApex &= sphere.fPhiWedge.Contains<Real_v>(direction);
         }
@@ -503,8 +526,10 @@ struct SphereImplementation {
       bool cone2ZeroRoot   = intsect2 && (Abs(distTheta2) <= Real_v(kTolerance));
       bool candidateCone2  = intsect2 && ((distTheta2 > Real_v(kTolerance)) || cone2ZeroRoot);
       if (candidateCone2) {
-        distCone2 = rad2 + distTheta2 * (Real_v(2.) * pDotV3d + distTheta2);
-        candidateCone2 &= distCone2 >= rmin2 && distCone2 <= rmax2;
+        // |hit|^2 - |p|^2, shifting both radial residuals to the hit point.
+        distCone2 = distTheta2 * (Real_v(2.) * pDotV3d + distTheta2);
+        candidateCone2 &=
+            (!sphere.fRmin || innerResidual + distCone2 >= Real_v(0.)) && outerResidual + distCone2 <= Real_v(0.);
         if (candidateCone2) {
           Real_v motion2 = -direction.z();
           Real_v a       = Real_v(0.);
@@ -519,7 +544,7 @@ struct SphereImplementation {
           if (cone2ZeroRoot && !cone2MovesIn && Abs(motion2) <= kToleranceDist<Real_v>) {
             cone2MovesIn = (sphere.eTheta <= kHalfPi) ? (a < Real_v(0.)) : (a > Real_v(0.));
           }
-          cone2EntersApex = (sphere.fRmin == 0.) && (distCone2 <= Real_v(kTolerance * kTolerance)) &&
+          cone2EntersApex = (sphere.fRmin == 0.) && (rad2 + distCone2 <= Real_v(kTolerance * kTolerance)) &&
                             sphere.fThetaCone.Contains<Real_v>(direction);
           if (!fullPhiSphere) cone2EntersApex &= sphere.fPhiWedge.Contains<Real_v>(direction);
         }
@@ -558,7 +583,8 @@ struct SphereImplementation {
   /// @param direction Normalized local direction.
   /// @param[out] distance Set to the exit distance, `-1`, `0`, or `kInfLength`.
   /// @param hitInfo Optional-output view; required when `RecordHitInfo` is true.
-  template <typename Real_v, bool RecordHitInfo>
+  /// @tparam FarSection Radial residuals from the radial origin and roots free of cancellation (see SphereStruct).
+  template <typename Real_v, bool RecordHitInfo, bool FarSection = false>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
       UnplacedStruct_t const &sphere, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
       Real_v const & /* stepMax */, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
@@ -574,18 +600,19 @@ struct SphereImplementation {
 
     Real_v pDotV3d = point.Dot(direction);
 
-    Real_v rad2 = point.Mag2();
-    Real_v c    = rad2 - sphere.fRmax * sphere.fRmax;
+    // Radial residuals |p|^2 - R^2 = radialSquare + offset, see SphereUtilities::RadialSquare.
+    const Real_v rad2         = point.Mag2();
+    const Real_v radialSquare = FarSection ? SphereUtilities::ShiftedSquare<Real_v>(sphere, point) : rad2;
+    Real_v c                  = radialSquare + sphere.fRadialOffsetMax;
 
     Real_v sd1(kInfLength);
     Real_v sd2(kInfLength);
 
-    const Real_v outerLimit = sphere.fRmax + Real_v(kTolerance);
-    bool completelyOutside  = rad2 > outerLimit * outerLimit;
-    if (sphere.fRmin > kTolerance) {
-      const Real_v innerLimit = sphere.fRmin - Real_v(kTolerance);
-      completelyOutside |= rad2 < innerLimit * innerLimit;
-    }
+    // |p| > R + tol is |p|^2 - R^2 > tol (2 R + tol).
+    bool completelyOutside = c > Real_v(kTolerance * (2. * sphere.fRmax + kTolerance));
+    if (sphere.fRmin > kTolerance)
+      completelyOutside |=
+          radialSquare + sphere.fRadialOffsetMin < Real_v(-kTolerance * (2. * sphere.fRmin - kTolerance));
     if (!sphere.fFullPhiSphere) {
       bool unused = false, outsidePhi = false;
       sphere.fPhiWedge.GenericKernelForContainsAndInside<Real_v, false>(point, unused, outsidePhi);
@@ -614,10 +641,12 @@ struct SphereImplementation {
     // Angular containment is needed only in the radial surface band.
     // Use the same empirical 8-epsilon radius margin as entry, not a discriminant error bound.
     const bool outerSurfaceExit =
-        rad2 >= MakeMinusTolerantSquare<true>(sphere.fRmax) &&
-        (pDotV3d > Real_v(-kToleranceDist<Real_v>) || (c > Real_v(8. * kEpsilon) * rad2 && pDotV3d * pDotV3d < c));
+        c >= -SphereUtilities::RadialBand<Real_v>(sphere.fRmax) &&
+        (pDotV3d > Real_v(-kToleranceDist<Real_v>) ||
+         (c > Real_v(8. * kEpsilon) * (FarSection ? Abs(radialSquare) : rad2) && pDotV3d * pDotV3d < c));
     const bool innerSurfaceExit =
-        sphere.fRmin && rad2 <= MakePlusTolerantSquare<true>(sphere.fRmin) && pDotV3d < Real_v(-kToleranceDist<Real_v>);
+        sphere.fRmin && radialSquare + sphere.fRadialOffsetMin <= SphereUtilities::RadialBand<Real_v>(sphere.fRmin) &&
+        pDotV3d < Real_v(-kToleranceDist<Real_v>);
     if ((outerSurfaceExit || innerSurfaceExit) && (sphere.fFullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(point)) &&
         (sphere.fFullThetaSphere || sphere.fThetaCone.Contains<Real_v>(point))) {
       distance = Real_v(0.);
@@ -627,13 +656,20 @@ struct SphereImplementation {
       return;
     }
 
+    // Exit roots, the farther outer and the nearer inner one; a far section avoids their cancellation.
     d2 = pDotV3d * pDotV3d - c;
-    if (d2 >= Real_v(0.)) sd1 = -pDotV3d + Sqrt(d2);
+    if (d2 >= Real_v(0.)) {
+      sd1 = -pDotV3d + Sqrt(d2);
+      if (FarSection && pDotV3d > Real_v(0.)) sd1 = -c / (pDotV3d + Sqrt(d2));
+    }
 
     if (sphere.fRmin) {
-      c  = rad2 - sphere.fRmin * sphere.fRmin;
+      c  = radialSquare + sphere.fRadialOffsetMin;
       d2 = (pDotV3d * pDotV3d - c);
-      if (d2 >= Real_v(0.) && pDotV3d < -kToleranceDist<Real_v>) sd2 = -pDotV3d - Sqrt(d2);
+      if (d2 >= Real_v(0.) && pDotV3d < -kToleranceDist<Real_v>) {
+        sd2 = -pDotV3d - Sqrt(d2);
+        if (FarSection) sd2 = c / (-pDotV3d + Sqrt(d2));
+      }
     }
 
     if constexpr (RecordHitInfo) {
@@ -777,12 +813,21 @@ struct SphereImplementation {
     // A tolerance-surface ray can have no quadratic root when its direction is nearly tangent. Keep the complete
     // surface classification as a cold fallback rather than paying for it before every regular distance query.
     if (distance >= Real_v(kInfLength) &&
-        SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, true>(sphere, point, direction)) {
+        SphereUtilities::IsPointOnSurfaceAndMovingOut<Real_v, true, FarSection>(sphere, point, direction)) {
       distance = Real_v(0.);
-      if constexpr (RecordHitInfo) hitSurface = SelectSurfaceExit(sphere, point, direction);
+      if constexpr (RecordHitInfo) hitSurface = SelectSurfaceExit<Real_v, FarSection>(sphere, point, direction);
     }
     if constexpr (RecordHitInfo) SetExitHit(sphere, point, direction, distance, hitSurface, hitInfo);
   }
+
+  /// DistanceToIn and DistanceToOut of a far section (SphereStruct::fFarSection): the same kernels with radial
+  /// residuals from the radial origin, compiled in SphereFarSection.cpp to leave the ordinary ones unchanged.
+  VECCORE_ATT_HOST_DEVICE static void FarDistanceToIn(UnplacedStruct_t const &sphere, Vector3D<Precision> const &point,
+                                                      Vector3D<Precision> const &direction, Precision stepMax,
+                                                      Precision &distance);
+  VECCORE_ATT_HOST_DEVICE static void FarDistanceToOut(UnplacedStruct_t const &sphere, Vector3D<Precision> const &point,
+                                                       Vector3D<Precision> const &direction, Precision stepMax,
+                                                       Precision &distance, SurfaceHitView<Precision> *hitInfo);
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(UnplacedStruct_t const &sphere,
@@ -791,7 +836,10 @@ struct SphereImplementation {
                                                                                 Real_v const &stepMax, Real_v &distance,
                                                                                 SurfaceHitView<Real_v> *hitInfo)
   {
-    DistanceToOutImpl<Real_v, true>(sphere, point, direction, stepMax, distance, hitInfo);
+    if (VECGEOM_UNLIKELY(sphere.fFarSection))
+      FarDistanceToOut(sphere, point, direction, stepMax, distance, hitInfo);
+    else
+      DistanceToOutImpl<Real_v, true>(sphere, point, direction, stepMax, distance, hitInfo);
   }
 
   /// @brief Compute the first valid exit distance and optionally return a supporting normal.
@@ -811,6 +859,8 @@ struct SphereImplementation {
   {
     if (hitInfo)
       DistanceToOutWithHit(sphere, point, direction, stepMax, distance, hitInfo);
+    else if (VECGEOM_UNLIKELY(sphere.fFarSection))
+      FarDistanceToOut(sphere, point, direction, stepMax, distance, nullptr);
     else
       DistanceToOutImpl<Real_v, false>(sphere, point, direction, stepMax, distance, nullptr);
   }
@@ -868,7 +918,7 @@ struct SphereImplementation {
   /// @param done Suppresses updates when an earlier phase completed the query.
   /// @param distance Current best distance, updated if a closer phi hit exists.
   /// @param hitSurface Winning phi boundary, updated only when hit recording is enabled.
-  template <typename Real_v, bool DistToIn, bool RecordHitInfo = false>
+  template <typename Real_v, bool DistToIn, bool RecordHitInfo = false, bool FarSection = false>
   VECCORE_ATT_HOST_DEVICE static void GetMinDistFromPhi(UnplacedStruct_t const &sphere,
                                                         Vector3D<Real_v> const &localPoint,
                                                         Vector3D<Real_v> const &localDir, bool done, Real_v &distance,
@@ -889,12 +939,12 @@ struct SphereImplementation {
     dist = Min(distPhi1, distPhi2);
     if (dist < kInfLength) {
       Vector3D<Real_v> tmpPt = localPoint + dist * localDir;
-      Real_v rad2            = tmpPt.Mag2();
 
       tempCond = ((dist == distPhi1) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(tmpPt)) ||
                  ((dist == distPhi2) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(tmpPt));
 
-      containsCond1 = tempCond && (rad2 > sphere.fRmin * sphere.fRmin) && (rad2 < sphere.fRmax * sphere.fRmax) &&
+      // Strictly within the radii: a phi-plane hit at the centre of a sphere without rmin is no entry.
+      containsCond1 = tempCond && SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
                       sphere.fThetaCone.Contains<Real_v>(tmpPt);
     }
 
@@ -913,12 +963,10 @@ struct SphereImplementation {
     dist = Max(distPhi1, distPhi2);
     if (dist < kInfLength) {
       Vector3D<Real_v> tmpPt = localPoint + dist * localDir;
+      tempCond               = ((dist == distPhi1) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(tmpPt)) ||
+                               ((dist == distPhi2) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(tmpPt));
 
-      Real_v rad2 = tmpPt.Mag2();
-      tempCond    = ((dist == distPhi1) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(tmpPt)) ||
-                    ((dist == distPhi2) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(tmpPt));
-
-      containsCond2 = tempCond && (rad2 > sphere.fRmin * sphere.fRmin) && (rad2 < sphere.fRmax * sphere.fRmax) &&
+      containsCond2 = tempCond && SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
                       sphere.fThetaCone.Contains<Real_v>(tmpPt);
     }
     if (!done && !containsCond1 && containsCond2) {
@@ -1152,13 +1200,16 @@ struct SphereImplementation {
     valid = false;
 
     int noSurfaces            = 0;
-    bool isPointOnOuterRadius = SphereUtilities::IsPointOnOuterRadius<Real_v>(sphere, point);
+    const bool far            = sphere.fFarSection;
+    bool isPointOnOuterRadius = far ? SphereUtilities::IsPointOnOuterRadius<Real_v, true>(sphere, point)
+                                    : SphereUtilities::IsPointOnOuterRadius<Real_v, false>(sphere, point);
 
     if (isPointOnOuterRadius) ++noSurfaces;
     if (!isPointOutside && isPointOnOuterRadius) normal += point.Unit();
 
     if (sphere.fRmin) {
-      bool isPointOnInnerRadius = SphereUtilities::IsPointOnInnerRadius<Real_v>(sphere, point);
+      bool isPointOnInnerRadius = far ? SphereUtilities::IsPointOnInnerRadius<Real_v, true>(sphere, point)
+                                      : SphereUtilities::IsPointOnInnerRadius<Real_v, false>(sphere, point);
       if (isPointOnInnerRadius) ++noSurfaces;
       if (!isPointOutside && isPointOnInnerRadius) normal -= point.Unit();
     }

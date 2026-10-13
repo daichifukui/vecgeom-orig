@@ -722,6 +722,7 @@ set(VECGEOM_COMMON_SRCS
   source/PlacedOrb.cpp
   source/UnplacedSphere.cpp
   source/PlacedSphere.cpp
+  source/SphereFarSection.cpp
   source/UnplacedBooleanVolume.cpp
   source/PlacedBooleanVolume.cpp
   source/ABBoxManager.cpp

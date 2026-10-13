@@ -434,6 +434,7 @@ set(SHAPE_CONTRACT_SOLID_CASES
   sphere_angular_patch
   sphere_solid_angular_patch
   sphere_section
+  sphere_far_patch_mirror
 
   # Torus2
   torus2_simple
