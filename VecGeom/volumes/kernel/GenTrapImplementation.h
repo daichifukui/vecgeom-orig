@@ -591,6 +591,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       const Real_v halfB = Real_v(0.5) * b;
       const Real_v delta = halfB * halfB - a * c;
       if (delta < Real_v(0.)) return leavesFromBand() ? Real_v(0.) : big;
+      // An outside chord (a < 0) whose depth delta / |a| stays within the band
+      // is a graze, not an exit (see the general path below).
+      if (a < Real_v(0.) && delta > Real_v(0.)) {
+        const Real_v depth = delta / -a;
+        if (VECGEOM_UNLIKELY(!kGradCBounded || depth <= Real_v(kTolerance)) &&
+            depth * depth <= Real_v(kTolerance * kTolerance) * gradCSq(point - (halfB / a) * dir))
+          return big;
+      }
       const Real_v q = -halfB - CopySign(Sqrt(delta), halfB);
       if (regularInterior && delta > Real_v(0.) && lmin == Real_v(0.)) {
         // Negative q gives the first forward root c/q; otherwise q/a is
@@ -631,6 +639,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
     Real_v dist[2] = {-InfinityLength<Real_v>(), -InfinityLength<Real_v>()};
     auto nroots    = QuadraticSolver(a, b, c, dist);
 
+    auto leavesPlanarLateral = [&]() {
+      for (auto k = 0; k < 4; ++k) {
+        if (unplaced.IsDegenerated(k) || unplaced.IsTwisted(k)) continue;
+        if (unplaced.fSurf[k].EvaluatePlanar(point) > Real_v(-kTolerance) &&
+            unplaced.fSurf[k].DotPlaneNormal(dir) > kToleranceDist<Real_v>)
+          return true;
+      }
+      return false;
+    };
+
     // The solver counts roots using the tighter generic tolerance but preserves
     // both. Recover a discarded root within the twisted-surface band only for
     // a non-grazing crossing of this finite face in the requested sense.
@@ -644,28 +662,31 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       if (nonGrazing && (in ^ (projection < Real_v(0.)))) {
         // An edge start entering within the band must not leave a planar
         // lateral, which supports the whole solid.
-        if (!in) {
-          for (auto k = 0; k < 4; ++k) {
-            if (unplaced.IsDegenerated(k) || unplaced.IsTwisted(k)) continue;
-            if (unplaced.fSurf[k].EvaluatePlanar(point) > Real_v(-kTolerance) &&
-                unplaced.fSurf[k].DotPlaneNormal(dir) > kToleranceDist<Real_v>)
-              return big;
-          }
-        }
+        if (!in && leavesPlanarLateral()) return big;
         return Real_v(0.);
       }
     }
 
-    // Prevent grazing rays when starting outside: two roots at ~0 within tolerance.
-    // A chord whose depth into the solid stays within the band is a graze, not
-    // an entry: over the chord |c| peaks at |a| ((t2 - t1) / 2)^2, compared with
+    // A chord between two roots whose depth stays within the band is a graze:
+    // over the chord |c| peaks at |a| ((t2 - t1) / 2)^2, compared with
     // kTolerance |grad c| at its middle (|grad c| <= 1 for the scaled terms).
-    if (!in && nroots == 2) {
+    // With c < 0 inside, the chord is inside the solid for a > 0 and outside
+    // for a < 0. A graze crosses neither in nor out: an inside chord is no
+    // entry, an outside one no exit, and a start in this face's band grazing
+    // out enters at once.
+    if (nroots == 2 && a != Real_v(0.)) {
       const Real_v half  = Real_v(0.5) * (dist[1] - dist[0]);
       const Real_v depth = Abs(a) * half * half;
       if (VECGEOM_UNLIKELY(!kGradCBounded || depth <= Real_v(kTolerance)) &&
-          depth * depth <= Real_v(kTolerance * kTolerance) * gradCSq(point + (dist[0] + half) * dir))
-        return big;
+          depth * depth <= Real_v(kTolerance * kTolerance) * gradCSq(point + (dist[0] + half) * dir)) {
+        if (in) {
+          if (a < Real_v(0.)) return big;
+        } else if (a > Real_v(0.)) {
+          return big;
+        } else if (startInBand && InSurfLimits<Real_v>(unplaced, point, i) && !leavesPlanarLateral()) {
+          return Real_v(0.);
+        }
+      }
     }
 
     // The inward crossing is the smaller root for an upward-opening

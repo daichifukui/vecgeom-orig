@@ -778,6 +778,24 @@ int main(int argc, char *argv[])
   VECGEOM_ASSERT(lead.Inside(leadStart) == kSurface);
   VECGEOM_ASSERT(lead.DistanceToOut(leadStart, grazing) > 1.);
 
+  // Twisted EMEC glue (ATLAS): a near-tangent ray from the face leaves by at
+  // most 0.12 kTolerance, then the face curves back across it and the ray goes
+  // deep inside. The excursion within the band is a graze: the ray enters at
+  // once and its exit is the far side, not the excursion.
+  const Precision glueX[8] = {-5.85644479189334, -7.95725670359399, -24.3212552009646, -20.7790414606894,
+                              8.01166701837412,  5.90606244385148,  20.7790414606894,  24.3212552009646};
+  const Precision glueY[8] = {625.418306424677, 625.418306424677, 2033.85006896001, 2033.85006896001,
+                              630.101343737238, 630.101343737238, 2033.85006896001, 2033.85006896001};
+  SimpleGenTrap glue("emec_glue", glueX, glueY, 14.1666666666667);
+  const Vector3D<Precision> glueDir =
+      Vector3D<Precision>(0.21401638345400584, 0.926584595834684, 0.30925389953102189).Unit();
+  const Vector3D<Precision> glueStart =
+      Vector3D<Precision>(1.8628404787874899, 881.75059451543495, 0.958669010756239) - 1.e-8 * glueDir;
+  VECGEOM_ASSERT(glue.Inside(glueStart) == kSurface);
+  VECGEOM_ASSERT(glue.Inside(glueStart + 4.e-3 * glueDir) == kInside);
+  VECGEOM_ASSERT(glue.DistanceToIn(glueStart, glueDir) == 0.);
+  VECGEOM_ASSERT(glue.DistanceToOut(glueStart, glueDir) > 1.);
+
   TestGenTrap();
   std::cout << "VecGeom GenTrap passed\n";
   return 0;
