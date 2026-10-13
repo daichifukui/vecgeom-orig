@@ -623,20 +623,72 @@ bool Test_VECGEOM_431()
   VECGEOM_ASSERT(hitInfo.fLeftBehind);
   VECGEOM_ASSERT(ApproxEqual(normal, vx));
 
-  testp = Vec_t(10, 0, 0) + 6.e-10 * vx;
+  testp = Vec_t(10, 0, 0) + 1.25 * vecgeom::kTolerance * vx;
   VECGEOM_ASSERT(cube.Inside(testp) == vecgeom::EnumInside::kOutside);
   normal          = Vec_t(2., 3., 4.);
   hitInfo.fNormal = &normal;
   Dist            = cube.DistanceToOut(testp, vx, kInfLength, &hitInfo);
-  VECGEOM_ASSERT(Dist < 0. && ApproxEqual<Precision>(Dist, 0.));
+  VECGEOM_ASSERT(Dist == -1.);
   VECGEOM_ASSERT(!hitInfo.fLeftBehind);
   VECGEOM_ASSERT(normal == Vec_t(2., 3., 4.));
 
   return true;
 }
 
+void TestBoxToleranceBand()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  for (Precision scale : {0.01, 1., 100.}) {
+    SimpleBox shape("band box", scale, 2. * scale, 3. * scale);
+    const Vec_t faces[]   = {{scale, 0., 0.}, {0., 2. * scale, 0.}, {0., 0., 3. * scale}};
+    const Vec_t normals[] = {{1., 0., 0.}, {0., 1., 0.}, {0., 0., 1.}};
+
+    // Sweep both sides of every face; avoid the diffuse band endpoints.
+    for (int axis = 0; axis < 3; ++axis) {
+      for (Precision sign : {-1., 1.}) {
+        const Vec_t face = sign * faces[axis];
+        const Vec_t n    = sign * normals[axis];
+        Vec_t tangent    = n.Cross(Vec_t(0., 0., 1.));
+        if (tangent.Mag2() < 0.01) tangent = n.Cross(Vec_t(1., 0., 0.));
+        tangent.Normalize();
+        for (Precision offset : {-1.25, -0.9, -0.75, -0.25, 0., 0.25, 0.75, 0.9, 1.25}) {
+          const Vec_t p     = face + offset * kTolerance * n;
+          const bool inBand = std::abs(offset) < 1.;
+          VECGEOM_ASSERT(shape.Inside(p) == (inBand ? kSurface : (offset < 0. ? kInside : kOutside)));
+          VECGEOM_ASSERT(shape.Contains(p) == (offset < 1.));
+          Vec_t normal;
+          VECGEOM_ASSERT(shape.Normal(p, normal) == inBand);
+          if (!inBand) continue;
+          VECGEOM_ASSERT(ApproxEqual(normal, n));
+          VECGEOM_ASSERT(std::abs(shape.SafetyToIn(p)) < kTolerance);
+          VECGEOM_ASSERT(std::abs(shape.SafetyToOut(p)) < kTolerance);
+          for (Precision tilt : {1., 0.1, 1.e-4}) {
+            for (Precision tangentSign : {-1., 1.}) {
+              const Vec_t outward        = (tilt * n + tangentSign * std::sqrt(1. - tilt * tilt) * tangent).Unit();
+              const Precision projection = outward.Dot(n);
+              const Precision entry      = shape.DistanceToIn(p, -outward);
+              VECGEOM_ASSERT(std::isfinite(entry) && std::abs(entry * projection) < kTolerance);
+              VECGEOM_ASSERT(shape.DistanceToIn(p, outward) == kInfLength);
+              VECGEOM_ASSERT(shape.DistanceToOut(p, -outward) > kTolerance);
+              const Precision exit = shape.DistanceToOut(p, outward);
+              VECGEOM_ASSERT(exit >= 0. && exit * projection < kTolerance);
+              SurfaceHitView<Precision> hit;
+              hit.fNormal = &normal;
+              VECGEOM_ASSERT(shape.DistanceToOut(p, outward, kInfLength, &hit) == exit);
+              VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal, n));
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestBoxToleranceBand();
+
 // enabling FPE exception
 #if defined(__GNUCC__) && !defined(__CLANG__)
   feenableexcept(FE_ALL_EXCEPT & ~FE_INEXACT);

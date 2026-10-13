@@ -14,7 +14,6 @@
 #include "VecGeom/volumes/ParallelepipedStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
-#include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include <VecCore/VecCore>
 
 #include <cstdio>
@@ -90,7 +89,7 @@ struct ParallelepipedImplementation {
     Real_v x, y, z;
     TransformToBoxFrame<Real_v>(unplaced, point, x, y, z);
 
-    inside = MaxPlaneSafety(unplaced, x, y, z) < Real_v(kHalfTolerance);
+    inside = MaxPlaneSafety(unplaced, x, y, z) < Real_v(kTolerance);
   }
 
   template <typename Real_v>
@@ -101,8 +100,8 @@ struct ParallelepipedImplementation {
     TransformToBoxFrame<Real_v>(unplaced, point, x, y, z);
 
     const Real_v safety = MaxPlaneSafety(unplaced, x, y, z);
-    inside = Abs(safety) < Real_v(kHalfTolerance) ? Inside_t(kSurface)
-                                                  : (safety < Real_v(0.0) ? Inside_t(kInside) : Inside_t(kOutside));
+    inside = Abs(safety) < Real_v(kTolerance) ? Inside_t(kSurface)
+                                              : (safety < Real_v(0.0) ? Inside_t(kInside) : Inside_t(kOutside));
   }
 
   template <typename Real_v>
@@ -113,7 +112,7 @@ struct ParallelepipedImplementation {
     TransformToBoxFrame<Real_v>(unplaced, point, x, y, z);
 
     safety = MaxPlaneSafety(unplaced, x, y, z);
-    safety = Abs(safety) < Real_v(kHalfTolerance) ? Real_v(0.0) : safety;
+    safety = Abs(safety) < Real_v(kTolerance) ? Real_v(0.0) : safety;
   }
 
   template <typename Real_v>
@@ -124,14 +123,14 @@ struct ParallelepipedImplementation {
     TransformToBoxFrame<Real_v>(unplaced, point, x, y, z);
 
     safety = -MaxPlaneSafety(unplaced, x, y, z);
-    safety = Abs(safety) < Real_v(kHalfTolerance) ? Real_v(0.0) : safety;
+    safety = Abs(safety) < Real_v(kTolerance) ? Real_v(0.0) : safety;
   }
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> const &direction,
-                                                                        Real_v const &stepMax, Real_v &distance)
+                                                                        Real_v const & /* stepMax */, Real_v &distance)
   {
     // Transform point and direction to local (oblique) system of coordinates,
     // compute safety vector
@@ -141,7 +140,19 @@ struct ParallelepipedImplementation {
     TransformToBoxFrame<Real_v>(unplaced, p);
     TransformToBoxFrame<Real_v>(unplaced, v);
 
-    BoxImplementation::DistanceToIn(BoxStruct<Precision>(unplaced.fDimensions), p, v, stepMax, distance);
+    const Vector3D<Real_v> invDir(Real_v(1.) / NonZero(v.x()), Real_v(1.) / NonZero(v.y()),
+                                  Real_v(1.) / NonZero(v.z()));
+    const Vector3D<Real_v> signDir(Sign(v.x()), Sign(v.y()), Sign(v.z()));
+    const Vector3D<Real_v> tempIn  = -signDir * unplaced.fDimensions - p;
+    const Vector3D<Real_v> tempOut = signDir * unplaced.fDimensions - p;
+    const Real_v distOut           = (tempOut * invDir).Min();
+    distance                       = (tempIn * invDir).Max();
+
+    // The oblique coordinates preserve ray parameters, but the exit-face band
+    // must be measured perpendicular to the physical planes.
+    const Vector3D<Real_v> exitSafety = signDir * tempOut * Vector3D<Real_v>(unplaced.fCtx, unplaced.fCty, 1.);
+    if (distance >= distOut || distOut <= Real_v(kTolerance) || Abs(exitSafety.Min()) < Real_v(kTolerance))
+      distance = InfinityLength<Real_v>();
   }
 
   /// @brief Compute the exit distance and optionally return its supporting-plane normal.
@@ -200,7 +211,7 @@ struct ParallelepipedImplementation {
 
     if (distance < zeroDist) distance = zeroDist;
 
-    if (hitInfo && safety < Real_v(kHalfTolerance)) {
+    if (hitInfo && safety < Real_v(kTolerance)) {
       if (hitInfo->WantsNormal()) {
         Vector3D<Real_v> normal;
         if (distZ <= distX && distZ <= distY) {
@@ -236,9 +247,9 @@ struct ParallelepipedImplementation {
 
     // Set normal
     const Vector3D<Real_v> signs(Sign(px), Sign(py), Sign(pz));
-    if (Abs(safetyZ) <= kHalfTolerance) normal = Vector3D<Real_v>(0., 0., signs.z());
-    if (Abs(safetyY) <= kHalfTolerance) normal = normal + signs.y() * unplaced.fNormals[1];
-    if (Abs(safetyX) <= kHalfTolerance) normal = normal + signs.x() * unplaced.fNormals[0];
+    if (Abs(safetyZ) <= kTolerance) normal = Vector3D<Real_v>(0., 0., signs.z());
+    if (Abs(safetyY) <= kTolerance) normal = normal + signs.y() * unplaced.fNormals[1];
+    if (Abs(safetyX) <= kTolerance) normal = normal + signs.x() * unplaced.fNormals[0];
 
     Real_v mag2 = normal.Mag2();
     if (mag2 > 1.) normal = normal.Unit();

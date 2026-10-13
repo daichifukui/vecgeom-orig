@@ -66,7 +66,7 @@ struct BoxImplementation {
 
   /// @brief Classify a point as inside, outside, or on the box surface.
   /// @details Classification is based on the maximum signed distance to the
-  /// three slabs. Points within `kHalfTolerance` of any limiting slab are
+  /// three slabs. Points within `kTolerance` of any limiting slab are
   /// reported as `kSurface`.
   /// @param box Box runtime data.
   /// @param point Query point.
@@ -77,14 +77,14 @@ struct BoxImplementation {
   {
     Real_v dist = (point.Abs() - HalfSize<Real_v>(box)).Max();
 
-    inside = (Abs(dist) < Real_v(kHalfTolerance)) ? Inside_t(kSurface)
-                                                  : ((dist < Real_v(0.0)) ? Inside_t(kInside) : Inside_t(kOutside));
+    inside = (Abs(dist) < Real_v(kTolerance)) ? Inside_t(kSurface)
+                                              : ((dist < Real_v(0.0)) ? Inside_t(kInside) : Inside_t(kOutside));
   }
 
   /// @brief Shared scalar slab classification helper.
   /// @details The maximum signed slab distance determines outside rejection. If
   /// `ForInside` is true, the helper also reports strict interior ownership
-  /// separated from all slabs by at least `kHalfTolerance`.
+  /// separated from all slabs by at least `kTolerance`.
   /// @param halfsize Box half-lengths.
   /// @param point Query point.
   /// @param[out] completelyinside True when the point is strictly inside.
@@ -95,9 +95,9 @@ struct BoxImplementation {
   {
     Real_v dist = (point.Abs() - halfsize).Max();
 
-    if (ForInside) completelyinside = dist < Real_v(-kHalfTolerance);
+    if (ForInside) completelyinside = dist < Real_v(-kTolerance);
 
-    completelyoutside = dist > Real_v(kHalfTolerance);
+    completelyoutside = dist > Real_v(kTolerance);
   }
 
   /// @brief Compute distance from an exterior point to the box.
@@ -132,7 +132,7 @@ struct BoxImplementation {
     // distIn calculation
     distance = (tempIn * invDir).Max();
 
-    if (distance >= distOut || distOut <= Real_v(kHalfTolerance) || absOrthogOut <= Real_v(kHalfTolerance)) {
+    if (distance >= distOut || distOut <= Real_v(kTolerance) || absOrthogOut <= Real_v(kTolerance)) {
       distance = InfinityLength<Real_v>();
     }
   }
@@ -140,8 +140,7 @@ struct BoxImplementation {
   /// @brief Compute distance from an interior point to leave the box and optionally its face normal.
   /// @details The nearest forward slab crossing is selected after skipping exactly
   /// parallel axes. Surface-band starts already past an exit face return 0,
-  /// starts classified outside keep a negative wrong-side value, and points
-  /// outside the tolerated box return `-1`. A requested scalar
+  /// points outside the tolerated box return `-1`. A requested scalar
   /// normal reuses the winning slab distances without reclassifying the hit point.
   /// @param box Box runtime data.
   /// @param point Query point, expected inside or on the surface.
@@ -174,13 +173,12 @@ struct BoxImplementation {
     auto skip = direction.Abs() <= Vector3D<Real_v>(Real_v(0.));
 
     // A surface-band start past an exit face gives -excess/|d|, unbounded for
-    // shallow rays: it is exiting now (as in G4Box). Starts classified outside
-    // keep their negative wrong-side value.
+    // shallow rays: it is exiting now (as in G4Box).
     const Real_v minSlab = slabDistance.MinSkip(skip);
-    distance             = pointDistance > Real_v(kHalfTolerance) ? minSlab : Max(minSlab, Real_v(0.));
+    distance             = Max(minSlab, Real_v(0.));
 
     // Follow Inside() for hit validity instead of rejecting by distance sign.
-    if (hit_info && pointDistance < Real_v(kHalfTolerance)) {
+    if (hit_info && pointDistance < Real_v(kTolerance)) {
       if (hit_info->WantsNormal()) {
         Vector3D<Real_v> normal(Real_v(0.));
         if (!skip[2] && slabDistance[2] == minSlab) {
@@ -223,7 +221,7 @@ struct BoxImplementation {
   }
 
   /// @brief Compute a box surface normal.
-  /// @details A point within `kHalfTolerance` of one face returns that face
+  /// @details A point within `kTolerance` of one face returns that face
   /// normal. Edge and corner points average all equally closest face normals and
   /// normalize the result.
   /// @param box Box runtime data.
@@ -236,19 +234,19 @@ struct BoxImplementation {
                                                                                     bool &valid)
   {
     // Computes the normal on a surface and returns it as a unit vector
-    //   In case a point is further than kHalfTolerance from a surface, set valid=false
+    //   In case a point is further than kTolerance from a surface, set valid=false
     //   Must return a valid vector. (even if the point is not on the surface.)
     //
     //   On an edge or corner, provide an average normal of all facets within tolerance
 
     const Vector3D<Real_v> safety((point.Abs() - HalfSize<Real_v>(box)).Abs());
     const Real_v safmin = safety.Min();
-    valid               = safmin < kHalfTolerance;
+    valid               = safmin < kTolerance;
 
     Vector3D<Real_v> normal(0.);
-    if (safety[0] - safmin < kHalfTolerance) normal[0] = Sign(point[0]);
-    if (safety[1] - safmin < kHalfTolerance) normal[1] = Sign(point[1]);
-    if (safety[2] - safmin < kHalfTolerance) normal[2] = Sign(point[2]);
+    if (safety[0] - safmin < kTolerance) normal[0] = Sign(point[0]);
+    if (safety[1] - safmin < kTolerance) normal[1] = Sign(point[1]);
+    if (safety[2] - safmin < kTolerance) normal[2] = Sign(point[2]);
     if (normal.Mag2() > 1.0) normal.Normalize();
 
     return normal;

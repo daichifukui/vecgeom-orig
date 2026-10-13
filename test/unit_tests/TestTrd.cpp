@@ -98,7 +98,7 @@ bool TestTrd()
   }
 
   // Grazing inward starts inside the full kTolerance surface band enter at zero distance, on constant faces and z
-  // caps too; outside starts keep their positive entry distance.
+  // caps too; outside starts keep positive entry distances unless the root is below kTolerance.
   for (Trd_t *solid : {&trd1, &trd2}) {
     for (Vec_t facePoint : {Vec_t(20., 5., 0.), Vec_t(-20., 5., 0.), Vec_t(5., 30., 0.), Vec_t(5., -30., 0.),
                             Vec_t(5., 5., 40.), Vec_t(5., 5., -40.)}) {
@@ -110,7 +110,8 @@ bool TestTrd()
         VECGEOM_ASSERT(solid->Inside(facePoint - depth * n) == EInside::kSurface);
         VECGEOM_ASSERT(solid->DistanceToIn(facePoint - depth * n, direction) == 0.);
         const Precision entry = solid->DistanceToIn(facePoint + depth * n, direction);
-        VECGEOM_ASSERT(entry > 0. && entry < kTolerance / 1.e-3);
+        VECGEOM_ASSERT(entry >= 0. && entry < kTolerance / 1.e-3);
+        if (depth > .1 * kTolerance) VECGEOM_ASSERT(entry > 0.);
       }
     }
   }
@@ -549,8 +550,68 @@ bool TestTrd()
   return true;
 }
 
+template <class Trd_t>
+void TestTrdToleranceBand(std::initializer_list<Precision> widths)
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  for (Precision dy2 : widths) {
+    Trd_t shape("band trd", 1., 3., 2., dy2, 3.);
+    const Precision fy    = (2. - dy2) / 6.;
+    const Vec_t faces[]   = {{2., 0., 0.}, {0., (2. + dy2) / 2., 0.}, {0., 0., 3.}};
+    const Vec_t normals[] = {Vec_t(1., 0., -1. / 3.).Unit(), Vec_t(0., 1., fy).Unit(), {0., 0., 1.}};
+
+    // Sweep both sides of every face; avoid the diffuse band endpoints.
+    for (int axis = 0; axis < 3; ++axis) {
+      for (Precision sign : {-1., 1.}) {
+        const Vec_t face = sign * faces[axis];
+        Vec_t n          = normals[axis];
+        n[axis] *= sign;
+        Vec_t tangent = n.Cross(Vec_t(0., 0., 1.));
+        if (tangent.Mag2() < 0.01) tangent = n.Cross(Vec_t(1., 0., 0.));
+        tangent.Normalize();
+        for (Precision offset : {-1.25, -0.9, -0.75, -0.25, 0., 0.25, 0.75, 0.9, 1.25}) {
+          const Vec_t p     = face + offset * kTolerance * n;
+          const bool inBand = std::abs(offset) < 1.;
+          VECGEOM_ASSERT(shape.Inside(p) == (inBand ? kSurface : (offset < 0. ? kInside : kOutside)));
+          VECGEOM_ASSERT(shape.Contains(p) == (offset < 1.));
+          Vec_t normal;
+          VECGEOM_ASSERT(shape.Normal(p, normal) == inBand);
+          if (!inBand) continue;
+          VECGEOM_ASSERT(ApproxEqual(normal, n));
+          VECGEOM_ASSERT(std::abs(shape.SafetyToIn(p)) < kTolerance);
+          VECGEOM_ASSERT(std::abs(shape.SafetyToOut(p)) < kTolerance);
+          for (Precision tilt : {1., 0.1, 1.e-4}) {
+            for (Precision tangentSign : {-1., 1.}) {
+              const Vec_t outward        = (tilt * n + tangentSign * std::sqrt(1. - tilt * tilt) * tangent).Unit();
+              const Precision projection = outward.Dot(n);
+              const Precision entry      = shape.DistanceToIn(p, -outward);
+              VECGEOM_ASSERT(std::isfinite(entry) && std::abs(entry * projection) < kTolerance);
+              VECGEOM_ASSERT(shape.DistanceToIn(p, outward) == kInfLength);
+              VECGEOM_ASSERT(shape.DistanceToOut(p, -outward) > kTolerance);
+              const Precision exit = shape.DistanceToOut(p, outward);
+              VECGEOM_ASSERT(exit >= 0. && exit * projection < kTolerance);
+              SurfaceHitView<Precision> hit;
+              hit.fNormal = &normal;
+              VECGEOM_ASSERT(shape.DistanceToOut(p, outward, kInfLength, &hit) == exit);
+              VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal, n));
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestTrdToleranceBand<SimpleTrd>({2., 4., 0.5});
+
+#ifndef VECGEOM_NO_SPECIALIZATION
+  TestTrdToleranceBand<SpecializedTrd<TrdTypes::Trd1>>({2.});
+  TestTrdToleranceBand<SpecializedTrd<TrdTypes::Trd2>>({4., 0.5});
+#endif
+
   TestTrd<vecgeom::SimpleTrd>();
   std::cout << "VecGeom Trd passed\n";
 

@@ -178,7 +178,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
   if (Abs(hitk) >= MakePlusTolerant<true>(dK)) return false;
 
   // Near-zero roots, including small backward ones from band starts, enter at zero.
-  if (dist < kHalfTolerance) dist = Real_v(0.0);
+  if (dist < kTolerance) dist = Real_v(0.0);
   return true;
 }
 
@@ -298,7 +298,7 @@ struct TrdImplementation {
 
     bool unused(false);
     bool outside(false);
-    TrdUtilities::UnplacedInside<Real_v, trdTypeT, false>(trd, point, unused, outside);
+    TrdUtilities::UnplacedInside<Real_v, trdTypeT, true>(trd, point, unused, outside);
     inside = !outside;
   }
 
@@ -314,7 +314,7 @@ struct TrdImplementation {
 
     bool unused(false);
     bool outside(false);
-    TrdUtilities::UnplacedInside<Real_v, trdTypeT, false>(trd, point, unused, outside);
+    TrdUtilities::UnplacedInside<Real_v, trdTypeT, true>(trd, point, unused, outside);
     inside = !outside;
   }
 
@@ -398,7 +398,7 @@ struct TrdImplementation {
       okz &= (okzt | okzb);
       if (okz) {
         distance = distz;
-        if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (Abs(distance) < kTolerance) distance = Real_v(0.0);
         return;
       }
     }
@@ -441,7 +441,7 @@ struct TrdImplementation {
         if (oky) distance = disty;
       }
     }
-    if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+    if (Abs(distance) < kTolerance) distance = Real_v(0.0);
   }
 
   /// @brief Computes distance from an inside point to the Trd boundary along a ray.
@@ -525,7 +525,7 @@ struct TrdImplementation {
       okzt &= hitx < MakePlusTolerant<true>(trd.fDX2) && hity < MakePlusTolerant<true>(trd.fDY2);
       if (okzt) {
         distance = distz;
-        if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (Abs(distance) < kTolerance) distance = Real_v(0.0);
         if (hitInfo) SetZExitHit(hitInfo, true);
         return;
       }
@@ -540,7 +540,7 @@ struct TrdImplementation {
       okzb &= hitx < MakePlusTolerant<true>(trd.fDX1) && hity < MakePlusTolerant<true>(trd.fDY1);
       if (okzb) {
         distance = distz;
-        if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+        if (Abs(distance) < kTolerance) distance = Real_v(0.0);
         if (hitInfo) SetZExitHit(hitInfo, false);
         return;
       }
@@ -589,7 +589,7 @@ struct TrdImplementation {
         }
       }
     }
-    if (Abs(distance) < kHalfTolerance) distance = Real_v(0.0);
+    if (Abs(distance) < kTolerance) distance = Real_v(0.0);
   }
 
   /// @brief Computes safety from an outside point to the Trd boundary.
