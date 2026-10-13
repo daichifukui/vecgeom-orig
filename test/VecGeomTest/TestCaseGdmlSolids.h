@@ -60,8 +60,8 @@ namespace test {
  * @brief Classify one unplaced solid into a registry family and contract tolerance.
  *
  * Families reuse the built-in `-family` labels. Tolerances follow the built-in
- * registry: planar families and GenTrap use kTolerance,
- * elliptic families 1e-6, cone families kTolerance, other curved families kConeTolerance. Booleans take
+ * registry: planar families, GenTrap, Ellipsoid, EllipticalTube and cone
+ * families use kTolerance; other curved families use kConeTolerance. Booleans take
  * the loosest tolerance of their leaves.
  */
 inline void ClassifyGdmlTestSolid(VUnplacedVolume const *unplaced, std::string &family, Precision &tolerance)
@@ -104,8 +104,8 @@ inline void ClassifyGdmlTestSolid(VUnplacedVolume const *unplaced, std::string &
   if (dynamic_cast<UnplacedHype const *>(unplaced)) return curved("hype");
   if (dynamic_cast<UnplacedParaboloid const *>(unplaced)) return curved("paraboloid");
   if (dynamic_cast<UnplacedEllipticalCone const *>(unplaced)) return curved("elliptical_cone");
-  if (dynamic_cast<UnplacedEllipticalTube const *>(unplaced)) return curved("elliptical_tube", 1.e-6);
-  if (dynamic_cast<UnplacedEllipsoid const *>(unplaced)) return curved("ellipsoid", 1.e-6);
+  if (dynamic_cast<UnplacedEllipticalTube const *>(unplaced)) return curved("elliptical_tube", kTolerance);
+  if (dynamic_cast<UnplacedEllipsoid const *>(unplaced)) return curved("ellipsoid", kTolerance);
   if (auto const *b = dynamic_cast<UnplacedBooleanVolume<kUnion> const *>(unplaced))
     return boolean_leaves(b->GetLeft(), b->GetRight());
   if (auto const *b = dynamic_cast<UnplacedBooleanVolume<kSubtraction> const *>(unplaced))

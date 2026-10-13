@@ -73,7 +73,6 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
   constexpr Precision kPlanarTolerance      = vecgeom::kTolerance;
   constexpr Precision kSecondOrderTolerance = vecgeom::kConeTolerance;
   constexpr Precision kSphereApexTolerance  = 4. * vecgeom::kConeTolerance;
-  constexpr Precision kEllipticTolerance    = 1.e-6;
 
   // clang-format off
   static const std::vector<TestCaseSolid> solids = {
@@ -127,7 +126,7 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       // Ellipsoid
       {"ellipsoid", &MakeEllipsoidTestSolid, "EllipsoidImplementation",
        MakeFastContractSampling(10000, 59, 37, 4., 25.), MakeMediumContractSampling(100000, 59, 37, 4., 25.), {},
-       false, false, kEllipticTolerance},
+       false, false, vecgeom::kTolerance},
 
       // EllipticalCone
       {"elliptical_cone", &MakeEllipticalConeTestSolid, "EllipticalConeImplementation",
@@ -140,13 +139,13 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       // EllipticalTube
       {"elliptical_tube", &MakeEllipticalTubeTestSolid, "EllipticalTubeImplementation",
        MakeFastContractSampling(10000, 30, 8, 4., 25.), MakeMediumContractSampling(100000, 30, 8, 4., 25.), {},
-       false, false, kEllipticTolerance},
+       false, false, vecgeom::kTolerance},
       {"elliptical_tube_thin", &MakeEllipticalTubeThinTestSolid, "EllipticalTubeImplementation",
        MakeFastContractSampling(10000, 52, 30, 4., 25.), MakeMediumContractSampling(100000, 52, 30, 4., 25.), {},
-       false, false, kEllipticTolerance},
+       false, false, vecgeom::kTolerance},
       {"elliptical_tube_long", &MakeEllipticalTubeLongTestSolid, "EllipticalTubeImplementation",
        MakeFastContractSampling(10000, 53, 31, 4., 25.), MakeMediumContractSampling(100000, 53, 31, 4., 25.), {},
-       false, false, kEllipticTolerance},
+       false, false, vecgeom::kTolerance},
 
       // Parallelepiped
       {"parallelepiped_general", &MakeParallelepipedGeneralTestSolid, "ParallelepipedImplementation",
