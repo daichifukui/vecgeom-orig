@@ -270,7 +270,7 @@ private:
   {
     inside                  = kOutside;
     const auto &runtime     = extruded.fTslRuntimeHelper;
-    constexpr Real_v margin = ForInside ? Real_v(kHalfTolerance) : Real_v(0.);
+    constexpr Real_v margin = ForInside ? Real_v(kTolerance) : Real_v(0.);
     bool contains           = false;
     ABBoxImplementation::ABBoxContainsKernel(runtime.fMinExtent - Vector3D<Real_v>(margin),
                                              runtime.fMaxExtent + Vector3D<Real_v>(margin), point, contains);

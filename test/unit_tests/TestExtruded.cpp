@@ -6,6 +6,7 @@
 // Ensure assertions are compiled in.
 #undef NDEBUG
 
+#include "VecGeomTest/SurfaceBandTest.h"
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/management/GeoManager.h"
@@ -675,8 +676,27 @@ void TestExteriorSurfaceRayMiss()
   }
 }
 
+void TestFullSurfaceBand()
+{
+  for (auto make :
+       {vecgeom::test::MakeExtrudedSimpleConvexTestSolid, vecgeom::test::MakeExtrudedSimpleConcaveTestSolid,
+        vecgeom::test::MakeExtrudedShiftedConcaveTestSolid, vecgeom::test::MakeExtrudedConcaveStarTestSolid,
+        vecgeom::test::MakeExtrudedMultiLayerTestSolid, vecgeom::test::MakeExtrudedConvexMultiLayerTestSolid}) {
+    auto placed         = make();
+    const auto &solid   = *static_cast<const UnplacedExtruded *>(placed->GetUnplacedVolume());
+    const auto &runtime = solid.GetStruct().fTslRuntimeHelper;
+    for (size_t i = 0; i < runtime.fNFacets; ++i) {
+      const auto &facet = runtime.fFacets[i];
+      vecgeom::test::CheckSurfaceBand(solid, (facet.fVertices[0] + facet.fVertices[1] + facet.fVertices[2]) / 3.,
+                                      facet.fNormal);
+    }
+  }
+}
+
 int main()
 {
+  TestFullSurfaceBand();
+
   TestConstructionAndProperties();
   TestRightPrismNavigation();
   TestScaledOffsetExtrusion();

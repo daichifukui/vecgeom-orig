@@ -8,6 +8,7 @@
 
 // ensure asserts are compiled in
 #undef NDEBUG
+#include "VecGeomTest/SurfaceBandTest.h"
 #include "VecGeom/base/FpeEnable.h"
 
 #include <iomanip>
@@ -426,8 +427,25 @@ void TestBandCrossings()
   }
 }
 
+void TestFullSurfaceBand()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.}) {
+    SimpleTet solid("band tet", Vec(0., 0., 0.), Vec(10. * scale, 0., 0.), Vec(0., 12. * scale, 0.),
+                    Vec(0., 0., 14. * scale));
+    const auto &tet = static_cast<const UnplacedTet *>(solid.GetUnplacedVolume())->GetStruct();
+    for (int i = 0; i < 4; ++i) {
+      const Vec center = (tet.fVertex[i] + tet.fVertex[(i + 1) % 4] + tet.fVertex[(i + 2) % 4]) / 3.;
+      test::CheckSurfaceBand(solid, center, tet.fPlane[i].n);
+    }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestFullSurfaceBand();
+
   TestBandCrossings();
   VECGEOM_ASSERT(TestTet<vecgeom::SimpleTet>());
   std::cout << "VecGeomTet passed\n";

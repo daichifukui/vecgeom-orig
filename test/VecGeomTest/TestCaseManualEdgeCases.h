@@ -1720,10 +1720,16 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        ShapeSampleCategory::kSurface, Vec_t(-2.2735414240903964, 3., 3.0347859408612203),
        Vec_t(0.43057180263161565, 6.5505855040084672e-10, -0.90255632665145114), false, Vec_t(0., 0., 0.), 0.,
        "A shallow outward side crossing is an exit and must not also be accepted as a zero entry."},
-      {"extruded_multilayer_concave_near_side_exit", "extruded_multilayer", "distance_to_out",
-       ShapeSampleCategory::kInside, Vec_t(0.30976205338747437, 0.5807234924341953, -3.402379472372207),
+      {"extruded_multilayer_concave_surface_band_exit", "extruded_multilayer", "surface_exit",
+       ShapeSampleCategory::kSurface, Vec_t(0.30976205338747437, 0.5807234924341953, -3.402379472372207),
        Vec_t(-0.45014257890416565, 0.77334640518889208, -0.44643812139973565), false, Vec_t(0., 0., 0.), 0.,
-       "Legacy ShapeTester replay: a near-side inside point in the concave multilayer extruded must not be "
+       "The legacy near-side replay is 0.62*kTolerance inside its face and now belongs to the surface band."},
+      {"extruded_multilayer_concave_near_side_exit", "extruded_multilayer", "distance_to_out",
+       ShapeSampleCategory::kInside,
+       Vec_t(0.30976205338747437, 0.5807234924341953, -3.402379472372207) -
+           2. * vecgeom::kTolerance * Vec_t(-1., 0., .1).Unit(),
+       Vec_t(-0.45014257890416565, 0.77334640518889208, -0.44643812139973565), false, Vec_t(0., 0., 0.), 0.,
+       "Legacy ShapeTester replay shifted two tolerances inward: the near-side inside point must not be "
        "accepted as a zero surface exit."},
       {"extruded_convex_multilayer_outside_wrong_side", "extruded_convex_multilayer", "contracts",
        ShapeSampleCategory::kOutside, Vec_t(5., 0., 0.), Vec_t(-1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
@@ -2049,17 +2055,22 @@ inline const std::vector<ManualEdgeCase> &GetManualEdgeCases()
        Vec_t(2., 0., -20. * vecgeom::kConeTolerance), Vec_t(1., 0., 0.), false, Vec_t(0., 0., 0.), 0.,
        "Ray starts on the near-coincident cutter top plane and grazes along that Boolean boundary."},
 
-      // Tet: sampled inside point between the half- and full-tolerance planes.
-      {"tet_sliver_inside_near_base_contracts", "tet_sliver_like", "contracts", ShapeSampleCategory::kInside,
+      // Preserve the original sampled point as a surface case, and move the inside
+      // checks beyond the full band so they still reject premature zero exits.
+      {"tet_sliver_full_band_base_exit", "tet_sliver_like", "surface_exit", ShapeSampleCategory::kSurface,
        Vec_t(22.567907070438881, 44.980948209916768, 8.2571758099080944e-10),
+       Vec_t(0.36220811879952841, 0.17633486294854334, -0.9152656962787501), false, Vec_t(0., 0., 0.), 0.,
+       "The sampled point 0.83*kTolerance above the base now exits from the surface band."},
+      {"tet_sliver_inside_near_base_contracts", "tet_sliver_like", "contracts", ShapeSampleCategory::kInside,
+       Vec_t(22.567907070438881, 44.980948209916768, 2. * vecgeom::kTolerance),
        Vec_t(0.36220811879952841, 0.17633486294854334, -0.9152656962787501), false, Vec_t(0., 0., 0.), 0.,
        "A strictly inside point near the base must retain the negative entry convention."},
       {"tet_sliver_inside_near_base_exit", "tet_sliver_like", "distance_to_out", ShapeSampleCategory::kInside,
-       Vec_t(22.567907070438881, 44.980948209916768, 8.2571758099080944e-10),
+       Vec_t(22.567907070438881, 44.980948209916768, 2. * vecgeom::kTolerance),
        Vec_t(0.36220811879952841, 0.17633486294854334, -0.9152656962787501), false, Vec_t(0., 0., 0.), 0.,
        "The positive base-plane crossing must not be snapped to zero for an inside point."},
       {"tet_sliver_inside_near_base_hit", "tet_sliver_like", "hit_consistency", ShapeSampleCategory::kInside,
-       Vec_t(22.567907070438881, 44.980948209916768, 8.2571758099080944e-10),
+       Vec_t(22.567907070438881, 44.980948209916768, 2. * vecgeom::kTolerance),
        Vec_t(0.36220811879952841, 0.17633486294854334, -0.9152656962787501), false, Vec_t(0., 0., 0.), 0.,
        "A near-base inside exit must propagate to the surface with consistent distances and safeties."},
 

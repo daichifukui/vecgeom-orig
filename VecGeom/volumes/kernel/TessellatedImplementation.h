@@ -231,7 +231,7 @@ struct TessellatedImplementation {
   /// @tparam check_edge_band Also resolve exterior projections near finite edges.
   /// @param facet Triangle with a unit normal.
   /// @param point Local point to classify.
-  /// @return True for a certified point in the finite triangle's half-tolerance band.
+  /// @return True for a certified point in the finite triangle's kTolerance surface band.
   template <typename Real_v, bool check_edge_band = true>
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
   VECCORE_FORCE_NOINLINE
@@ -242,18 +242,18 @@ struct TessellatedImplementation {
                                                           Vector3D<Real_v> const &point)
   {
     const auto planeDistance = (point - facet.fVertices[0]).Dot(facet.fNormal);
-    if (Abs(planeDistance) >= kHalfTolerance) return false;
+    if (Abs(planeDistance) >= kTolerance) return false;
     for (int i = 0; i < 3; ++i) {
       const auto edge = facet.fVertices[(i + 1) % 3] - facet.fVertices[i];
       const auto side = edge.Cross(facet.fNormal).Dot(point - facet.fVertices[i]);
       if (side > Real_v(0.)) {
         if constexpr (!check_edge_band) return false;
-        if (side * side >= Real_v(kHalfTolerance * kHalfTolerance) * edge.Mag2()) return false;
+        if (side * side >= Real_v(kTolerance * kTolerance) * edge.Mag2()) return false;
         // An exterior projection is nearest to the boundary. Expanded edge
         // planes overestimate its band at acute vertices; check finite edges.
         for (int j = 0; j < 3; ++j) {
           if (DistanceToLineSegmentSquared<Real_v>(facet.fVertices[j], facet.fVertices[(j + 1) % 3], point) <
-              Real_v(kHalfTolerance * kHalfTolerance))
+              Real_v(kTolerance * kTolerance))
             return true;
         }
         return false;
@@ -292,7 +292,7 @@ struct TessellatedImplementation {
       UnplacedStruct_t const &tessellated, Vector3D<Real_v> const &point, bool &completelyinside,
       bool &completelyoutside)
   {
-    constexpr Real_v margin = ForInside ? Real_v(kHalfTolerance) : Real_v(0.);
+    constexpr Real_v margin = ForInside ? Real_v(kTolerance) : Real_v(0.);
     bool contains           = false;
     ABBoxImplementation::ABBoxContainsKernel(tessellated.fMinExtent - Vector3D<Real_v>(margin),
                                              tessellated.fMaxExtent + Vector3D<Real_v>(margin), point, contains);
@@ -329,7 +329,7 @@ struct TessellatedImplementation {
         256.f * float(kEpsilonT<Real_v>) * extent * extent * Vector3D<float>(tessellated.fTestDir).Abs().Max();
     // Contains preserves its original positive ray cutoff and never removes
     // the inner surface band merely because Inside would return kSurface.
-    constexpr Real_v rayEPS = ForInside ? Real_v(-kHalfTolerance) : Real_v(1.e-8);
+    constexpr Real_v rayEPS = ForInside ? Real_v(-kTolerance) : Real_v(1.e-8);
     float surfaceApproach   = 0.f;
     if constexpr (ForInside) {
       const Vector3D<float> bvhPoint(point);
@@ -458,7 +458,7 @@ struct TessellatedImplementation {
       // crossing. Exclude its zero entry with the existing root cutoff, while
       // keeping later crossings eligible and avoiding a second hit filter.
       const Real_v entryMin =
-          allow_surface_zero && !(sp < -kToleranceDist<Real_v>) ? kToleranceDist<Real_v> : -Real_v(kHalfTolerance);
+          allow_surface_zero && !(sp < -kToleranceDist<Real_v>) ? kToleranceDist<Real_v> : -Real_v(kTolerance);
       const auto this_dist = facet.template Distance<true, 1>(point, direction, entryMin, intersectionError);
       if (this_dist < distance) {
         // update stuff
@@ -500,7 +500,8 @@ struct TessellatedImplementation {
     }
     const bool allow_surface_zero = inside == kSurface;
 #else
-    const bool allow_surface_zero = false;
+    // Disabling wrong-side checks must retain the physical surface band.
+    const bool allow_surface_zero = true;
 #endif
     DistanceToInNoConv<Real_v>(tessellated, point, direction, stepMax, distance, allow_surface_zero);
   }
@@ -751,8 +752,8 @@ struct TessellatedImplementation {
           exteriorSurfaceFacet = primID;
         return false;
       }
-      // the -kHalfTolerance is to get 0 if we are on surface
-      const auto this_dist = facet.template Distance<true, -1>(point, direction, -kHalfTolerance, intersectionError);
+      // the -kTolerance is to get 0 if we are on surface
+      const auto this_dist = facet.template Distance<true, -1>(point, direction, -kTolerance, intersectionError);
       if (this_dist < distance) {
         // update stuff
         distance     = Max(this_dist, Real_v(0.));
@@ -821,8 +822,10 @@ struct TessellatedImplementation {
       DistanceToOutNoConv<Real_v, true>(tessellated, point, direction, stepMax, distance);
       return;
     }
-#endif
     DistanceToOutNoConv<Real_v, false>(tessellated, point, direction, stepMax, distance);
+#else
+    DistanceToOutNoConv<Real_v, true>(tessellated, point, direction, stepMax, distance);
+#endif
   }
 
   /// @brief Compute an exit distance and return the facet selected by the existing BVH minimization.
@@ -851,8 +854,10 @@ struct TessellatedImplementation {
       DistanceToOutNoConv<Real_v, true, true>(tessellated, point, direction, stepMax, distance, &hitFacet);
       return;
     }
-#endif
     DistanceToOutNoConv<Real_v, false, true>(tessellated, point, direction, stepMax, distance, &hitFacet);
+#else
+    DistanceToOutNoConv<Real_v, true, true>(tessellated, point, direction, stepMax, distance, &hitFacet);
+#endif
   }
 
   /// @brief Compute unsigned safety to enter without wrong-side classification.
@@ -1007,8 +1012,8 @@ struct TessellatedImplementation {
     // Query-box overlap prunes nodes; unresolved edge bands retain the nearest
     // search below without burdening the ordinary face test.
     // Round outward so narrowing cannot shrink the query surface band.
-    Vector3D<float> lower(point - Vector3D<Real_v>(kHalfTolerance));
-    Vector3D<float> upper(point + Vector3D<Real_v>(kHalfTolerance));
+    Vector3D<float> lower(point - Vector3D<Real_v>(kTolerance));
+    Vector3D<float> upper(point + Vector3D<Real_v>(kTolerance));
     for (int axis = 0; axis < 3; ++axis) {
       lower[axis] = std::nextafter(lower[axis], -InfinityLength<float>());
       upper[axis] = std::nextafter(upper[axis], InfinityLength<float>());
