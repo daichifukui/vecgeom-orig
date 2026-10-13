@@ -16,6 +16,7 @@
 #include "VecGeom/volumes/EllipticUtilities.h"
 #include "VecGeom/volumes/Ellipsoid.h"
 #include "ApproxEqual.h"
+#include "../VecGeomTest/EllipticalSurfaceBandTest.h"
 
 bool testvecgeom = false;
 
@@ -765,6 +766,23 @@ bool TestEllipsoid()
 
 int main(int argc, char *argv[])
 {
+  for (Precision scale : {.1, 1., 100.}) {
+    for (Precision aspect : {1., 10., 100.}) {
+      const Precision a = 3. * scale, b = 4. * scale * aspect, c = 5. * scale;
+      SimpleEllipsoid band("band", a, b, c, -.8 * c, .6 * c);
+      for (Precision height : {-.4, 0., .4}) {
+        const Precision rho = std::sqrt(1. - height * height);
+        for (int i = 0; i < 16; ++i) {
+          const Precision phi = i * kTwoPi / 16.;
+          const Vector3D<Precision> p(a * rho * std::cos(phi), b * rho * std::sin(phi), c * height);
+          test::CheckEllipticalSurfaceBand(
+              band, p, Vector3D<Precision>(p.x() / (a * a), p.y() / (b * b), p.z() / (c * c)).Unit());
+        }
+      }
+      test::CheckEllipticalSurfaceBand(band, Vector3D<Precision>(0., 0., -.8 * c), Vector3D<Precision>(0., 0., -1.));
+      test::CheckEllipticalSurfaceBand(band, Vector3D<Precision>(0., 0., .6 * c), Vector3D<Precision>(0., 0., 1.));
+    }
+  }
   VECGEOM_ASSERT(TestEllipsoidOffBandExit<vecgeom::SimpleEllipsoid>());
   VECGEOM_ASSERT(TestEllipsoid<vecgeom::SimpleEllipsoid>());
   std::cout << "VecGeom Ellipsoid passed\n";

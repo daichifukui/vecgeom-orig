@@ -55,7 +55,7 @@ void UnplacedEllipticalTube::CheckParameters()
 
   // Coefficient for approximation of distance : Q1 * (x^2 + y^2) - Q2
   fEllipticalTube.fQ1 = 0.5 / R;
-  fEllipticalTube.fQ2 = 0.5 * (R + kHalfTolerance * kHalfTolerance / R);
+  fEllipticalTube.fQ2 = 0.5 * R;
 
   // Half length of scratching segment squared
   fEllipticalTube.fScratch = 2. * R * R * kEpsilon; // scratch within calculation error thickness

@@ -41,6 +41,18 @@ struct EllipticalTubeImplementation {
   using UnplacedStruct_t = EllipticalTubeStruct<Precision>;
   using UnplacedVolume_t = UnplacedEllipticalTube;
 
+  // x/y and residual are in the auxiliary cylinder frame. Compare the
+  // implicit residual with kTolerance times its physical gradient, squared.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool InLateralBand(UnplacedStruct_t const &tube, Real_v x,
+                                                                         Real_v y, Real_v residual)
+  {
+    const Real_v gx  = x * tube.fSx;
+    const Real_v gy  = y * tube.fSy;
+    const Real_v tol = Real_v(2. * kTolerance * tube.fQ1);
+    return residual * residual < tol * tol * (gx * gx + gy * gy);
+  }
+
   /// @brief Store the supporting normal for a selected elliptical-tube exit.
   /// @tparam Real_v Floating-point scalar type.
   /// @param ellipticaltube Cached elliptical tube data.
@@ -113,21 +125,20 @@ struct EllipticalTubeImplementation {
   /// @param completelyoutside Set when @p point is outside the tolerated surface.
   ///
   /// @details
-  /// The radial part is evaluated after scaling the cross-section to a circle;
-  /// the maximum of radial excess and z-slab excess determines classification.
+  /// The radial residual is evaluated in the auxiliary circle frame. Its
+  /// physical gradient converts the common tolerance to that frame.
   template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
       UnplacedStruct_t const &ellipticaltube, Vector3D<Real_v> const &point, bool &completelyinside,
       bool &completelyoutside)
   {
-    Real_v x      = point.x() * ellipticaltube.fSx;
-    Real_v y      = point.y() * ellipticaltube.fSy;
-    Real_v distR  = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
-    Real_v distZ  = Abs(point.z()) - ellipticaltube.fDz;
-    Real_v safety = Max(distR, distZ);
-
-    completelyoutside = safety > kHalfTolerance;
-    if (ForInside) completelyinside = safety <= -kHalfTolerance;
+    Real_v x          = point.x() * ellipticaltube.fSx;
+    Real_v y          = point.y() * ellipticaltube.fSy;
+    Real_v distR      = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
+    Real_v distZ      = Abs(point.z()) - ellipticaltube.fDz;
+    const bool onSide = InLateralBand(ellipticaltube, x, y, distR);
+    completelyoutside = (distR > Real_v(0.) && !onSide) || distZ > kTolerance;
+    if (ForInside) completelyinside = distR < Real_v(0.) && !onSide && distZ < -kTolerance;
     return;
   }
 
@@ -187,8 +198,10 @@ struct EllipticalTubeImplementation {
     Real_v distR = ellipticaltube.fQ1 * rr - ellipticaltube.fQ2;
     // A rounded longitudinal component does not imply zero transverse motion.
     bool parallelToZ = (A == Real_v(0.));
-    bool leaving     = (distZ >= -kHalfTolerance && pz * vz >= Real_v(0.)) ||
-                       (distR >= -kHalfTolerance && (B >= Real_v(0.) || parallelToZ));
+    // Inward motion cannot trigger the lateral leaving test.
+    bool leaving =
+        (distZ > -kTolerance && pz * vz >= Real_v(0.)) ||
+        ((B >= Real_v(0.) || parallelToZ) && (distR > Real_v(0.) || InLateralBand(ellipticaltube, px, py, distR)));
 
     // Two special cases where D <= 0:
     //   1) trajectory parallel to Z axis (A = 0, B = 0, C - any, D = 0)
@@ -247,7 +260,7 @@ struct EllipticalTubeImplementation {
     Real_v rr    = px * px + py * py;
     Real_v distR = ellipticaltube.fQ1 * rr - ellipticaltube.fQ2;
     Real_v distZ = Abs(pz) - ellipticaltube.fDz;
-    bool outside = Max(distR, distZ) > kHalfTolerance;
+    bool outside = (distR > Real_v(0.) && !InLateralBand(ellipticaltube, px, py, distR)) || distZ > kTolerance;
     distance     = Real_v(0.);
     if (outside) {
       distance = Real_v(-1.);
@@ -308,7 +321,12 @@ struct EllipticalTubeImplementation {
     Real_v distZ = Abs(point.z()) - ellipticaltube.fDz;
 
     safety = Max(distR, distZ);
-    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    // A lateral band point has scaled radial distance below 2*kTolerance.
+    if (Abs(safety) < 2. * kTolerance) {
+      const bool onSide =
+          InLateralBand(ellipticaltube, x, y, ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2);
+      if ((distR < Real_v(0.) || onSide) && distZ < kTolerance && (onSide || distZ > -kTolerance)) safety = Real_v(0.);
+    }
   }
 
   /// @brief Compute safety from an inside point to leave the elliptical tube.
@@ -326,7 +344,11 @@ struct EllipticalTubeImplementation {
     Real_v distZ = ellipticaltube.fDz - Abs(point.z());
 
     safety = Min(distR, distZ);
-    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    if (Abs(safety) < 2. * kTolerance) {
+      const bool onSide =
+          InLateralBand(ellipticaltube, x, y, ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2);
+      if ((distR > Real_v(0.) || onSide) && distZ > -kTolerance && (onSide || distZ < kTolerance)) safety = Real_v(0.);
+    }
   }
 
   /// @brief Compute an outward surface normal.
@@ -350,13 +372,13 @@ struct EllipticalTubeImplementation {
     Real_v x          = point.x() * ellipticaltube.fSx;
     Real_v y          = point.y() * ellipticaltube.fSy;
     Real_v distR      = ellipticaltube.fQ1 * (x * x + y * y) - ellipticaltube.fQ2;
-    const bool onSide = Abs(distR) <= kHalfTolerance;
+    const bool onSide = InLateralBand(ellipticaltube, x, y, distR);
     if (onSide) {
-      normal = Vector3D<Real_v>(point.x() * ellipticaltube.fDDy, point.y() * ellipticaltube.fDDx, 0.).Unit();
+      normal = Vector3D<Real_v>(x * ellipticaltube.fSx, y * ellipticaltube.fSy, 0.).Unit();
     }
 
     Real_v distZ = Abs(point.z()) - ellipticaltube.fDz;
-    if (Abs(distZ) <= kHalfTolerance) {
+    if (Abs(distZ) < kTolerance) {
       normal[2] = Sign(point[2]);
       // Only the side/cap edge combines two unit normals.
       return onSide ? normal.Unit() : normal;
@@ -369,7 +391,7 @@ struct EllipticalTubeImplementation {
     normal[2] = Sign(point[2]);
     distR     = Sqrt(x * x + y * y) - ellipticaltube.fR;
     if (distR > distZ && (x * x + y * y) > Real_v(0.)) {
-      normal = Vector3D<Real_v>(point.x() * ellipticaltube.fDDy, point.y() * ellipticaltube.fDDx, 0.).Unit();
+      normal = Vector3D<Real_v>(x * ellipticaltube.fSx, y * ellipticaltube.fSy, 0.).Unit();
     }
     return normal;
   }

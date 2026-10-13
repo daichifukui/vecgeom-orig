@@ -42,6 +42,19 @@ struct EllipsoidImplementation {
   using UnplacedStruct_t = EllipsoidStruct<Precision>;
   using UnplacedVolume_t = UnplacedEllipsoid;
 
+  // Coordinates and residual are in the auxiliary sphere frame. Compare the
+  // implicit residual with kTolerance times its physical gradient, squared.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool InLateralBand(UnplacedStruct_t const &ellipsoid, Real_v x,
+                                                                         Real_v y, Real_v z, Real_v residual)
+  {
+    const Real_v gx  = x * ellipsoid.fSx;
+    const Real_v gy  = y * ellipsoid.fSy;
+    const Real_v gz  = z * ellipsoid.fSz;
+    const Real_v tol = Real_v(2. * kTolerance * ellipsoid.fQ1);
+    return residual * residual < tol * tol * (gx * gx + gy * gy + gz * gz);
+  }
+
   /// @brief Store the supporting normal for a selected ellipsoid exit.
   /// @tparam Real_v Scalar floating-point type used by the distance kernel.
   /// @param ellipsoid Cached unplaced ellipsoid data.
@@ -111,21 +124,21 @@ struct EllipsoidImplementation {
   /// @param completelyoutside Output true when the point is outside at least one bound.
   /// @tparam ForInside Whether the strict-inside predicate is needed.
   ///
-  /// @details The point is scaled to the auxiliary sphere. The radial and z-cut
-  /// distances are combined into a single tolerance-band predicate.
+  /// @details The physical gradient converts the common radial tolerance to
+  /// the auxiliary sphere frame; z-cut tolerances use the axial scale factor.
   template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
       UnplacedStruct_t const &ellipsoid, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside)
   {
-    Real_v x      = point.x() * ellipsoid.fSx;
-    Real_v y      = point.y() * ellipsoid.fSy;
-    Real_v z      = point.z() * ellipsoid.fSz;
-    Real_v distZ  = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
-    Real_v distR  = ellipsoid.fQ1 * (x * x + y * y + z * z) - ellipsoid.fQ2;
-    Real_v safety = Max(distZ, distR);
-
-    completelyoutside = safety > kHalfTolerance;
-    if (ForInside) completelyinside = safety <= -kHalfTolerance;
+    Real_v x          = point.x() * ellipsoid.fSx;
+    Real_v y          = point.y() * ellipsoid.fSy;
+    Real_v z          = point.z() * ellipsoid.fSz;
+    Real_v distZ      = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
+    Real_v distR      = ellipsoid.fQ1 * (x * x + y * y + z * z) - ellipsoid.fQ2;
+    const bool onSide = InLateralBand(ellipsoid, x, y, z, distR);
+    const Real_v tolZ = kTolerance * ellipsoid.fSz;
+    completelyoutside = (distR > Real_v(0.) && !onSide) || distZ > tolZ;
+    if (ForInside) completelyinside = distR < Real_v(0.) && !onSide && distZ < -tolZ;
     return;
   }
 
@@ -172,8 +185,9 @@ struct EllipsoidImplementation {
     Real_v vv    = vx * vx + vy * vy + vz * vz;
     Real_v pv    = px * vx + py * vy + pz * vz;
     Real_v distR = ellipsoid.fQ1 * rr - ellipsoid.fQ2;
-    bool leaving =
-        (distZ >= -kHalfTolerance && pzcut * vz >= Real_v(0.)) || (distR >= -kHalfTolerance && pv >= Real_v(0.));
+    // Inward motion cannot trigger the lateral leaving test.
+    bool leaving = (distZ > -kTolerance * ellipsoid.fSz && pzcut * vz >= Real_v(0.)) ||
+                   (pv >= Real_v(0.) && (distR > Real_v(0.) || InLateralBand(ellipsoid, px, py, pz, distR)));
     if (leaving) return;
 
     // Find intersection with Z planes
@@ -189,7 +203,7 @@ struct EllipsoidImplementation {
     Real_v D   = B * B - A * C;
     Real_v EPS = Real_v(2.) * rr * vv * kEpsilon;
     if (D <= EPS) {
-      if (C <= Real_v(0.) && distR > -kTolerance && distR < kTolerance && B < -Real_v(0.5 * kTolerance) * A)
+      if (C <= Real_v(0.) && InLateralBand(ellipsoid, px, py, pz, distR) && B < -Real_v(0.5 * kTolerance) * A)
         distance = offset;
       return;
     }
@@ -242,11 +256,12 @@ struct EllipsoidImplementation {
     Real_v dzcut = Real_v(ellipsoid.fScZDimCut);
     Real_v distZ = Abs(pzcut) - dzcut;
 
-    Real_v rr    = px * px + py * py + pz * pz;
-    Real_v vv    = vx * vx + vy * vy + vz * vz;
-    Real_v pv    = px * vx + py * vy + pz * vz;
-    Real_v distR = ellipsoid.fQ1 * rr - ellipsoid.fQ2;
-    bool outside = Max(distR, distZ) > kHalfTolerance;
+    Real_v rr         = px * px + py * py + pz * pz;
+    Real_v vv         = vx * vx + vy * vy + vz * vz;
+    Real_v pv         = px * vx + py * vy + pz * vz;
+    Real_v distR      = ellipsoid.fQ1 * rr - ellipsoid.fQ2;
+    const Real_v tolZ = kTolerance * ellipsoid.fSz;
+    bool outside      = (distR > Real_v(0.) && !InLateralBand(ellipsoid, px, py, pz, distR)) || distZ > tolZ;
 
     distance = Real_v(0.);
     if (outside) {
@@ -265,15 +280,15 @@ struct EllipsoidImplementation {
     Real_v D           = B * B - C;
     Real_v EPS         = Real_v(2.) * rr * vv * kEpsilon;
     if (D <= EPS) {
-      const bool hasCurvedExit =
-          C <= Real_v(0.) && distR > -kTolerance && distR < kTolerance && B < -Real_v(0.5 * kTolerance);
+      const bool onSide        = InLateralBand(ellipsoid, px, py, pz, distR);
+      const bool hasCurvedExit = C <= Real_v(0.) && onSide && B < -Real_v(0.5 * kTolerance);
       if (hasCurvedExit) {
         const Real_v curvedDistance = -Real_v(2.) * B;
         distance                    = Max(Real_v(0.), Min(tzmax, curvedDistance));
         if (hitInfo) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, tzmax <= curvedDistance, hitInfo);
       } else if (hitInfo) {
-        const bool onCurved = distR > -kTolerance && distR < kTolerance;
-        const bool onZ      = distZ > -kTolerance && distZ < kTolerance;
+        const bool onCurved = onSide;
+        const bool onZ      = distZ > -tolZ && distZ < tolZ;
         if (onCurved || onZ) SetExitHit(ellipsoid, px, py, pz, vx, vy, vz, distance, !onCurved && onZ, hitInfo);
       }
       return;
@@ -299,14 +314,17 @@ struct EllipsoidImplementation {
     Real_v z = point.z() * ellipsoid.fSz;
     Real_v r = Sqrt(x * x + y * y + z * z);
     // Set safety to zero if point is on surface
-    Real_v safeZ = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
+    Real_v safeZ = Max(point.z() - ellipsoid.fZTopCut, ellipsoid.fZBottomCut - point.z());
     Real_v safeR = r - ellipsoid.fR;
     safety       = Max(safeZ, safeR);
-    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    // A lateral band point has scaled radial distance below 2*kTolerance.
+    if (Abs(safety) < 2. * kTolerance) {
+      const bool onSide = InLateralBand(ellipsoid, x, y, z, ellipsoid.fQ1 * (x * x + y * y + z * z) - ellipsoid.fQ2);
+      if ((safeR < Real_v(0.) || onSide) && safeZ < kTolerance && (onSide || safeZ > -kTolerance)) safety = Real_v(0.);
+    }
     // Adjust safety using bounding box
-    Real_v distZ  = Max(point.z() - ellipsoid.fZTopCut, ellipsoid.fZBottomCut - point.z());
     Real_v distXY = Max(Abs(point.x()) - ellipsoid.fXmax, Abs(point.y()) - ellipsoid.fYmax);
-    if (safety > Real_v(0.)) safety = Max(safety, distZ, distXY);
+    if (safety > Real_v(0.)) safety = Max(safety, distXY);
   }
 
   /// @brief Computes a conservative safety from an inside point to the boundary.
@@ -322,16 +340,15 @@ struct EllipsoidImplementation {
     Real_v z = point.z() * ellipsoid.fSz;
     // Set safety to zero if point is on surface
     Real_v safeR = ellipsoid.fR - Sqrt(x * x + y * y + z * z);
-    Real_v safeZ = ellipsoid.fScZDimCut - Abs(z - ellipsoid.fScZMidCut);
+    // Cap distances are already physical; no positive-safety correction is needed.
+    Real_v safeZ = Min(ellipsoid.fZTopCut - point.z(), point.z() - ellipsoid.fZBottomCut);
     safety       = Min(safeZ, safeR);
-    if (Abs(safety) <= kHalfTolerance) {
-      safety = Real_v(0.);
-      return;
-    }
-    // Only positive safety needs the unscaled cap correction.
-    if (safety > Real_v(0.)) {
-      Real_v distZ = Min(ellipsoid.fZTopCut - point.z(), point.z() - ellipsoid.fZBottomCut);
-      safety       = Min(safeR, distZ);
+    if (Abs(safety) < 2. * kTolerance) {
+      const bool onSide = InLateralBand(ellipsoid, x, y, z, ellipsoid.fQ1 * (x * x + y * y + z * z) - ellipsoid.fQ2);
+      if ((safeR > Real_v(0.) || onSide) && safeZ > -kTolerance && (onSide || safeZ < kTolerance)) {
+        safety = Real_v(0.);
+        return;
+      }
     }
   }
 
@@ -362,14 +379,14 @@ struct EllipsoidImplementation {
     // The scaled gradient differs by the positive factor fR squared, removed by Unit().
     // Check lateral surface
     Real_v distR      = ellipsoid.fQ1 * mag2 - ellipsoid.fQ2;
-    const bool onSide = Abs(distR) <= kHalfTolerance;
+    const bool onSide = InLateralBand(ellipsoid, x, y, z, distR);
     if (onSide) {
       normal = Vector3D<Real_v>(x * ellipsoid.fSx, y * ellipsoid.fSy, z * ellipsoid.fSz).Unit();
     }
 
     // Check z cuts
     Real_v distZ = Abs(z - ellipsoid.fScZMidCut) - ellipsoid.fScZDimCut;
-    if (Abs(distZ) <= kHalfTolerance) {
+    if (Abs(distZ) < kTolerance * ellipsoid.fSz) {
       normal[2] += Sign(z - ellipsoid.fScZMidCut);
     } else if (onSide) {
       // The side gradient is already normalized; only a cut edge may need averaging.

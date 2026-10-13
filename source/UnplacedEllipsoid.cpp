@@ -115,7 +115,7 @@ void UnplacedEllipsoid::CheckParameters()
 
   // Coefficients for approximation of distance : Q1 * (x^2 + y^2 + z^2) - Q2
   fEllipsoid.fQ1 = 0.5 / fEllipsoid.fR;
-  fEllipsoid.fQ2 = 0.5 * (fEllipsoid.fR + kHalfTolerance * kHalfTolerance / fEllipsoid.fR);
+  fEllipsoid.fQ2 = 0.5 * fEllipsoid.fR;
 }; // namespace VECGEOM_IMPL_NAMESPACE
 
 VECCORE_ATT_HOST_DEVICE

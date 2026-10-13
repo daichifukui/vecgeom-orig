@@ -16,6 +16,7 @@
 #include "VecGeom/volumes/EllipticUtilities.h"
 #include "VecGeom/volumes/EllipticalTube.h"
 #include "ApproxEqual.h"
+#include "../VecGeomTest/EllipticalSurfaceBandTest.h"
 
 bool testvecgeom = false;
 
@@ -176,19 +177,19 @@ bool TestEllipticalTube()
   // Check outside points
   for (int iphi = 0; iphi < iphimax; ++iphi) {
     double phi  = iphi * dphi;
-    double curx = (a + kTolerance) * std::cos(phi);
-    double cury = (b + kTolerance) * std::sin(phi);
+    double curx = (a + 2. * kTolerance) * std::cos(phi);
+    double cury = (b + 2. * kTolerance) * std::sin(phi);
     for (double isc = 0; isc <= iscmax; ++isc) {
       double scale = isc * dsc;
       // near base at -Z
-      if (tube.Inside(Vec_t(curx * scale, cury * scale, -z - kTolerance)) != vecgeom::kOutside) {
-        std::cout << "Point = " << Vec_t(curx * scale, cury * scale, -z - kTolerance) << std::endl;
-        VECGEOM_ASSERT(tube.Inside(Vec_t(curx * scale, cury * scale, -z - kTolerance)) == vecgeom::kOutside);
+      if (tube.Inside(Vec_t(curx * scale, cury * scale, -z - 2. * kTolerance)) != vecgeom::kOutside) {
+        std::cout << "Point = " << Vec_t(curx * scale, cury * scale, -z - 2. * kTolerance) << std::endl;
+        VECGEOM_ASSERT(tube.Inside(Vec_t(curx * scale, cury * scale, -z - 2. * kTolerance)) == vecgeom::kOutside);
       }
       // near base at +Z
-      if (tube.Inside(Vec_t(curx * scale, cury * scale, z + kTolerance)) != vecgeom::kOutside) {
-        std::cout << "Point = " << Vec_t(curx * scale, cury * scale, z + kTolerance) << std::endl;
-        VECGEOM_ASSERT(tube.Inside(Vec_t(curx * scale, cury * scale, z + kTolerance)) == vecgeom::kOutside);
+      if (tube.Inside(Vec_t(curx * scale, cury * scale, z + 2. * kTolerance)) != vecgeom::kOutside) {
+        std::cout << "Point = " << Vec_t(curx * scale, cury * scale, z + 2. * kTolerance) << std::endl;
+        VECGEOM_ASSERT(tube.Inside(Vec_t(curx * scale, cury * scale, z + 2. * kTolerance)) == vecgeom::kOutside);
       }
     }
   }
@@ -681,6 +682,21 @@ bool TestEllipticalTube()
 
 int main(int argc, char *argv[])
 {
+  using namespace vecgeom;
+  for (Precision scale : {.1, 1., 100.}) {
+    for (Precision aspect : {1., 10., 100.}) {
+      const Precision a = 3. * scale, b = 4. * scale * aspect, c = 5. * scale;
+      SimpleEllipticalTube band("band", a, b, c);
+      for (int i = 0; i < 16; ++i) {
+        const Precision phi = i * kTwoPi / 16.;
+        const Vector3D<Precision> p(a * std::cos(phi), b * std::sin(phi), 0.);
+        test::CheckEllipticalSurfaceBand(band, p, Vector3D<Precision>(p.x() / (a * a), p.y() / (b * b), 0.).Unit());
+      }
+      for (Precision sign : {-1., 1.})
+        test::CheckEllipticalSurfaceBand(band, Vector3D<Precision>(0., 0., sign * c),
+                                         Vector3D<Precision>(0., 0., sign));
+    }
+  }
   VECGEOM_ASSERT(TestEllipticalTube<vecgeom::SimpleEllipticalTube>());
   std::cout << "VecGeomEllipticalTube passed\n";
 
