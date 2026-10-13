@@ -73,8 +73,8 @@ struct TetImplementation {
   /// @tparam ForInside When true, also compute the strict-inside flag.
   /// @param tet Tetrahedron runtime data.
   /// @param localPoint Local point to classify.
-  /// @param[out] completelyinside True when all face distances are below `-kHalfTolerance`.
-  /// @param[out] completelyoutside True when any face distance is above `kHalfTolerance`.
+  /// @param[out] completelyinside True when all face distances are below `-kTolerance`.
+  /// @param[out] completelyoutside True when any face distance is above `kTolerance`.
   template <typename Real_v, bool ForInside>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void GenericKernelForContainsAndInside(
       UnplacedStruct_t const &tet, Vector3D<Real_v> const &localPoint, bool &completelyinside, bool &completelyoutside)
@@ -85,8 +85,8 @@ struct TetImplementation {
     const Real_v dist3  = Vector3D<Real_v>(tet.fPlane[3].n).Dot(localPoint) + tet.fPlane[3].d;
     const Real_v safety = Max(Max(Max(dist0, dist1), dist2), dist3);
 
-    completelyoutside = safety > kHalfTolerance;
-    if (ForInside) completelyinside = safety <= -kHalfTolerance;
+    completelyoutside = safety > kTolerance;
+    if (ForInside) completelyinside = safety <= -kTolerance;
     return;
   }
 
@@ -110,7 +110,7 @@ struct TetImplementation {
     distance           = -kInfLength;
     Real_v distanceOut = kInfLength;
     // Match Inside's surface band so strictly inside crossings stay negative.
-    const Real_v distanceTolerance  = Real_v(kHalfTolerance);
+    const Real_v distanceTolerance  = Real_v(kTolerance);
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
     for (int i = 0; i < 4; ++i) {
       const Real_v proj = Vector3D<Real_v>(tet.fPlane[i].n).Dot(direction);
@@ -160,8 +160,8 @@ struct TetImplementation {
     Real_v safety = -kInfLength;
     int exitFace  = -1;
 
-    // A full tolerance would snap some strictly inside exits to zero.
-    const Real_v distanceTolerance  = Real_v(kHalfTolerance);
+    // Match the physical surface band used by Inside.
+    const Real_v distanceTolerance  = Real_v(kTolerance);
     const Real_v directionTolerance = kToleranceStrict<Real_v>;
     Real_v projections[4], safeties[4];
     int faces[4], count = 0;
@@ -198,7 +198,7 @@ struct TetImplementation {
       // Accepted surface-band starts may have a negative crossing amplified by a shallow tilt.
       distance = Real_v(0.);
     }
-    if (hitInfo && exitFace >= 0 && safety <= Real_v(kHalfTolerance)) {
+    if (hitInfo && exitFace >= 0 && safety <= Real_v(kTolerance)) {
       if (hitInfo->WantsNormal()) hitInfo->SetNormal(tet.fPlane[exitFace].n);
       hitInfo->SetLeftBehind(true);
     }
@@ -218,7 +218,7 @@ struct TetImplementation {
     const Real_v dist2 = point.Dot(tet.fPlane[2].n) + tet.fPlane[2].d;
     const Real_v dist3 = point.Dot(tet.fPlane[3].n) + tet.fPlane[3].d;
     safety             = Max(Max(Max(dist0, dist1), dist2), dist3);
-    safety             = Abs(safety) <= kHalfTolerance ? Real_v(0.) : safety;
+    safety             = Abs(safety) <= kTolerance ? Real_v(0.) : safety;
   }
 
   /// @brief Compute safety from an inside point to leave the tetrahedron.
@@ -235,7 +235,7 @@ struct TetImplementation {
     const Real_v dist2 = point.Dot(tet.fPlane[2].n) + tet.fPlane[2].d;
     const Real_v dist3 = point.Dot(tet.fPlane[3].n) + tet.fPlane[3].d;
     safety             = -Max(Max(Max(dist0, dist1), dist2), dist3);
-    safety             = Abs(safety) <= kHalfTolerance ? Real_v(0.) : safety;
+    safety             = Abs(safety) <= kTolerance ? Real_v(0.) : safety;
   }
 
   /// @brief Compute an outward surface normal for the tetrahedron.
@@ -257,7 +257,7 @@ struct TetImplementation {
     unsigned surfaces = 0;
     for (int i = 0; i < 4; ++i) {
       dist[i] = tet.fPlane[i].n.Dot(point) + tet.fPlane[i].d;
-      surfaces |= unsigned(Abs(dist[i]) <= kHalfTolerance) << i;
+      surfaces |= unsigned(Abs(dist[i]) <= kTolerance) << i;
     }
     // A single incident face already supplies a cached unit normal.
     if (surfaces != 0 && (surfaces & (surfaces - 1)) == 0) {

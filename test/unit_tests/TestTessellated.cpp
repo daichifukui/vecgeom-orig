@@ -4,6 +4,8 @@
 
 //.. ensure asserts are compiled in
 #undef NDEBUG
+#include "VecGeomTest/SurfaceBandTest.h"
+#include "VecGeomTest/TestCaseTessellated.h"
 #include "VecGeom/base/FpeEnable.h"
 
 #include "VecGeom/base/Vector3D.h"
@@ -362,7 +364,8 @@ void TestAcuteFacetSurfaceBand()
     const Vec point(-displacement, 0, 0);
     VECGEOM_ASSERT(solid.Inside(point) == kOutside);
   }
-  VECGEOM_ASSERT(solid.Inside(Vec(-.25 * kTolerance, 0, 0)) == kSurface);
+  for (Precision offset : {.25, .75, .9})
+    VECGEOM_ASSERT(solid.Inside(Vec(-offset * kTolerance, 0, 0)) == kSurface);
   VECGEOM_ASSERT(solid.Inside(Vec(1.e-6, 0, 0)) == kSurface);
 }
 
@@ -491,11 +494,14 @@ void TestSurfaceBandClassification()
                                   Vec_t(1.e-20, 0.3, 1.), Vec_t(0., 0., 1.)}) {
       // Near-zero components must only loosen the box-approach rejection.
       runtime.fTestDir = direction.Normalized();
-      for (const Precision offset : {Precision(-0.2), Precision(0.), Precision(0.2)}) {
+      for (const Precision offset : {Precision(-.9), Precision(-.6), Precision(-.2), Precision(0.), Precision(.2),
+                                     Precision(.6), Precision(.9)}) {
         const Precision delta = offset * kTolerance;
         VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta, 0., 0.)) == EInside::kSurface);
-        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta, y + delta, 0.)) == EInside::kSurface);
-        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta, y + delta, z + delta)) == EInside::kSurface);
+        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta / std::sqrt(2.), y + delta / std::sqrt(2.), 0.)) ==
+                       EInside::kSurface);
+        VECGEOM_ASSERT(solid->Inside(Vec_t(x + delta / std::sqrt(3.), y + delta / std::sqrt(3.),
+                                           z + delta / std::sqrt(3.))) == EInside::kSurface);
       }
       // Proximity to an infinite facet plane alone must not classify a point
       // beyond the finite face as surface.
@@ -961,8 +967,23 @@ void TestBoundedSupportCertification()
     VECGEOM_ASSERT(!runtime.FacetSupports(i)); // Unresolved is conservative, never a supporting-plane claim.
 }
 
+void TestFullSurfaceBand()
+{
+  for (auto make : {test::MakeTessellatedOrbTestSolid, test::MakeTessellatedIndentedTetrahedronTestSolid}) {
+    auto placed         = make();
+    const auto &solid   = *static_cast<const UnplacedTessellated *>(placed->GetUnplacedVolume());
+    const auto &runtime = solid.GetStruct();
+    for (size_t i = 0; i < runtime.fNFacets; ++i) {
+      const auto &facet = runtime.fFacets[i];
+      test::CheckSurfaceBand(solid, (facet.fVertices[0] + facet.fVertices[1] + facet.fVertices[2]) / 3., facet.fNormal);
+    }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestFullSurfaceBand();
+
   TestTessellated<vecgeom::SimpleTessellated>();
   TestShiftedSafetyToIn();
   TestSharedFeatureParity();
