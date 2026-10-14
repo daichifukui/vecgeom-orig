@@ -131,10 +131,10 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       // EllipticalCone
       {"elliptical_cone", &MakeEllipticalConeTestSolid, "EllipticalConeImplementation",
        MakeFastContractSampling(10000, 60, 38, 4., 25.), MakeMediumContractSampling(100000, 60, 38, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, kTolerance},
       {"elliptical_cone_apex", &MakeEllipticalConeApexTestSolid, "EllipticalConeImplementation",
        MakeFastContractSampling(10000, 98, 76, 4., 25.), MakeMediumContractSampling(100000, 98, 76, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, kTolerance},
 
       // EllipticalTube
       {"elliptical_tube", &MakeEllipticalTubeTestSolid, "EllipticalTubeImplementation",

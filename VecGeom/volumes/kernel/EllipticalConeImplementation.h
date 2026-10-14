@@ -41,6 +41,21 @@ struct EllipticalConeImplementation {
   using UnplacedStruct_t = EllipticalConeStruct<Precision>;
   using UnplacedVolume_t = UnplacedEllipticalCone;
 
+  // The conservative lateral safety bounds physical normal distance from below.
+  // Refine only its near-zero band; at the axis the minimum-slope bound is exact.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool InLateralBand(UnplacedStruct_t const &cone, Real_v px,
+                                                                         Real_v py, Real_v rho, Real_v ds)
+  {
+    if (Abs(ds) >= kTolerance) return false;
+    if (rho == Real_v(0.)) return true;
+    const Real_v gx       = px * cone.invDx;
+    const Real_v gy       = py * cone.invDy;
+    const Real_v residual = ds * rho;
+    const Real_v tol      = kTolerance * cone.cosAxisMin;
+    return residual * residual < tol * tol * (gx * gx + gy * gy + rho * rho);
+  }
+
   /// @brief Store the supporting normal for a selected elliptical-cone exit.
   /// @tparam Real_v Scalar floating-point type used by the distance kernel.
   /// @param ellipticalcone Cached unplaced cone data.
@@ -121,13 +136,19 @@ struct EllipticalConeImplementation {
     Real_v px     = point.x() * ellipticalcone.invDx;
     Real_v py     = point.y() * ellipticalcone.invDy;
     Real_v pz     = point.z();
-    Real_v hp     = Sqrt(px * px + py * py) + pz;
+    Real_v rho    = Sqrt(px * px + py * py);
+    Real_v hp     = rho + pz;
     Real_v ds     = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
     Real_v dz     = Abs(pz) - ellipticalcone.fZCut;
     Real_v safety = Max(ds, dz);
 
-    completelyoutside = safety > kHalfTolerance;
-    if (ForInside) completelyinside = safety <= -kHalfTolerance;
+    completelyoutside = safety > kTolerance;
+    if (ForInside) completelyinside = safety < -kTolerance;
+    if (Abs(ds) < kTolerance && dz < kTolerance) {
+      const bool onLateral = InLateralBand(ellipticalcone, px, py, rho, ds);
+      completelyoutside |= ds > Real_v(0.) && !onLateral;
+      if (ForInside) completelyinside |= ds < Real_v(0.) && !onLateral && dz < -kTolerance;
+    }
     return;
   }
 
@@ -166,13 +187,18 @@ struct EllipticalConeImplementation {
     //      then always there is an intersection with the solid
 
     // Set working variables, transform elliptical cone to cone
-    Real_v px  = p.x() * ellipticalcone.invDx;
-    Real_v py  = p.y() * ellipticalcone.invDy;
-    Real_v pz  = p.z();
-    Real_v pz0 = p.z() - ellipticalcone.fDz; // pz if apex would be in origin
-    Real_v vx  = direction.x() * ellipticalcone.invDx;
-    Real_v vy  = direction.y() * ellipticalcone.invDy;
-    Real_v vz  = direction.z();
+    Real_v px        = p.x() * ellipticalcone.invDx;
+    Real_v py        = p.y() * ellipticalcone.invDy;
+    Real_v pz        = p.z();
+    Real_v pz0       = p.z() - ellipticalcone.fDz; // pz if apex would be in origin
+    const Real_v sfz = Abs(pz) - ellipticalcone.fZCut;
+    Real_v nz        = Sqrt(px * px + py * py);
+    const Real_v sfr = (nz + pz0) * ellipticalcone.cosAxisMin;
+    // Decide the band before forming the quadratic to limit live intermediates.
+    const bool onLateral = InLateralBand(ellipticalcone, px, py, nz, sfr);
+    Real_v vx            = direction.x() * ellipticalcone.invDx;
+    Real_v vy            = direction.y() * ellipticalcone.invDy;
+    Real_v vz            = direction.z();
 
     // Compute coefficients of the quadratic equation: A t^2 + 2B t + C = 0
     Real_v Ar = vx * vx + vy * vy;
@@ -195,17 +221,15 @@ struct EllipticalConeImplementation {
     Real_v D  = B * B - A * C;
 
     // 0) Check if point is leaving the solid
-    Real_v sfz = Abs(pz) - ellipticalcone.fZCut;
-    Real_v nz  = Sqrt(Cr);
-    Real_v sfr = (nz + pz0) * ellipticalcone.cosAxisMin;
     if (Abs(p.x()) + Abs(p.y()) < Real_v(0.1) * kHalfTolerance) nz = Real_v(1.);
     Real_v pzA           = pz0 + ellipticalcone.dApex; // slightly shifted apex position for "flying away" check
     Real_v lateralMotion = Br + nz * vz;
     bool done =
-        (sfz >= -kHalfTolerance && pz * vz >= Real_v(0.)) || (sfr >= -kHalfTolerance && lateralMotion >= Real_v(0.)) ||
+        (sfz > -kTolerance && pz * vz >= Real_v(0.)) ||
+        ((sfr >= Real_v(0.) || onLateral) && lateralMotion >= Real_v(0.)) ||
         (pz0 * ellipticalcone.cosAxisMin > -kHalfTolerance && (Cr - pzA * pzA) <= Real_v(0.) && A >= Real_v(0.));
     // lateralMotion is nz times the lateral-surface derivative; scale the tolerance by the same factor.
-    done |= sfz <= kHalfTolerance && Abs(sfr) <= kHalfTolerance && lateralMotion >= -kHalfTolerance * nz;
+    done |= sfz < kTolerance && onLateral && lateralMotion >= -kHalfTolerance * nz;
 
     // 2) Check if scratching (D < eps & A > 0) or no intersection (D < 0)
     // 3) if (D < eps & A < 0) then trajectory traverses the apex area - continue calculation
@@ -286,12 +310,13 @@ struct EllipticalConeImplementation {
     Real_v py  = point.y() * ellipticalcone.invDy;
     Real_v pz  = point.z();
     Real_v pz0 = pz - ellipticalcone.fDz; // pz if apex would be in origin
-    Real_v hp  = Sqrt(px * px + py * py) + pz;
+    Real_v rho = Sqrt(px * px + py * py);
+    Real_v hp  = rho + pz;
     Real_v sfr = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
     Real_v sfz = Abs(pz) - ellipticalcone.fZCut;
 
     // Check if point is outside
-    bool outside = Max(sfr, sfz) > kHalfTolerance;
+    bool outside = sfz > kTolerance || (sfr > Real_v(0.) && !InLateralBand(ellipticalcone, px, py, rho, sfr));
     if (outside) {
       distance = Real_v(-1.);
       return;
@@ -337,8 +362,8 @@ struct EllipticalConeImplementation {
     done |= (D < Real_v(0.)) || (D < kTwoEpsilon * B * B && A >= Real_v(0.));
     if (done) {
       if (hitInfo) {
-        const bool onLateral = Abs(sfr) <= kHalfTolerance;
-        const bool onZ       = Abs(sfz) <= kHalfTolerance;
+        const bool onLateral = InLateralBand(ellipticalcone, px, py, rho, sfr);
+        const bool onZ       = Abs(sfz) < kTolerance;
         // A tolerated point above an apex cut is on the unphysical nappe.
         // Prefer an outward/tangent cap plane; its support does not degenerate.
         const bool exitingCap = onZ && point.z() * direction.z() >= Real_v(0.);
@@ -362,8 +387,8 @@ struct EllipticalConeImplementation {
     done |= ((A >= Real_v(0.) && pz0 + vz * tmax >= Real_v(0.)) || (pz0 >= Real_v(0.) && vz >= Real_v(0.)));
     if (done) {
       if (hitInfo) {
-        const bool onLateral  = Abs(sfr) <= kHalfTolerance;
-        const bool onZ        = Abs(sfz) <= kHalfTolerance;
+        const bool onLateral  = InLateralBand(ellipticalcone, px, py, rho, sfr);
+        const bool onZ        = Abs(sfz) < kTolerance;
         const bool exitingCap = onZ && point.z() * direction.z() >= Real_v(0.);
         if (onLateral || onZ) SetExitHit(ellipticalcone, point, direction, distance, exitingCap, hitInfo);
       }
@@ -390,14 +415,18 @@ struct EllipticalConeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(UnplacedStruct_t const &ellipticalcone,
                                                                       Vector3D<Real_v> const &point, Real_v &safety)
   {
-    Real_v px = point.x() * ellipticalcone.invDx;
-    Real_v py = point.y() * ellipticalcone.invDy;
-    Real_v pz = point.z();
-    Real_v hp = Sqrt(px * px + py * py) + pz;
-    Real_v ds = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    Real_v dz = Abs(pz) - ellipticalcone.fZCut;
-    safety    = Max(ds, dz);
-    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    Real_v px  = point.x() * ellipticalcone.invDx;
+    Real_v py  = point.y() * ellipticalcone.invDy;
+    Real_v pz  = point.z();
+    Real_v rho = Sqrt(px * px + py * py);
+    Real_v hp  = rho + pz;
+    Real_v ds  = (hp - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
+    Real_v dz  = Abs(pz) - ellipticalcone.fZCut;
+    safety     = Max(ds, dz);
+    if (Abs(safety) < kTolerance) {
+      const bool onLateral = InLateralBand(ellipticalcone, px, py, rho, ds);
+      if ((ds <= Real_v(0.) || onLateral) && (dz > -kTolerance || onLateral)) safety = Real_v(0.);
+    }
   }
 
   /// @brief Computes an inside safety estimate to the elliptical cone boundary.
@@ -409,14 +438,18 @@ struct EllipticalConeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(UnplacedStruct_t const &ellipticalcone,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
-    Real_v px = point.x() * ellipticalcone.invDx;
-    Real_v py = point.y() * ellipticalcone.invDy;
-    Real_v pz = point.z();
-    Real_v hp = Sqrt(px * px + py * py) + pz;
-    Real_v ds = (ellipticalcone.fDz - hp) * ellipticalcone.cosAxisMin;
-    Real_v dz = ellipticalcone.fZCut - Abs(pz);
-    safety    = Min(ds, dz);
-    if (Abs(safety) <= kHalfTolerance) safety = Real_v(0.);
+    Real_v px  = point.x() * ellipticalcone.invDx;
+    Real_v py  = point.y() * ellipticalcone.invDy;
+    Real_v pz  = point.z();
+    Real_v rho = Sqrt(px * px + py * py);
+    Real_v hp  = rho + pz;
+    Real_v ds  = (ellipticalcone.fDz - hp) * ellipticalcone.cosAxisMin;
+    Real_v dz  = ellipticalcone.fZCut - Abs(pz);
+    safety     = Min(ds, dz);
+    if (Abs(safety) < kTolerance) {
+      const bool onLateral = InLateralBand(ellipticalcone, px, py, rho, ds);
+      if ((ds >= Real_v(0.) || onLateral) && (dz < kTolerance || onLateral)) safety = Real_v(0.);
+    }
   }
 
   /// @brief Returns the outward normal for a point on the elliptical cone boundary.
@@ -430,7 +463,7 @@ struct EllipticalConeImplementation {
       UnplacedStruct_t const &ellipticalcone, Vector3D<Real_v> const &point, bool &valid)
   {
     // Computes the normal on a surface and returns it as a unit vector
-    //   In case if the point is further than kHalfTolerance from the surface, set valid=false
+    //   In case if the point is further than kTolerance from the surface, set valid=false
     //   Must return a valid vector (even if the point is not on the surface)
     //
     //   On an edge provide an average normal of the corresponding base and lateral surface
@@ -442,24 +475,34 @@ struct EllipticalConeImplementation {
     Real_v py        = point.y();
     Real_v pz        = point.z();
     Real_v dz        = Abs(pz) - ellipticalcone.fZCut;
-    const bool onCap = Abs(dz) <= kHalfTolerance;
+    const bool onCap = Abs(dz) < kTolerance;
     if (onCap) normal[2] = Sign(pz);
 
     // Check lateral surface
-    Real_v nx = px * ellipticalcone.invDx * ellipticalcone.invDx;
-    Real_v ny = py * ellipticalcone.invDy * ellipticalcone.invDy;
-    Real_v nz = Sqrt(px * nx + py * ny);
-    if ((nx * nx + ny * ny) == Real_v(0.)) nz = Real_v(1.); // z-axis
-    Vector3D<Real_v> nside(nx, ny, nz);
-    Real_v ds = (nz + pz - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
-    if (Abs(ds) <= kHalfTolerance) {
+    Real_v nx         = px * ellipticalcone.invDx * ellipticalcone.invDx;
+    Real_v ny         = py * ellipticalcone.invDy * ellipticalcone.invDy;
+    const Real_v rho2 = px * nx + py * ny;
+    if (rho2 == Real_v(0.)) {
+      // The lateral gradient is undefined on the axis. Test the actual axial
+      // distance, and use the cap or symmetric apex normal without normalization.
+      const Real_v ds = (pz - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
+      valid           = onCap || (Abs(ds) < kTolerance && dz < kTolerance);
+      return Vector3D<Real_v>(Real_v(0.), Real_v(0.), onCap || ds <= dz ? Sign(pz) : Real_v(1.));
+    }
+    const Real_v rho = Sqrt(rho2);
+    Vector3D<Real_v> nside(nx, ny, rho);
+    Real_v ds = (rho + pz - ellipticalcone.fDz) * ellipticalcone.cosAxisMin;
+    // Reuse the physical gradient in the squared normal-distance band.
+    const Real_v residual = ds * rho;
+    const Real_v tol      = kTolerance * ellipticalcone.cosAxisMin;
+    if (residual * residual < tol * tol * (nx * nx + ny * ny + rho * rho) && dz < kTolerance) {
       // Only a cap rim needs the normalized sum of two surface normals.
       nside = nside.Unit();
       return onCap ? (normal + nside).Unit() : nside;
     }
 
     // Check if done
-    if (onCap) return normal;
+    if (onCap && ds <= Real_v(0.)) return normal;
 
     // Point is not on the surface - normally, this should never be
     // Return normal to the nearest surface
