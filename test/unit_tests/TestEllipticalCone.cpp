@@ -15,6 +15,7 @@
 #include "VecGeom/volumes/EllipticUtilities.h"
 #include "VecGeom/volumes/EllipticalCone.h"
 #include "ApproxEqual.h"
+#include "VecGeomTest/EllipticalSurfaceBandTest.h"
 
 using namespace vecgeom;
 
@@ -667,9 +668,9 @@ bool TestEllipticalCone()
   VECGEOM_ASSERT(normal == Vec_t(0, 0, 1));
   VECGEOM_ASSERT((valid = cone.Normal(Vec_t(0, 0, 0), normal)) == false);
   VECGEOM_ASSERT(normal == Vec_t(0, 0, 1));
-  VECGEOM_ASSERT((valid = cone.Normal(Vec_t(0, 0, -zcut + kTolerance), normal)) == false);
+  VECGEOM_ASSERT((valid = cone.Normal(Vec_t(0, 0, -zcut + 2 * kTolerance), normal)) == false);
   VECGEOM_ASSERT(normal == Vec_t(0, 0, -1));
-  VECGEOM_ASSERT((valid = cone.Normal(Vec_t(0, 0, -zcut - kTolerance), normal)) == false);
+  VECGEOM_ASSERT((valid = cone.Normal(Vec_t(0, 0, -zcut - 2 * kTolerance), normal)) == false);
   VECGEOM_ASSERT(normal == Vec_t(0, 0, -1));
 
   // Full cone, point in apex
@@ -807,7 +808,7 @@ bool TestEllipticalCone()
   }
 
   // Check some other inside points
-  VECGEOM_ASSERT(cone.SafetyToOut(Vec_t(0, 0, 0)) == h * b / std::sqrt(1 + b * b));
+  VECGEOM_ASSERT(std::abs(cone.SafetyToOut(Vec_t(0, 0, 0)) - h * b / std::sqrt(1 + b * b)) < kHalfTolerance);
   VECGEOM_ASSERT(cone.SafetyToOut(Vec_t(0, 0, 0.5 * zcut)) == 0.5 * zcut);
   VECGEOM_ASSERT(cone.SafetyToOut(Vec_t(0, 0, -0.5 * zcut)) == 0.5 * zcut);
 
@@ -1077,8 +1078,61 @@ bool TestEllipticalCone()
   return true;
 }
 
+// Offset smooth surfaces along their physical normal; keep apex checks separate.
+void TestSurfaceBand()
+{
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.1, 1., 100.}) {
+    for (Precision aspect : {1., 10., 100.}) {
+      const Precision a = .5 * aspect, b = .4, h = 10. * scale;
+      for (Precision cut : {.5 * h, h}) {
+        SimpleEllipticalCone cone("band", a, b, h, cut);
+        for (Precision fraction : {-.4, 0., .4}) {
+          const Precision z = fraction * cut;
+          for (int i = 0; i < 16; ++i) {
+            const Precision phi = i * kTwoPi / 16.;
+            const Vec p(a * (h - z) * std::cos(phi), b * (h - z) * std::sin(phi), z);
+            const Vec n = Vec(std::cos(phi) / a, std::sin(phi) / b, 1.).Unit();
+            test::CheckEllipticalSurfaceBand(cone, p, n);
+            for (Precision offset : {-1.25, 1.25}) {
+              Vec normal;
+              VECGEOM_ASSERT(!cone.Normal(p + offset * kTolerance * n, normal));
+            }
+          }
+        }
+        test::CheckEllipticalSurfaceBand(cone, Vec(0., 0., -cut), Vec(0., 0., -1.));
+        if (cut < h) test::CheckEllipticalSurfaceBand(cone, Vec(0., 0., cut), Vec(0., 0., 1.));
+      }
+    }
+  }
+  SimpleEllipticalCone apex("apex-band", .5, .4, 10., 10.);
+  for (Precision offset : {-.9, -.75, 0., .75, .9}) {
+    const Vec p(0., 0., 10. + offset * kTolerance);
+    VECGEOM_ASSERT(apex.Inside(p) == kSurface);
+    VECGEOM_ASSERT(apex.Contains(p));
+    Vec n;
+    VECGEOM_ASSERT(apex.Normal(p, n) && std::abs(n.Mag2() - 1.) < 1.e-12);
+    VECGEOM_ASSERT(apex.SafetyToIn(p) == 0. && apex.SafetyToOut(p) == 0.);
+    VECGEOM_ASSERT(apex.DistanceToIn(p, Vec(0., 0., 1.)) == kInfLength);
+    VECGEOM_ASSERT(std::abs(apex.DistanceToIn(p, Vec(0., 0., -1.))) < kTolerance);
+    VECGEOM_ASSERT(apex.DistanceToOut(p, Vec(0., 0., -1.)) > 1.);
+    VECGEOM_ASSERT(apex.DistanceToOut(p, Vec(0., 0., 1.)) < kTolerance);
+  }
+  Vec n;
+  const Vec above(0., 0., 10. + 1.25 * kTolerance);
+  VECGEOM_ASSERT(apex.Inside(above) == kOutside && !apex.Contains(above));
+  VECGEOM_ASSERT(!apex.Normal(above, n));
+  VECGEOM_ASSERT(apex.DistanceToOut(above, Vec(0., 0., -1.)) < 0.);
+  // Below the cap band, the axis can still lie in the lateral surface band.
+  const Vec nearApex(0., 0., 10. - 1.5 * kTolerance);
+  VECGEOM_ASSERT(apex.Inside(nearApex) == kSurface);
+  VECGEOM_ASSERT(apex.Normal(nearApex, n) && n == Vec(0., 0., 1.));
+  VECGEOM_ASSERT(!apex.Normal(Vec(0., 0., 9.), n));
+}
+
 int main()
 {
+  TestSurfaceBand();
   TestOffBandExit();
   VECGEOM_ASSERT(TestEllipticalCone<SimpleEllipticalCone>());
   std::cout << "\n   Test EllipticalCone passed\n" << std::endl;

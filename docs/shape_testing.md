@@ -45,8 +45,8 @@ The tables below describe the public shape-level rules checked by the helper sui
 
 `solid_tolerance` is resolved per configured sampled solid. The default is
 `vecgeom::kTolerance`. Planar-only, Ellipsoid, EllipticalTube and cone families
-(cone, polycone, generic polycone) use `vecgeom::kTolerance`, while other
-second-order families use `vecgeom::kConeTolerance`. Larger values should
+(cone, polycone, generic polycone, elliptical cone) use `vecgeom::kTolerance`,
+while other second-order families use `vecgeom::kConeTolerance`. Larger values should
 only be configured explicitly for a family that demonstrably needs them.
 
 ### 1. Classification and Wrong-Side Rules
@@ -522,3 +522,13 @@ ctest --output-on-failure -R 'ShapeContractTest:'
 | `test/VecGeomTest/TestCaseManualEdgeCases.h` | curated manual reproductions |
 | `test/CMakeLists.txt` | CTest registration for sampled and manual shape-contract cases |
 | `test/VecGeomTest/ShapeTester.*` | legacy wrapper and whole-solid compatibility path |
+
+### EllipticalCone physical surface-band regression
+
+`TestEllipticalCone` sweeps physical normal offsets inside and beyond
+`+/-kTolerance` across scales, aspect ratios and both cuts, with normal and
+shallow entry/exit directions. Separate axis checks cover an apex cut and
+normal validity below the apex. The lateral predicate refines the conservative
+safety with its physical gradient; it does not rescale positive safety values.
+The shifted-apex and ray-interval rejection thresholds are distinct from the
+physical surface band and retain their existing values.

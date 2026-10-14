@@ -103,7 +103,7 @@ inline void ClassifyGdmlTestSolid(VUnplacedVolume const *unplaced, std::string &
   if (dynamic_cast<UnplacedOrb const *>(unplaced)) return curved("orb");
   if (dynamic_cast<UnplacedHype const *>(unplaced)) return curved("hype");
   if (dynamic_cast<UnplacedParaboloid const *>(unplaced)) return curved("paraboloid");
-  if (dynamic_cast<UnplacedEllipticalCone const *>(unplaced)) return curved("elliptical_cone");
+  if (dynamic_cast<UnplacedEllipticalCone const *>(unplaced)) return curved("elliptical_cone", kTolerance);
   if (dynamic_cast<UnplacedEllipticalTube const *>(unplaced)) return curved("elliptical_tube", kTolerance);
   if (dynamic_cast<UnplacedEllipsoid const *>(unplaced)) return curved("ellipsoid", kTolerance);
   if (auto const *b = dynamic_cast<UnplacedBooleanVolume<kUnion> const *>(unplaced))
