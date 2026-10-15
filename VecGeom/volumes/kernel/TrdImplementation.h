@@ -515,8 +515,8 @@ struct TrdImplementation {
       return;
     }
 
-    auto maxXY = Max(trd.fHalfX1plusX2, trd.fHalfY1plusY2);
-    bool okzt  = dir.z() * maxXY > kTolerance;
+    // A shallow cap crossing can still be the first exit from a near-cap start.
+    bool okzt = dir.z() > Real_v(0.);
     if (okzt) {
       // An accepted exterior cap start exits now; do not project its footprint backwards.
       Real_v distz = Max(trd.fDZ - point.z(), Real_v(0.)) * invdir;
@@ -532,7 +532,7 @@ struct TrdImplementation {
     }
 
     // hit bottom Z face?
-    bool okzb = dir.z() * maxXY < -kTolerance;
+    bool okzb = dir.z() < Real_v(0.);
     if (okzb) {
       Real_v distz = Max(point.z() + trd.fDZ, Real_v(0.)) * invdir;
       hitx         = Abs(point.x() + distz * dir.x());

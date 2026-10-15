@@ -196,15 +196,16 @@ struct ParallelepipedImplementation {
     Real_v distY          = InfinityLength<Real_v>();
     Real_v distZ          = InfinityLength<Real_v>();
 
-    if (absVx * dx >= tol) {
+    // Even a shallow nonparallel ray can reach a nearby face before the other slabs.
+    if (absVx > Real_v(0.)) {
       distX    = (dx - Sign(vx) * px) * (Real_v(1.) / absVx);
       distance = Min(distance, distX);
     }
-    if (absVy * dy >= tol) {
+    if (absVy > Real_v(0.)) {
       distY    = (dy - Sign(vy) * py) * (Real_v(1.) / absVy);
       distance = Min(distance, distY);
     }
-    if (absVz * dz >= tol) {
+    if (absVz > Real_v(0.)) {
       distZ    = (dz - Sign(vz) * pz) * (Real_v(1.) / absVz);
       distance = Min(distance, distZ);
     }

@@ -15,6 +15,7 @@
 #include "VecGeom/volumes/Trd.h"
 #include "ApproxEqual.h"
 #include <cmath>
+#include <algorithm>
 #include "VecGeom/management/GeoManager.h"
 
 #ifndef VECCORE_CUDA
@@ -603,8 +604,34 @@ void TestTrdToleranceBand(std::initializer_list<Precision> widths)
   }
 }
 
+void TestShallowCapLanding()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.}) {
+    SimpleTrd shape("shallow cap", scale, 3 * scale, 2 * scale, .5 * scale, 3 * scale);
+    for (Precision sign : {-1., 1.})
+      for (Precision offset : {-32., -2., -1.25, -.99, -.25, .25, .99})
+        for (Precision tilt : {-1.e-8, -2.e-9, -1.e-9, -5.e-10, 0., 5.e-10, 1.e-9, 2.e-9, 1.e-8}) {
+          const Vec_t p            = Vec_t(0., 0., sign * (3 * scale + offset * kTolerance));
+          const Vec_t v            = Vec_t(0., 1., sign * tilt).Unit();
+          const Precision distance = shape.DistanceToOut(p, v);
+          VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+          const Vec_t hit = p + distance * v;
+          VECGEOM_ASSERT(shape.Inside(hit) == kSurface);
+          // Independent supporting-plane residual: corners retain per-face bands.
+          const Precision residual =
+              std::max({(std::abs(hit.x()) - 2 * scale - hit.z() / 3) / std::sqrt(1 + 1. / 9),
+                        (std::abs(hit.y()) - 1.25 * scale + hit.z() / 4) / std::sqrt(1 + 1. / 16),
+                        std::abs(hit.z()) - 3 * scale});
+          VECGEOM_ASSERT(std::abs(residual) < kTolerance);
+        }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestShallowCapLanding();
   TestTrdToleranceBand<SimpleTrd>({2., 4., 0.5});
 
 #ifndef VECGEOM_NO_SPECIALIZATION
