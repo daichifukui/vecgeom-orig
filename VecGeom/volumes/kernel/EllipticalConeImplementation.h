@@ -56,6 +56,52 @@ struct EllipticalConeImplementation {
     return residual * residual < tol * tol * (gx * gx + gy * gy + rho * rho);
   }
 
+  // Near a generator, solve at the apex plane and clip the lower nappe to
+  // the caps. Keep this exit correction separate to limit ordinary-query live
+  // state; request the cap flag only when exit-normal information is needed.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static Real_v GeneratorExit(UnplacedStruct_t const &cone,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             bool *hitZ = nullptr)
+  {
+    const Real_v px = point.x() * cone.invDx, py = point.y() * cone.invDy;
+    const Real_v pz = point.z() - cone.fDz;
+    const Real_v vx = direction.x() * cone.invDx, vy = direction.y() * cone.invDy;
+    const Real_v originalVz = direction.z(), Ar = vx * vx + vy * vy;
+    Real_v vz        = originalVz;
+    const bool tinyA = Abs(Ar - vz * vz) < Real_v(2. * kEpsilon) * vz * vz;
+    const Real_v Br = px * vx + py * vy, B0 = Br - pz * vz;
+    const Real_v rho = Sqrt(px * px + py * py);
+    if (tinyA && Abs(B0) <= Real_v(2. * kEpsilon) * Max(Abs(Br), Abs(pz * vz)) &&
+        InLateralBand(cone, px, py, rho, (rho + pz) * cone.cosAxisMin))
+      return Real_v(0.);
+    if (tinyA) vz += Abs(vz) * Real_v(2. * kEpsilon);
+    const Real_v offset = -pz / originalVz;
+    const Real_v qx = px + offset * vx, qy = py + offset * vy;
+    const Real_v vr = Sqrt(Ar), A = (vr - vz) * (vr + vz);
+    const Real_v B = qx * vx + qy * vy, C = qx * qx + qy * qy;
+    const Real_v D = B * B - A * C;
+    if (D < Real_v(0.)) return Real_v(0.);
+    const Real_v tmp = -B - CopySign(Sqrt(D), B);
+    const Real_v t1  = tmp / A + offset;
+    Real_v t2        = tmp != Real_v(0.) ? C / tmp : Real_v(0.);
+    if (tinyA && B != Real_v(0.)) t2 = -C / (Real_v(2.) * B);
+    t2 += offset;
+    const Real_v tmin = Min(t1, t2), tmax = Max(t1, t2);
+    const Real_v cap   = CopySign(Real_v(cone.fZCut), originalVz);
+    const Real_v tzout = (cap - point.z()) / originalVz;
+    Real_v tout        = tzout;
+    if (A >= Real_v(0.)) {
+      if ((pz + vz * tmax >= Real_v(0.) && tzout > tmax) || (pz >= Real_v(0.) && vz >= Real_v(0.))) return Real_v(0.);
+      tout = Min(tout, tmax);
+    } else if (vz > Real_v(0.)) {
+      tout = Min(tout, tmin);
+    }
+    if (hitZ) *hitZ = tout == tzout;
+    return Max(Real_v(0.), tout);
+  }
+
   /// @brief Store the supporting normal for a selected elliptical-cone exit.
   /// @tparam Real_v Scalar floating-point type used by the distance kernel.
   /// @param ellipticalcone Cached unplaced cone data.
@@ -213,12 +259,22 @@ struct EllipticalConeImplementation {
 
     Real_v Az = vz * vz;
     Real_v Bz = pz0 * vz;
-    Real_v Cz = pz0 * pz0;
     Real_v A  = Ar - Az;
     Real_v B  = Br - Bz;
     Real_v B0 = Br - pz0 * direction.z(); // B calculated with original v.z()
-    Real_v C  = Cr - Cz;
+    Real_v C  = Cr - pz0 * pz0;
     Real_v D  = B * B - A * C;
+    // Shift near-generator roots to the apex plane to avoid cancellation.
+    Real_v rootOffset = Real_v(0.);
+    if (Abs(A) < Real_v(1.e-2) * Ar && direction.z() != Real_v(0.)) {
+      rootOffset      = -pz0 / direction.z();
+      const Real_v qx = px + rootOffset * vx, qy = py + rootOffset * vy;
+      const Real_v vr = Sqrt(Ar);
+      A               = (vr - vz) * (vr + vz);
+      B = B0 = qx * vx + qy * vy;
+      C      = qx * qx + qy * qy;
+      D      = B * B - A * C;
+    }
 
     // 0) Check if point is leaving the solid
     if (Abs(p.x()) + Abs(p.y()) < Real_v(0.1) * kHalfTolerance) nz = Real_v(1.);
@@ -238,7 +294,7 @@ struct EllipticalConeImplementation {
     if (done) return;
 
     // Find intersection with Z planes
-    Real_v invz  = Real_v(-1.) / NonZero(vz);
+    Real_v invz  = Real_v(-1.) / NonZero(direction.z());
     Real_v dz    = CopySign(Real_v(ellipticalcone.fZCut), invz);
     Real_v tzin  = (pz - dz) * invz;
     Real_v tzout = (pz + dz) * invz;
@@ -249,6 +305,8 @@ struct EllipticalConeImplementation {
     Real_v t2(0.);
     if (tmp != Real_v(0.)) t2 = C / tmp;
     if (tinyA && B != Real_v(0.)) t2 = -C / (Real_v(2.) * B0); // A ~ 0, t = -C / 2B
+    t1 += rootOffset;
+    t2 += rootOffset;
     Real_v tmin = Min(t1, t2);
     Real_v tmax = Max(t1, t2);
 
@@ -327,6 +385,13 @@ struct EllipticalConeImplementation {
     Real_v vy = direction.y() * ellipticalcone.invDy;
     Real_v vz = direction.z();
     Real_v Ar = vx * vx + vy * vy;
+    if (Abs(Ar - vz * vz) < Real_v(1.e-2) * Ar && vz != Real_v(0.)) {
+      bool hitZ = false;
+      distance  = GeneratorExit(ellipticalcone, point, direction, hitInfo ? &hitZ : nullptr);
+      if (hitInfo) SetExitHit(ellipticalcone, point, direction, distance, hitZ, hitInfo);
+      return;
+    }
+
     Real_v Br = px * vx + py * vy;
     Real_v Cr = px * px + py * py;
     // Find intersection with Z planes
@@ -340,19 +405,12 @@ struct EllipticalConeImplementation {
       return;
     }
 
-    // 1) Check if A = 0
-    // If so, slightly modify vz to avoid degeneration of the quadratic equation
-    // The magnitude of vz will be modified in a way that point is leaving the solid
-    bool tinyA = Abs(Ar - vz * vz) < kTwoEpsilon * vz * vz;
-    if (tinyA) vz += Abs(vz) * kTwoEpsilon;
-
+    // Near-degenerate directions have already used GeneratorExit.
     Real_v Az = vz * vz;
     Real_v Bz = pz0 * vz;
-    Real_v Cz = pz0 * pz0;
     Real_v A  = Ar - Az;
     Real_v B  = Br - Bz;
-    Real_v B0 = Br - pz0 * direction.z(); // B calculated with original v.z()
-    Real_v C  = Cr - Cz;
+    Real_v C  = Cr - pz0 * pz0;
     Real_v D  = B * B - A * C;
     if (sfr <= Real_v(0.) && D < Real_v(0.)) D = Real_v(0.);
 
@@ -377,7 +435,6 @@ struct EllipticalConeImplementation {
     Real_v t1  = tmp / A;
     Real_v t2(0.);
     if (tmp != Real_v(0.)) t2 = C / tmp;
-    if (tinyA && B0 != Real_v(0.)) t2 = -C / (Real_v(2.) * B0); // A ~ 0, t = -C / 2B
     Real_v tmin = Min(t1, t2);
     Real_v tmax = Max(t1, t2);
 

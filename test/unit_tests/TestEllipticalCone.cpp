@@ -396,12 +396,9 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
             exp          = dztop * sqrt(1 + b * b);
             VECGEOM_ASSERT(std::abs(dist - exp) < 0.01 * kHalfTolerance);
           } else { // zcut == h
-            double py    = p.y() / b;
-            double pz    = p.z() - h;
-            double vy    = vright.y() / b;
-            double C     = py * py - pz * pz;
-            double B     = py * vy - pz * vright.z();
-            double exp1  = -C / (B + B);
+            // Direct intersection with the opposite generator; forming C/B
+            // from differences of squared coordinates is unstable here.
+            double exp1  = (rho + p.y()) / (2. * b * vright.z());
             double dztop = zcut - p.z();
             double exp2  = dztop * sqrt(1 + b * b);
             exp          = std::max(0., std::min(exp1, exp2));
@@ -1130,8 +1127,61 @@ void TestSurfaceBand()
   VECGEOM_ASSERT(!apex.Normal(Vec(0., 0., 9.), n));
 }
 
+// Near-generator rays must retain cap exits and resolve both sides of the apex.
+void TestGeneratorLanding()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.1, 1., 100.})
+    for (Precision aspect : {1., 10., 100.})
+      for (Precision fraction : {.5, 1.}) {
+        const Precision a = .5 * aspect, b = .4, h = 10 * scale, cut = fraction * h;
+        SimpleEllipticalCone shape("generator landing", a, b, h, cut);
+        for (int axis : {0, 1})
+          for (Precision sign : {-1., 1.})
+            for (Precision z : {-.8 * cut, -.4 * cut, .4 * cut, .8 * cut}) {
+              const Precision slope = axis == 0 ? a : b;
+              Vec face(0., 0., z), n(0., 0., 1.), tangent(0., 0., 1.);
+              face[axis] = sign * slope * (h - z);
+              n[axis]    = sign / slope;
+              n.Normalize();
+              tangent[axis] = -sign * slope;
+              tangent.Normalize();
+              for (Precision offset : {-32., -2., -1.25, -.99, -.75, -.25, .25, .75, .99, 1.25, 2., 32.}) {
+                const Vec p      = face + offset * kTolerance * n;
+                const auto state = shape.Inside(p);
+                for (Precision tilt :
+                     {-1.e-4, -1.e-8, -2.e-9, -1.e-9, -5.e-10, 0., 5.e-10, 1.e-9, 2.e-9, 1.e-8, 1.e-4}) {
+                  const Vec v = (tangent + tilt * n).Unit();
+                  auto check  = [&](Precision distance) {
+                    if (!(distance >= 0. && distance < kInfLength)) return;
+                    const Vec hit        = p + distance * v;
+                    const Precision side = (std::abs(hit[axis]) - slope * (h - hit.z())) / std::sqrt(1 + slope * slope);
+                    const Precision residual = std::max(side, std::abs(hit.z()) - cut);
+                    VECGEOM_ASSERT(std::abs(residual) < kTolerance);
+                    VECGEOM_ASSERT(shape.Inside(hit) == kSurface);
+                  };
+                  if (state != kInside) check(shape.DistanceToIn(p, v));
+                  if (state != kOutside) {
+                    const Precision distance = shape.DistanceToOut(p, v);
+                    VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+                    Vec normal;
+                    SurfaceHitView<Precision> hit{&normal}, flag;
+                    VECGEOM_ASSERT(ApproxEqual(shape.DistanceToOut(p, v, kInfLength, &hit), distance));
+                    VECGEOM_ASSERT(ApproxEqual(shape.DistanceToOut(p, v, kInfLength, &flag), distance));
+                    VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
+                    VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
+                    check(distance);
+                  }
+                }
+              }
+            }
+      }
+}
+
 int main()
 {
+  TestGeneratorLanding();
   TestSurfaceBand();
   TestOffBandExit();
   VECGEOM_ASSERT(TestEllipticalCone<SimpleEllipticalCone>());
