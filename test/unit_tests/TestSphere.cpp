@@ -22,6 +22,93 @@
 using vecgeom::kInfLength;
 using vecgeom::Precision;
 
+void TestSphereThetaToleranceBand()
+{
+  using namespace vecgeom;
+  using Vec                      = Vector3D<Precision>;
+  const Precision intervals[][2] = {{0., kPi / 3},
+                                    {kPi / 6, kPi / 3},
+                                    {kPi / 3, kPi / 3},
+                                    {0., kHalfPi},
+                                    {kHalfPi, kHalfPi},
+                                    {kHalfPi, kPi / 4},
+                                    {2 * kPi / 3, kPi / 6},
+                                    {2 * kPi / 3, kPi / 3},
+                                    {kHalfPi - 1.e-4, 2.e-4},
+                                    {kHalfPi - 1.e-10, 2.e-10}};
+  for (const auto &angles : intervals) {
+    for (Precision radius : {.1, 20., 1000., 1.e6}) {
+      SimpleSphere sphere("theta-band", .2 * radius, radius, 0., kTwoPi, angles[0], angles[1]);
+      for (bool end : {false, true}) {
+        const Precision theta = angles[0] + (end ? angles[1] : 0.);
+        if ((!end && theta == 0.) || (end && theta == kPi)) continue;
+        const Precision sine = std::sin(theta), cosine = theta == kHalfPi ? 0. : std::cos(theta);
+        for (Precision phi : {0., .37, 3.2}) {
+          const Vec generator(sine * std::cos(phi), sine * std::sin(phi), cosine);
+          const Vec outward = (end ? 1. : -1.) * Vec(cosine * std::cos(phi), cosine * std::sin(phi), -sine);
+          for (Precision offset : {-2., -1.25, -.75, -.25, 0., .25, .75, 1.25, 2.}) {
+            const Vec point = .7 * radius * generator + offset * kTolerance * outward;
+            // The very narrow near-equatorial wedge can put the other face
+            // within tolerance too; evaluate both physical face distances.
+            auto boundary = [&](Vec const &p) {
+              const long double rho = std::hypot((long double)p.x(), (long double)p.y());
+              const long double r   = std::hypot(rho, (long double)p.z());
+              long double gap       = std::max(r - radius, .2L * radius - r);
+              for (bool upper : {false, true}) {
+                const Precision angle = angles[0] + (upper ? angles[1] : 0.);
+                if ((!upper && angle == 0.) || (upper && angle == kPi)) continue;
+                const long double cs = angle == kHalfPi ? 0.L : std::cos((long double)angle);
+                const long double sn = std::sin((long double)angle);
+                long double face     = rho * cs - p.z() * sn;
+                if (rho * sn + p.z() * cs < 0.) face = std::copysign(r, face);
+                gap = std::max(gap, upper ? face : -face);
+              }
+              return gap;
+            };
+            const long double gap = boundary(point);
+            const auto state      = sphere.Inside(point);
+            // Avoid treating a representational edge as a sharp contract.
+            if (std::abs(std::abs(gap) - kTolerance) > .15 * kTolerance)
+              assert(state == (gap > kTolerance ? kOutside : gap < -kTolerance ? kInside : kSurface));
+            for (Precision sign : {-1., 1.}) {
+              const Vec direction = sign * outward;
+              // Query the face towards which this ray moves. These steps stay
+              // local, including at kilometre radii, rather than crossing a shell.
+              const bool exiting = sign > 0.;
+              if ((exiting && state == kOutside) || (!exiting && state == kInside)) continue;
+              const Precision distance =
+                  exiting ? sphere.DistanceToOut(point, direction) : sphere.DistanceToIn(point, direction);
+              if (!exiting && distance == kInfLength) continue;
+              assert(distance >= 0. && distance < kInfLength);
+              const Vec hit = point + distance * direction;
+              assert(sphere.Inside(hit) == kSurface);
+              assert(std::abs(boundary(hit)) < kTolerance);
+            }
+          }
+        }
+      }
+    }
+  }
+  // Near-equatorial cuts are physical cones, not planes snapped by angle.
+  SimpleSphere nearPlane("near-equatorial", 2.e5, 1.e6, 0., kTwoPi, kHalfPi - 1.e-10, 2.e-10);
+  for (bool end : {false, true}) {
+    const Precision theta = kHalfPi - 1.e-10 + (end ? 2.e-10 : 0.);
+    const Vec p           = 7.e5 * Vec(std::sin(theta), 0., std::cos(theta));
+    const Vec n           = (end ? 1. : -1.) * Vec(std::cos(theta), 0., -std::sin(theta));
+    assert(nearPlane.Inside(p) == kSurface);
+    assert(nearPlane.DistanceToOut(p, n) == 0.);
+    assert(nearPlane.DistanceToIn(p, n) == kInfLength);
+  }
+  // A shrinking generator can have an inward squared-cone gradient even
+  // while its physical normal gap grows. It must exit the surface band now.
+  SimpleSphere small("offset-generator", .02, .1, 0., kTwoPi, 0., kPi / 3);
+  const Vec generator(std::sin(kPi / 3), 0., std::cos(kPi / 3));
+  const Vec normal(std::cos(kPi / 3), 0., -std::sin(kPi / 3));
+  const Vec point = .07 * generator + .75 * kTolerance * normal;
+  assert(small.Inside(point) == kSurface);
+  assert(small.DistanceToOut(point, (-generator + 1.e-9 * normal).Unit()) == 0.);
+}
+
 void TestLargeRadiusThetaBoundary()
 {
   using namespace vecgeom;
@@ -378,15 +465,17 @@ bool TestSphere()
   VECGEOM_ASSERT(valid);
   VECGEOM_ASSERT(ApproxEqual(normal, Vec_t(0, 0, 1)));
   // A point Inside() classifies outside the plane must not enter at zero.
-  const Vec_t belowPlane(1., 2., -7.e-10);
+  const Vec_t belowPlane(1., 2., -1.25 * vecgeom::kTolerance);
   VECGEOM_ASSERT(upperHalf.Inside(belowPlane) == vecgeom::EInside::kOutside);
   Dist = upperHalf.DistanceToIn(belowPlane, Vec_t(1., 0., 1.e-3).Unit());
   VECGEOM_ASSERT(Dist > 0. && Dist < kInfLength);
 
-  // A theta-cone entry point inside Inside()'s surface band but outside the
-  // per-surface test band still gets a valid cone normal.
+  // A saved theta-cone point lies beyond the common surface band. Project it
+  // onto the cone to retain the normal regression with the aligned band.
   Sphere_t thetaSection("Theta section", 819.791, 824.791, 0., PI, 0., 35. * deg);
-  const Vec_t conePoint(-159.90922670110817, 445.00763074574445, 675.32338776036033);
+  Vec_t conePoint(-159.90922670110817, 445.00763074574445, 675.32338776036033);
+  VECGEOM_ASSERT(thetaSection.Inside(conePoint) == vecgeom::EInside::kOutside);
+  conePoint.z() = std::hypot(conePoint.x(), conePoint.y()) / std::tan(35. * deg);
   VECGEOM_ASSERT(thetaSection.Inside(conePoint) == vecgeom::EInside::kSurface);
   valid           = thetaSection.Normal(conePoint, normal);
   const double ph = std::atan2(conePoint.y(), conePoint.x());
@@ -1390,6 +1479,7 @@ void TestPhiAxisGrazeNoEntry()
 
 int main(int argc, char *argv[])
 {
+  TestSphereThetaToleranceBand();
   TestFarPatchMirrorPrecision();
   TestPhiAxisGrazeNoEntry();
   TestLargeRadiusThetaBoundary();

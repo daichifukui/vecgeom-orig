@@ -207,15 +207,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v ThetaConeImplicitMotion(Unpl
                                                                             Vector3D<Real_v> const &dir)
 {
   auto theta = ForStartTheta ? unplaced.fSTheta : unplaced.eTheta;
-  if (Abs(theta - kHalfPi) <= kTolerance) return -dir.z();
+  if (theta == kHalfPi) return -dir.z();
 
-  auto tanTheta2 =
-      ForStartTheta ? Real_v(unplaced.fThetaCone.GetTanSTheta2()) : Real_v(unplaced.fThetaCone.GetTanETheta2());
-  // Normalize by the gradient magnitude so the tolerance threshold applies to
-  // n.d at any cone scale: unnormalized, large or nearly flat cones turned
-  // rounding noise on grazing rays into a first-order motion.
-  const Real_v gz = tanTheta2 * point.z();
-  return (point.x() * dir.x() + point.y() * dir.y() - gz * dir.z()) / NonZero(Sqrt(point.Perp2() + gz * gz));
+  const Real_v sine         = ForStartTheta ? unplaced.sinSTheta : unplaced.sinETheta;
+  const Real_v cosine       = ForStartTheta ? unplaced.cosSTheta : unplaced.cosETheta;
+  const Real_v rho          = Sqrt(point.Perp2());
+  const Real_v radialMotion = rho > Real_v(0.) ? (point.x() * dir.x() + point.y() * dir.y()) / rho : Sqrt(dir.Perp2());
+  // Normal-distance motion remains valid at offset starts and nearly flat
+  // cones. Preserve the implicit-gradient sign expected by IsThetaConeMotion.
+  const Real_v motion = cosine * radialMotion - sine * dir.z();
+  return theta < kHalfPi ? motion : -motion;
 }
 
 template <class Real_v, bool ForStartTheta, bool MovingOut>

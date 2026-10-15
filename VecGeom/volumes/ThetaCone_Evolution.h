@@ -52,7 +52,7 @@ private:
   Precision slope1, slope2;
   Precision tanSTheta2;
   Precision tanETheta2;
-  Precision radialTolerance1, radialTolerance2;
+  Precision sinSTheta, cosSTheta, sinETheta, cosETheta;
 
 public:
   VECCORE_ATT_HOST_DEVICE
@@ -77,10 +77,12 @@ public:
     tanETheta2  = tanETheta * tanETheta;
     tanBisector = tan(tempfSTheta + (fDTheta / 2));
     if (fSTheta > kPi / 2 && fETheta > kPi / 2) tanBisector = tan(tempfSTheta - (fDTheta / 2));
-    slope1           = tan(kPi / 2 - fSTheta);
-    slope2           = tan(kPi / 2 - fETheta);
-    radialTolerance1 = fSTheta == kHalfPi ? kTolerance : kTolerance / Abs(cos(fSTheta));
-    radialTolerance2 = fETheta == kHalfPi ? kTolerance : kTolerance / Abs(cos(fETheta));
+    slope1    = tan(kPi / 2 - fSTheta);
+    slope2    = tan(kPi / 2 - fETheta);
+    sinSTheta = Sin(fSTheta);
+    cosSTheta = fSTheta == kHalfPi ? 0. : Cos(fSTheta);
+    sinETheta = Sin(fETheta);
+    cosETheta = fETheta == kHalfPi ? 0. : Cos(fETheta);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -188,18 +190,8 @@ public:
   VECCORE_ATT_HOST_DEVICE bool IsOnSurfaceGeneric(Vector3D<Real_v> const &point) const
   {
     const Precision theta = ForStartTheta ? fSTheta : fETheta;
-    // Same half-tolerance band as Inside() uses for the z = 0 plane.
-    if (theta == kHalfPi) return Abs(point.z()) < Real_v(halfAngTolerance);
-
-    const Real_v tangent      = ForStartTheta ? Real_v(tanSTheta) : Real_v(tanETheta);
-    const Precision tolerance = ForStartTheta ? radialTolerance1 : radialTolerance2;
-    const Real_v rhs          = Abs(tangent * point.z());
-    const Real_v rho2         = point.Perp2();
-    // A radial displacement from the cone corresponds to a normal displacement
-    // scaled by |cos(theta)|. Project the Cartesian tolerance into the radial
-    // comparison to keep this square-root-free test conditioned near pi/2.
-    return rho2 >= MakeMinusTolerantSquare<true>(rhs, tolerance) &&
-           rho2 <= MakePlusTolerantSquare<true>(rhs, tolerance);
+    if ((ForStartTheta && theta == 0.) || (!ForStartTheta && theta == kPi)) return false;
+    return Abs(SurfaceResidual<Real_v, ForStartTheta>(point, Sqrt(point.Perp2()))) < Real_v(kTolerance);
   }
 
   /* Function Name : IsPointOnSurfaceAndMovingOut<Real_v, ForStartTheta, MovingOut>
@@ -357,448 +349,191 @@ public:
     return Abs(dist);
   }
 
-  /**
-   * estimate of the distance to the ThetaCone boundary with given direction
-   */
-  template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE void DistanceToIn(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-                                            Real_v &distThetaCone1, Real_v &distThetaCone2, bool &intsect1,
-                                            bool &intsect2) const
+private:
+  // Keep uncommon surface-continuation work out of the ordinary root path.
+  template <typename Real_v, bool Start, bool ForExit>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE bool SurfaceContinuation(Vector3D<Real_v> const &point,
+                                                                          Vector3D<Real_v> const &dir, Real_v rho,
+                                                                          Real_v pDotV2d, Real_v dirRho2,
+                                                                          Real_v surface, Real_v discriminant,
+                                                                          Real_v &distance, bool &intersects) const
   {
-    bool done = false;
-    bool fal  = false;
+    const Real_v sine   = Start ? sinSTheta : sinETheta;
+    const Real_v cosine = Start ? cosSTheta : cosETheta;
+    // At an offset surface start, the squared-cone gradient also changes with
+    // the radius. Use the normal-distance derivative to decide continuation.
+    const Real_v derivative = cosine * pDotV2d - sine * dir.z() * rho;
+    Real_v motion =
+        rho > Real_v(0.) ? (Start ? -derivative : derivative) : SurfaceResidual<Real_v, Start>(dir, Sqrt(dirRho2));
+    const Real_v cross     = point.x() * dir.y() - point.y() * dir.x();
+    const Real_v curvature = (Start ? -cosine : cosine) * cross * cross;
+    // Treat unresolved grazing motion as tangential only when its turning
+    // point stays in the band. Generator motion (zero curvature) is retained.
+    if (Abs(motion) <= Real_v(8. * kEpsilon) * rho ||
+        (Abs(motion) < kToleranceDist<Real_v> * rho &&
+         motion * motion * rho < Real_v(2.) * (Real_v(kTolerance) - Abs(surface)) * Abs(curvature)))
+      motion = Real_v(0.);
+    // An outward-running generator stays on this face; rounding must not
+    // invent a zero root in one of the optional-output instantiations.
+    if (motion == Real_v(0.) && Abs(cross) <= Real_v(8. * kEpsilon) * rho && point.z() * dir.z() >= Real_v(0.))
+      return true;
+    if (motion == Real_v(0.) && curvature != Real_v(0.)) {
+      // A tangent follows the curvature. Suppress the opposite zero root,
+      // whose sign otherwise depends on rounding of the quadratic.
+      intersects = ForExit ? curvature > Real_v(0.) : curvature < Real_v(0.);
+      if (intersects) distance = Real_v(0.);
+      return true;
+    }
+    if (ForExit ? (motion > Real_v(0.) || (discriminant < Real_v(0.) && surface > Real_v(0.)))
+                : (motion < Real_v(0.) && discriminant >= Real_v(0.))) {
+      distance   = Real_v(0.);
+      intersects = true;
+      return true;
+    }
+    return false;
+  }
 
-    distThetaCone1 = Real_v(kInfLength);
-    distThetaCone2 = Real_v(kInfLength);
-    intsect1       = fal;
-    intsect2       = fal;
-    if (fSTheta >= fETheta) return;
-
-    Real_v firstRoot(kInfLength), secondRoot(kInfLength);
-
-    Real_v pDotV2d = point.x() * dir.x() + point.y() * dir.y();
-    Real_v rho2    = point.x() * point.x() + point.y() * point.y();
-    Real_v dirRho2 = dir.Perp2();
-
-    if (fSTheta > 0) {
-      Real_v b = pDotV2d - point.z() * dir.z() * tanSTheta2;
-      // Real_v a = dir.x() * dir.x() + dir.y() * dir.y() - dir.z() * dir.z() * tanSTheta2;
-      Real_v a  = dirRho2 - dir.z() * dir.z() * tanSTheta2;
-      Real_v c  = rho2 - point.z() * point.z() * tanSTheta2;
-      Real_v d2 = b * b - a * c;
-      // Catch intersection with the tip of the cone even if rounded off
-      if (Abs(d2) < kTolerance) d2 = Real_v(0.);
-      Real_v aInv = Real_v(1.) / NonZero(a);
-
-      // Use c / q for the root whose numerator cancels, as DistanceToOut does:
-      // rays nearly parallel to a generator make a vanish. Keep -b / a when d2
-      // was zeroed at the tip, where the two forms differ.
-      if (fSTheta < kHalfPi - halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance))
-          firstRoot =
-              d2 != Real_v(0.) && b >= Real_v(0.) ? c / NonZero(-b - Sqrt(Abs(d2))) : (-b + Sqrt(Abs(d2))) * aInv;
-      } else if (fSTheta > kHalfPi + halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance))
-          firstRoot =
-              d2 != Real_v(0.) && b <= Real_v(0.) ? c / NonZero(-b + Sqrt(Abs(d2))) : (-b - Sqrt(Abs(d2))) * aInv;
+  // Select the directed root of one physical cone; the opposite nappe is not a boundary.
+  // Near a generator, form the quadratic at the apex plane to avoid cancelling distant roots.
+  template <typename Real_v, bool Start, bool ForExit>
+  VECCORE_ATT_HOST_DEVICE void DistanceToCone(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v rho,
+                                              Real_v pDotV2d, Real_v dirRho2, Real_v &distance, bool &intersects,
+                                              bool checkSurface = true) const
+  {
+    const Precision theta = Start ? fSTheta : fETheta;
+    distance              = Real_v(kInfLength);
+    intersects            = false;
+    if ((Start && theta == 0.) || (!Start && theta == kPi)) return;
+    const Real_v surface = checkSurface ? SurfaceResidual<Real_v, Start>(point, rho) : Real_v(kInfLength);
+    const bool onSurface = checkSurface && Abs(surface) < Real_v(kTolerance);
+    if (theta == kHalfPi) {
+      const Real_v motion = Start ? dir.z() : -dir.z();
+      if (ForExit ? motion <= Real_v(0.) : motion >= Real_v(0.)) return;
+      distance   = onSurface ? Real_v(0.) : -point.z() / dir.z();
+      intersects = distance >= Real_v(0.);
+      return;
+    }
+    const Real_v sine   = Start ? sinSTheta : sinETheta;
+    const Real_v cosine = Start ? cosSTheta : cosETheta;
+    const Real_v sin2 = sine * sine, cos2 = cosine * cosine;
+    const Real_v ar = cos2 * dirRho2, az = sin2 * dir.z() * dir.z();
+    Real_v a                   = ar - az;
+    Real_v b                   = cos2 * pDotV2d - sin2 * point.z() * dir.z();
+    Real_v c                   = checkSurface ? (rho * cosine - point.z() * sine) * (rho * cosine + point.z() * sine)
+                                              : cos2 * point.Perp2() - sin2 * point.z() * point.z();
+    Real_v discriminant        = b * b - a * c;
+    const bool outwardNegative = Start ? theta < kHalfPi : theta > kHalfPi;
+    if (onSurface && SurfaceContinuation<Real_v, Start, ForExit>(point, dir, rho, pDotV2d, dirRho2, surface,
+                                                                 discriminant, distance, intersects))
+      return;
+    Real_v offset(0.);
+    if (Abs(a) < Real_v(1.e-2) * Max(ar, az) && dir.z() != Real_v(0.)) {
+      offset          = -point.z() / dir.z();
+      const Real_v qx = point.x() + offset * dir.x(), qy = point.y() + offset * dir.y();
+      const Real_v vr = Abs(cosine) * Sqrt(dirRho2), vz = sine * dir.z();
+      a            = (vr - vz) * (vr + vz);
+      b            = cos2 * (qx * dir.x() + qy * dir.y());
+      c            = cos2 * (qx * qx + qy * qy);
+      discriminant = b * b - a * c;
+    }
+    if (discriminant < Real_v(0.)) return;
+    const bool negativeRoot = ForExit ? outwardNegative : !outwardNegative;
+    if (a == Real_v(0.)) {
+      if (negativeRoot ? b >= Real_v(0.) : b <= Real_v(0.)) return;
+      distance = -c / (Real_v(2.) * b);
+    } else {
+      const Real_v root = Sqrt(discriminant);
+      if (negativeRoot)
+        distance = b < Real_v(0.) ? c / NonZero(-b + root) : (-b - root) / a;
+      else
+        distance = b > Real_v(0.) ? c / NonZero(-b - root) : (-b + root) / a;
+    }
+    distance += offset;
+    if (distance < Real_v(0.) || distance >= Real_v(kInfLength)) return;
+    const Real_v hitZ  = point.z() + distance * dir.z();
+    const bool onNappe = theta < kHalfPi ? hitZ >= Real_v(0.) : hitZ <= Real_v(0.);
+    if (!onNappe || discriminant == Real_v(0.)) {
+      const Vector3D<Real_v> hit = point + distance * dir;
+      if (hit.Mag2() >= Real_v(kTolerance * kTolerance)) return;
+      if (discriminant == Real_v(0.)) {
+        const Real_v continuation = SurfaceResidual<Real_v, Start>(dir, Sqrt(dirRho2));
+        if (ForExit ? continuation <= Real_v(0.) : continuation >= Real_v(0.)) return;
       }
-      done |= (Abs(firstRoot) < Real_v(3.) * kTolerance);
-      if (Abs(firstRoot) < Real_v(3.) * kTolerance) firstRoot = Real_v(0.);
-      if (!done && (firstRoot < Real_v(0.))) firstRoot = InfinityLength<Real_v>();
     }
+    intersects = true;
+  }
 
-    if (fETheta < kPi) {
-      Real_v b = pDotV2d - point.z() * dir.z() * tanETheta2;
-      // Real_v a2 = dir.x() * dir.x() + dir.y() * dir.y() - dir.z() * dir.z() * tanETheta2;
-      Real_v a  = dirRho2 - dir.z() * dir.z() * tanETheta2;
-      Real_v c  = rho2 - point.z() * point.z() * tanETheta2;
-      Real_v d2 = b * b - a * c;
-      // Catch intersection with the tip of the cone even if rounded off
-      if (Abs(d2) < kTolerance) d2 = Real_v(0.);
-      Real_v aInv = Real_v(1.) / NonZero(a);
+public:
+  /// Compute material-entering roots on the two physical theta boundaries.
+  /// @param point Local start; @param dir normalized direction.
+  /// @param[out] first,second Directed roots; inactive boundaries have no hit.
+  /// @param[out] hitFirst,hitSecond Whether each root is a forward physical crossing.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE void DistanceToIn(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v &first,
+                                            Real_v &second, bool &hitFirst, bool &hitSecond) const
+  {
+    const Real_v rho = Sqrt(point.Perp2()), mixed = point.x() * dir.x() + point.y() * dir.y(), dirRho2 = dir.Perp2();
+    DistanceToCone<Real_v, true, false>(point, dir, rho, mixed, dirRho2, first, hitFirst);
+    DistanceToCone<Real_v, false, false>(point, dir, rho, mixed, dirRho2, second, hitSecond);
+  }
 
-      if (fETheta < kHalfPi - halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance))
-          secondRoot =
-              d2 != Real_v(0.) && b <= Real_v(0.) ? c / NonZero(-b + Sqrt(Abs(d2))) : (-b - Sqrt(Abs(d2))) * aInv;
-      } else if (fETheta > kHalfPi + halfAngTolerance) {
-        if (d2 > Real_v(-kTolerance))
-          secondRoot =
-              d2 != Real_v(0.) && b >= Real_v(0.) ? c / NonZero(-b - Sqrt(Abs(d2))) : (-b + Sqrt(Abs(d2))) * aInv;
-      }
-      if (!done && (Abs(secondRoot) < Real_v(3.) * kTolerance)) secondRoot = Real_v(0.);
-      done |= (Abs(secondRoot) < Real_v(3.) * kTolerance);
-      if (!done && (secondRoot < Real_v(0.))) secondRoot = InfinityLength<Real_v>();
-    }
+  /// Compute material-exiting roots on the two physical theta boundaries.
+  /// @param point Local start; @param dir normalized direction.
+  /// @param[out] first,second Directed roots; inactive boundaries have no hit.
+  /// @param[out] hitFirst,hitSecond Whether each root is a forward physical crossing.
+  /// @param checkSurface May be false only for a start strictly inside both theta bands.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE void DistanceToOut(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v &first,
+                                             Real_v &second, bool &hitFirst, bool &hitSecond,
+                                             bool checkSurface = true) const
+  {
+    // Sphere already knows when the start is safely inside both theta cuts.
+    const Real_v rho   = checkSurface ? Sqrt(point.Perp2()) : Real_v(0.);
+    const Real_v mixed = point.x() * dir.x() + point.y() * dir.y(), dirRho2 = dir.Perp2();
+    DistanceToCone<Real_v, true, true>(point, dir, rho, mixed, dirRho2, first, hitFirst, checkSurface);
+    DistanceToCone<Real_v, false, true>(point, dir, rho, mixed, dirRho2, second, hitSecond, checkSurface);
+  }
 
-    distThetaCone1 = firstRoot;
-    distThetaCone2 = secondRoot;
-    intsect1       = distThetaCone1 != kInfLength;
-    intsect2       = distThetaCone2 != kInfLength;
+private:
+  // Signed cone-line residual, positive outside. Only inside the band can a
+  // projection behind the generator require the larger distance to the apex.
+  template <typename Real_v, bool Start>
+  VECCORE_ATT_HOST_DEVICE Real_v SurfaceResidual(Vector3D<Real_v> const &point, Real_v rho) const
+  {
+    const Precision sine   = Start ? sinSTheta : sinETheta;
+    const Precision cosine = Start ? cosSTheta : cosETheta;
+    Real_v distance        = rho * cosine - point.z() * sine;
+    if (Abs(distance) < Real_v(kTolerance) && rho * sine + point.z() * cosine < Real_v(0.))
+      distance = CopySign(Sqrt(point.Mag2()), distance);
+    return Start ? -distance : distance;
+  }
 
-    Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-    Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-
-    if (fSTheta < kHalfPi - halfAngTolerance)
-      intsect1 &= zOfIntSecPtCone1 > Real_v(-kTolerance);
-    else if (fSTheta > kHalfPi + halfAngTolerance)
-      intsect1 &= zOfIntSecPtCone1 < Real_v(kTolerance);
-    else {
-      if (dir.z() < Real_v(0.)) distThetaCone1 = -point.z() / dir.z();
-      Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-      intsect1                = Abs(zOfIntSecPtCone1) < kTolerance;
-    }
-
-    if (fETheta < kHalfPi - halfAngTolerance)
-      intsect2 &= zOfIntSecPtCone2 > Real_v(-kTolerance);
-    else if (fETheta > kHalfPi + halfAngTolerance)
-      intsect2 &= zOfIntSecPtCone2 < Real_v(kTolerance);
-    else {
-      if (dir.z() > Real_v(0.)) distThetaCone2 = -point.z() / dir.z();
-      Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-      intsect2                = Abs(zOfIntSecPtCone2) < kTolerance;
-    }
+public:
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(Vector3D<Real_v> const &point) const
+  {
+    bool inside = false, outside = false;
+    GenericKernelForContainsAndInside<Real_v, true>(point, inside, outside);
+    return inside;
   }
 
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE void DistanceToOut(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-                                             Real_v &distThetaCone1, Real_v &distThetaCone2, bool &intsect1,
-                                             bool &intsect2) const
+  VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(Vector3D<Real_v> const &point) const
   {
-    Real_v inf(kInfLength);
-
-    // Real_v firstRoot(kInfLength), secondRoot(kInfLength);
-    Real_v firstRoot(kInfLength), secondRoot(kInfLength);
-
-    Real_v pDotV2d = point.x() * dir.x() + point.y() * dir.y();
-    Real_v rho2    = point.x() * point.x() + point.y() * point.y();
-
-    Real_v b  = pDotV2d - point.z() * dir.z() * tanSTheta2;
-    Real_v a  = dir.x() * dir.x() + dir.y() * dir.y() - dir.z() * dir.z() * tanSTheta2;
-    Real_v c  = rho2 - point.z() * point.z() * tanSTheta2;
-    Real_v d2 = b * b - a * c;
-    if (d2 < Real_v(0.) && Abs(d2) < kHalfTolerance) d2 = Real_v(0.);
-    if ((d2 >= Real_v(0.)) && b >= Real_v(0.) && a != Real_v(0.)) firstRoot = ((-b - Sqrt(Abs(d2))) / NonZero(a));
-    if ((d2 >= Real_v(0.)) && b < Real_v(0.)) firstRoot = ((c) / NonZero(-b + Sqrt(Abs(d2))));
-    if (firstRoot < Real_v(0.)) firstRoot = InfinityLength<Real_v>();
-
-    Real_v b2 = point.x() * dir.x() + point.y() * dir.y() - point.z() * dir.z() * tanETheta2;
-    Real_v a2 = dir.x() * dir.x() + dir.y() * dir.y() - dir.z() * dir.z() * tanETheta2;
-
-    Real_v c2  = point.x() * point.x() + point.y() * point.y() - point.z() * point.z() * tanETheta2;
-    Real_v d22 = (b2 * b2) - (a2 * c2);
-    if (d22 < Real_v(0.) && Abs(d22) < kHalfTolerance) d22 = Real_v(0.);
-
-    if ((d22 >= Real_v(0.)) && b2 >= Real_v(0.)) secondRoot = ((c2) / NonZero(-b2 - Sqrt(Abs(d22))));
-    if ((d22 >= Real_v(0.)) && b2 < Real_v(0.) && a2 != Real_v(0.)) secondRoot = ((-b2 + Sqrt(Abs(d22))) / NonZero(a2));
-
-    if (secondRoot < Real_v(0.) && Abs(secondRoot) > kTolerance) secondRoot = InfinityLength<Real_v>();
-    if (Abs(secondRoot) < kTolerance) secondRoot = Real_v(0.);
-
-    if (fSTheta < kPi / 2 + halfAngTolerance) {
-      if (fETheta < kPi / 2 + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-          distThetaCone1 = firstRoot;
-          distThetaCone2 = secondRoot;
-          intsect1       = (d2 > 0) && (distThetaCone1 != kInfLength);
-          if (intsect1) {
-            Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-            intsect1 &= (zOfIntSecPtCone1 > -kHalfTolerance);
-          }
-          intsect2 = (d22 > 0) && (distThetaCone2 != kInfLength);
-          if (intsect2) {
-            Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-            intsect2 &= (zOfIntSecPtCone2 > -kHalfTolerance);
-          }
-
-          Real_v dirRho2 = dir.x() * dir.x() + dir.y() * dir.y();
-          Real_v zs(kInfLength);
-          if (fSTheta) zs = dirRho2 / NonZero(tanSTheta);
-          Real_v ze(kInfLength);
-          if (fETheta) ze = dirRho2 / NonZero(tanETheta);
-          bool cond = (point.x() == Real_v(0.) && point.y() == Real_v(0.) && point.z() == Real_v(0.) && dir.z() < zs &&
-                       dir.z() < ze);
-          if (cond) {
-            distThetaCone1 = Real_v(0.);
-            distThetaCone2 = Real_v(0.);
-          }
-          intsect1 |= cond;
-          intsect2 |= cond;
-        }
-      }
-
-      // Second cone is the XY plane, compute distance to plane
-      if (fETheta >= kPi / 2 - halfAngTolerance && fETheta <= kPi / 2 + halfAngTolerance) {
-        distThetaCone1 = firstRoot;
-        distThetaCone2 = inf;
-        if (dir.z() < Real_v(0.)) distThetaCone2 = Real_v(-1.) * point.z() / NonZero(dir.z());
-        intsect1 = (d2 >= 0) && (distThetaCone1 != kInfLength) && (dir.z() != Real_v(0.));
-        if (intsect1) {
-          Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-          intsect1 &= (Abs(zOfIntSecPtCone1) < kHalfTolerance);
-        }
-        intsect2 = (distThetaCone2 != kInfLength) && (dir.z() != Real_v(0.));
-        if (intsect2) {
-          Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-          intsect2 &= (Abs(zOfIntSecPtCone2) < kHalfTolerance);
-        }
-      }
-
-      if (fETheta > kPi / 2 + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-          distThetaCone1 = firstRoot;
-          if ((d22 >= Real_v(0.)) && b2 > Real_v(0.) && a2 != Real_v(0.))
-            secondRoot = ((-b2 - Sqrt(Abs(d22))) / NonZero(a2));
-          if ((d22 >= Real_v(0.)) && b2 <= Real_v(0.)) secondRoot = ((c2) / NonZero(-b2 + Sqrt(Abs(d22))));
-          if (secondRoot < Real_v(0.)) secondRoot = InfinityLength<Real_v>();
-          distThetaCone2 = secondRoot;
-          intsect1       = (d2 >= 0) && (distThetaCone1 != kInfLength);
-          if (intsect1) {
-            Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-            intsect1 &= (zOfIntSecPtCone1 > -kHalfTolerance);
-          }
-          intsect2 = (d22 >= 0) && (distThetaCone2 != kInfLength);
-          if (intsect2) {
-            Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-            intsect2 &= (zOfIntSecPtCone2 < kHalfTolerance);
-          }
-        }
-      }
-    }
-
-    if (fETheta > kPi / 2 + halfAngTolerance) {
-      if (fSTheta < fETheta) {
-        secondRoot = kInfLength;
-        if ((d22 >= Real_v(0.)) && b2 > Real_v(0.) && a2 != Real_v(0.))
-          secondRoot = ((-b2 - Sqrt(Abs(d22))) / NonZero(a2));
-        if ((d22 >= Real_v(0.)) && b2 <= Real_v(0.)) secondRoot = ((c2) / NonZero(-b2 + Sqrt(Abs(d22))));
-        distThetaCone2 = secondRoot;
-
-        if (fSTheta > kPi / 2 + halfAngTolerance) {
-          if ((d2 >= Real_v(0.)) && b > Real_v(0.)) firstRoot = ((c) / NonZero(-b - Sqrt(Abs(d2))));
-          if ((d2 >= Real_v(0.)) && b <= Real_v(0.) && a != Real_v(0.)) firstRoot = ((-b + Sqrt(Abs(d2))) / NonZero(a));
-          if (firstRoot < Real_v(0.)) firstRoot = InfinityLength<Real_v>();
-          distThetaCone1 = firstRoot;
-          intsect1       = (d2 > 0) && (distThetaCone1 != kInfLength);
-          if (intsect1) {
-            Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-            intsect1 &= (zOfIntSecPtCone1 < kHalfTolerance);
-          }
-          intsect2 = (d22 > 0) && (distThetaCone2 != kInfLength);
-          if (intsect2) {
-            Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-            intsect2 &= (zOfIntSecPtCone2 < kHalfTolerance);
-          }
-
-          Real_v dirRho2 = dir.x() * dir.x() + dir.y() * dir.y();
-          Real_v zs(-kInfLength);
-          if (tanSTheta) zs = -dirRho2 / NonZero(tanSTheta);
-          Real_v ze(-kInfLength);
-          if (tanETheta) ze = -dirRho2 / NonZero(tanETheta);
-          bool cond = (point.x() == Real_v(0.) && point.y() == Real_v(0.) && point.z() == Real_v(0.) && dir.z() > zs &&
-                       dir.z() > ze);
-          if (cond) {
-            distThetaCone1 = Real_v(0.);
-            distThetaCone2 = Real_v(0.);
-          }
-          intsect1 |= cond;
-          intsect2 |= cond;
-        }
-      }
-    }
-
-    // First cone is the XY plane, compute distance to plane
-    if (fSTheta >= kPi / 2 - halfAngTolerance && fSTheta <= kPi / 2 + halfAngTolerance) {
-      distThetaCone2 = secondRoot;
-      distThetaCone1 = kInfLength;
-      if (dir.z() > Real_v(0.)) distThetaCone1 = Real_v(-1.) * point.z() / NonZero(dir.z());
-      intsect1 = (distThetaCone1 != kInfLength) && (dir.z() != Real_v(0.));
-      if (intsect1) {
-        Real_v zOfIntSecPtCone1 = (point.z() + distThetaCone1 * dir.z());
-        intsect1 &= (Abs(zOfIntSecPtCone1) < kHalfTolerance);
-      }
-      intsect2 = (d22 >= 0) && (distThetaCone2 != kInfLength) && (dir.z() != Real_v(0.));
-      if (intsect2) {
-        Real_v zOfIntSecPtCone2 = (point.z() + distThetaCone2 * dir.z());
-        intsect2 &= (Abs(zOfIntSecPtCone2) < kHalfTolerance);
-      }
-    }
-  }
-
-  // This could be useful in case somebody just want to check whether point is completely inside ThetaRange
-  template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(Vector3D<Real_v> const &localPoint) const
-  {
-    Real_v rho          = Sqrt(localPoint.x() * localPoint.x() + localPoint.y() * localPoint.y());
-    Real_v cone1Radius  = Abs(localPoint.z() * tanSTheta);
-    Real_v cone2Radius  = Abs(localPoint.z() * tanETheta);
-    bool isPointOnZAxis = localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
-
-    bool isPointOnXYPlane =
-        localPoint.z() == Real_v(0.) && (localPoint.x() != Real_v(0.) || localPoint.y() != Real_v(0.));
-
-    Real_v startTheta(fSTheta), endTheta(fETheta);
-
-    bool completelyinside = (isPointOnZAxis && ((startTheta == Real_v(0.) && endTheta == kPi) ||
-                                                (localPoint.z() > Real_v(0.) && startTheta == Real_v(0.)) ||
-                                                (localPoint.z() < Real_v(0.) && endTheta == kPi)));
-
-    completelyinside |=
-        (!completelyinside && (isPointOnXYPlane && (startTheta < Real_v(kHalfPi) && endTheta > Real_v(kHalfPi) &&
-                                                    (Real_v(kHalfPi) - startTheta) > kAngTolerance &&
-                                                    (endTheta - Real_v(kHalfPi)) > kTolerance)));
-
-    if (fSTheta < kHalfPi + halfAngTolerance) {
-      if (fETheta < kHalfPi + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-          Real_v tolAngMin = cone1Radius + Real_v(2 * kAngTolerance * 10.);
-          Real_v tolAngMax = cone2Radius - Real_v(2 * kAngTolerance * 10.);
-
-          completelyinside |=
-              (!completelyinside && (((rho <= tolAngMax) && (rho >= tolAngMin) && (localPoint.z() > Real_v(0.)) &&
-                                      (fSTheta != Real_v(0.))) ||
-                                     ((rho <= tolAngMax) && (fSTheta == Real_v(0.)) && (localPoint.z() > Real_v(0.)))));
-        }
-      }
-
-      if (fETheta > kHalfPi + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-          Real_v tolAngMin = cone1Radius + Real_v(2 * kAngTolerance * 10.);
-          Real_v tolAngMax = cone2Radius + Real_v(2 * kAngTolerance * 10.);
-
-          completelyinside |= (!completelyinside && (((rho >= tolAngMin) && (localPoint.z() > Real_v(0.))) ||
-                                                     ((rho >= tolAngMax) && (localPoint.z() < Real_v(0.)))));
-        }
-      }
-
-      if (fETheta >= kHalfPi - halfAngTolerance && fETheta <= kHalfPi + halfAngTolerance) {
-
-        completelyinside &= !(Abs(localPoint.z()) < halfAngTolerance);
-      }
-    }
-
-    if (fETheta > kHalfPi + halfAngTolerance) {
-      if (fSTheta >= kHalfPi - halfAngTolerance && fSTheta <= kHalfPi + halfAngTolerance) {
-
-        completelyinside &= !(Abs(localPoint.z()) < halfAngTolerance);
-      }
-
-      if (fSTheta > kHalfPi + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-          Real_v tolAngMin = cone1Radius - Real_v(2 * kAngTolerance * 10.);
-          Real_v tolAngMax = cone2Radius + Real_v(2 * kAngTolerance * 10.);
-
-          completelyinside |=
-              (!completelyinside &&
-               (((rho <= tolAngMin) && (rho >= tolAngMax) && (localPoint.z() < Real_v(0.)) && (fETheta != kPi)) ||
-                ((rho <= tolAngMin) && (localPoint.z() < Real_v(0.)) && (fETheta == kPi))));
-        }
-      }
-    }
-    // The legacy classifier already excludes a 20*kAngTolerance radial band.
-    // A point can lie in the Cartesian surface band beyond that radial band
-    // only where projection by |cos(theta)| makes the latter narrower.
-    const Precision radialBand = 20. * kAngTolerance;
-    if (completelyinside && Max(radialTolerance1, radialTolerance2) > radialBand) {
-      const bool onStart = fSTheta != 0. && fSTheta != kHalfPi && radialTolerance1 > radialBand &&
-                           Abs(rho - cone1Radius) <= radialTolerance1;
-      const bool onEnd   = fETheta != kPi && fETheta != kHalfPi && radialTolerance2 > radialBand &&
-                           Abs(rho - cone2Radius) <= radialTolerance2;
-      completelyinside   = !(onStart || onEnd);
-    }
-    return completelyinside;
-  }
-
-  // This could be useful in case somebody just want to check whether point is completely outside ThetaRange
-  template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE bool IsCompletelyOutside(Vector3D<Real_v> const &localPoint) const
-  {
-    Real_v diff         = localPoint.Perp2();
-    Real_v rho          = Sqrt(diff);
-    Real_v cone1Radius  = Abs(localPoint.z() * tanSTheta);
-    Real_v cone2Radius  = Abs(localPoint.z() * tanETheta);
-    bool isPointOnZAxis = localPoint.z() != Real_v(0.) && localPoint.x() == Real_v(0.) && localPoint.y() == Real_v(0.);
-
-    bool isPointOnXYPlane =
-        localPoint.z() == Real_v(0.) && (localPoint.x() != Real_v(0.) || localPoint.y() != Real_v(0.));
-
-    // Real_v startTheta(fSTheta), endTheta(fETheta);
-
-    bool completelyoutside = (isPointOnZAxis && (((fSTheta != Real_v(0.)) && (fETheta != kPi)) ||
-                                                 (localPoint.z() > Real_v(0.) && (fSTheta != Real_v(0.))) ||
-                                                 (localPoint.z() < Real_v(0.) && (fETheta != kPi))));
-
-    completelyoutside |=
-        (!completelyoutside &&
-         (isPointOnXYPlane && (((fSTheta < kHalfPi) && (fETheta < kHalfPi) && ((kHalfPi - fSTheta) > kAngTolerance) &&
-                                ((kHalfPi - fETheta) > kTolerance)) ||
-                               ((fSTheta > kHalfPi && fETheta > kHalfPi) && ((fSTheta - kHalfPi) > kAngTolerance) &&
-                                ((fETheta - kHalfPi) > kTolerance)))));
-
-    if (fSTheta < kHalfPi + halfAngTolerance) {
-      if (fETheta < kHalfPi + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-
-          Real_v tolAngMin2 = cone1Radius - Real_v(2 * kAngTolerance * 10.);
-          Real_v tolAngMax2 = cone2Radius + Real_v(2 * kAngTolerance * 10.);
-
-          completelyoutside |=
-              (!completelyoutside && ((rho < tolAngMin2) || (rho > tolAngMax2) || (localPoint.z() < Real_v(0.))));
-        }
-      }
-
-      if (fETheta > kHalfPi + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-          Real_v tolAngMin2 = cone1Radius - Real_v(2 * kAngTolerance * 10.);
-          Real_v tolAngMax2 = cone2Radius - Real_v(2 * kAngTolerance * 10.);
-          completelyoutside |= (!completelyoutside && (((rho < tolAngMin2) && (localPoint.z() > Real_v(0.))) ||
-                                                       ((rho < tolAngMax2) && (localPoint.z() < Real_v(0.)))));
-        }
-      }
-
-      if (fETheta >= kHalfPi - halfAngTolerance && fETheta <= kHalfPi + halfAngTolerance) {
-
-        // completelyinside &= !(Abs(localPoint.z()) < halfAngTolerance);
-        completelyoutside &= !(Abs(localPoint.z()) < halfAngTolerance);
-      }
-    }
-
-    if (fETheta > kHalfPi + halfAngTolerance) {
-      if (fSTheta >= kHalfPi - halfAngTolerance && fSTheta <= kHalfPi + halfAngTolerance) {
-
-        // completelyinside &= !(Abs(localPoint.z()) < halfAngTolerance);
-        completelyoutside &= !(Abs(localPoint.z()) < halfAngTolerance);
-      }
-
-      if (fSTheta > kHalfPi + halfAngTolerance) {
-        if (fSTheta < fETheta) {
-
-          Real_v tolAngMin2 = cone1Radius + Real_v(2 * kAngTolerance * 10.);
-          Real_v tolAngMax2 = cone2Radius - Real_v(2 * kAngTolerance * 10.);
-          completelyoutside |=
-              (!completelyoutside && ((rho < tolAngMax2) || (rho > tolAngMin2) || (localPoint.z() > Real_v(0.))));
-        }
-      }
-    }
-
-    const Precision radialBand = 20. * kAngTolerance;
-    if (completelyoutside && Max(radialTolerance1, radialTolerance2) > radialBand) {
-      const bool onStart = fSTheta != 0. && fSTheta != kHalfPi && radialTolerance1 > radialBand &&
-                           Abs(rho - cone1Radius) <= radialTolerance1;
-      const bool onEnd   = fETheta != kPi && fETheta != kHalfPi && radialTolerance2 > radialBand &&
-                           Abs(rho - cone2Radius) <= radialTolerance2;
-      completelyoutside  = !(onStart || onEnd);
-    }
-    return completelyoutside;
+    bool inside = false, outside = false;
+    GenericKernelForContainsAndInside<Real_v, false>(point, inside, outside);
+    return outside;
   }
 
   template <typename Real_v, bool ForInside>
-  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Real_v> const &localPoint,
-                                                                 bool &completelyinside, bool &completelyoutside) const
+  VECCORE_ATT_HOST_DEVICE void GenericKernelForContainsAndInside(Vector3D<Real_v> const &point, bool &inside,
+                                                                 bool &outside) const
   {
-    if (ForInside) completelyinside = IsCompletelyInside<Real_v>(localPoint);
-
-    completelyoutside = IsCompletelyOutside<Real_v>(localPoint);
+    const Real_v rho   = Sqrt(point.Perp2());
+    const Real_v start = fSTheta == 0. ? Real_v(-kInfLength) : SurfaceResidual<Real_v, true>(point, rho);
+    const Real_v end   = fETheta == kPi ? Real_v(-kInfLength) : SurfaceResidual<Real_v, false>(point, rho);
+    outside            = start > Real_v(kTolerance) || end > Real_v(kTolerance);
+    if (ForInside) inside = start < Real_v(-kTolerance) && end < Real_v(-kTolerance);
   }
 
 }; // end of class ThetaCone

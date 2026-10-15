@@ -73,85 +73,6 @@ struct SphereImplementation {
     endDistance   = PhiDistanceToOut<Real_v, false>(sphere, point, direction);
   }
 
-  /// @brief Compute the exit-directed root of one theta boundary.
-  /// @details Sine/cosine scaling keeps the quadratic finite near the equator.
-  /// The caller shares the transverse point, direction, and mixed products between both boundaries.
-  /// `intersects` excludes the opposite cone nappe and tangencies without an apex crossing.
-  template <typename Real_v, bool Start>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ThetaDistanceToOut(
-      UnplacedStruct_t const &sphere, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
-      Real_v const &rho2, Real_v const &pDotV2d, Real_v const &dirRho2, Real_v &distance, bool &intersects)
-  {
-    const Precision theta = Start ? sphere.fSTheta : sphere.eTheta;
-    distance              = Real_v(kInfLength);
-    intersects            = false;
-    if ((Start && theta == 0.) || (!Start && theta == kPi)) return;
-
-    if (Abs(theta - kHalfPi) <= 0.5 * sphere.kAngTolerance) {
-      const bool movingOut = Start ? direction.z() > Real_v(0.) : direction.z() < Real_v(0.);
-      if (!movingOut) return;
-      distance = -point.z() / direction.z();
-      if (distance > Real_v(-kTolerance) && distance < Real_v(0.)) distance = Real_v(0.);
-      intersects = distance >= Real_v(0.);
-      return;
-    }
-
-    const Real_v sinTheta = Start ? Real_v(sphere.sinSTheta) : Real_v(sphere.sinETheta);
-    const Real_v cosTheta = Start ? Real_v(sphere.cosSTheta) : Real_v(sphere.cosETheta);
-    const Real_v sin2     = sinTheta * sinTheta;
-    const Real_v cos2     = cosTheta * cosTheta;
-    const Real_v a        = cos2 * dirRho2 - sin2 * direction.z() * direction.z();
-    const Real_v b        = cos2 * pDotV2d - sin2 * point.z() * direction.z();
-    const Real_v c        = cos2 * rho2 - sin2 * point.z() * point.z();
-    Real_v discriminant   = b * b - a * c;
-    if (discriminant < Real_v(0.) && Abs(discriminant) < Real_v(kHalfTolerance)) discriminant = Real_v(0.);
-    if (discriminant < Real_v(0.)) return;
-
-    const Real_v root = Sqrt(discriminant);
-    // The derivative at the two roots is +/-2*sqrt(discriminant); its exit sign selects a single root.
-    const bool negativeRoot = (Start && theta < kHalfPi) || (!Start && theta > kHalfPi);
-    if (negativeRoot) {
-      if (b >= Real_v(0.) && a != Real_v(0.))
-        distance = (-b - root) / a;
-      else if (b < Real_v(0.))
-        distance = c / NonZero(-b + root);
-    } else {
-      if (b > Real_v(0.))
-        distance = c / NonZero(-b - root);
-      else if (a != Real_v(0.))
-        distance = (-b + root) / a;
-    }
-
-    if (distance > Real_v(-kTolerance) && distance < Real_v(0.)) distance = Real_v(0.);
-    if (distance < Real_v(0.) || distance >= Real_v(kInfLength)) {
-      distance = Real_v(kInfLength);
-      return;
-    }
-    const Real_v hitZ    = point.z() + distance * direction.z();
-    bool crossesBoundary = discriminant > Real_v(0.);
-    if (!crossesBoundary) {
-      const Real_v hitX   = point.x() + distance * direction.x();
-      const Real_v hitY   = point.y() + distance * direction.y();
-      const bool hitsApex = hitX * hitX + hitY * hitY + hitZ * hitZ <= Real_v(kTolerance * kTolerance);
-      if (hitsApex)
-        crossesBoundary = Start ? direction.z() > Real_v(sphere.cosSTheta) : direction.z() < Real_v(sphere.cosETheta);
-    }
-    intersects = crossesBoundary && (theta < kHalfPi ? hitZ > Real_v(-kHalfTolerance) : hitZ < Real_v(kHalfTolerance));
-  }
-
-  /// @brief Compute both theta exits, sharing the transverse quadratic coefficients.
-  template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void ThetaDistancesToOut(
-      UnplacedStruct_t const &sphere, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
-      Real_v &startDistance, Real_v &endDistance, bool &startIntersects, bool &endIntersects)
-  {
-    const Real_v rho2    = point.Perp2();
-    const Real_v pDotV2d = point.x() * direction.x() + point.y() * direction.y();
-    const Real_v dirRho2 = direction.Perp2();
-    ThetaDistanceToOut<Real_v, true>(sphere, point, direction, rho2, pDotV2d, dirRho2, startDistance, startIntersects);
-    ThetaDistanceToOut<Real_v, false>(sphere, point, direction, rho2, pDotV2d, dirRho2, endDistance, endIntersects);
-  }
-
   /// Return the boundary responsible for an immediate surface exit.
   /// @param sphere Sphere parameters and cached angular state.
   /// @param point Local point classified on the surface.
@@ -227,7 +148,7 @@ struct SphereImplementation {
       if (hitInfo->WantsNormal()) {
         const Precision theta = start ? sphere.fSTheta : sphere.eTheta;
         Vector3D<Real_v> normal;
-        if (Abs(theta - kHalfPi) <= kTolerance) {
+        if (theta == kHalfPi) {
           normal.Set(Real_v(0.), Real_v(0.), start ? Real_v(1.) : Real_v(-1.));
         } else {
           Vector3D<Real_v> reference = point + distance * direction;
@@ -486,72 +407,28 @@ struct SphereImplementation {
 
       sphere.fThetaCone.DistanceToIn<Real_v>(point, direction, distTheta1, distTheta2, intsect1,
                                              intsect2); //,cone1IntSecPt, cone2IntSecPt);
-      bool cone1MovesIn    = false;
-      bool cone1EntersApex = false;
-      bool cone1ZeroRoot   = intsect1 && (Abs(distTheta1) <= Real_v(kTolerance));
-      bool candidateCone1  = intsect1 && ((distTheta1 > Real_v(kTolerance)) || cone1ZeroRoot);
-      Real_v pDotV2d       = point.x() * direction.x() + point.y() * direction.y();
-      Real_v dirRho2       = direction.Perp2();
-      Real_v pointZDir     = point.z() * direction.z();
-      Real_v dirZ2         = direction.z() * direction.z();
-
-      if (candidateCone1) {
-        // |hit|^2 - |p|^2, shifting both radial residuals to the hit point.
+      // The cone solver already selects material-entering roots. Only the
+      // radial and phi limits of the spherical section remain to be checked.
+      bool isValidCone1 = intsect1, isValidCone2 = intsect2;
+      bool cone1EntersApex = false, cone2EntersApex = false;
+      if (isValidCone1) {
         distCone1 = distTheta1 * (Real_v(2.) * pDotV3d + distTheta1);
-        candidateCone1 &=
+        isValidCone1 =
             (!sphere.fRmin || innerResidual + distCone1 >= Real_v(0.)) && outerResidual + distCone1 <= Real_v(0.);
-        if (candidateCone1) {
-          Real_v motion1 = -direction.z();
-          Real_v a       = Real_v(0.);
-          if (Abs(sphere.fSTheta - kHalfPi) > kTolerance) {
-            Real_v tanTheta2 = Real_v(sphere.fThetaCone.GetTanSTheta2());
-            a                = dirRho2 - dirZ2 * tanTheta2;
-            Real_v b         = pDotV2d - pointZDir * tanTheta2;
-            motion1          = b + distTheta1 * a;
-          }
-          cone1MovesIn = SphereUtilities::IsThetaConeMotion<Real_v, true, false>(sphere, motion1);
-          // A zero theta-root with unresolved first-order motion can still
-          // enter material through the cone curvature.
-          if (cone1ZeroRoot && !cone1MovesIn && Abs(motion1) <= kToleranceDist<Real_v>) {
-            cone1MovesIn = (sphere.fSTheta <= kHalfPi) ? (a > Real_v(0.)) : (a < Real_v(0.));
-          }
-          cone1EntersApex = (sphere.fRmin == 0.) && (rad2 + distCone1 <= Real_v(kTolerance * kTolerance)) &&
-                            sphere.fThetaCone.Contains<Real_v>(direction);
-          if (!fullPhiSphere) cone1EntersApex &= sphere.fPhiWedge.Contains<Real_v>(direction);
-        }
+        cone1EntersApex = !sphere.fRmin && rad2 + distCone1 <= Real_v(kTolerance * kTolerance);
+        if (cone1EntersApex)
+          isValidCone1 &= sphere.fThetaCone.Contains<Real_v>(direction) &&
+                          (fullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(direction));
       }
-
-      bool cone2MovesIn    = false;
-      bool cone2EntersApex = false;
-      bool cone2ZeroRoot   = intsect2 && (Abs(distTheta2) <= Real_v(kTolerance));
-      bool candidateCone2  = intsect2 && ((distTheta2 > Real_v(kTolerance)) || cone2ZeroRoot);
-      if (candidateCone2) {
-        // |hit|^2 - |p|^2, shifting both radial residuals to the hit point.
+      if (isValidCone2) {
         distCone2 = distTheta2 * (Real_v(2.) * pDotV3d + distTheta2);
-        candidateCone2 &=
+        isValidCone2 =
             (!sphere.fRmin || innerResidual + distCone2 >= Real_v(0.)) && outerResidual + distCone2 <= Real_v(0.);
-        if (candidateCone2) {
-          Real_v motion2 = -direction.z();
-          Real_v a       = Real_v(0.);
-          if (Abs(sphere.eTheta - kHalfPi) > kTolerance) {
-            Real_v tanTheta2 = Real_v(sphere.fThetaCone.GetTanETheta2());
-            a                = dirRho2 - dirZ2 * tanTheta2;
-            Real_v b         = pDotV2d - pointZDir * tanTheta2;
-            motion2          = b + distTheta2 * a;
-          }
-          cone2MovesIn = SphereUtilities::IsThetaConeMotion<Real_v, false, false>(sphere, motion2);
-          // Same zero-root rule for the end-theta cone.
-          if (cone2ZeroRoot && !cone2MovesIn && Abs(motion2) <= kToleranceDist<Real_v>) {
-            cone2MovesIn = (sphere.eTheta <= kHalfPi) ? (a < Real_v(0.)) : (a > Real_v(0.));
-          }
-          cone2EntersApex = (sphere.fRmin == 0.) && (rad2 + distCone2 <= Real_v(kTolerance * kTolerance)) &&
-                            sphere.fThetaCone.Contains<Real_v>(direction);
-          if (!fullPhiSphere) cone2EntersApex &= sphere.fPhiWedge.Contains<Real_v>(direction);
-        }
+        cone2EntersApex = !sphere.fRmin && rad2 + distCone2 <= Real_v(kTolerance * kTolerance);
+        if (cone2EntersApex)
+          isValidCone2 &= sphere.fThetaCone.Contains<Real_v>(direction) &&
+                          (fullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(direction));
       }
-
-      bool isValidCone1 = candidateCone1 && (cone1MovesIn || cone1EntersApex);
-      bool isValidCone2 = candidateCone2 && (cone2MovesIn || cone2EntersApex);
 
       if (!fullPhiSphere && isValidCone1 && !cone1EntersApex) {
         coneIntSecPt1 = point + distTheta1 * direction;
@@ -625,8 +502,8 @@ struct SphereImplementation {
     bool thetaNeedsSurfaceCheck = false;
     if (!sphere.fFullThetaSphere) {
       const Real_v radius = Sqrt(rad2);
-      // Match ThetaCone's 2*10*kAngTolerance broad band before invoking its exact surface classifier.
-      const Real_v margin = Real_v(20. * sphere.kAngTolerance);
+      // A Cartesian margin conservatively skips classification for deep theta-interior starts.
+      const Real_v margin = Real_v(kTolerance);
       const bool clearlyInsideTheta =
           point.z() < radius * sphere.cosSTheta - margin && point.z() > radius * sphere.cosETheta + margin;
       thetaNeedsSurfaceCheck = !clearlyInsideTheta;
@@ -719,53 +596,8 @@ struct SphereImplementation {
         distTheta1                = intsect1 ? apexDistance : Real_v(kInfLength);
         distTheta2                = intsect2 ? apexDistance : Real_v(kInfLength);
       } else {
-        ThetaDistancesToOut(sphere, point, direction, distTheta1, distTheta2, intsect1, intsect2);
-      }
-      if (thetaNeedsSurfaceCheck) {
-        if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, true, true>(sphere, point, direction)) {
-          distTheta1 = Real_v(0.);
-          intsect1   = true;
-        }
-        if (SphereUtilities::IsPointOnThetaSurfaceAndMovingOut<Real_v, false, true>(sphere, point, direction)) {
-          distTheta2 = Real_v(0.);
-          intsect2   = true;
-        }
-      }
-      // The cone helper can expose a backward root; only tolerated surface roots belong to this exit query.
-      intsect1 &= distTheta1 >= -Real_v(kTolerance);
-      intsect2 &= distTheta2 >= -Real_v(kTolerance);
-      if (intsect1 && Abs(distTheta1) <= Real_v(kTolerance)) {
-        const bool apexExit = rad2 <= Real_v(kTolerance * kTolerance) && direction.z() > Real_v(sphere.cosSTheta);
-        Real_v motion1      = -direction.z();
-        Real_v a            = Real_v(0.);
-        if (Abs(sphere.fSTheta - kHalfPi) > kTolerance) {
-          Real_v tanTheta2 = Real_v(sphere.fThetaCone.GetTanSTheta2());
-          a                = direction.Perp2() - direction.z() * direction.z() * tanTheta2;
-          motion1 = point.x() * direction.x() + point.y() * direction.y() - point.z() * direction.z() * tanTheta2;
-        }
-        // From a theta surface, an inward/tangential material continuation
-        // must exit at the next boundary, not at the current zero root.
-        bool materialContinuation = SphereUtilities::IsThetaConeMotion<Real_v, true, false>(sphere, motion1);
-        if (!materialContinuation && Abs(motion1) <= kToleranceDist<Real_v>) {
-          materialContinuation = (sphere.fSTheta <= kHalfPi) ? (a > Real_v(0.)) : (a < Real_v(0.));
-        }
-        if (materialContinuation && !apexExit) intsect1 = false;
-      }
-      if (intsect2 && Abs(distTheta2) <= Real_v(kTolerance)) {
-        const bool apexExit = rad2 <= Real_v(kTolerance * kTolerance) && direction.z() < Real_v(sphere.cosETheta);
-        Real_v motion2      = -direction.z();
-        Real_v a            = Real_v(0.);
-        if (Abs(sphere.eTheta - kHalfPi) > kTolerance) {
-          Real_v tanTheta2 = Real_v(sphere.fThetaCone.GetTanETheta2());
-          a                = direction.Perp2() - direction.z() * direction.z() * tanTheta2;
-          motion2 = point.x() * direction.x() + point.y() * direction.y() - point.z() * direction.z() * tanTheta2;
-        }
-        // Same zero-root suppression for end-theta material continuation.
-        bool materialContinuation = SphereUtilities::IsThetaConeMotion<Real_v, false, false>(sphere, motion2);
-        if (!materialContinuation && Abs(motion2) <= kToleranceDist<Real_v>) {
-          materialContinuation = (sphere.eTheta <= kHalfPi) ? (a < Real_v(0.)) : (a > Real_v(0.));
-        }
-        if (materialContinuation && !apexExit) intsect2 = false;
+        sphere.fThetaCone.DistanceToOut(point, direction, distTheta1, distTheta2, intsect1, intsect2,
+                                        thetaNeedsSurfaceCheck);
       }
       if (intsect2 && !intsect1) {
         distThetaMin = distTheta2;
@@ -1235,15 +1067,15 @@ struct SphereImplementation {
       if (!isPointOutside && isPointOnEndTheta) normal += sphere.fThetaCone.GetNormal2<Real_v>(point);
 
       Vector3D<Real_v> tempNormal(0., 0., -1.);
-      if (!isPointOutside && isPointOnStartTheta && isPointOnEndTheta && (sphere.eTheta <= kPi / 2.))
+      if (!isPointOutside && point.Mag2() < Real_v(kTolerance * kTolerance) && (sphere.eTheta <= kPi / 2.))
         normal = tempNormal;
       Vector3D<Real_v> tempNormal2(0., 0., 1.);
-      if (!isPointOutside && isPointOnStartTheta && isPointOnEndTheta && (sphere.fSTheta >= kPi / 2.))
+      if (!isPointOutside && point.Mag2() < Real_v(kTolerance * kTolerance) && (sphere.fSTheta >= kPi / 2.))
         normal = tempNormal2;
     }
 
-    // Inside() uses wider theta-cone bands than the per-surface tests: a point
-    // it classifies on the surface still gets its closest boundary normal.
+    // Resolve any surface classification without a selected contribution
+    // through the closest boundary normal.
     if (noSurfaces == 0 && !isPointInside && !isPointOutside) {
       normal             = ApproxSurfaceNormalKernel<Real_v>(sphere, point);
       noSurfaces         = 1;
