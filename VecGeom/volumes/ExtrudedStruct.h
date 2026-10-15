@@ -200,9 +200,13 @@ public:
     delete[] sections;
   }
 
+  /// @brief Locate a section, selecting its upper neighbor within a z-plane band.
+  /// @param pointZ Local z coordinate.
+  /// @param[out] onPlane Optional flag identifying the selected z-plane band.
+  /// @return Section index; -1 below the first plane, or the segment count at/above the upper cap.
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
-  int FindZSegment(Precision const &pointZ) const
+  int FindZSegment(Precision const &pointZ, bool *onPlane = nullptr) const
   {
     int index              = -1;
     Precision const *begin = fZPlanes;
@@ -211,8 +215,12 @@ public:
       ++index;
       ++begin;
     }
+    if (onPlane) *onPlane = false;
     if (begin == end) return index;
-    if (pointZ + kTolerance > *begin) return (index + 1);
+    if (pointZ + kTolerance > *begin) {
+      if (onPlane) *onPlane = true;
+      return index + 1;
+    }
     return index;
   }
 

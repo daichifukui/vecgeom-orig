@@ -199,7 +199,13 @@ struct TriangularTile {
       return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
     }
     const T distance = e2.Dot(q) * (T(1.) / determinant);
-    return distance > rayEPS ? distance : InfinityLength<T>();
+    if (!(distance > rayEPS)) return InfinityLength<T>();
+    // Recover uncertain accepted edge roots only when their endpoint leaves the
+    // finite facet band. Preserve already valid roots at arbitrarily shallow angles.
+    if (error < InfinityLength<T>() && Min(Min(u, v), det - u - v) < error &&
+        SafetySq<T>(origin + distance * dir) >= kToleranceDistSquared<T>)
+      return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
+    return distance;
   }
 
   /// @brief Resolve a triangle crossing with shared-vertex-consistent projection.
@@ -238,8 +244,28 @@ struct TriangularTile {
     for (int i = 0; i < 3; ++i)
       if (det > T(0.) ? edge[i] < -margin : edge[i] > margin) return InfinityLength<T>();
     const T numerator = edge[0] * p[0].z() + edge[1] * p[1].z() + edge[2] * p[2].z();
-    const T distance  = numerator / denominator;
-    return distance > rayEPS ? distance : InfinityLength<T>();
+    T distance        = numerator / denominator;
+    if (!(distance > rayEPS && distance < InfinityLength<T>())) return InfinityLength<T>();
+    if (SafetySq<T>(origin + distance * dir) < kToleranceDistSquared<T>) return distance;
+
+    // Clamp an inaccurate grazing root to the finite triangle footprint. The
+    // returned point must still be in the physical plane band; no ray-distance
+    // accuracy is required when its normal projection is below kTolerance.
+    T lower = rayEPS, upper = InfinityLength<T>();
+    for (int i = 0; i < 3; ++i) {
+      const auto inward = fNormal.Cross(fVertices[(i + 1) % 3] - fVertices[i]);
+      const T side = (origin - fVertices[i]).Dot(inward), slope = dir.Dot(inward);
+      if (slope > T(0.))
+        lower = Max(lower, -side / slope);
+      else if (slope < T(0.))
+        upper = Min(upper, -side / slope);
+      else if (side < T(0.))
+        return InfinityLength<T>();
+    }
+    if (lower > upper) return InfinityLength<T>();
+    distance = Max(lower, Min(distance, upper));
+    return distance > rayEPS && SafetySq<T>(origin + distance * dir) < kToleranceDistSquared<T> ? distance
+                                                                                                : InfinityLength<T>();
   }
 
   // calculate squared safety, possibly in a different precision that the storage precision

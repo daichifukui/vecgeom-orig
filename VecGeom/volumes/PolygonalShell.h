@@ -369,7 +369,7 @@ public:
         return Real_v(0.);
       }
 
-      const bool sidecorrect = proj < -kTolerance;
+      const bool sidecorrect = proj < Real_v(0.);
       if (!sidecorrect) continue;
 
       const bool moving_away = pdist < -kTolerance;
@@ -422,7 +422,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
   int selectedSurface = -1;
   Precision minOffset = 0.; // Reduce inward offsets; never publish an outside hit.
   const auto S        = fPolygon.fVertices.size();
-  if (Abs(vz) > kTolerance) {
+  if (vz != 0.) {
     tmax            = (CopySign(dz, vz) - pz) / vz;
     selectedSurface = static_cast<int>(S) + (vz > 0. ? 1 : 0);
   }
@@ -432,7 +432,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToOutConvex(Vec
     const Precision proj  = fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y();
     const Precision pdist = fPolygon.fA[i] * point.x() + fPolygon.fB[i] * point.y() + fPolygon.fD[i];
     minOffset             = Min(pdist, minOffset);
-    if (proj < -kTolerance) {
+    if (proj < 0.) {
       const Precision dist = -pdist / proj;
       if (tmax > dist) {
         tmax            = dist;

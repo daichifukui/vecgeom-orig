@@ -693,9 +693,58 @@ void TestFullSurfaceBand()
   }
 }
 
+// Sweep finite endpoint classification across the common band, including
+// shallow cap rays, section rims and triangles sharing nearly parallel roots.
+void TestBandLanding()
+{
+  using namespace vecgeom;
+  for (auto make : {test::MakeExtrudedSimpleConvexTestSolid, test::MakeExtrudedSimpleConcaveTestSolid,
+                    test::MakeExtrudedShiftedConcaveTestSolid, test::MakeExtrudedConcaveStarTestSolid,
+                    test::MakeExtrudedMultiLayerTestSolid, test::MakeExtrudedConvexMultiLayerTestSolid}) {
+    auto placed         = make();
+    const auto &solid   = *static_cast<const UnplacedExtruded *>(placed->GetUnplacedVolume());
+    const auto &runtime = solid.GetStruct().fTslRuntimeHelper;
+    for (size_t i = 0; i < runtime.fNFacets; ++i) {
+      const auto &facet = runtime.fFacets[i];
+      const Vec_t face  = (facet.fVertices[0] + facet.fVertices[1] + facet.fVertices[2]) / 3.;
+      const Vec_t n     = facet.fNormal.Unit();
+      const Vec_t t     = n.Cross(std::abs(n.x()) < .9 ? Vec_t(1, 0, 0) : Vec_t(0, 1, 0)).Unit();
+      const Vec_t u     = n.Cross(t).Unit();
+      for (Precision offset : {-32., -2., -1.25, -.99, -.25, .25, .99, 1.25, 2., 32.}) {
+        const Vec_t p    = face + offset * kTolerance * n;
+        const auto state = solid.Inside(p);
+        VECGEOM_ASSERT(state == (std::abs(offset) < 1. ? kSurface : offset < 0. ? kInside : kOutside));
+        for (Vec_t tangent : {t, -t, u, -u})
+          for (Precision tilt : {-1.e-8, -2.e-9, -1.e-9, -5.e-10, 0., 5.e-10, 1.e-9, 2.e-9, 1.e-8}) {
+            const Vec_t v = (tangent + tilt * n).Unit();
+            auto check    = [&](Precision d) {
+              if (d >= 0. && d < kInfLength) VECGEOM_ASSERT(solid.Inside(p + d * v) == kSurface);
+            };
+            if (state != kInside) check(solid.DistanceToIn(p, v));
+            if (state != kOutside) {
+              const Precision d = solid.DistanceToOut(p, v);
+              VECGEOM_ASSERT(d >= 0. && d < kInfLength);
+              check(d);
+            }
+          }
+      }
+    }
+  }
+  auto shifted = test::MakeExtrudedShiftedConcaveTestSolid();
+  const Vec_t p(-1.6666666666666667, 5., 79.999999967999997), v(1., 0., 5.e-10);
+  const Precision d = shifted->DistanceToOut(p, v);
+  VECGEOM_ASSERT(d >= 0. && d < kInfLength && shifted->Inside(p + d * v) == kSurface);
+  auto multilayer = test::MakeExtrudedMultiLayerTestSolid();
+  const Vec_t q(.83333333333333337, -2.1666666685236198, -.66666666592388524);
+  const Vec_t w(-1., 4.6423834544262973e-10, -1.8569533817705191e-10);
+  const Precision entry = multilayer->DistanceToIn(q, w);
+  VECGEOM_ASSERT(entry >= 0. && entry < kInfLength && multilayer->Inside(q + entry * w) == kSurface);
+}
+
 int main()
 {
   TestFullSurfaceBand();
+  TestBandLanding();
 
   TestConstructionAndProperties();
   TestRightPrismNavigation();
