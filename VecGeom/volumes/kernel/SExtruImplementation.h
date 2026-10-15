@@ -199,8 +199,8 @@ struct SExtruImplementation {
       }
     }
 
-    // not on z-surface --> check other surface with safety for moment
-    if (unplaced.fLowerZ <= point.z() && point.z() <= unplaced.fUpperZ) {
+    // The z guard above already includes the cap band; keep that band at polygon rims.
+    {
       int unused;
       auto s = unplaced.fPolygon.SafetySqr(point, unused);
       if (s < kTolerance * kTolerance) {
@@ -325,7 +325,7 @@ struct SExtruImplementation {
       distance = dshell;
       return;
     }
-    if (Abs(dir.z()) <= kToleranceDist<Real_v>) {
+    if (dir.z() == Real_v(0.)) {
       distance = Real_v(kInfLength);
       return;
     }
@@ -481,7 +481,7 @@ struct SExtruImplementation {
     }
 
     // Side normals use the closest polygon edge; edge/corner averaging is intentionally not attempted.
-    if (unplaced.fLowerZ <= point.z() && point.z() <= unplaced.fUpperZ) {
+    if (unplaced.fLowerZ - kTolerance <= point.z() && point.z() <= unplaced.fUpperZ + kTolerance) {
       int surfaceindex;
       auto s = unplaced.fPolygon.SafetySqr(point, surfaceindex);
       normal = Vector3D<Real_v>(-unplaced.fPolygon.fA[surfaceindex], -unplaced.fPolygon.fB[surfaceindex], 0.);

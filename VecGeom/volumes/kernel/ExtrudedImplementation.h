@@ -40,6 +40,18 @@ struct ExtrudedImplementation {
   using UnplacedVolume_t = UnplacedExtruded;
 
 private:
+  // Classify the rare z-plane band separately to keep ordinary section queries compact.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static Inside_t InsideSectionPlane(UnplacedStruct_t const &extruded,
+                                                                                    Vector3D<Real_v> const &point,
+                                                                                    int zIndex)
+  {
+    const int nseg = static_cast<int>(extruded.GetNSegments());
+    auto inside    = extruded.fTslSections[Min(zIndex, nseg - 1)]->Inside(point);
+    if (zIndex == 0 || zIndex == nseg) return inside == kOutside ? kOutside : kSurface;
+    return extruded.fTslSections[zIndex - 1]->Inside(point) == kSurface ? kSurface : inside;
+  }
+
   /// @brief Publish a section-facet normal; its construction-time classification sets `leftBehind`.
   template <typename Real_v, typename Facet_t>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SetSectionFacetExitHit(Facet_t const &facet,
@@ -132,6 +144,7 @@ private:
     int zIndex           = FindRaySection(extruded, point.z(), direction.z());
     const int step       = direction.z() >= Real_v(0.) ? 1 : -1;
 
+    Real_v previousCap = Real_v(0.);
     for (; zIndex >= 0 && zIndex < nseg; zIndex += step) {
       // Internal z planes connect adjacent sections; only side exits from the
       // current segment or the final global cap can leave the full extruded.
@@ -142,6 +155,18 @@ private:
             extruded.fTslSections[zIndex]->template DistanceToOutRange<true>(point, direction, invdirz, &hitFacet);
       else
         sideDistance = extruded.fTslSections[zIndex]->DistanceToOutRange(point, direction, invdirz);
+      // An empty next-section interval means the ray left at their common rim.
+      if (sideDistance < Real_v(0.)) {
+        distance = previousCap;
+        if constexpr (RecordHitInfo) {
+          hitInfo->SetLeftBehind(false);
+          if (hitInfo->WantsNormal()) {
+            bool valid;
+            hitInfo->SetNormal(NormalKernel(extruded, point + distance * direction, valid));
+          }
+        }
+        return;
+      }
       if (sideDistance < InfinityLength<Real_v>()) {
         // The start is required to be inside or on surface (checked by the
         // public wrong-side guard when enabled). A tolerated spatial offset
@@ -159,6 +184,8 @@ private:
         distance = InfinityLength<Real_v>();
         return;
       }
+      const Real_v endZ   = step > 0 ? Real_v(extruded.fZPlanes[zIndex + 1]) : Real_v(extruded.fZPlanes[zIndex]);
+      previousCap         = Max((endZ - point.z()) * invdirz, Real_v(0.));
       const int nextIndex = zIndex + step;
       if (nextIndex < 0 || nextIndex >= nseg) {
         const Real_v endZ = step > 0 ? Real_v(extruded.fZPlanes[nseg]) : Real_v(extruded.fZPlanes[0]);
@@ -388,18 +415,15 @@ public:
           point.z() > Real_v(extruded.fZPlanes[nseg]) + Real_v(kTolerance)) {
         return;
       }
-      int zIndex = extruded.FindZSegment(point[2]);
+      bool onPlane;
+      int zIndex = extruded.FindZSegment(point.z(), &onPlane);
       if ((zIndex < 0) || (zIndex > nseg)) return;
-      inside = extruded.fTslSections[Min(zIndex, nseg - 1)]->Inside(point);
-      if (inside == EInside::kOutside) return;
-      if (inside == EInside::kInside) {
-        // Need to check if point on Z section
-        if (((zIndex == 0) || (zIndex == nseg)) && Abs(point[2] - extruded.fZPlanes[zIndex]) < kTolerance) {
-          inside = EInside::kSurface;
-        }
-      } else {
-        inside = EInside::kSurface;
+      // FindZSegment selects the upper section throughout a joint's z band.
+      if (onPlane) {
+        inside = InsideSectionPlane(extruded, point, zIndex);
+        return;
       }
+      inside = extruded.fTslSections[Min(zIndex, nseg - 1)]->Inside(point);
       return;
     }
     ClassifyRuntime<Real_v, true>(extruded, point, inside);

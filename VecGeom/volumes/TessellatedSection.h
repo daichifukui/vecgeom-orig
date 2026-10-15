@@ -128,8 +128,8 @@ private:
                                       Vector3D<HostReal_v> const &direction, T &distance, T &limit)
   {
     const HostReal_v proj       = NonZero(direction.Dot(batch.fNormals));
-    const HostBool_v movingAway = proj > HostReal_v(-kTolerance);
-    const HostBool_v movingOut  = proj > HostReal_v(kTolerance);
+    const HostBool_v movingAway = proj >= HostReal_v(0.);
+    const HostBool_v movingOut  = proj > HostReal_v(0.);
     const HostReal_v pdist      = DistPlanes(batch, point);
     const HostBool_v outside    = pdist > HostReal_v(-kTolerance);
 
@@ -170,22 +170,24 @@ private:
                                                         Vector3D<HostReal_v> const &direction, T &dtoin, T &dtoout,
                                                         int &exitFacet)
   {
-    const HostReal_v projdir = NonZero(direction.Dot(batch.fNormals));
-    // Ignore roundoff-sized projections: dividing a tolerated plane offset by
-    // one can manufacture a large backward distance for a tangential ray.
-    const HostBool_v moving  = projdir > HostReal_v(kTolerance);
+    const HostReal_v projdir = direction.Dot(batch.fNormals);
+    // Every nonparallel outward crossing can bound the section interval.
+    const HostBool_v moving  = projdir > HostReal_v(0.);
     const HostReal_v pdist   = DistPlanes(batch, point);
     const HostBool_v outside = pdist > HostReal_v(kTolerance);
-    if (!vecCore::MaskEmpty(batch.fActive && outside && moving)) return false;
+    if (!vecCore::MaskEmpty(batch.fActive && outside && projdir >= HostReal_v(0.))) return false;
 
     // Track the ray interval through all lateral halfspaces, packed by facet.
     const HostBool_v fromInside  = batch.fActive && !outside && moving;
-    const HostBool_v fromOutside = batch.fActive && outside && !moving;
-    const HostReal_v dist        = -pdist / projdir;
-    HostReal_v dtoin_v           = -InfinityLength<HostReal_v>();
-    HostReal_v dtoout_v          = InfinityLength<HostReal_v>();
+    const HostBool_v fromOutside = batch.fActive && projdir < HostReal_v(0.);
+    HostReal_v offset            = pdist;
+    vecCore__MaskedAssignFunc(offset, !outside && pdist > HostReal_v(0.), HostReal_v(0.));
+    const HostReal_v dist = -offset / NonZero(projdir);
+    HostReal_v dtoin_v    = -InfinityLength<HostReal_v>();
+    HostReal_v dtoout_v   = InfinityLength<HostReal_v>();
     vecCore__MaskedAssignFunc(dtoin_v, fromOutside, dist);
     vecCore__MaskedAssignFunc(dtoout_v, fromInside, dist);
+    vecCore__MaskedAssignFunc(dtoout_v, fromInside && pdist > HostReal_v(-kTolerance), HostReal_v(0.));
     dtoin = Max(dtoin, vecCore::ReduceMax(dtoin_v));
     if constexpr (RecordFacet) {
       // Keep the packed reduction; extract a lane only for a winning batch.
@@ -571,9 +573,9 @@ public:
     const size_t nfacets = knownFacets > 0 ? knownFacets : fFacets.size();
     for (size_t i = 0; i < nfacets; ++i) {
       const T proj          = NonZero(direction.Dot(fFacets[i].fNormal));
-      const bool movingAway = proj > -kTolerance;
+      const bool movingAway = proj >= T(0.);
       // A tangent can reject an outside entry but cannot bound an inside exit.
-      const bool movingOut = proj > kTolerance;
+      const bool movingOut = proj > T(0.);
       const T pdist        = fFacets[i].DistPlane(point);
       const bool outside   = pdist > -kTolerance;
       if (outside && movingAway) return InfinityLength<T>();
@@ -641,7 +643,7 @@ public:
   /// @param [in]  direction Direction for the distance computation
   /// @param [in]  invdirz Inverse of direction on Z
   /// @param[out] hitFacet Optional selected section facet; required when RecordFacet is true.
-  /// @return Computed distance
+  /// @return Selected facet distance, infinity for a valid cap crossing, or -1 for an empty interval.
   template <bool RecordFacet = false>
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE T DistanceToOutRange(Vector3D<T> const &point,
                                                                     Vector3D<T> const &direction, T invdirz,
@@ -649,14 +651,14 @@ public:
   {
     int exitFacet = -1;
     if constexpr (RecordFacet) *hitFacet = -1;
-    // Compute distance to segment from point inside, returning also the crossed
-    // facet.
+    // Return a lateral exit, infinity for a valid cap crossing, or -1 for an
+    // empty interval. The caller must not skip empty intervals at section rims.
     if (fSameZ) {
       // All facets are on the plane at z = fZ
       // Distance to plane
       T pz = point.z() - fZ;
       // If wrong direction or opposite side, no hit
-      if (fUpNorm * direction.z() < 0 || pz * fUpNorm > kTolerance) return InfinityLength<T>();
+      if (fUpNorm * direction.z() < 0 || pz * fUpNorm > kTolerance) return T(-1.);
       T distance = -pz * invdirz;
       // Still need to check that the propagated point is in the section
       Vector3D<T> propagated(point + distance * direction);
@@ -666,11 +668,13 @@ public:
           return distance;
         }
       }
-      return InfinityLength<T>();
+      return T(-1.);
     }
-    T pz     = point.z() - fZ;
-    T dmax   = (CopySign(fDz, invdirz) - pz) * invdirz;
-    T dmin   = (-CopySign(fDz, invdirz) - pz) * invdirz;
+    T pz                = point.z() - fZ;
+    T dmax              = (CopySign(fDz, invdirz) - pz) * invdirz;
+    const T entryOffset = -CopySign(fDz, invdirz) - pz;
+    // A tolerated cap start already belongs to this interval, even at shallow incidence.
+    T dmin   = Abs(entryOffset) < T(kTolerance) ? T(0.) : entryOffset * invdirz;
     T dtoin  = dmin;                // will be reduced Max for all clusters
     T dtoout = InfinityLength<T>(); // will be reduced Min for all clusters
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
@@ -679,41 +683,44 @@ public:
       Vector3D<HostReal_v> directionv(direction);
       for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
         if (!DistanceToInOutBatch<RecordFacet>(fFacetBatches[ibatch], pointv, directionv, dtoin, dtoout, exitFacet))
-          return InfinityLength<T>();
+          return T(-1.);
       }
-      if (dtoout > dtoin - kTolerance && dtoout < dmax) {
+      if (dtoout > dtoin - kTolerance && dmax >= dtoin - kTolerance) {
+        if (dtoout >= dmax) return InfinityLength<T>();
         if constexpr (RecordFacet) *hitFacet = exitFacet;
-        return dtoout;
+        return Max(T(0.), dtoout);
       }
-      return InfinityLength<T>();
+      return T(-1.);
     }
 #endif
     // Track the ray interval through all lateral halfspaces of the convex
     // section. Entering bounds raise dtoin, exiting bounds lower dtoout.
     for (size_t i = 0; i < fFacets.size(); ++i) {
-      const T projdir = NonZero(direction.Dot(fFacets[i].fNormal));
-      // Ignore roundoff-sized projections for the same reason as the packed
-      // facet path above.
-      const bool moving  = projdir > kTolerance;
+      const T projdir    = direction.Dot(fFacets[i].fNormal);
+      const bool moving  = projdir > T(0.);
       const T projdist   = fFacets[i].DistPlane(point);
       const bool outside = projdist > kTolerance;
-      if (outside && moving) return InfinityLength<T>();
-      const T dist = -projdist / projdir;
-      if (outside) {
+      if (outside && projdir >= T(0.)) return T(-1.);
+      const T offset = !outside && projdist > T(0.) ? T(0.) : projdist;
+      const T dist   = -offset / NonZero(projdir);
+      if (projdir < T(0.)) {
         if (dist > dtoin) dtoin = dist;
       } else if (moving) {
-        if (dist < dtoout) {
-          dtoout    = dist;
+        // Clamp a tolerated exterior face start before intersecting section intervals.
+        const T candidate = projdist > -T(kTolerance) ? T(0.) : dist;
+        if (candidate < dtoout) {
+          dtoout    = candidate;
           exitFacet = static_cast<int>(i);
         }
       }
     }
 
-    if (dtoout > dtoin - kTolerance && dtoout < dmax) {
+    if (dtoout > dtoin - kTolerance && dmax >= dtoin - kTolerance) {
+      if (dtoout >= dmax) return InfinityLength<T>();
       if constexpr (RecordFacet) *hitFacet = exitFacet;
-      return dtoout;
+      return Max(T(0.), dtoout);
     }
-    return InfinityLength<T>();
+    return T(-1.);
   }
 
   /// @brief Find the nearest outward lateral-plane crossing of a convex section.

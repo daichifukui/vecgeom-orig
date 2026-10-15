@@ -518,7 +518,12 @@ struct TessellatedImplementation {
     for (int i = 0; i < 3; ++i) {
       const auto edge = facet.fVertices[(i + 1) % 3] - facet.fVertices[i];
       const auto side = edge.Cross(facet.fNormal).Dot(hit - facet.fVertices[i]);
-      near |= side * side < kToleranceDistSquared<Real_v> * edge.Mag2();
+      // Material continuation concerns a shared root, not a nearby face in
+      // the surface band. Otherwise a valid exit can become a concave touch.
+      const auto error =
+          Min(Real_v(kTolerance),
+              Real_v(64.) * kEpsilonT<Real_v> * (hit.Abs().Max() + facet.fVertices[i].Abs().Max() + edge.Abs().Max()));
+      near |= side * side < error * error * edge.Mag2();
     }
     return near;
   }
