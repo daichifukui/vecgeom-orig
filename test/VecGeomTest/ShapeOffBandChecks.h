@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -61,17 +62,24 @@ inline Precision ShapeOffBandAllowance(ImplT const *volume)
 
 /// Start offsets along the normal: inside the band, just beyond it, farther, and scale-relative.
 template <typename ImplT>
-inline std::array<Precision, 4> ShapeOffBandOffsets(ImplT const *volume)
+inline std::array<Precision, 7> ShapeOffBandOffsets(ImplT const *volume)
 {
   Vec_t lo, hi;
   volume->Extent(lo, hi);
-  return {static_cast<Precision>(0.25) * kTolerance, static_cast<Precision>(2.) * kTolerance,
+  return {static_cast<Precision>(0.25) * kTolerance,
+          static_cast<Precision>(0.75) * kTolerance,
+          static_cast<Precision>(0.99) * kTolerance,
+          static_cast<Precision>(1.25) * kTolerance,
+          static_cast<Precision>(2.) * kTolerance,
           static_cast<Precision>(32.) * kTolerance,
           std::max(static_cast<Precision>(1024.) * kTolerance, static_cast<Precision>(1e-8) * (hi - lo).Mag())};
 }
 
 /// Tilts of a tangent direction along the normal.
-inline std::array<Precision, 5> ShapeOffBandTilts() { return {0., -1e-8, 1e-8, -1e-5, 1e-5}; }
+inline std::array<Precision, 11> ShapeOffBandTilts()
+{
+  return {0., -5e-10, 5e-10, -1e-9, 1e-9, -2e-9, 2e-9, -1e-8, 1e-8, -1e-5, 1e-5};
+}
 
 template <typename ImplT>
 inline Precision ShapeOffBandSideSafety(ImplT const *volume, const Vec_t &point, Inside_t inside)
@@ -81,8 +89,9 @@ inline Precision ShapeOffBandSideSafety(ImplT const *volume, const Vec_t &point,
   return 0.;
 }
 
-/// Check one ray. Surface starts only assert a finite, non-negative exit; inside and outside starts are checked for
-/// a boundary endpoint, an unchanged state just before it, safety <= distance and distance translation.
+/// Check every finite entry/exit endpoint, including zero steps and surface starts, against kTolerance.
+/// Non-surface endpoints are accepted only at the diffuse band edge within propagation roundoff.
+/// The wider allowance applies only to safety, pre-hit state and distance translation checks.
 template <typename ImplT>
 void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision allowance,
                              int &rays_checked, std::vector<ShapeOffBandFailure> &failures)
@@ -91,13 +100,28 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
   auto fail = [&](const char *check, Precision distance, Precision value) {
     failures.push_back({check, point, direction, distance, value});
   };
+  auto check_endpoint = [&](Precision distance, const char *check) {
+    const Vec_t hit  = point + distance * direction;
+    const auto state = volume->Inside(hit);
+    if (state == vecgeom::EnumInside::kSurface) return;
+    const Precision offset = ShapeOffBandSideSafety(volume, hit, state);
+    // Allow final multiply/add and boundary-subtraction rounding at the diffuse edge,
+    // without turning a geometry-size tolerance into the endpoint contract.
+    const Precision scale    = std::max({point.Abs().Max(), hit.Abs().Max(), std::abs(distance)});
+    const Precision roundoff = 8 * std::numeric_limits<Precision>::epsilon() * scale;
+    if (!std::isfinite(offset) || std::abs(offset - kTolerance) > roundoff) fail(check, distance, offset);
+  };
   const auto inside = volume->Inside(point);
   if (inside == vecgeom::EnumInside::kSurface) {
     const Precision exit = volume->DistanceToOut(point, direction);
     if (!(exit < kInfLength))
       fail("surface_exit_infinite", exit, 0.);
-    else if (exit < -allowance)
+    else if (exit < -kTolerance)
       fail("surface_exit_negative", exit, 0.);
+    else
+      check_endpoint(std::max(Precision(0.), exit), "surface_exit_off_boundary");
+    const Precision entry = volume->DistanceToIn(point, direction);
+    if (entry >= 0. && entry < kInfLength) check_endpoint(entry, "surface_entry_off_boundary");
     return;
   }
   const bool from_inside = inside == vecgeom::EnumInside::kInside;
@@ -111,12 +135,7 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
   if (!(distance >= 0. && distance < kInfLength)) return;
   if (safety > distance + allowance) fail("safety_le_directional", distance, safety);
 
-  const Vec_t hit            = point + distance * direction;
-  const auto hit_inside      = volume->Inside(hit);
-  const Precision hit_offset = ShapeOffBandSideSafety(volume, hit, hit_inside);
-  if (hit_offset > allowance)
-    fail(from_inside ? "missed_exit" : (distance == 0. ? "false_zero_entry" : "entry_off_boundary"), distance,
-         hit_offset);
+  check_endpoint(distance, from_inside ? "missed_exit" : (distance == 0. ? "false_zero_entry" : "entry_off_boundary"));
 
   const Precision step = std::max(static_cast<Precision>(16.) * allowance, static_cast<Precision>(1e-8) * distance);
   if (distance > step) {
