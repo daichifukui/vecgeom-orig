@@ -13,6 +13,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeomTest/ApproxEqual.h"
 #include "VecGeomTest/ShapeContractChecks.h"
+#include "VecGeomTest/ShapeOffBandChecks.h"
 #include "VecGeomTest/ShapeSampleSet.h"
 #include "VecGeomTest/TestCaseCone.h"
 #include "VecGeomTest/TestCaseSolids.h"
@@ -75,6 +76,8 @@ public:
   Precision SafetyToIn(const Vec_t &point) const { return ProfileFor(point).safety_to_in; }
 
   Precision SafetyToOut(const Vec_t &point) const { return ProfileFor(point).safety_to_out; }
+
+  Precision DistanceToOut(const Vec_t &point, const Vec_t &) const { return ProfileFor(point).distance_to_out; }
 
   Precision DistanceToOut(const Vec_t &point, const Vec_t &, Vec_t &normal) const
   {
@@ -2216,10 +2219,59 @@ void CheckHitConsistencyHappyPathAndReplay()
   VECGEOM_ASSERT(outside_replay.exit_inside_result == vecgeom::EnumInside::kSurface);
 }
 
+void CheckOffBandEndpoints()
+{
+  ScriptedContractVolume volume;
+  const Precision tol = vecgeom::kTolerance;
+  ScriptedProfile start;
+  start.distance_to_in  = 1.;
+  start.distance_to_out = 1.;
+  volume.SetProfile(0, start);
+  ScriptedProfile hit;
+  hit.inside_result = vecgeom::EnumInside::kOutside;
+  hit.safety_to_in  = 2 * tol; // Previously hidden by the 32-tolerance allowance.
+  volume.SetProfile(1, hit);
+  int rays = 0;
+  std::vector<vecgeom::test::ShapeOffBandFailure> failures;
+  auto check = [&]() {
+    failures.clear();
+    vecgeom::test::EvaluateShapeOffBandRay(&volume, Vec_t(0., 0., 0.), Vec_t(1., 0., 0.), 32 * tol, rays, failures);
+  };
+  check();
+  VECGEOM_ASSERT(failures.size() == 2);
+  VECGEOM_ASSERT(failures[0].check == "surface_exit_off_boundary");
+  VECGEOM_ASSERT(failures[1].check == "surface_entry_off_boundary");
+  // Returning zero is also a hit: a strict-inside start must not silently pass.
+  start.inside_result   = vecgeom::EnumInside::kInside;
+  start.safety_to_out   = 1.25 * tol;
+  start.distance_to_out = 0.;
+  volume.SetProfile(0, start);
+  check();
+  VECGEOM_ASSERT(failures.size() == 1 && failures[0].check == "missed_exit");
+  start.distance_to_out = -1.;
+  volume.SetProfile(0, start);
+  check();
+  VECGEOM_ASSERT(failures.size() == 1 && failures[0].check == "inside_finite_exit");
+  start.inside_result   = vecgeom::EnumInside::kSurface;
+  start.distance_to_out = 1.;
+  volume.SetProfile(0, start);
+  hit.inside_result = vecgeom::EnumInside::kSurface;
+  volume.SetProfile(1, hit);
+  check();
+  VECGEOM_ASSERT(failures.empty());
+  // Do not turn the diffuse tolerance edge into a strict floating-point assertion.
+  hit.inside_result = vecgeom::EnumInside::kOutside;
+  hit.safety_to_in  = tol + std::numeric_limits<Precision>::epsilon();
+  volume.SetProfile(1, hit);
+  check();
+  VECGEOM_ASSERT(failures.empty());
+}
+
 } // namespace
 
 int main()
 {
+  CheckOffBandEndpoints();
   CheckSurfaceDistanceToInEnteringBit();
   CheckWrongSideConventionBits();
   CheckOutsideDistanceToInBit();
