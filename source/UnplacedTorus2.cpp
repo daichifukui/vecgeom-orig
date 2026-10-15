@@ -213,23 +213,22 @@ bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision
   int noSurfaces = 0;
   bool valid     = true;
 
-  Precision rho2, rho, pt2, pt, pPhi;
+  Precision rho2, rho, pt2, pt;
   Precision distRMin = kInfLength;
-  Precision distSPhi = kInfLength, distEPhi = kInfLength;
 
-  // To cope with precision loss
-  //
-  const Precision delta  = Max(10.0 * kTolerance, 1.0e-8 * (fTorus.fRtor + fTorus.fRmax));
-  const Precision dAngle = 10.0 * kTolerance;
+  const Precision delta = kTolerance;
+  bool onStart = false, onEnd = false;
 
   Vector3D<Precision> nR, nPs, nPe;
   Vector3D<Precision> sumnorm(0., 0., 0.);
 
   rho2 = point.x() * point.x() + point.y() * point.y();
   rho  = Sqrt(rho2);
-  pt2  = rho2 + point.z() * point.z() + fTorus.fRtor * (fTorus.fRtor - 2 * rho);
-  pt2  = Max(pt2, Precision(0.)); // std::fabs(pt2);
-  pt   = Sqrt(pt2);
+  // Subtract the center-circle radius before squaring to avoid cancellation
+  // for thin tori; normal validity uses the same physical band as Inside.
+  const Precision radial = rho - fTorus.fRtor;
+  pt2                    = radial * radial + point.z() * point.z();
+  pt                     = Sqrt(pt2);
 
   Precision distRMax = Abs(pt - fTorus.fRmax);
   if (fTorus.fRmin) distRMin = Abs(pt - fTorus.fRmin);
@@ -242,22 +241,13 @@ bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision
     nR *= Precision(1.) / pt;
   }
 
-  if (fTorus.fDphi < kTwoPi) // && rho ) // old limitation against (0,0,z)
-  {
-    if (rho) {
-      pPhi = std::atan2(point.y(), point.x());
-
-      if (pPhi < fTorus.fSphi - delta) {
-        pPhi += kTwoPi;
-      } else if (pPhi > fTorus.fSphi + fTorus.fDphi + delta) {
-        pPhi -= kTwoPi;
-      }
-
-      distSPhi = Abs(pPhi - fTorus.fSphi);
-      distEPhi = Abs(pPhi - fTorus.fSphi - fTorus.fDphi);
-    }
-    nPs = Vector3D<Precision>(sin(fTorus.fSphi), -cos(fTorus.fSphi), 0);
-    nPe = Vector3D<Precision>(-sin(fTorus.fSphi + fTorus.fDphi), cos(fTorus.fSphi + fTorus.fDphi), 0);
+  if (fTorus.fDphi < kTwoPi) {
+    auto const &wedge = fTorus.fPhiWedge;
+    if (!wedge.ContainsWithBoundary<Precision>(point)) return false;
+    onStart = wedge.IsOnSurface1(point);
+    onEnd   = wedge.IsOnSurface2(point);
+    nPs     = -wedge.GetNormal1();
+    nPe     = -wedge.GetNormal2();
   }
   if (distRMax <= delta) {
     noSurfaces++;
@@ -272,11 +262,11 @@ bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision
   //  it must be within the 'tube' - with tolerance
 
   if ((fTorus.fDphi < kTwoPi) && (fTorus.fRmin - delta <= pt) && (pt <= (fTorus.fRmax + delta))) {
-    if (distSPhi <= dAngle) {
+    if (onStart) {
       noSurfaces++;
       sumnorm += nPs;
     }
-    if (distEPhi <= dAngle) {
+    if (onEnd) {
       noSurfaces++;
       sumnorm += nPe;
     }
