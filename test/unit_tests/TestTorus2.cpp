@@ -187,7 +187,7 @@ bool testTorus()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0));
 
   // Radial tolerance-band points are navigation boundaries and must have zero safety.
-  const Precision radialToleranceOffset = 25. * vecgeom::kTolerance;
+  const Precision radialToleranceOffset = .75 * vecgeom::kTolerance;
   const Vec_t outerToleranceOutside(40. + radialToleranceOffset, 0., 0.);
   const Vec_t outerToleranceInside(40. - radialToleranceOffset, 0., 0.);
   const Vec_t innerToleranceInside(35. + radialToleranceOffset, 0., 0.);
@@ -204,12 +204,12 @@ bool testTorus()
   VECGEOM_ASSERT(hollowTangent.DistanceToIn(innerToleranceOutside, vx) == 0.);
   VECGEOM_ASSERT(hollowTangent.SafetyToIn(innerToleranceOutside) == 0.);
 
-  const Precision torusRadialTolerance = 100. * vecgeom::kTolerance;
-  const Precision endpointRmin         = 10000. * torusRadialTolerance;
-  const Precision endpointRmax         = 2. * endpointRmin;
-  const Precision endpointRtor         = 4. * endpointRmin;
+  // A small tube still uses a physical band, away from its diffuse endpoints.
+  const Precision endpointRmin = 1.e-3;
+  const Precision endpointRmax = 2. * endpointRmin;
+  const Precision endpointRtor = 4. * endpointRmin;
   Torus_t endpointTorus("Tolerance endpoint torus", endpointRmin, endpointRmax, endpointRtor, 0., vecgeom::kTwoPi);
-  const Precision innerUpperRadius = std::sqrt(torusRadialTolerance * endpointRmin + endpointRmin * endpointRmin);
+  const Precision innerUpperRadius = endpointRmin + .75 * vecgeom::kTolerance;
   const Vec_t innerUpperEndpoint(endpointRtor, 0., innerUpperRadius);
   VECGEOM_ASSERT(endpointTorus.Inside(innerUpperEndpoint) == vecgeom::EInside::kSurface);
   VECGEOM_ASSERT(endpointTorus.SafetyToOut(innerUpperEndpoint) == 0.);
@@ -471,7 +471,7 @@ void TestToleranceBandExit()
   using Vec_t = vecgeom::Vector3D<Precision>;
   using Impl  = vecgeom::TorusImplementation2;
   vecgeom::TorusStruct2<Precision> torus(0., 10., 30., 0., vecgeom::kTwoPi);
-  for (Precision offset : {2. * vecgeom::kTolerance, 32. * vecgeom::kTolerance}) {
+  for (Precision offset : {.25 * vecgeom::kTolerance, .9 * vecgeom::kTolerance}) {
     const Vec_t points[]  = {Vec_t(40. + offset, 0., 0.), Vec_t(20. - offset, 0., 0.), Vec_t(30., 0., 10. + offset),
                              Vec_t(30., 0., -10. - offset)};
     const Vec_t outward[] = {Vec_t(1., 0., 0.), Vec_t(-1., 0., 0.), Vec_t(0., 0., 1.), Vec_t(0., 0., -1.)};
@@ -558,8 +558,222 @@ void TestCloseQuarticExit()
   }
 }
 
+// A thin-ring inside offset must retain the nearby positive quartic root.
+void TestNarrowBandRays()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  SimpleTorus2 thin("thin ring close exit", 0., 1.5, 840., 0., kTwoPi);
+  Vec p(-838.32275977421295, -18.254071375744104, .25289898324395527);
+  Vec v(.16863816005675222, 2.1457719209211949e-10, -.9856780260169512);
+  VECGEOM_ASSERT(thin.Inside(p) == kInside);
+  Precision distance = thin.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance > kTolerance && distance < 1.e-3);
+  Vec hit = p + distance * v;
+  VECGEOM_ASSERT(std::abs(std::hypot(hit.Perp() - 840., hit.z()) - 1.5) < kTolerance);
+  VECGEOM_ASSERT(thin.Inside(p + 2. * distance * v) == kOutside);
+
+  // The depressed quartic constant is small but nonzero: dropping it loses this exit.
+  p = Vec(-841.47117788921969, 1.0305049845767861e-13, .29263547678130208);
+  v = Vec(9.8078526862286607e-9, -1., -1.9509031967286811e-9);
+  VECGEOM_ASSERT(thin.Inside(p) == kInside);
+  distance = thin.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance > kTolerance && distance < .01);
+  hit = p + distance * v;
+  VECGEOM_ASSERT(std::abs(std::hypot(hit.Perp() - 840., hit.z()) - 1.5) < kTolerance);
+  VECGEOM_ASSERT(thin.Inside(hit) == kSurface);
+
+  // A small nonzero z direction cannot use the constant-z circle reduction.
+  SimpleTorus2 simple("shallow close exit", 0., 10., 30., 0., kTwoPi);
+  p = Vec(.103925283487682, 39.960448382872421, -.88700386682428611);
+  v = Vec(.99999661884034008, -.0025901936848014184, .00023066114338897382);
+  VECGEOM_ASSERT(simple.Inside(p) == kInside);
+  distance = simple.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance > kTolerance && distance < .01);
+  hit = p + distance * v;
+  VECGEOM_ASSERT(std::abs(std::hypot(hit.Perp() - 30., hit.z()) - 10.) < kTolerance);
+  VECGEOM_ASSERT(simple.Inside(p + 2. * distance * v) == kOutside);
+
+  // A shallow surface ray still has a significant linear quartic term for
+  // thin tubes. Dropping it displaced the distant exit by hundreds of kTolerance.
+  p        = Vec(-37.88983308088001, -837.66093501692467, -.22800904035199004);
+  v        = Vec(-.99900217300158944, .04414156752008995, -.0067956129209788916);
+  distance = thin.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance > kTolerance && distance < kInfLength);
+  hit = p + distance * v;
+  VECGEOM_ASSERT(std::abs(std::hypot(hit.Perp() - 840., hit.z()) - 1.5) < kTolerance);
+  VECGEOM_ASSERT(thin.Inside(hit) == kSurface);
+
+  SimpleTorus2 ring("hollow shallow surface exit", 1., 5., 100., 0., kTwoPi);
+  p        = Vec(-43.116304139933895, -89.121911636403766, .085838359508245157);
+  v        = Vec(-.90096364147166652, .43192084497559202, .041338848819060199);
+  distance = ring.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance > kTolerance && distance < kInfLength);
+  hit              = p + distance * v;
+  Precision radius = std::hypot(hit.Perp() - 100., hit.z());
+  VECGEOM_ASSERT(std::min(std::abs(radius - 1.), std::abs(radius - 5.)) < kTolerance);
+  VECGEOM_ASSERT(ring.Inside(hit) == kSurface);
+
+  // Rounding of an almost tangent surface start must not lose its advancing exit.
+  p = Vec(102.90552867039773, 16.889953081398922, 2.5809058550406068);
+  v = Vec(.45425728582276387, -.69533921855173142, -.55691443635517601);
+  VECGEOM_ASSERT(ring.DistanceToIn(p, v) == 0.);
+  distance = ring.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance > kTolerance && distance < kInfLength);
+  VECGEOM_ASSERT(ring.Inside(p + distance * v) == kSurface);
+
+  SimpleTorus2 small("small torus no reentry", 0., .1, .3, 0., kTwoPi);
+  VECGEOM_ASSERT(small.DistanceToIn(Vec(.4, 0., 0.), Vec(1., 0., 0.)) == kInfLength);
+
+  // Direction thresholds apply to the unit normal, independently of tube radius.
+  SimpleTorus2 hollow("small tube shallow exit", .5, .525, 40., 0., 29. * kPi / 180.);
+  p = Vec(39.962150125825517, 6.4937007691748043, .11618537395811966);
+  v = Vec(-.18133437056638135, .97912327377058828, .091844764750419416);
+  VECGEOM_ASSERT(hollow.Inside(p) == kSurface);
+  VECGEOM_ASSERT(hollow.DistanceToOut(p, v) == 0.);
+  VECGEOM_ASSERT(hollow.DistanceToIn(p, v) > kTolerance);
+}
+
+// Check smooth radial and phi surfaces away from their intersections.
+void CheckTorusBand(vecgeom::SimpleTorus2 const &torus, vecgeom::Vector3D<Precision> const &surface,
+                    vecgeom::Vector3D<Precision> const &normal)
+{
+  using namespace vecgeom;
+  using Vec   = Vector3D<Precision>;
+  Vec tangent = normal.Cross(Vec(0., 0., 1.));
+  if (tangent.Mag2() < .01) tangent = normal.Cross(Vec(1., 0., 0.));
+  tangent.Normalize();
+  for (Precision offset : {-1.25, -.9, -.75, -.25, 0., .25, .75, .9, 1.25}) {
+    Vec p               = surface + offset * kTolerance * normal;
+    const bool band     = std::abs(offset) < 1.;
+    const auto expected = band ? kSurface : (offset < 0. ? kInside : kOutside);
+    if (torus.Inside(p) != expected)
+      std::cerr << "Torus band point " << p << " normal " << normal << " offset/kTol " << offset << '\n';
+    VECGEOM_ASSERT(torus.Inside(p) == expected);
+    VECGEOM_ASSERT(torus.Contains(p) == (expected != kOutside));
+    Vec n;
+    VECGEOM_ASSERT(torus.Normal(p, n) == band);
+    if (!band) {
+      VECGEOM_ASSERT(offset > 0. ? torus.SafetyToIn(p) > 0. : torus.SafetyToOut(p) > 0.);
+      continue;
+    }
+    VECGEOM_ASSERT(std::abs(n.Mag2() - 1.) < 1.e-6 && n.Dot(normal) > 1. - 1.e-6);
+    VECGEOM_ASSERT(std::abs(torus.SafetyToIn(p)) < kTolerance);
+    VECGEOM_ASSERT(std::abs(torus.SafetyToOut(p)) < kTolerance);
+    for (Precision tilt : {1., .1, .01}) {
+      for (Precision sign : {-1., 1.}) {
+        Vec outward     = (tilt * normal + sign * std::sqrt(1. - tilt * tilt) * tangent).Unit();
+        Precision entry = torus.DistanceToIn(p, -outward);
+        VECGEOM_ASSERT(std::isfinite(entry) && std::abs(entry * tilt) < kTolerance);
+        Precision reentry = torus.DistanceToIn(p, outward);
+        VECGEOM_ASSERT(reentry > kTolerance);
+        if (reentry < kInfLength) VECGEOM_ASSERT(torus.Inside(p + reentry * outward) == kSurface);
+        Precision inwardExit = torus.DistanceToOut(p, -outward);
+        VECGEOM_ASSERT(inwardExit > kTolerance && inwardExit < kInfLength);
+        VECGEOM_ASSERT(torus.Inside(p - inwardExit * outward) == kSurface);
+        VECGEOM_ASSERT(torus.Inside(p - entry * outward) == kSurface);
+        Precision exit = torus.DistanceToOut(p, outward);
+        VECGEOM_ASSERT(exit >= 0. && exit * tilt < kTolerance);
+        SurfaceHitView<Precision> hit{&n};
+        VECGEOM_ASSERT(torus.DistanceToOut(p, outward, kInfLength, &hit) == exit);
+        VECGEOM_ASSERT(std::abs(n.Mag2() - 1.) < 1.e-6 && n.Dot(outward) >= 0.);
+      }
+    }
+  }
+}
+
+// Propagated endpoints, including shallow rays from either side of the band.
+void TestPropagationBand()
+{
+  using namespace vecgeom;
+  using Vec                       = Vector3D<Precision>;
+  const Precision parameters[][5] = {{0., 10., 30., 0., kTwoPi},
+                                     {5., 10., 30., .25 * kPi, .75 * kPi},
+                                     {5., 10., 30., .2, 4.7},
+                                     {0., 1.5, 840., 0., kTwoPi},
+                                     {1., 5., 100., 0., kTwoPi}};
+  for (auto const &shape : parameters) {
+    SimpleTorus2 torus("propagation band", shape[0], shape[1], shape[2], shape[3], shape[4]);
+    auto check = [&](Vec const &p, Vec const &v) {
+      auto side          = torus.Inside(p);
+      Precision distance = side == kOutside ? torus.DistanceToIn(p, v) : torus.DistanceToOut(p, v);
+      if (side != kOutside) VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+      if (distance >= 0. && distance < kInfLength) VECGEOM_ASSERT(torus.Inside(p + distance * v) == kSurface);
+    };
+    const int nphi = shape[4] == kTwoPi ? 64 : 32;
+    for (int iphi = 0; iphi < nphi; ++iphi) {
+      // Include symmetry planes as well as half-grid angles for full tori.
+      Precision phi = shape[3] + (iphi + (nphi == 64 ? 0. : .5)) * shape[4] / nphi;
+      for (int itheta = 0; itheta < 16; ++itheta) {
+        Precision theta = (itheta + .5) * kTwoPi / 16.;
+        for (Precision r : {shape[0], shape[1]}) {
+          if (r == 0.) continue;
+          Vec p((shape[2] + r * std::cos(theta)) * std::cos(phi), (shape[2] + r * std::cos(theta)) * std::sin(phi),
+                r * std::sin(theta));
+          Vec n(std::cos(theta) * std::cos(phi), std::cos(theta) * std::sin(phi), std::sin(theta));
+          if (r == shape[0]) n = -n;
+          Vec axis = std::abs(n.x()) < .9 ? Vec(1., 0., 0.) : Vec(0., 1., 0.);
+          Vec t = n.Cross(axis).Unit(), u = n.Cross(t).Unit();
+          for (Precision offset : {-.9, -.25, .25, .9, -2., 2., -32., 32., -1024., 1024.}) {
+            Vec start = p + offset * kTolerance * n;
+            check(start, n);
+            check(start, -n);
+            for (Vec tangent : {t, -t, u, -u})
+              for (Precision tilt : {0., -5.e-10, 5.e-10, -1.e-9, 1.e-9, -2.e-9, 2.e-9, -1.e-8, 1.e-8, -1.e-5, 1.e-5})
+                check(start, (tangent + tilt * n).Unit());
+          }
+        }
+      }
+    }
+  }
+}
+
+void TestSurfaceBand()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.1, 1., 100.}) {
+    for (Precision ratio : {3., 100., 560.}) {
+      Precision rmax = scale, rtor = ratio * scale;
+      for (Precision rmin : {0., .5 * scale}) {
+        for (Precision span : {kHalfPi, 4.7, kTwoPi}) {
+          SimpleTorus2 torus("band", rmin, rmax, rtor, .2, span);
+          for (int iphi = 0; iphi < 8; ++iphi) {
+            Precision phi = torus.GetUnplacedVolume()->sphi() + (iphi + .5) / 8. * span;
+            for (int itheta = 0; itheta < 8; ++itheta) {
+              Precision theta = itheta * kTwoPi / 8.;
+              Vec n(std::cos(theta) * std::cos(phi), std::cos(theta) * std::sin(phi), std::sin(theta));
+              for (Precision r : {rmin, rmax}) {
+                if (r == 0.) continue;
+                Vec p((rtor + r * std::cos(theta)) * std::cos(phi), (rtor + r * std::cos(theta)) * std::sin(phi),
+                      r * std::sin(theta));
+                CheckTorusBand(torus, p, r == rmax ? n : -n);
+              }
+            }
+          }
+          if (span < kTwoPi) {
+            for (bool start : {false, true}) {
+              Precision phi = torus.GetUnplacedVolume()->sphi() + (start ? 0. : span);
+              Precision r   = .5 * (rmin + rmax);
+              Vec n         = (start ? 1. : -1.) * Vec(std::sin(phi), -std::cos(phi), 0.);
+              CheckTorusBand(torus, Vec((rtor + r) * std::cos(phi), (rtor + r) * std::sin(phi), 0.), n);
+            }
+          }
+          if (rmin == 0.) {
+            Precision phi = torus.GetUnplacedVolume()->sphi() + .5 * span;
+            VECGEOM_ASSERT(torus.Inside(Vec(rtor * std::cos(phi), rtor * std::sin(phi), 0.)) == kInside);
+          }
+        }
+      }
+    }
+  }
+}
+
 int main()
 {
+  TestSurfaceBand();
+  TestPropagationBand();
+  TestNarrowBandRays();
 #ifdef NDEBUG
   G4Exception("FAIL: *** Assertions must be compiled in! ***");
 #endif

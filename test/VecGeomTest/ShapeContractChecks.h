@@ -4063,7 +4063,8 @@ ShapeExitNormalRayReplay ReplayShapeExitNormalSample(ImplT const *volume, const 
 
     bool accepted = false;
     for (int i = 0; i < acceptable_normal_count; ++i) {
-      accepted |= ApproxEqual(replay.normal, acceptable_normals[i]);
+      // Unit-vector differences need an absolute check near zero components.
+      accepted |= ApproxEqual((replay.normal - acceptable_normals[i]).Mag(), Precision(0.));
     }
     if (!accepted) replay.failures.emplace_back("the supplied normal is not a supporting incident-surface normal");
   } else {
@@ -4134,7 +4135,7 @@ ShapeExitNormalRayReplay ReplayShapeExitNormalSample(ImplT const *volume, const 
 
     bool accepted = false;
     for (int i = 0; i < acceptable_normal_count; ++i) {
-      accepted |= ApproxEqual(replay.surface_start_normal, acceptable_normals[i]);
+      accepted |= ApproxEqual((replay.surface_start_normal - acceptable_normals[i]).Mag(), Precision(0.));
     }
     if (!accepted)
       replay.failures.emplace_back("the supplied surface-start normal is not a supporting incident-surface normal");

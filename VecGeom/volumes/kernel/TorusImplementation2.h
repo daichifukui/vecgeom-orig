@@ -158,7 +158,8 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
     if (ireal > 0) return ireal;
   }
 
-  if (Abs(g) < T(1.e-12)) {
+  // A small constant still separates close entry/exit roots; only factor an exact zero.
+  if (g == T(0.)) {
     x[ireal++] = -0.25 * a;
     // this actually wants to solve a second order equation
     // we should specialize if it happens often
@@ -198,19 +199,31 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
     if (h <= 0) return 0;
     h = Sqrt(h);
   }
-  T j   = 0.5 * (e + h * h - f / h);
+  // Form the two quadratics in the original coordinate. Recover their
+  // smaller constant from v*z=d instead of subtracting nearly equal terms;
+  // this preserves close crossings when the query starts near the surface.
+  T u             = T(0.5) * a + h;
+  T w             = T(0.5) * a - h;
+  T constantMean  = T(0.0625) * a * a + T(0.5) * (e + h * h);
+  T constantSplit = T(0.25) * a * h - T(0.5) * f / h;
+  T v             = constantMean + constantSplit;
+  T z             = constantMean - constantSplit;
+  if (Abs(v) > Abs(z))
+    z = d / v;
+  else if (z != T(0.))
+    v = d / z;
   ireal = 0;
-  delta = h * h - 4. * j;
+  delta = u * u - T(4.) * v;
   if (delta >= 0) {
     delta      = Sqrt(delta);
-    x[ireal++] = 0.5 * (-h - delta) - 0.25 * a;
-    x[ireal++] = 0.5 * (-h + delta) - 0.25 * a;
+    x[ireal++] = T(0.5) * (-u - delta);
+    x[ireal++] = T(0.5) * (-u + delta);
   }
-  delta = h * h - 4. * g / j;
+  delta = w * w - T(4.) * z;
   if (delta >= 0) {
     delta      = Sqrt(delta);
-    x[ireal++] = 0.5 * (h - delta) - 0.25 * a;
-    x[ireal++] = 0.5 * (h + delta) - 0.25 * a;
+    x[ireal++] = T(0.5) * (-w - delta);
+    x[ireal++] = T(0.5) * (-w + delta);
   }
   Sort4(x);
   return ireal;
@@ -228,6 +241,8 @@ class SIMDUnplacedTorus2;
 /// optional inner radius for hollow tori. Distance queries scale the torus major
 /// radius to one, solve the quartic surface equation, and then filter candidate
 /// roots against radial, phi-wedge, direction, and tolerance conventions.
+/// Classification, safety clamping and normal validity use +/-kTolerance;
+/// every accepted radial root is checked against that same physical band.
 ///
 /// Navigation entry points are called with scalar inputs. The implementation
 /// therefore favors local scalar predicates and direct access to cached wedge
@@ -391,7 +406,8 @@ struct TorusImplementation2 {
       if (distOut < kInfLength || din < kInfLength)
         hitSurface = distOut <= din ? ExitSurface::kOuter : ExitSurface::kInner;
     }
-    distance *= rtor;
+    // kInfLength is finite; scaling it down must not create an apparent hit.
+    if (distance < kInfLength) distance *= rtor;
     // std::cerr << "distOut, din: " << distOut << ", " << din << '\n';
     // std::cerr << "distance = Min(distOut, din): " << distance << '\n';
 
@@ -523,7 +539,8 @@ struct TorusImplementation2 {
                                                                                          Vector3D<Real_v> const &point,
                                                                                          bool hasphi)
   {
-    VECGEOM_CONST Precision tol = 100. * vecgeom::kTolerance;
+    // Squared-radius residual for a physical +/-kTolerance band.
+    VECGEOM_CONST Precision tol = 2. * vecgeom::kTolerance;
 
     Real_v rxy   = Sqrt(point[0] * point[0] + point[1] * point[1]);
     Real_v radsq = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
@@ -531,7 +548,7 @@ struct TorusImplementation2 {
     bool completelyoutside = radsq > (tol * torus.rmax() + torus.rmax2());
     bool completelyinside  = radsq < (-tol * torus.rmax() + torus.rmax2());
 
-    if (!completelyoutside) {
+    if (!completelyoutside && torus.rmin() > 0.) {
       completelyoutside |= radsq < (-tol * torus.rmin() + torus.rmin2());
       completelyinside &= radsq > (tol * torus.rmin() + torus.rmin2());
     }
@@ -568,12 +585,14 @@ struct TorusImplementation2 {
     Real_v rxy    = Sqrt(rxy2);
     Real_v dr     = rxy - torus.rtor();
     Real_v radsq  = dr * dr + point.z() * point.z();
-    Real_v tolRad = Real_v(100. * vecgeom::kTolerance) * radius;
+    Real_v tolRad = Real_v(2. * vecgeom::kTolerance) * radius;
     if (Abs(radsq - radius * radius) > tolRad) return false;
 
     Real_v motion = dr * (point.x() * dir.x() + point.y() * dir.y()) / rxy + point.z() * dir.z();
     if (ForRmin) motion = -motion;
-    return MovingOut ? motion > kToleranceDist<Real_v> : motion < -kToleranceDist<Real_v>;
+    // The radial gradient has magnitude radius; compare normalized motion.
+    Real_v motionTol = kToleranceDist<Real_v> * radius;
+    return MovingOut ? motion > motionTol : motion < -motionTol;
   }
 
   template <typename Real_v, bool ForRmin, bool MovingToMaterial>
@@ -589,13 +608,13 @@ struct TorusImplementation2 {
     Real_v rxy    = Sqrt(rxy2);
     Real_v dr     = rxy - torus.rtor();
     Real_v radsq  = dr * dr + point.z() * point.z();
-    Real_v tolRad = Real_v(100. * vecgeom::kTolerance) * radius;
+    Real_v tolRad = Real_v(2. * vecgeom::kTolerance) * radius;
     if (Abs(radsq - radius * radius) > tolRad) return false;
 
     Real_v radialDot   = point.x() * dir.x() + point.y() * dir.y();
     Real_v rxyDot      = radialDot / rxy;
     Real_v firstMotion = dr * rxyDot + point.z() * dir.z();
-    if (Abs(firstMotion) > kToleranceDist<Real_v>) return false;
+    if (Abs(firstMotion) > kToleranceDist<Real_v> * radius) return false;
 
     Real_v dirPerp2        = dir.x() * dir.x() + dir.y() * dir.y();
     Real_v rxySecond       = (dirPerp2 * rxy2 - radialDot * radialDot) / (rxy2 * rxy);
@@ -692,7 +711,8 @@ struct TorusImplementation2 {
     // check if second call to Abs is compiled away
     // and it can anyway not be vectorized
     /* rmax */
-    VECGEOM_CONST Precision tol = 100. * vecgeom::kTolerance;
+    // Squared-radius residual for a physical +/-kTolerance band.
+    VECGEOM_CONST Precision tol = 2. * vecgeom::kTolerance;
 
     Real_v rxy   = Sqrt(point[0] * point[0] + point[1] * point[1]);
     Real_v radsq = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
@@ -708,7 +728,7 @@ struct TorusImplementation2 {
     /* rmin */
     if (ForInside) {
       completelyoutside |= radsq < (-tol * torus.rmin() + torus.rmin2()); // rmin
-      completelyinside &= radsq > (tol * torus.rmin() + torus.rmin2());
+      completelyinside &= torus.rmin() == 0. || radsq > (tol * torus.rmin() + torus.rmin2());
     } else {
       completelyoutside |= radsq < torus.rmin2();
     }
@@ -753,57 +773,34 @@ struct TorusImplementation2 {
     // to the torus is decreasing while moving along the given direction.
 
     // Compute coefficients of the quartic
-    Real_v s                       = vecgeom::kInfLength;
-    VECGEOM_CONST Real_v radialTol = 100. * vecgeom::kTolerance;
-    Real_v const distanceTol       = radialTol / torus.rtor();
-    VECGEOM_CONST Real_v dirTol    = kToleranceDist<Real_v>;
-    Real_v r0sq                    = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
-    Real_v rdotn                   = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
-    Real_v rsumsq                  = 1. + radius * radius;
-    Real_v a                       = 4. * rdotn;
-    Real_v b                       = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * dir[2] * dir[2]);
-    Real_v c                       = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * pt[2] * dir[2]);
-    Real_v d = r0sq * r0sq - 2. * r0sq * rsumsq + 4. * pt[2] * pt[2] + (1. - radius * radius) * (1. - radius * radius);
+    Real_v s                    = vecgeom::kInfLength;
+    Real_v const distanceTol    = vecgeom::kTolerance / torus.rtor();
+    VECGEOM_CONST Real_v dirTol = kToleranceDist<Real_v>;
+    Real_v r0sq                 = pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * pt[2];
+    Real_v rdotn                = pt[0] * dir[0] + pt[1] * dir[1] + pt[2] * dir[2];
+    Real_v rsumsq               = 1. + radius * radius;
+    Real_v a                    = 4. * rdotn;
+    Real_v b                    = 2. * (r0sq + 2. * rdotn * rdotn - rsumsq + 2. * dir[2] * dir[2]);
+    Real_v c                    = 4. * (r0sq * rdotn - rsumsq * rdotn + 2. * pt[2] * dir[2]);
+    // Factor the surface residual before multiplication: the expanded quartic
+    // loses small inside offsets when the tube is thin relative to the ring.
+    Real_v rho           = Sqrt(pt[0] * pt[0] + pt[1] * pt[1]);
+    Real_v zrad          = pt[2] * pt[2] - radius * radius;
+    Real_v startResidual = (rho - Real_v(1.)) * (rho - Real_v(1.)) + zrad;
+    Real_v d             = startResidual * ((rho + Real_v(1.)) * (rho + Real_v(1.)) + zrad);
 
     Real_v x[4] = {vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength};
     int nsol    = 0;
 
-    // Skipping a tangent entry can leave t^2 * (t^2 + a*t + b).
-    // Solve the deflated quadratic so Newton cannot collapse the next root
-    // back onto the skipped surface root.
-    if (skipZero && out && Abs(c) <= dirTol && Abs(d) <= radialTol) {
-      Real_v discriminant = a * a - Real_v(4.) * b;
-      if (discriminant >= Real_v(0.)) {
-        Real_v sqrtDiscriminant = Sqrt(discriminant);
-        Real_v candidate[2]     = {Real_v(0.5) * (-a - sqrtDiscriminant), Real_v(0.5) * (-a + sqrtDiscriminant)};
-        if (candidate[1] < candidate[0]) {
-          Real_v tmp   = candidate[0];
-          candidate[0] = candidate[1];
-          candidate[1] = tmp;
-        }
-        for (int i = 0; i < 2; ++i) {
-          if (candidate[i] <= distanceTol) continue;
-          Vector3D<Real_v> r0 = pt + candidate[i] * dir;
-          r0.z()              = 0.;
-          r0.Normalize();
-          if (torus.dphi() < vecgeom::kTwoPi && !torus.fPhiWedge.ContainsWithBoundary<Real_v>(r0)) continue;
-          return candidate[i];
-        }
-      }
-    }
-
-    // For surface starts the quartic has a zero-distance factor. Deflating it
-    // keeps close valid exits from being lost in the full quartic formula.
-    // Drop the residual d, rounding of the surface start, so that Newton below
-    // refines the same polynomial and cannot jump away from a close exit.
-    if (skipZero && out && Abs(d) <= radialTol) {
-      d    = Real_v(0.);
+    // Surface starts admit a zero-distance factor within the physical band.
+    // Keep the original polynomial for refining seeds that do not land in it.
+    if (skipZero && out && Abs(startResidual) <= Real_v(2.) * distanceTol * radius) {
       nsol = SolveCubic(a, b, c, x);
       if (nsol) Sort4(x);
     }
 
-    // special condition
-    if (!nsol && Abs(dir[2]) < Real_v(1E-3) && Abs(pt[2]) < Real_v(0.1) * radius) {
+    // The circle reduction is exact only when z is constant along the ray.
+    if (!nsol && dir[2] == Real_v(0.) && Abs(pt[2]) < radius) {
       Real_v r0        = 1. - Sqrt((radius - pt[2]) * (radius + pt[2]));
       Real_v invdirxy2 = 1. / (1 - dir.z() * dir.z());
       Real_v b0        = (pt[0] * dir[0] + pt[1] * dir[1]) * invdirxy2;
@@ -860,34 +857,33 @@ struct TorusImplementation2 {
         if (ndotd >= -dirTol * radius) continue; // discard this grazing solution
       }
 
-      // The crossing point should be in the phi wedge
-      if (torus.dphi() < vecgeom::kTwoPi) {
-        if (!torus.fPhiWedge.ContainsWithBoundary<Real_v>(r0)) continue;
-      }
-
       s                  = x[i];
       Real_v preRefinedS = s;
-      // refine solution with Newton iterations
-      Real_v eps   = vecgeom::kInfLength;
-      Real_v delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
-      Real_v deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
-      Real_v eps0  = vecgeom::kInfLength;
-      if (deriv != Real_v(0.)) eps0 = -delta / deriv;
-      Real_v newtonTol = Min(Real_v(vecgeom::kTolerance), Real_v(vecgeom::kTolerance) / torus.rtor());
-      int ntry         = 0;
-      while (Abs(eps) > newtonTol) {
-        if (Abs(eps0) > Real_v(200.)) break;
-        s += eps0;
-        if (Abs(s + eps0) < newtonTol) break;
-        delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
-        deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
-        if (delta == Real_v(0.) || deriv == Real_v(0.)) break;
-        eps = -delta / deriv;
-        if (Abs(eps) >= Abs(eps0)) break;
-        ntry++;
-        // Avoid infinite recursion
-        if (ntry > 100) break;
-        eps0 = eps;
+      // A shallow surface seed already in the physical band must not be
+      // displaced by polishing a numerically unresolved nearby crossing.
+      if (!(skipZero && out && Abs(norm.Mag2() - radius * radius) <= Real_v(2.) * distanceTol * radius)) {
+        // refine solution with Newton iterations
+        Real_v eps   = vecgeom::kInfLength;
+        Real_v delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
+        Real_v deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
+        Real_v eps0  = vecgeom::kInfLength;
+        if (deriv != Real_v(0.)) eps0 = -delta / deriv;
+        Real_v newtonTol = Min(Real_v(vecgeom::kTolerance), Real_v(vecgeom::kTolerance) / torus.rtor());
+        int ntry         = 0;
+        while (Abs(eps) > newtonTol) {
+          if (Abs(eps0) > Real_v(200.)) break;
+          s += eps0;
+          if (Abs(s + eps0) < newtonTol) break;
+          delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
+          deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
+          if (delta == Real_v(0.) || deriv == Real_v(0.)) break;
+          eps = -delta / deriv;
+          if (Abs(eps) >= Abs(eps0)) break;
+          ntry++;
+          // Avoid infinite recursion
+          if (ntry > 100) break;
+          eps0 = eps;
+        }
       }
       // discard this solution
       if (s < -distanceTol) continue;
@@ -895,10 +891,12 @@ struct TorusImplementation2 {
         // For tangential exits, Newton can collapse the second root back onto
         // the skipped surface root. Keep the pre-refined positive root when it
         // is outside the zero-distance tolerance.
-        if (out && preRefinedS > distanceTol) return preRefinedS;
-        continue;
+        if (out && preRefinedS > distanceTol)
+          s = preRefinedS;
+        else
+          continue;
       }
-      deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
+      Real_v deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
       if (inner ^ out) {
         if (deriv <= Real_v(8.) * dirTol * radius) continue;
       } else {
@@ -908,7 +906,10 @@ struct TorusImplementation2 {
       Real_v boundaryRxy             = Sqrt(boundaryPoint[0] * boundaryPoint[0] + boundaryPoint[1] * boundaryPoint[1]);
       Real_v radialResidual          = (boundaryRxy - Real_v(1.)) * (boundaryRxy - Real_v(1.)) +
                                        boundaryPoint[2] * boundaryPoint[2] - radius * radius;
-      if (Abs(radialResidual) > Real_v(10.) * radialTol * radius / torus.rtor()) continue;
+      // Every accepted root must land in the physical surface band.
+      if (Abs(radialResidual) > Real_v(2.) * distanceTol * radius) continue;
+      if (torus.dphi() < vecgeom::kTwoPi && !torus.fPhiWedge.ContainsWithBoundary<Real_v>(boundaryPoint * torus.rtor()))
+        continue;
       return Max(Real_v(0.), s);
     }
     return vecgeom::kInfLength;
@@ -925,18 +926,14 @@ struct TorusImplementation2 {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(UnplacedStruct_t const &torus,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
-    Real_v rxy                     = Sqrt(point[0] * point[0] + point[1] * point[1]);
-    Real_v rad2                    = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
-    Real_v rad                     = Sqrt(rad2);
-    safety                         = torus.rmax() - rad;
-    VECGEOM_CONST Real_v radialTol = Real_v(100. * vecgeom::kTolerance);
-    // Reuse the classifier's squared bands exactly, including their endpoints.
-    if (rad2 >= (-radialTol * torus.rmax() + torus.rmax2()) && rad2 <= (radialTol * torus.rmax() + torus.rmax2()))
-      safety = Real_v(0.);
+    Real_v rxy  = Sqrt(point[0] * point[0] + point[1] * point[1]);
+    Real_v rad2 = (rxy - torus.rtor()) * (rxy - torus.rtor()) + point[2] * point[2];
+    Real_v rad  = Sqrt(rad2);
+    safety      = torus.rmax() - rad;
+    if (Abs(safety) < kTolerance) safety = Real_v(0.);
     if (torus.rmin()) {
       Real_v safetyInner = rad - torus.rmin();
-      if (rad2 >= (-radialTol * torus.rmin() + torus.rmin2()) && rad2 <= (radialTol * torus.rmin() + torus.rmin2()))
-        safetyInner = Real_v(0.);
+      if (Abs(safetyInner) < kTolerance) safetyInner = Real_v(0.);
       safety = Min(safetyInner, safety);
     }
 
@@ -1127,6 +1124,8 @@ struct TorusImplementation2 {
       dd = Min(dd, ddrmin);
     }
     distance = Min(distance, dd);
+    // Preserve the no-hit sentinel when the major radius is smaller than one.
+    if (distance == kInfLength) return;
     distance *= rtor;
     distance += tubeDistance;
     // This has to be added because distance can become > kInfLength due to
@@ -1151,18 +1150,14 @@ struct TorusImplementation2 {
     Vector3D<Real_v> localPoint = point;
 
     // implementation taken from TGeoTorus
-    Real_v rxy                     = Sqrt(localPoint[0] * localPoint[0] + localPoint[1] * localPoint[1]);
-    Real_v rad2                    = (rxy - torus.rtor()) * (rxy - torus.rtor()) + localPoint[2] * localPoint[2];
-    Real_v rad                     = Sqrt(rad2);
-    safety                         = rad - torus.rmax();
-    VECGEOM_CONST Real_v radialTol = Real_v(100. * vecgeom::kTolerance);
-    // Reuse the classifier's squared bands exactly, including their endpoints.
-    if (rad2 >= (-radialTol * torus.rmax() + torus.rmax2()) && rad2 <= (radialTol * torus.rmax() + torus.rmax2()))
-      safety = Real_v(0.);
+    Real_v rxy  = Sqrt(localPoint[0] * localPoint[0] + localPoint[1] * localPoint[1]);
+    Real_v rad2 = (rxy - torus.rtor()) * (rxy - torus.rtor()) + localPoint[2] * localPoint[2];
+    Real_v rad  = Sqrt(rad2);
+    safety      = rad - torus.rmax();
+    if (Abs(safety) < kTolerance) safety = Real_v(0.);
     if (torus.rmin()) {
       Real_v safetyInner = torus.rmin() - rad;
-      if (rad2 >= (-radialTol * torus.rmin() + torus.rmin2()) && rad2 <= (radialTol * torus.rmin() + torus.rmin2()))
-        safetyInner = Real_v(0.);
+      if (Abs(safetyInner) < kTolerance) safetyInner = Real_v(0.);
       safety = Max(safetyInner, safety);
     }
 
