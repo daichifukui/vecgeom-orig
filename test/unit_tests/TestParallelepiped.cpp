@@ -15,6 +15,7 @@
 #include "VecGeom/volumes/Parallelepiped.h"
 #include "ApproxEqual.h"
 #include <cmath>
+#include <algorithm>
 
 template <class Parallelepiped_t>
 bool TestParallelepiped()
@@ -461,8 +462,35 @@ void TestParallelepipedToleranceBand()
   }
 }
 
+void TestShallowCapLanding()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.}) {
+    SimpleParallelepiped shape("shallow cap", scale, 2 * scale, 3 * scale, 0., .4, .7);
+    const Precision tx = std::tan(.4) * std::cos(.7), ty = std::tan(.4) * std::sin(.7);
+    for (Precision sign : {-1., 1.})
+      for (Precision offset : {-32., -2., -1.25, -.99, -.25, .25, .99})
+        for (Precision tilt : {-1.e-8, -2.e-9, -1.e-9, -5.e-10, 0., 5.e-10, 1.e-9, 2.e-9, 1.e-8}) {
+          const Vec_t p = Vec_t(sign * 3 * scale * tx, sign * 3 * scale * ty, sign * (3 * scale + offset * kTolerance));
+          const Vec_t v = Vec_t(0., 1., sign * tilt).Unit();
+          const Precision distance = shape.DistanceToOut(p, v);
+          VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+          const Vec_t hit = p + distance * v;
+          VECGEOM_ASSERT(shape.Inside(hit) == kSurface);
+          // Independent supporting-plane residual: corners retain per-face bands.
+          const Precision x = hit.x() - tx * hit.z(), y = hit.y() - ty * hit.z();
+          const Precision residual =
+              std::max({(std::abs(x) - scale) / std::sqrt(1 + tx * tx),
+                        (std::abs(y) - 2 * scale) / std::sqrt(1 + ty * ty), std::abs(hit.z()) - 3 * scale});
+          VECGEOM_ASSERT(std::abs(residual) < kTolerance);
+        }
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestShallowCapLanding();
   TestParallelepipedToleranceBand();
 
   TestParallelepiped<vecgeom::SimpleParallelepiped>();
