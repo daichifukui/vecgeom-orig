@@ -913,6 +913,20 @@ void CheckSurfaceGrazingToleranceTiltsRay()
   VECGEOM_ASSERT(std::fabs(replay.grazing_direction.x()) > kZeroBand);
 }
 
+void CheckPreferredTangentIsOrthogonalNearNormal()
+{
+  // Reproduced by the 10M Hype surface sweep. Subtraction followed by
+  // normalization amplified the normal residual in this nearly parallel pair.
+  const Vec_t normal = Vec_t(0.75911038649005091, 0.44841548744670007, 0.47188448982866998).Unit();
+  const Vec_t direction(-0.76293012156091755, -0.44749046594821817, -0.46657251580058828);
+  for (Vec_t preferred : {direction, normal, -normal}) {
+    Vec_t tangent;
+    VECGEOM_ASSERT(vecgeom::test::BuildPreferredTangentialDirection(normal, preferred, tangent));
+    VECGEOM_ASSERT(std::abs(tangent.Mag2() - 1.) < 8. * vecgeom::kEpsilon);
+    VECGEOM_ASSERT(std::abs(tangent.Dot(normal)) < 8. * vecgeom::kEpsilon);
+  }
+}
+
 void CheckCurvedSurfaceDetectorReprojectsSphereAndTubeTangentialProbes()
 {
   auto check_curved_surface = [](const vecgeom::VPlacedVolume &volume, const Vec_t &surface_point,
@@ -2290,6 +2304,7 @@ int main()
   CheckSurfaceShallowOutwardSkippedRecessBit();
   CheckSurfaceShallowOutwardConcaveApexContinuation();
   CheckSurfaceGrazingToleranceTiltsRay();
+  CheckPreferredTangentIsOrthogonalNearNormal();
   CheckCurvedSurfaceDetectorReprojectsSphereAndTubeTangentialProbes();
   CheckConeClosingRingSurfaceNormalReplay();
   CheckExitNormalAcrossNarrowPhiGap();
