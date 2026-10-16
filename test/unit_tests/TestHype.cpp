@@ -22,6 +22,107 @@ using vecgeom::kInfLength;
 using vecgeom::kPi;
 using vecgeom::Precision;
 
+// Normal offsets have a known physical distance independent of the kernel band.
+template <class Hype_t>
+void TestHypeToleranceBand()
+{
+  using V             = vecgeom::Vector3D<Precision>;
+  namespace EInside   = vecgeom::EInside;
+  const Precision tol = vecgeom::kTolerance;
+  for (Precision scale : {.01, .1, 1., 100.}) {
+    for (int shape = 0; shape < 4; ++shape) {
+      Hype_t solid("band", shape == 1 || shape == 3 ? 0. : 5. * scale, 20. * scale,
+                   shape == 1 || shape == 2 ? 0. : kPi / 6., shape == 2 ? 0. : kPi / 3., 50. * scale);
+      const auto &data = solid.GetUnplacedVolume()->GetStruct();
+      auto wall        = [&](V const &p, bool inner) {
+        const long double r2 = (long double)p.x() * p.x() + (long double)p.y() * p.y();
+        const long double z = p.z(), t2 = inner ? data.fTIn2 : data.fTOut2;
+        const long double r02 = inner ? data.fRmin2 : data.fRmax2;
+        if (r02 == 0.) return (std::sqrt(r2) - std::sqrt(t2) * std::abs(z)) / std::sqrt(1.L + t2);
+        return (r2 - r02 - t2 * z * z) / (2.L * std::sqrt(r2 + t2 * t2 * z * z));
+      };
+      if (data.fTOut2 > 0.) {
+        // A shallow waist contact can lose its discriminant through rounding.
+        const V q(data.fRmax * std::cos(.7), data.fRmax * std::sin(.7), 0.);
+        const V v                = (V(0., 0., 1.) + 1.e-8 * q.Unit()).Unit();
+        const Precision distance = solid.DistanceToIn(q, v);
+        VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+        VECGEOM_ASSERT(solid.Inside(q + distance * v) == EInside::kSurface);
+      }
+      if (data.fRmin > 0.) {
+        // Shallow motion toward the hole can stay entirely within the wall band.
+        const V q(data.fRmin * std::cos(.7), data.fRmin * std::sin(.7), 0.);
+        const V v                = (V(-std::sin(.7), std::cos(.7), 0.) - 1.e-8 * q.Unit()).Unit();
+        const Precision distance = solid.DistanceToIn(q, v);
+        VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+        VECGEOM_ASSERT(solid.Inside(q + distance * v) == EInside::kSurface);
+      }
+      // A cap-rim entry must survive rounding of both candidate surfaces.
+      if (data.InnerSurfaceExists()) {
+        for (Precision angle : {0., .7, 1.9}) {
+          const V q(data.fEndInnerRadius * std::cos(angle), data.fEndInnerRadius * std::sin(angle), -data.fDz);
+          for (Precision tilt : {.2, 1.}) {
+            const V v = V(-std::sin(angle), std::cos(angle), tilt).Unit();
+            for (Precision approach : {10., 1000., 10000.}) {
+              const V p                = q - approach * scale * v;
+              const Precision distance = solid.DistanceToIn(p, v);
+              VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+              VECGEOM_ASSERT(solid.Inside(p + distance * v) == EInside::kSurface);
+            }
+          }
+        }
+      }
+      for (int face = 0; face < 4; ++face) {
+        if (face == 1 && !data.InnerSurfaceExists()) continue;
+        for (Precision fraction : {-.9, -.2, .2, .9}) {
+          V q, n;
+          if (face < 2) {
+            const Precision t2  = face == 0 ? data.fTOut2 : data.fTIn2;
+            const Precision r02 = face == 0 ? data.fRmax2 : data.fRmin2;
+            const Precision z   = fraction * data.fDz;
+            q                   = V(std::sqrt(r02 + t2 * z * z), 0., z);
+            n                   = V(q.x(), 0., -t2 * z).Unit();
+            if (face == 1) n = -n;
+          } else {
+            q = V((data.fEndInnerRadius + data.fEndOuterRadius) * .5, 0., face == 2 ? -data.fDz : data.fDz);
+            n = V(0., 0., face == 2 ? -1. : 1.);
+          }
+          for (Precision far : {1000., 10000.}) {
+            const V v = (V(0., 1., 0.) - n).Unit();
+            const V p = q - far * scale * v;
+            if (solid.Inside(p) == EInside::kInside) continue;
+            const Precision distance = solid.DistanceToIn(p, v);
+            VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+            const V hit = p + distance * v;
+            VECGEOM_ASSERT(solid.Inside(hit) == EInside::kSurface);
+          }
+          for (Precision offset : {-32., -2., -1.25, -.75, -.25, 0., .25, .75, 1.25, 2., 32.}) {
+            const V p           = q + offset * tol * n;
+            const auto expected = offset > 1. ? EInside::kOutside : offset < -1. ? EInside::kInside : EInside::kSurface;
+            VECGEOM_ASSERT(solid.Inside(p) == expected);
+            for (V tangent : {V(0., 1., 0.), n.Cross(V(0., 1., 0.))}) {
+              for (Precision tilt : {-1., -1.e-8, 0., 1.e-8, 1.}) {
+                const V v = (tangent + tilt * n).Unit();
+                for (bool out : {false, true}) {
+                  if ((out && expected == EInside::kOutside) || (!out && expected == EInside::kInside)) continue;
+                  const Precision distance = out ? solid.DistanceToOut(p, v) : solid.DistanceToIn(p, v);
+                  if (out) VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+                  if (distance < 0. || distance >= kInfLength) continue;
+                  const V hit = p + distance * v;
+                  VECGEOM_ASSERT(solid.Inside(hit) == EInside::kSurface);
+                  long double residual = std::max(std::abs((long double)hit.z()) - data.fDz, wall(hit, false));
+                  if (data.InnerSurfaceExists()) residual = std::max(residual, -wall(hit, true));
+                  VECGEOM_ASSERT(std::abs(residual) < 1.001L * tol);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 template <class Hype_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestHype()
 {
@@ -95,9 +196,9 @@ bool TestHype()
     return vecgeom::BenchmarkDistancesAgree(*comparisonCylinder.GetUnplacedVolume(), Vec_t(10., 0., 60.), vmz, first,
                                             second, vecgeom::kTolerance);
   };
-  const Precision capOffset = comparisonCylinder.GetUnplacedVolume()->GetStruct().zToleranceLevel / 2.;
+  const Precision capOffset = 2. * vecgeom::kTolerance;
   VECGEOM_ASSERT(capOffset > vecgeom::kTolerance);
-  VECGEOM_ASSERT(comparisonCylinder.Inside(Vec_t(10., 0., 50. - capOffset)) == vecgeom::EInside::kSurface);
+  VECGEOM_ASSERT(comparisonCylinder.Inside(Vec_t(10., 0., 50. - capOffset)) == vecgeom::EInside::kInside);
   VECGEOM_ASSERT(!compare(10., 10. + capOffset));
   VECGEOM_ASSERT(compare(10., 10. + vecgeom::kTolerance / 2.));
   VECGEOM_ASSERT(compare(kInfLength, kInfLength));
@@ -119,8 +220,8 @@ bool TestHype()
   VECGEOM_ASSERT(ApproxEqual(linearNormal, linearDirection));
   VECGEOM_ASSERT(!linearHit.fLeftBehind && !linearFlag.fLeftBehind);
 
-  // Recorded cap rays are kSurface under Hype's z tolerance, despite lying
-  // more than kTolerance outside. A backward cap root is then a zero exit.
+  // Cap starts inside the common band retain zero outward exits and inward
+  // continuation. Clearly outside starts remain wrong-side queries.
   for (int shape = 0; shape < 2; ++shape) {
     Hype_t capSolid("exterior-cap", shape == 0 ? 5. : 0., 20., 0., shape == 0 ? 0. : kPi / 3., 50.);
     auto const *solid  = capSolid.GetUnplacedVolume();
@@ -128,7 +229,7 @@ bool TestHype()
                                     : Vec_t(-54.220186397406408, -59.471604343452256, 50.);
     for (Precision side : {-1., 1.}) {
       const Vec_t outward(0., 0., side);
-      for (Precision offset : {2. * vecgeom::kTolerance, 32. * vecgeom::kTolerance}) {
+      for (Precision offset : {.25 * vecgeom::kTolerance, .75 * vecgeom::kTolerance}) {
         const Vec_t point(sample.x(), sample.y(), side * (50. + offset));
         VECGEOM_ASSERT(solid->Inside(point) == vecgeom::EInside::kSurface);
         for (Vec_t direction : {outward, Vec_t(1., 0., side * 1.e-8).Unit()}) {
@@ -429,7 +530,7 @@ bool TestHype()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, kInfLength));
 
   std::cout << "------------------------------------------------" << std::endl;
-  Vec_t pointOTol(20 + vecgeom::cxx::kTolerance, 0., 0.);
+  Vec_t pointOTol(20 + (.75 * vecgeom::kTolerance), 0., 0.);
   Dist = b1.DistanceToIn(pointOTol, vx);
   std::cout << "DistToIn : " << Dist << std::endl;
   if (Dist >= kInfLength) Dist = kInfLength;
@@ -450,7 +551,7 @@ bool TestHype()
 
   // Point outside inner tolerance of outer hyperboloid and directing out
   std::cout << "------------------------------------------------" << std::endl;
-  Vec_t pointOTolI(20 - vecgeom::cxx::kTolerance, 0., 0.);
+  Vec_t pointOTolI(20 - (.75 * vecgeom::kTolerance), 0., 0.);
   Dist = b1.DistanceToIn(pointOTolI, vx);
   std::cout << "DistToIn : " << Dist << std::endl;
   if (Dist >= kInfLength) Dist = kInfLength;
@@ -471,7 +572,7 @@ bool TestHype()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 10.));
 
   std::cout << "------------------------------------------------" << std::endl;
-  Vec_t pointOTol_IH(10 + vecgeom::cxx::kTolerance, 0., 0.);
+  Vec_t pointOTol_IH(10 + (.75 * vecgeom::kTolerance), 0., 0.);
   Dist = b1.DistanceToIn(pointOTol_IH, vx);
   std::cout << "DistToIn : " << Dist << std::endl;
 
@@ -488,7 +589,7 @@ bool TestHype()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0.));
 
   std::cout << "------------------------------------------------" << std::endl;
-  Vec_t pointOTol_IHm(10 - vecgeom::cxx::kTolerance, 0., 0.);
+  Vec_t pointOTol_IHm(10 - (.75 * vecgeom::kTolerance), 0., 0.);
   Dist = b1.DistanceToIn(pointOTol_IHm, vx);
   std::cout << "DistToIn : " << Dist << std::endl;
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0.));
@@ -505,7 +606,7 @@ bool TestHype()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0.));
 
   std::cout << "------------------------------------------------" << std::endl;
-  Vec_t pointOTol_Z(60, 0., 50. + vecgeom::cxx::kTolerance);
+  Vec_t pointOTol_Z(60, 0., 50. + (.75 * vecgeom::kTolerance));
 
   Dist = b1.DistanceToIn(pointOTol_Z, vz);
   if (Dist >= kInfLength) Dist = kInfLength;
@@ -526,7 +627,7 @@ bool TestHype()
 
   std::cout << "------------------------------------------------" << std::endl;
 
-  Vec_t pointOTol_ZNeg(60, 0., -50. - vecgeom::cxx::kTolerance);
+  Vec_t pointOTol_ZNeg(60, 0., -50. - (.75 * vecgeom::kTolerance));
 
   Dist = b1.DistanceToIn(pointOTol_ZNeg, vmz);
   if (Dist >= kInfLength) Dist = kInfLength;
@@ -600,6 +701,7 @@ bool TestHype()
 
 int main(int argc, char *argv[])
 {
+  TestHypeToleranceBand<vecgeom::SimpleHype>();
   VECGEOM_ASSERT(TestHype<vecgeom::SimpleHype>());
   std::cout << "VecGeomHype passed\n";
 

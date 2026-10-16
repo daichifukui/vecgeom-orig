@@ -27,6 +27,24 @@ using UnplacedStruct_t = HypeStruct<Precision>;
 /// Boundary selected by an exiting surface start or distance minimization.
 enum class ExitSurface : unsigned char { kNone, kZ, kOuter, kInner };
 
+/// @brief Test the physical kTolerance band of an infinite hyperbolic wall.
+/// @details Scale the implicit residual by its gradient, with squared quantities
+/// to avoid a square root. The zero-radius cone uses its exact distance band,
+/// including the apex where the gradient vanishes.
+template <typename Real_v>
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool InSurfaceBand(Real_v rho2, Real_v z, Precision r02, Precision t2)
+{
+  const Real_v zTerm    = t2 * z * z;
+  const Real_v residual = rho2 - (r02 + zTerm);
+  const Real_v tol2     = kTolerance * kTolerance;
+  if (r02 == 0.) {
+    const Real_v band2 = tol2 * (1. + t2);
+    const Real_v sum   = rho2 + zTerm;
+    return sum < band2 || residual * residual < band2 * (2. * sum - band2);
+  }
+  return residual * residual < 4. * tol2 * (rho2 + t2 * zTerm);
+}
+
 /// @brief Test whether a point is clearly outside all Hype bounds.
 /// @tparam Real_v Floating-point scalar type.
 /// @tparam hypeType Hype specialization controlling inner-surface treatment.
@@ -41,12 +59,12 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsCompletelyOutside(UnplacedSt
   Real_v r2    = point.Perp2();
   Real_v oRad2 = (hype.fRmax2 + hype.fTOut2 * point.z() * point.z());
 
-  if (Abs(point.z()) > (hype.fDz + hype.zToleranceLevel)) return true;
-  if (r2 > oRad2 + hype.outerRadToleranceLevel) return true;
+  if (Abs(point.z()) > (hype.fDz + kTolerance)) return true;
+  if (r2 > oRad2 && !InSurfaceBand(r2, point.z(), hype.fRmax2, hype.fTOut2)) return true;
 
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
     Real_v iRad2 = (hype.fRmin2 + hype.fTIn2 * point.z() * point.z());
-    return r2 < (iRad2 - hype.innerRadToleranceLevel);
+    return r2 < iRad2 && !InSurfaceBand(r2, point.z(), hype.fRmin2, hype.fTIn2);
   }
   return false;
 }
@@ -65,11 +83,11 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsCompletelyInside(UnplacedStr
   Real_v r2    = point.Perp2();
   Real_v oRad2 = (hype.fRmax2 + hype.fTOut2 * point.z() * point.z());
 
-  bool completelyinside =
-      (Abs(point.z()) < (hype.fDz - hype.zToleranceLevel)) && (r2 < oRad2 - hype.outerRadToleranceLevel);
+  bool completelyinside = (Abs(point.z()) < (hype.fDz - kTolerance)) &&
+                          (r2 < oRad2 && !InSurfaceBand(r2, point.z(), hype.fRmax2, hype.fTOut2));
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
     Real_v iRad2 = (hype.fRmin2 + hype.fTIn2 * point.z() * point.z());
-    completelyinside &= (r2 > (iRad2 + hype.innerRadToleranceLevel));
+    completelyinside &= (r2 > iRad2 && !InSurfaceBand(r2, point.z(), hype.fRmin2, hype.fTIn2));
   }
   return completelyinside;
 }
@@ -95,7 +113,7 @@ VECCORE_ATT_HOST_DEVICE Real_v RadiusHypeSq(UnplacedStruct_t const &hype, Real_v
 /// @param hype Hype runtime data.
 /// @param point Local point on the outer hyperbolic surface.
 /// @param direction Unit local direction.
-/// @return True when the directional derivative points inward beyond tolerance.
+/// @return True when resolved first-order or tangential second-order motion enters material.
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE bool IsPointMovingInsideOuterSurface(UnplacedStruct_t const &hype,
                                                              Vector3D<Real_v> const &point,
@@ -108,8 +126,10 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingInsideOuterSurface(UnplacedStruct_t co
     pz = -pz;
   }
   Real_v motion = point.x() * direction.x() + point.y() * direction.y() - pz * hype.fTOut2 * vz;
-  if (motion < -kToleranceDist<Real_v>) return true;
-  if (motion > kToleranceDist<Real_v>) return false;
+  // Resolve normal motion above dot-product roundoff, independent of solid size.
+  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTOut2 * Abs(point.z()));
+  if (motion < -motionTol) return true;
+  if (motion > motionTol) return false;
 
   // If first-order motion is unresolved, the hyperboloid quadratic term
   // decides whether a sub-grazing ray continues into material.
@@ -137,8 +157,10 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingInsideInnerSurface(UnplacedStruct_t co
   }
 
   Real_v motion = point.x() * direction.x() + point.y() * direction.y() - pz * hype.fTIn2 * vz;
-  if (motion > kToleranceDist<Real_v>) return true;
-  if (motion < -kToleranceDist<Real_v>) return false;
+  // Resolve normal motion above dot-product roundoff, independent of solid size.
+  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTIn2 * Abs(point.z()));
+  if (motion > motionTol) return true;
+  if (motion < -motionTol) return false;
 
   // Inner-surface material is toward increasing implicit radius.
   Real_v curvature = direction.Perp2() - hype.fTIn2 * vz * vz;
@@ -161,20 +183,22 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingInsid
                                                                                   Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
-  Real_v rho2  = point.Perp2();
-  Real_v radI2 = RadiusHypeSq<Real_v, true>(hype, point.z());
-  Real_v radO2 = RadiusHypeSq<Real_v, false>(hype, point.z());
+  if (Abs(point.z()) > hype.fDz + kTolerance) return false;
+  Real_v rho2 = point.Perp2();
 
   Real_v absZ = Abs(point.z());
-  bool zSurf  = ((rho2 - hype.fEndOuterRadius2) < kTolerance) && ((hype.fEndInnerRadius2 - rho2) < kTolerance) &&
-                (absZ <= hype.fDz) && (Abs(absZ - hype.fDz) < kTolerance);
+  bool zSurf  = Abs(absZ - hype.fDz) < kTolerance &&
+                (rho2 < RadiusHypeSq<Real_v, false>(hype, point.z()) ||
+                 InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) &&
+                (!checkInnerSurfaceTreatment<hypeType>(hype) || rho2 > RadiusHypeSq<Real_v, true>(hype, point.z()) ||
+                 InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2));
   if (zSurf) return point.z() * direction.z() < Real_v(0.);
 
-  bool outerHypeSurf = Abs(radO2 - rho2) < hype.outerRadToleranceLevel;
+  bool outerHypeSurf = InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2);
   if (outerHypeSurf) return IsPointMovingInsideOuterSurface<Real_v>(hype, point, direction);
 
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
-    bool innerHypeSurf = Abs(radI2 - rho2) < hype.innerRadToleranceLevel;
+    bool innerHypeSurf = InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2);
     if (innerHypeSurf) return IsPointMovingInsideInnerSurface<Real_v>(hype, point, direction);
   }
   return false;
@@ -196,14 +220,17 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool GetPointOfIntersectionWithZPla
                                                                                    Real_v &zDist)
 {
   using namespace ::vecgeom::HypeTypes;
+  if (direction.z() == Real_v(0.)) {
+    zDist = InfinityLength<Real_v>();
+    return false;
+  }
   zDist = (Sign(ForDistToIn ? point.z() : direction.z()) * hype.fDz - point.z()) / NonZero(direction.z());
 
   auto r2 = (point + zDist * direction).Perp2();
-  // if (!hype.InnerSurfaceExists())
-  if (!checkInnerSurfaceTreatment<hypeType>(hype))
-    return (r2 < hype.fEndOuterRadius2);
-  else
-    return ((r2 < hype.fEndOuterRadius2) && (r2 > hype.fEndInnerRadius2));
+  // Accept rim rounding within the same physical band as classification.
+  const bool withinOuter = r2 < hype.fEndOuterRadius2 || InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmax2, hype.fTOut2);
+  if (!checkInnerSurfaceTreatment<hypeType>(hype)) return withinOuter;
+  return withinOuter && (r2 > hype.fEndInnerRadius2 || InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmin2, hype.fTIn2));
 }
 
 /// @brief Test whether an outer-surface point moves out of material.
@@ -211,14 +238,19 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool GetPointOfIntersectionWithZPla
 /// @param hype Hype runtime data.
 /// @param point Local point on the outer hyperbolic surface.
 /// @param direction Unit local direction.
-/// @return True when the outward derivative is positive beyond tolerance.
+/// @return True for outward motion or a tolerated start with no forward wall crossing.
 template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideOuterSurface(UnplacedStruct_t const &hype,
                                                               Vector3D<Real_v> const &point,
                                                               Vector3D<Real_v> const &direction)
 {
   Real_v motion = point.x() * direction.x() + point.y() * direction.y() - point.z() * hype.fTOut2 * direction.z();
-  return motion > Real_v(kTolerance);
+  // Resolve normal motion above dot-product roundoff, independent of solid size.
+  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTOut2 * Abs(point.z()));
+  const Real_v curvature = direction.Perp2() - hype.fTOut2 * direction.z() * direction.z();
+  const Real_v residual  = point.Perp2() - (hype.fRmax2 + hype.fTOut2 * point.z() * point.z());
+  return motion > motionTol ||
+         (curvature > 0. && (Abs(motion) <= motionTol || motion * motion <= curvature * residual));
 }
 
 /// @brief Test whether an inner-surface point moves out of material.
@@ -236,7 +268,12 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideInnerSurface(UnplacedStruct_t c
 {
 
   Real_v motion = point.x() * direction.x() + point.y() * direction.y() - point.z() * hype.fTIn2 * direction.z();
-  if (motion < -Real_v(kTolerance)) return true;
+  // Resolve normal motion above dot-product roundoff, independent of solid size.
+  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTIn2 * Abs(point.z()));
+  const Real_v residual  = point.Perp2() - (hype.fRmin2 + hype.fTIn2 * point.z() * point.z());
+  const Real_v a         = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
+  if (motion < -motionTol) return true;
+  if (a < 0. && (Abs(motion) <= motionTol || motion * motion <= a * residual)) return true;
   if (hype.fRmin != 0. || point.Mag2() != Real_v(0.)) return false;
 
   // Material is outside the inner cone; negative curvature enters its hole.
@@ -254,10 +291,10 @@ template <typename Real_v>
 VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnOuterSurfaceAndMovingOutside(
     UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction)
 {
-  Real_v rho2        = point.x() * point.x() + point.y() * point.y();
-  Real_v absZ        = Abs(point.z());
-  Real_v radO2       = RadiusHypeSq<Real_v, false>(hype, point.z());
-  bool outerHypeSurf = (Abs(radO2 - rho2) < hype.outerRadToleranceLevel) && (absZ >= Real_v(0.)) && (absZ < hype.fDz);
+  Real_v rho2 = point.x() * point.x() + point.y() * point.y();
+  Real_v absZ = Abs(point.z());
+  bool outerHypeSurf =
+      (InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) && (absZ >= Real_v(0.)) && (absZ < hype.fDz);
   return outerHypeSurf && IsPointMovingOutsideOuterSurface<Real_v>(hype, point, direction);
 }
 
@@ -273,11 +310,11 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnInnerSurfaceAndMoving
     UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
-  Real_v rho2  = point.x() * point.x() + point.y() * point.y();
-  Real_v absZ  = Abs(point.z());
-  Real_v radI2 = RadiusHypeSq<Real_v, true>(hype, point.z());
+  Real_v rho2 = point.x() * point.x() + point.y() * point.y();
+  Real_v absZ = Abs(point.z());
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
-    bool innerHypeSurf = (Abs(radI2 - rho2) < hype.innerRadToleranceLevel) && (absZ >= Real_v(0.)) && (absZ < hype.fDz);
+    bool innerHypeSurf =
+        (InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2)) && (absZ >= Real_v(0.)) && (absZ < hype.fDz);
     return innerHypeSurf && HypeUtilities::IsPointMovingOutsideInnerSurface<Real_v>(hype, point, direction);
   }
   return false;
@@ -298,23 +335,25 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingOutsi
                                                                                    Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
-  Real_v rho2  = point.x() * point.x() + point.y() * point.y();
-  Real_v radI2 = RadiusHypeSq<Real_v, true>(hype, point.z());
-  Real_v radO2 = RadiusHypeSq<Real_v, false>(hype, point.z());
+  if (Abs(point.z()) > hype.fDz + kTolerance) return false;
+  Real_v rho2 = point.x() * point.x() + point.y() * point.y();
 
   Real_v absZ = Abs(point.z());
-  bool zSurf  = ((rho2 - hype.fEndOuterRadius2) < kTolerance) && ((hype.fEndInnerRadius2 - rho2) < kTolerance) &&
-                (absZ <= hype.fDz + hype.zToleranceLevel) && (Abs(absZ - hype.fDz) < kTolerance);
+  bool zSurf  = Abs(absZ - hype.fDz) < kTolerance &&
+                (rho2 < RadiusHypeSq<Real_v, false>(hype, point.z()) ||
+                 InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) &&
+                (!checkInnerSurfaceTreatment<hypeType>(hype) || rho2 > RadiusHypeSq<Real_v, true>(hype, point.z()) ||
+                 InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2));
 
   bool out = zSurf && (point.z() * direction.z() > Real_v(0.));
   if (out) return true;
 
-  bool outerHypeSurf = Abs(radO2 - rho2) < hype.outerRadToleranceLevel;
+  bool outerHypeSurf = InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2);
   out                = outerHypeSurf && HypeUtilities::IsPointMovingOutsideOuterSurface<Real_v>(hype, point, direction);
   if (out) return true;
 
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
-    bool innerHypeSurf = Abs(radI2 - rho2) < hype.innerRadToleranceLevel;
+    bool innerHypeSurf = InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2);
     return innerHypeSurf && HypeUtilities::IsPointMovingOutsideInnerSurface<Real_v>(hype, point, direction);
   }
 
@@ -330,20 +369,23 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE ExitSurface SelectSurfaceExit(Unpla
                                                                            Vector3D<Real_v> const &direction)
 {
   using namespace ::vecgeom::HypeTypes;
-  Real_v const rho2  = point.Perp2();
-  Real_v const radI2 = RadiusHypeSq<Real_v, true>(hype, point.z());
-  Real_v const radO2 = RadiusHypeSq<Real_v, false>(hype, point.z());
+  if (Abs(point.z()) > hype.fDz + kTolerance) return ExitSurface::kNone;
+  Real_v const rho2 = point.Perp2();
 
   Real_v const absZ = Abs(point.z());
-  bool const zSurf  = ((rho2 - hype.fEndOuterRadius2) < kTolerance) && ((hype.fEndInnerRadius2 - rho2) < kTolerance) &&
-                      (absZ <= hype.fDz + hype.zToleranceLevel) && (Abs(absZ - hype.fDz) < kTolerance);
+  bool const zSurf =
+      Abs(absZ - hype.fDz) < kTolerance &&
+      (rho2 < RadiusHypeSq<Real_v, false>(hype, point.z()) ||
+       InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) &&
+      (!checkInnerSurfaceTreatment<hypeType>(hype) || rho2 > RadiusHypeSq<Real_v, true>(hype, point.z()) ||
+       InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2));
   if (zSurf && point.z() * direction.z() > Real_v(0.)) return ExitSurface::kZ;
 
-  bool const outerSurface = Abs(radO2 - rho2) < hype.outerRadToleranceLevel;
+  bool const outerSurface = InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2);
   if (outerSurface && IsPointMovingOutsideOuterSurface<Real_v>(hype, point, direction)) return ExitSurface::kOuter;
 
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
-    bool const innerSurface = Abs(radI2 - rho2) < hype.innerRadToleranceLevel;
+    bool const innerSurface = InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2);
     if (innerSurface && IsPointMovingOutsideInnerSurface<Real_v>(hype, point, direction)) return ExitSurface::kInner;
   }
   return ExitSurface::kNone;
@@ -409,6 +451,25 @@ VECCORE_ATT_HOST_DEVICE Real_v ApproxDistInside(Real_v pr, Real_v pz, Precision 
 template <class Real_v, bool ForDistToIn, bool ForInnerSurface>
 class HypeHelpers {
 
+  // Keep the uncommon near-generator solve out of the ordinary root path.
+  VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE static Real_v InnerConeRoot(HypeStruct<Precision> const &hype,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction)
+  {
+    const Real_v offset = -point.z() / direction.z();
+    const Real_v qx = point.x() + offset * direction.x(), qy = point.y() + offset * direction.y();
+    const Real_v vr = Sqrt(direction.Perp2()), vz = hype.fTIn * Abs(direction.z());
+    const Real_v a = (vr - vz) * (vr + vz), b = qx * direction.x() + qy * direction.y();
+    const Real_v c = qx * qx + qy * qy, disc = b * b - a * c;
+    if (!(disc > 0.)) return InfinityLength<Real_v>();
+    const Real_v root = Sqrt(disc);
+    if (ForDistToIn ? b < 0. : b > 0.) {
+      if (a == 0.) return InfinityLength<Real_v>();
+      return offset + (-b + (ForDistToIn ? root : -root)) / a;
+    }
+    return offset + c / (-b + (ForDistToIn ? -root : root));
+  }
+
 public:
   HypeHelpers() {}
   ~HypeHelpers() {}
@@ -425,11 +486,26 @@ public:
                                                           Vector3D<Real_v> const &direction, Real_v &dist)
   {
     if (ForInnerSurface) {
-      Real_v a    = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
-      Real_v b    = (direction.x() * point.x() + direction.y() * point.y() - hype.fTIn2 * direction.z() * point.z());
-      Real_v c    = point.Perp2() - hype.fTIn2 * point.z() * point.z() - hype.fRmin2;
+      Real_v a = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
+      Real_v b = (direction.x() * point.x() + direction.y() * point.y() - hype.fTIn2 * direction.z() * point.z());
+      Real_v c = point.Perp2() - hype.fTIn2 * point.z() * point.z() - hype.fRmin2;
+      // Recenter zero-radius inner cones at the apex plane near a generator.
+      if (hype.fRmin == 0. && Abs(a) < Real_v(.01) * direction.Perp2()) {
+        dist = InnerConeRoot(hype, point, direction);
+        if (dist < 0.) dist = InfinityLength<Real_v>();
+        return Abs(point.z() + dist * direction.z()) <= hype.fDz;
+      }
       Real_v disc = b * b - a * c;
-      if (!(disc > Real_v(0.))) return false;
+      if (!(disc > Real_v(0.))) {
+        // Rounding can remove a shallow inner-wall crossing from a surface
+        // start. Its forward minimum still lies in the same physical band.
+        if (ForDistToIn && a > 0. && b < 0. &&
+            HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmin2, hype.fTIn2)) {
+          dist = -b / a;
+          return Abs(point.z() + dist * direction.z()) < hype.fDz;
+        }
+        return false;
+      }
       Real_v sqrtDisc = Sqrt(disc);
 
       // At a=0, the c/denominator form already gives the linear crossing.
@@ -450,8 +526,8 @@ public:
         }
       }
 
-      if (!ForDistToIn && Abs(c) < hype.innerRadToleranceLevel && Abs(b) <= kToleranceDist<Real_v> &&
-          dist <= kToleranceDist<Real_v> && a > Real_v(0.)) {
+      if (!ForDistToIn && Abs(b) <= kToleranceDist<Real_v> && dist <= kToleranceDist<Real_v> && a > Real_v(0.) &&
+          HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmin2, hype.fTIn2)) {
         // Tangential inner-surface starts can remain in material to second
         // order; ignore the current zero root and let another boundary exit.
         dist = InfinityLength<Real_v>();
@@ -462,7 +538,15 @@ public:
       Real_v b    = (direction.x() * point.x() + direction.y() * point.y() - hype.fTOut2 * direction.z() * point.z());
       Real_v c    = point.Perp2() - hype.fTOut2 * point.z() * point.z() - hype.fRmax2;
       Real_v disc = b * b - a * c;
-      if (!(disc > Real_v(0.))) return false;
+      if (!(disc > Real_v(0.))) {
+        // Symmetric tolerated contact on a concave outer-wall section.
+        if (ForDistToIn && a < 0. && b > 0. &&
+            HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmax2, hype.fTOut2)) {
+          dist = -b / a;
+          return Abs(point.z() + dist * direction.z()) < hype.fDz;
+        }
+        return false;
+      }
       Real_v sqrtDisc = Sqrt(disc);
 
       // As for the inner surface, only the direct quotient needs an a=0 guard.
@@ -482,8 +566,8 @@ public:
         }
       }
 
-      if (!ForDistToIn && Abs(c) < hype.outerRadToleranceLevel && Abs(b) <= kToleranceDist<Real_v> &&
-          dist <= kToleranceDist<Real_v> && a < Real_v(0.)) {
+      if (!ForDistToIn && Abs(b) <= kToleranceDist<Real_v> && dist <= kToleranceDist<Real_v> && a < Real_v(0.) &&
+          HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmax2, hype.fTOut2)) {
         // Same rule for the outer surface, where material is toward decreasing
         // implicit radius.
         dist = InfinityLength<Real_v>();
