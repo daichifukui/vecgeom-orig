@@ -1855,7 +1855,9 @@ inline bool BuildTangentialBasis(const Vec_t &normal_unit, Vec_t &tangent_a, Vec
 inline bool BuildPreferredTangentialDirection(const Vec_t &normal_unit, const Vec_t &preferred_direction,
                                               Vec_t &tangent_direction)
 {
-  tangent_direction = preferred_direction - preferred_direction.Dot(normal_unit) * normal_unit;
+  // A double cross product avoids amplifying a residual normal component when
+  // the preferred direction is nearly parallel to the normal.
+  tangent_direction = normal_unit.Cross(preferred_direction).Cross(normal_unit);
   if (tangent_direction.Mag2() > 0.) {
     tangent_direction.Normalize();
     return true;
