@@ -242,18 +242,18 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       // Hype
       {"hype", &MakeHypeTestSolid, "HypeImplementation<vecgeom::cxx::HypeTypes::UniversalHype>",
        MakeFastContractSampling(10000, 62, 40, 4., 25.), MakeMediumContractSampling(100000, 62, 40, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, vecgeom::kTolerance},
       {"hype_hollow_cylinder", &MakeHypeHollowCylinderTestSolid,
        "HypeImplementation<vecgeom::cxx::HypeTypes::UniversalHype>",
        MakeFastContractSampling(10000, 100, 78, 4., 25.), MakeMediumContractSampling(100000, 100, 78, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, vecgeom::kTolerance},
       {"hype_solid_stereo", &MakeHypeSolidStereoTestSolid,
        "HypeImplementation<vecgeom::cxx::HypeTypes::UniversalHype>",
        MakeFastContractSampling(10000, 104, 82, 4., 25.), MakeMediumContractSampling(100000, 104, 82, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, vecgeom::kTolerance},
       {"hype_inner_apex", &MakeHypeInnerApexTestSolid, "HypeImplementation<vecgeom::cxx::HypeTypes::UniversalHype>",
        MakeFastContractSampling(10000, 63, 41, 4., 25.), MakeMediumContractSampling(100000, 63, 41, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, vecgeom::kTolerance},
 
       // Orb
       {"orb", &MakeOrbTestSolid, "OrbImplementation", MakeFastContractSampling(10000, 27, 5, 4., 25.),

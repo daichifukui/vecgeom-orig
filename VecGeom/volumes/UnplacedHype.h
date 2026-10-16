@@ -69,10 +69,10 @@ public:
   VECCORE_ATT_HOST_DEVICE
   HypeStruct<Precision> const &GetStruct() const { return fHype; }
 
-  /// Getter for tolerance relative to the Z half-length.
+  /// Getter for the absolute z surface half-band.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetZToleranceLevel() const { return fHype.zToleranceLevel; }
+  Precision GetZToleranceLevel() const { return kTolerance; }
 
   /// Getter for tolerance relative to the inner radius.
   VECCORE_ATT_HOST_DEVICE
@@ -267,10 +267,7 @@ public:
   */
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  bool PointOnZSurface(Vector3D<Precision> const &p) const
-  {
-    return (p.z() > (GetDz() - GetZToleranceLevel())) && (p.z() < (GetDz() + GetZToleranceLevel()));
-  }
+  bool PointOnZSurface(Vector3D<Precision> const &p) const { return Abs(Abs(p.z()) - GetDz()) < kTolerance; }
 
   /// Method to check if a point is on the inner/outer hype surface (template parameter).
   /** @param  p Point for which the check is made.
@@ -279,11 +276,8 @@ public:
   template <bool ForInnerSurface>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool PointOnHyperbolicSurface(Vector3D<Precision> const &p) const
   {
-    Precision hypeR2    = 0.;
-    hypeR2              = GetHypeRadius2<ForInnerSurface>(p.z());
-    Precision pointRad2 = p.Perp2();
-    return ((pointRad2 > (hypeR2 - GetOuterRadToleranceLevel())) &&
-            (pointRad2 < (hypeR2 + GetOuterRadToleranceLevel())));
+    return HypeUtilities::InSurfaceBand(p.Perp2(), p.z(), ForInnerSurface ? GetRmin2() : GetRmax2(),
+                                        ForInnerSurface ? GetTIn2() : GetTOut2());
   }
 
   VECCORE_ATT_HOST_DEVICE

@@ -14,6 +14,7 @@
 #define VECGEOM_VOLUMES_KERNEL_HYPEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include "VecGeom/volumes/HypeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -67,7 +68,7 @@ struct HypeImplementation {
       hitInfo->SetNormal(Vector3D<Real_v>(Real_v(0.), Real_v(0.), Sign(direction.z())));
     } else if (outerCylinder) {
       Vector3D<Real_v> const hit = point + distance * direction;
-      Real_v const invRmax       = Real_v(1.) / hype.fRmax;
+      Real_v const invRmax       = Real_v(1.) / Sqrt(hit.Perp2());
       hitInfo->SetNormal(Vector3D<Real_v>(hit.x() * invRmax, hit.y() * invRmax, Real_v(0.)));
     } else {
       Vector3D<Real_v> const hit = point + distance * direction;
@@ -127,43 +128,32 @@ struct HypeImplementation {
       UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, bool &completelyinside, bool &completelyoutside)
   {
     using namespace ::vecgeom::HypeTypes;
-    Real_v r2    = point.Perp2();
-    Real_v oRad2 = (hype.fRmax2 + hype.fTOut2 * point.z() * point.z());
-    Real_v iRad2(0.);
-
-    completelyoutside = (Abs(point.z()) > (hype.fDz + hype.zToleranceLevel));
+    completelyoutside = Abs(point.z()) > hype.fDz + kTolerance;
     if (completelyoutside) return;
-    completelyoutside |= (r2 > oRad2 + hype.outerRadToleranceLevel);
+    const Real_v r2    = point.Perp2();
+    const Real_v oRad2 = hype.fRmax2 + hype.fTOut2 * point.z() * point.z();
+    const bool onOuter =
+        (ForInside || r2 > oRad2) && HypeUtilities::InSurfaceBand(r2, point.z(), hype.fRmax2, hype.fTOut2);
+    completelyoutside = r2 > oRad2 && !onOuter;
     if (completelyoutside) return;
+    if (ForInside) completelyinside = Abs(point.z()) < hype.fDz - kTolerance && r2 < oRad2 && !onOuter;
     if (checkInnerSurfaceTreatment<hypeTypeT>(hype)) {
-      iRad2 = (hype.fRmin2 + hype.fTIn2 * point.z() * point.z());
-      completelyoutside |= (r2 < (iRad2 - hype.innerRadToleranceLevel));
-    }
-    if (completelyoutside) return;
-
-    if (ForInside) {
-      completelyinside =
-          (Abs(point.z()) < (hype.fDz - hype.zToleranceLevel)) && (r2 < oRad2 - hype.outerRadToleranceLevel);
-
-      if (checkInnerSurfaceTreatment<hypeTypeT>(hype)) completelyinside &= (r2 > (iRad2 + hype.innerRadToleranceLevel));
+      const Real_v iRad2 = hype.fRmin2 + hype.fTIn2 * point.z() * point.z();
+      const bool onInner =
+          (ForInside || r2 < iRad2) && HypeUtilities::InSurfaceBand(r2, point.z(), hype.fRmin2, hype.fTIn2);
+      completelyoutside = r2 < iRad2 && !onInner;
+      if (ForInside) completelyinside &= r2 > iRad2 && !onInner;
     }
   }
 
-  /// @brief Compute the first valid entry distance.
-  /// @details Surface starts moving into material return zero, clearly inside
-  /// starts return `-1`, and misses keep `kInfLength`. Candidate hits are
-  /// checked against the z caps and active inner/outer hyperbolic surfaces.
-  /// @tparam Real_v Floating-point scalar type.
-  /// @param hype Hype runtime data.
-  /// @param point Local start point.
-  /// @param direction Unit local direction.
-  /// @param stepMax Unused by this implementation.
-  /// @param[out] distance Entry distance, `0`, `-1`, or `kInfLength`.
+private:
+  // Local quadratic solve; distant entry retains its separate approach offset.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &hype,
-                                                                        Vector3D<Real_v> const &point,
-                                                                        Vector3D<Real_v> const &direction,
-                                                                        Real_v const & /*stepMax*/, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInLocal(UnplacedStruct_t const &hype,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v const & /*stepMax*/,
+                                                                             Real_v &distance)
   {
     using namespace ::vecgeom::HypeTypes;
     Real_v absZ = Abs(point.z());
@@ -173,7 +163,7 @@ struct HypeImplementation {
 
     bool surfaceCond = HypeUtilities::IsPointOnSurfaceAndMovingInside<Real_v, hypeTypeT>(hype, point, direction);
     if (surfaceCond) {
-      distance = Real_v(0.0);
+      distance = Real_v(0.);
       return;
     }
 
@@ -198,8 +188,8 @@ struct HypeImplementation {
     }
 
     bool hittingOuterSurfaceFromOutsideZRange = isPointAboveOrBelowHypeAndGoingInside && (rp2 >= hype.fEndOuterRadius2);
-    bool hittingOuterSurfaceFromWithinZRange  = ((r > ((hype.fRmax2 + hype.fTOut2 * absZ * absZ) + kHalfTolerance))) &&
-                                                (absZ >= Real_v(0.)) && (absZ <= hype.fDz);
+    bool hittingOuterSurfaceFromWithinZRange =
+        ((r > ((hype.fRmax2 + hype.fTOut2 * absZ * absZ)))) && (absZ >= Real_v(0.)) && (absZ <= hype.fDz);
 
     cond = (hittingOuterSurfaceFromOutsideZRange || hittingOuterSurfaceFromWithinZRange ||
             (HypeUtilities::IsPointOnOuterSurfaceAndMovingOutside<Real_v>(hype, point, direction))) &&
@@ -210,8 +200,8 @@ struct HypeImplementation {
       if (cond) return;
       bool hittingInnerSurfaceFromOutsideZRange =
           isPointAboveOrBelowHypeAndGoingInside && (rp2 <= hype.fEndInnerRadius2);
-      bool hittingInnerSurfaceFromWithinZRange = (r < ((hype.fRmin2 + hype.fTIn2 * absZ * absZ) - kHalfTolerance)) &&
-                                                 (absZ >= Real_v(0.)) && (absZ <= hype.fDz);
+      bool hittingInnerSurfaceFromWithinZRange =
+          (r < ((hype.fRmin2 + hype.fTIn2 * absZ * absZ))) && (absZ >= Real_v(0.)) && (absZ <= hype.fDz);
 
       // If it hits inner hyperbolic surface then distance will be the distance to inner hyperbolic surface
       // Or if the point is on the inner Hyperbolic surface but going out then the distance will be the distance to
@@ -221,6 +211,52 @@ struct HypeImplementation {
              HypeHelpers<Real_v, true, true>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction, dist);
       if (cond) distance = dist;
     }
+  }
+
+  // Isolate distant setup and its offset from the ordinary local solve.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE static void DistanceToInFar(UnplacedStruct_t const &hype,
+                                                                             Vector3D<Real_v> const &point,
+                                                                             Vector3D<Real_v> const &direction,
+                                                                             Real_v &distance)
+  {
+    // The pad keeps the approached point outside the solid surface band.
+    const BoxStruct<Precision> box(hype.fEndOuterRadius + 2. * kTolerance, hype.fEndOuterRadius + 2. * kTolerance,
+                                   hype.fDz + 2. * kTolerance);
+    Real_v offset;
+    BoxImplementation::DistanceToIn(box, point, direction, Real_v(kInfLength), offset);
+    distance = InfinityLength<Real_v>();
+    if (offset >= InfinityLength<Real_v>()) return;
+    const Vector3D<Real_v> nearPoint = point + offset * direction;
+    DistanceToInLocal(hype, nearPoint, direction, Real_v(kInfLength), distance);
+    if (distance >= 0. && distance < InfinityLength<Real_v>()) distance += offset;
+  }
+
+public:
+  /// @brief Compute the first valid entry distance.
+  /// @details Surface starts moving into material return zero, clearly inside
+  /// starts return `-1`, and misses keep `kInfLength`. Candidate hits are
+  /// checked against the z caps and active inner/outer hyperbolic surfaces.
+  /// @tparam Real_v Floating-point scalar type.
+  /// @param hype Hype runtime data.
+  /// @param initialPoint Local start point.
+  /// @param direction Unit local direction.
+  /// @param stepMax Unused by this implementation.
+  /// @param[out] distance Entry distance, `0`, `-1`, or `kInfLength`.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &hype,
+                                                                        Vector3D<Real_v> const &initialPoint,
+                                                                        Vector3D<Real_v> const &direction,
+                                                                        Real_v const &stepMax, Real_v &distance)
+  {
+    // Distant quadratic error grows as epsilon * distance^2 / radius.
+    // Approach the padded bbox only beyond the precision budget and eight bounding radii.
+    const Real_v point2 = initialPoint.Mag2();
+    if (point2 > (kTolerance / (64. * kEpsilonT<Real_v>)) * hype.fRmax &&
+        point2 > 64. * (hype.fEndOuterRadius2 + hype.fDz2))
+      DistanceToInFar(hype, initialPoint, direction, distance);
+    else
+      DistanceToInLocal(hype, initialPoint, direction, stepMax, distance);
   }
 
   /// @brief Compute the first valid exit distance.
@@ -255,10 +291,8 @@ struct HypeImplementation {
     if (cond) {
       distance = Real_v(0.);
       if constexpr (RecordHitInfo) {
-        // The lateral zero-exit predicate also accepts the infinite wall's
-        // extension. Only its finite z span can supply boundary-hit output.
-        if (Abs(point.z()) < hype.fDz + hype.zToleranceLevel)
-          SetExitHit(hype, point, direction, distance, hitSurface, hitInfo);
+        // Only the finite wall span can supply boundary-hit output.
+        if (Abs(point.z()) < hype.fDz + kTolerance) SetExitHit(hype, point, direction, distance, hitSurface, hitInfo);
       }
       return;
     }
@@ -369,13 +403,13 @@ struct HypeImplementation {
 
     if (absZ > Real_v(0.) && absZ < hype.fDz) {
       Real_v outerRad2 = hype.fRmax2 + hype.fTOut2 * absZ * absZ;
-      if (r2 > outerRad2 + kHalfTolerance) {
+      if (r2 > outerRad2) {
         safety = HypeUtilities::ApproxDistOutside<Real_v>(r, absZ, hype.fRmax, hype.fTOut);
         return;
       }
 
       Real_v innerRad2 = hype.fRmin2 + hype.fTIn2 * absZ * absZ;
-      if (r2 < innerRad2 - kHalfTolerance) {
+      if (r2 < innerRad2) {
         safety = HypeUtilities::ApproxDistInside<Real_v>(r, absZ, hype.fRmin, hype.fTIn2);
       }
     }
