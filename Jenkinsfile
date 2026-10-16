@@ -36,6 +36,7 @@ pipeline {
     //------------------------------------------------------------------------------------------------------------------
     stage('Prepa'){
       agent { label 'startup-jobs' }
+      options { skipDefaultCheckout() }
       steps {
         init()
       }
