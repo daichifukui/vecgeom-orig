@@ -20,6 +20,101 @@
 
 #define PI 3.14159265358979323846
 
+// Normal offsets have a known physical distance independent of the kernel band.
+template <class Paraboloid_t>
+void TestParaboloidToleranceBand()
+{
+  using Precision = vecgeom::Precision;
+  using vecgeom::kInfLength;
+  using V             = vecgeom::Vector3D<Precision>;
+  namespace EInside   = vecgeom::EInside;
+  const Precision tol = vecgeom::kTolerance;
+  for (Precision scale : {.1, 1., 100.}) {
+    for (int shape = 0; shape < 4; ++shape) {
+      Paraboloid_t solid("band",
+                         (shape == 0   ? 6.
+                          : shape == 1 ? .5
+                          : shape == 2 ? 8.
+                                       : 0.) *
+                             scale,
+                         (shape == 1   ? 20.
+                          : shape == 2 ? 9.
+                                       : 10.) *
+                             scale,
+                         (shape == 1   ? 12.
+                          : shape == 2 ? 30.
+                                       : 10.) *
+                             scale);
+      const auto &data = solid.GetUnplacedVolume()->GetStruct();
+      auto wall        = [&](V const &p) {
+        const long double r2 = (long double)p.x() * p.x() + (long double)p.y() * p.y();
+        return (r2 - (long double)data.fK1 * p.z() - data.fK2) / std::sqrt(4.L * r2 + (long double)data.fK1 * data.fK1);
+      };
+      // A cap-rim entry must survive rounding of both candidate surfaces.
+      {
+        for (Precision angle : {0., .7, 1.9}) {
+          const V q(data.fRlo * std::cos(angle), data.fRlo * std::sin(angle), -data.fDz);
+          for (Precision tilt : {.2, 1.}) {
+            const V v = V(-std::sin(angle), std::cos(angle), tilt).Unit();
+            for (Precision approach : {10., 1000., 10000.}) {
+              const V p                = q - approach * scale * v;
+              const Precision distance = solid.DistanceToIn(p, v);
+              VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+              VECGEOM_ASSERT(solid.Inside(p + distance * v) == EInside::kSurface);
+            }
+          }
+        }
+      }
+      for (int face = 0; face < 4; ++face) {
+        if (face == 1) continue;
+        for (Precision fraction : {-.9, -.2, .2, .9}) {
+          V q, n;
+          if (face < 2) {
+            const Precision z = fraction * data.fDz;
+            q                 = V(std::sqrt(data.fK1 * z + data.fK2), 0., z);
+            n                 = V(q.x(), 0., -.5 * data.fK1).Unit();
+          } else {
+            q = V((face == 2 ? data.fRlo : data.fRhi) * .5, 0., face == 2 ? -data.fDz : data.fDz);
+            n = V(0., 0., face == 2 ? -1. : 1.);
+          }
+          for (Precision far : {1000., 10000.}) {
+            const V v = (V(0., 1., 0.) - n).Unit();
+            const V p = q - far * scale * v;
+            if (solid.Inside(p) == EInside::kInside) continue;
+            const Precision distance = solid.DistanceToIn(p, v);
+            VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+            const V hit = p + distance * v;
+            VECGEOM_ASSERT(solid.Inside(hit) == EInside::kSurface);
+          }
+          for (Precision offset : {-32., -2., -1.25, -.75, -.25, 0., .25, .75, 1.25, 2., 32.}) {
+            const V p                       = q + offset * tol * n;
+            const long double startResidual = std::max(std::abs((long double)p.z()) - data.fDz, wall(p));
+            const auto expected             = startResidual > tol    ? EInside::kOutside
+                                              : startResidual < -tol ? EInside::kInside
+                                                                     : EInside::kSurface;
+            VECGEOM_ASSERT(solid.Inside(p) == expected);
+            for (V tangent : {V(0., 1., 0.), n.Cross(V(0., 1., 0.))}) {
+              for (Precision tilt : {-1., -1.e-8, 0., 1.e-8, 1.}) {
+                const V v = (tangent + tilt * n).Unit();
+                for (bool out : {false, true}) {
+                  if ((out && expected == EInside::kOutside) || (!out && expected == EInside::kInside)) continue;
+                  const Precision distance = out ? solid.DistanceToOut(p, v) : solid.DistanceToIn(p, v);
+                  if (out) VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+                  if (distance < 0. || distance >= kInfLength) continue;
+                  const V hit = p + distance * v;
+                  VECGEOM_ASSERT(solid.Inside(hit) == EInside::kSurface);
+                  long double residual = std::max(std::abs((long double)hit.z()) - data.fDz, wall(hit));
+                  VECGEOM_ASSERT(std::abs(residual) < 1.001L * tol);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestParaboloidParallelCap()
 {
@@ -48,8 +143,9 @@ bool TestParaboloidParallelCap()
             // At fixed z, the side is a circle; the axis-to-side exit is its radius.
             const Precision radius2 = data.fK1 * point.z() + data.fK2;
             VECGEOM_ASSERT(std::isfinite(distance) && distance >= 0. && distance < vecgeom::kInfLength);
-            // Near the apex, use the cached squared-radius surface tolerance.
-            VECGEOM_ASSERT(std::abs(distance * distance - radius2) <= vecgeom::kTolerance);
+            // Compare physical normal distance, including tolerated starts below the apex.
+            VECGEOM_ASSERT(std::abs(distance * distance - radius2) <=
+                           vecgeom::kTolerance * std::sqrt(4. * distance * distance + data.fK1 * data.fK1));
             VECGEOM_ASSERT(hit.fLeftBehind && flag.fLeftBehind);
             VECGEOM_ASSERT(ApproxEqual(normal.Mag2(), Precision(1.)));
             VECGEOM_ASSERT(normal.Dot(direction) >= 0.);
@@ -266,6 +362,7 @@ bool TestParaboloid()
 
 int main(int argc, char *argv[])
 {
+  TestParaboloidToleranceBand<vecgeom::SimpleParaboloid>();
   VECGEOM_ASSERT(TestParaboloidOuterTolerance<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidApexNormal<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidSignedZero<vecgeom::SimpleParaboloid>());
