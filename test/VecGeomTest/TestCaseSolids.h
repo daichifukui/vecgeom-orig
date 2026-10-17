@@ -229,10 +229,10 @@ inline const std::vector<TestCaseSolid> &GetTestCaseSolids()
       // Paraboloid
       {"paraboloid", &MakeParaboloidTestSolid, "ParaboloidImplementation",
        MakeFastContractSampling(10000, 31, 9, 4., 25.), MakeMediumContractSampling(100000, 31, 9, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, vecgeom::kTolerance},
       {"paraboloid_apex", &MakeParaboloidApexTestSolid, "ParaboloidImplementation",
        MakeFastContractSampling(10000, 99, 77, 4., 25.), MakeMediumContractSampling(100000, 99, 77, 4., 25.), {},
-       false, false, kSecondOrderTolerance},
+       false, false, vecgeom::kTolerance},
 
       // CutTube
       {"cuttube_section_inner", &MakeCutTubeSectionInnerTestSolid, "CutTubeImplementation",

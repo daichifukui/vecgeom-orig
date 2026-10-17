@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_PARABOLOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include "VecGeom/volumes/ParaboloidStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -43,6 +44,17 @@ struct ParaboloidImplementation {
   using UnplacedStruct_t = ParaboloidStruct<Precision>;
   using UnplacedVolume_t = UnplacedParaboloid;
 
+private:
+  // Scale the squared-radius residual by the gradient magnitude to compare
+  // physical normal distance. Squaring avoids a square root in band tests.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool InSideBand(UnplacedStruct_t const &paraboloid, Real_v rho2,
+                                                                      Real_v residual)
+  {
+    return residual * residual < Real_v(kTolerance * kTolerance) * (4. * rho2 + paraboloid.fK1 * paraboloid.fK1);
+  }
+
+public:
   /// @brief Store the supporting normal for a selected paraboloid exit.
   /// @tparam Real_v Scalar floating-point type used by the distance kernel.
   /// @param paraboloid Cached unplaced paraboloid data.
@@ -116,13 +128,16 @@ struct ParaboloidImplementation {
     completelyinside  = false;
     completelyoutside = false;
 
-    Real_v rho2       = point.Perp2();
-    Real_v paraRho2   = paraboloid.fK1 * point.z() + paraboloid.fK2;
-    Real_v diff       = rho2 - paraRho2;
-    Real_v absZ       = Abs(point.z());
-    completelyoutside = (absZ > Real_v(paraboloid.fDz + kTolerance)) || (diff > kTolerance);
+    Real_v rho2     = point.Perp2();
+    Real_v paraRho2 = paraboloid.fK1 * point.z() + paraboloid.fK2;
+    Real_v diff     = rho2 - paraRho2;
+    Real_v absZ     = Abs(point.z());
+    completelyoutside =
+        (absZ > Real_v(paraboloid.fDz + kTolerance)) || (diff > 0. && !InSideBand(paraboloid, rho2, diff));
     if (completelyoutside) return;
-    if (ForInside) completelyinside = (absZ < Real_v(paraboloid.fDz - kTolerance)) && (diff < -kTolerance);
+    if (ForInside)
+      completelyinside =
+          (absZ < Real_v(paraboloid.fDz - kTolerance)) && (diff < 0. && !InSideBand(paraboloid, rho2, diff));
   }
 
   /// @brief Tests whether a point is on one of the z-plane caps.
@@ -133,12 +148,10 @@ struct ParaboloidImplementation {
   template <typename Real_v, bool ForTopZPlane>
   VECCORE_ATT_HOST_DEVICE static bool IsOnZPlane(UnplacedStruct_t const &paraboloid, Vector3D<Real_v> const &point)
   {
-    Real_v rho2 = point.Perp2();
-    if (ForTopZPlane) {
-      return Abs(point.z() - paraboloid.fDz) < kTolerance && rho2 < (paraboloid.fRhi2 + kHalfTolerance);
-    } else {
-      return Abs(point.z() + paraboloid.fDz) < kTolerance && rho2 < (paraboloid.fRlo2 + kHalfTolerance);
-    }
+    const Real_v rho2     = point.Perp2();
+    const Real_v residual = rho2 - (paraboloid.fK1 * point.z() + paraboloid.fK2);
+    return Abs(point.z() - (ForTopZPlane ? paraboloid.fDz : -paraboloid.fDz)) < kTolerance &&
+           (residual < 0. || InSideBand(paraboloid, rho2, residual));
   }
 
   /// @brief Tests whether a point is on the parabolic side surface.
@@ -149,8 +162,9 @@ struct ParaboloidImplementation {
   VECCORE_ATT_HOST_DEVICE static bool IsOnParabolicSurface(UnplacedStruct_t const &paraboloid,
                                                            Vector3D<Real_v> const &point)
   {
-    Real_v value = paraboloid.fA * point.Perp2() + paraboloid.fB - point.z();
-    return value > -kTolerance && value < kTolerance;
+    const Real_v rho2  = point.Perp2();
+    const Real_v value = rho2 - (paraboloid.fK1 * point.z() + paraboloid.fK2);
+    return Abs(point.z()) < paraboloid.fDz + kTolerance && InSideBand(paraboloid, rho2, value);
   }
 
   /// @brief Computes the first distance from an outside point into the paraboloid.
@@ -176,12 +190,13 @@ struct ParaboloidImplementation {
     Real_v offset(0.);
     Vector3D<Real_v> p(point);
 
-    // Move point closer, if required
-    Precision Rsph = 1.5 * Max(paraboloid.fDx, paraboloid.fDz);
-    Real_v Rfar2(1024. * Rsph * Rsph); // 1024 = 32 * 32
-    if ((p.Mag2() > Rfar2) && (direction.Dot(p) < Real_v(0.))) {
-      offset = p.Mag() - Real_v(2.) * Rsph;
-      // Ordinary points need no zero-offset translation.
+    // Approach the expanded bounding box before solving a distant quadratic.
+    const Real_v bound2 = paraboloid.fDx * paraboloid.fDx + paraboloid.fDz * paraboloid.fDz;
+    if (p.Mag2() > 64. * bound2) {
+      const BoxStruct<Precision> box(paraboloid.fDx + 2. * kTolerance, paraboloid.fDy + 2. * kTolerance,
+                                     paraboloid.fDz + 2. * kTolerance);
+      BoxImplementation::DistanceToIn(box, p, direction, Real_v(kInfLength), offset);
+      if (offset >= InfinityLength<Real_v>()) return;
       p += offset * direction;
     }
 
@@ -199,21 +214,22 @@ struct ParaboloidImplementation {
 
     distance                                  = Real_v(-1.);
     bool insideZ                              = absZ < Real_v(paraboloid.fDz - kTolerance);
-    bool insideParabolicSurfaceOuterTolerance = (diff < -kTolerance);
+    bool insideParabolicSurfaceOuterTolerance = (diff < 0. && !InSideBand(paraboloid, rho2, diff));
     done |= !done && (insideZ && insideParabolicSurfaceOuterTolerance);
     if (done) return;
 
-    bool isOnZPlaneAndMovingInside = (IsOnZPlane<Real_v, true>(paraboloid, point) && direction.z() < Real_v(0.)) ||
-                                     (IsOnZPlane<Real_v, false>(paraboloid, point) && direction.z() > Real_v(0.));
-    if (!done && isOnZPlaneAndMovingInside) distance = Real_v(0.);
+    const bool onSide = InSideBand(paraboloid, rho2, diff);
+    bool isOnZPlaneAndMovingInside =
+        Abs(absZ - paraboloid.fDz) < kTolerance && (diff < 0. || onSide) && p.z() * direction.z() < 0.;
+    if (!done && isOnZPlaneAndMovingInside) distance = offset;
     done |= isOnZPlaneAndMovingInside;
     if (done) return;
 
     Vector3D<Real_v> normal(p.x(), p.y(), Real_v(-paraboloid.fK1 * Real_v(0.5)));
-    Real_v normalDotDirection = direction.Dot(normal);
-    bool isOnParabolicSurfaceAndMovingInside =
-        diff > -kTolerance && diff < kTolerance && normalDotDirection < -Real_v(0.5 * kTolerance) * direction.Perp2();
-    if (!done && isOnParabolicSurfaceAndMovingInside) distance = Real_v(0.);
+    Real_v normalDotDirection                = direction.Dot(normal);
+    bool isOnParabolicSurfaceAndMovingInside = absZ < paraboloid.fDz + kTolerance && onSide &&
+                                               normalDotDirection < -Real_v(0.5 * kTolerance) * direction.Perp2();
+    if (!done && isOnParabolicSurfaceAndMovingInside) distance = offset;
     done |= isOnParabolicSurfaceAndMovingInside;
     if (done) return;
 
@@ -232,13 +248,14 @@ struct ParaboloidImplementation {
       Real_v yHit    = p.y() + distZ * direction.y();
       Real_v rhoHit2 = xHit * xHit + yHit * yHit;
 
-      if (!done && topPlane && rhoHit2 <= paraboloid.fRhi2) distance = distZ + offset;
-      done |= topPlane && rhoHit2 < paraboloid.fRhi2;
-      if (done) return;
-
-      if (!done && bottomPlane && rhoHit2 <= paraboloid.fRlo2) distance = distZ + offset;
-      done |= (bottomPlane && rhoHit2 <= paraboloid.fRlo2); // || (topPlane && rhoHit2 <= paraboloid.fRhi2);
-      if (done) return;
+      // Cap rims share the side's physical band; exact radius comparisons
+      // can reject both the cap and the rounded side intersection.
+      const Real_v capRadius2 = topPlane ? paraboloid.fRhi2 : paraboloid.fRlo2;
+      if ((topPlane || bottomPlane) &&
+          (rhoHit2 < capRadius2 || InSideBand(paraboloid, rhoHit2, rhoHit2 - capRadius2))) {
+        distance = distZ + offset;
+        return;
+      }
     }
 
     /* Intersection tests with Parabolic surface are not required if the point is above
@@ -299,23 +316,17 @@ struct ParaboloidImplementation {
     done |= outsideZ;
     if (done) return;
 
-    // Outside Parabolic surface. Use the same kTolerance band as
-    // GenericKernelForContainsAndInside (Inside/Contains) and DistanceToIn's
-    // analogous check below, not the tighter kHalfTolerance: a point this
-    // function bails out of as "definitely outside" must not be a point
-    // Inside() still classifies as kSurface, or a legitimate boundary start
-    // gets rejected with the -1 "wrong side" sentinel instead of a real
-    // distance.
+    // Use the same physical side band as classification and surface starts.
     Real_v rho2                                = point.Perp2();
     Real_v paraRho2                            = paraboloid.fK1 * point.z() + paraboloid.fK2;
     Real_v value                               = rho2 - paraRho2;
-    bool outsideParabolicSurfaceOuterTolerance = (value > kTolerance);
+    bool outsideParabolicSurfaceOuterTolerance = (value > 0. && !InSideBand(paraboloid, rho2, value));
     done |= outsideParabolicSurfaceOuterTolerance;
     if (done) return;
 
     // On Z Plane and moving outside;
-    bool isOnZPlaneAndMovingOutside = (IsOnZPlane<Real_v, true>(paraboloid, point) && direction.z() > Real_v(0.)) ||
-                                      (IsOnZPlane<Real_v, false>(paraboloid, point) && direction.z() < Real_v(0.));
+    bool isOnZPlaneAndMovingOutside =
+        Abs(Abs(point.z()) - paraboloid.fDz) < kTolerance && point.z() * direction.z() > 0.;
     if (!done && isOnZPlaneAndMovingOutside) distance = Real_v(0.);
     done |= isOnZPlaneAndMovingOutside;
     if (done) {
@@ -326,7 +337,7 @@ struct ParaboloidImplementation {
     // On Parabolic Surface and moving outside
     Vector3D<Real_v> normal(point.x(), point.y(), Real_v(-paraboloid.fK1 * Real_v(0.5)));
     bool isOnParabolicSurfaceAndMovingInside =
-        value > -kTolerance && value < kTolerance && direction.Dot(normal) > Real_v(0.);
+        InSideBand(paraboloid, rho2, value) && direction.Dot(normal) > Real_v(0.);
     if (!done && isOnParabolicSurfaceAndMovingInside) distance = Real_v(0.);
     done |= isOnParabolicSurfaceAndMovingInside;
     if (done) {
@@ -380,22 +391,18 @@ struct ParaboloidImplementation {
     bool done(false);
     bool insideZ = absZ < paraboloid.fDz - kTolerance;
 
-    // Same kTolerance band as GenericKernelForContainsAndInside and
-    // DistanceToOut's analogous check, not kHalfTolerance -- see there.
     Real_v rho2                               = point.Perp2();
-    Real_v value                              = paraboloid.fA * rho2 + paraboloid.fB - point.z();
-    bool insideParabolicSurfaceOuterTolerance = (value < -kTolerance);
+    Real_v value                              = rho2 - (paraboloid.fK1 * point.z() + paraboloid.fK2);
+    bool insideParabolicSurfaceOuterTolerance = (value < 0. && !InSideBand(paraboloid, rho2, value));
     done |= (insideZ && insideParabolicSurfaceOuterTolerance);
     if (done) return;
 
-    bool onZPlane =
-        Abs(Abs(point.z()) - paraboloid.fDz) < kTolerance &&
-        (rho2 < Real_v(paraboloid.fRhi2 + kHalfTolerance) || rho2 < Real_v(paraboloid.fRlo2 + kHalfTolerance));
+    bool onZPlane = Abs(absZ - paraboloid.fDz) < kTolerance && (value < 0. || InSideBand(paraboloid, rho2, value));
     if (onZPlane) safety = Real_v(0.);
     done |= onZPlane;
     if (done) return;
 
-    bool onParabolicSurface = value > -kTolerance && value < kTolerance;
+    bool onParabolicSurface = absZ < paraboloid.fDz + kTolerance && InSideBand(paraboloid, rho2, value);
     if (!done && onParabolicSurface) safety = Real_v(0.);
     done |= onParabolicSurface;
     if (done) return;
@@ -450,22 +457,18 @@ struct ParaboloidImplementation {
     done |= outsideZ;
     if (done) return;
 
-    // Same kTolerance band as GenericKernelForContainsAndInside and
-    // DistanceToOut's analogous check, not kHalfTolerance -- see there.
     Real_v rho2                                = point.Perp2();
-    Real_v value                               = paraboloid.fA * rho2 + paraboloid.fB - point.z();
-    bool outsideParabolicSurfaceOuterTolerance = (value > kTolerance);
+    Real_v value                               = rho2 - (paraboloid.fK1 * point.z() + paraboloid.fK2);
+    bool outsideParabolicSurfaceOuterTolerance = (value > 0. && !InSideBand(paraboloid, rho2, value));
     done |= outsideParabolicSurfaceOuterTolerance;
     if (done) return;
 
-    bool onZPlane =
-        Abs(Abs(point.z()) - paraboloid.fDz) < kTolerance &&
-        (rho2 < Real_v(paraboloid.fRhi2 + kHalfTolerance) || rho2 < Real_v(paraboloid.fRlo2 + kHalfTolerance));
+    bool onZPlane = Abs(absZ - paraboloid.fDz) < kTolerance && (value < 0. || InSideBand(paraboloid, rho2, value));
     if (onZPlane) safety = Real_v(0.);
     done |= onZPlane;
     if (done) return;
 
-    bool onSurface = value > -kTolerance && value < kTolerance;
+    bool onSurface = absZ < paraboloid.fDz + kTolerance && InSideBand(paraboloid, rho2, value);
     if (!done && onSurface) safety = Real_v(0.);
     done |= onSurface;
     if (done) return;
@@ -511,11 +514,12 @@ struct ParaboloidImplementation {
     Real_v nsurf(0.);
 
     Real_v rho2           = point.Perp2();
-    bool isOnTopZPlane    = Abs(point.z() - paraboloid.fDz) < kTolerance && rho2 < (paraboloid.fRhi2 + kHalfTolerance);
-    bool isOnBottomZPlane = Abs(point.z() + paraboloid.fDz) < kTolerance && rho2 < (paraboloid.fRlo2 + kHalfTolerance);
+    bool isOnTopZPlane    = IsOnZPlane<Real_v, true>(paraboloid, point);
+    bool isOnBottomZPlane = IsOnZPlane<Real_v, false>(paraboloid, point);
     bool isOnZPlane       = isOnTopZPlane || isOnBottomZPlane;
-    Real_v surfaceValue   = paraboloid.fA * rho2 + paraboloid.fB - point.z();
-    bool isOnParabolicSurface = surfaceValue > -kTolerance && surfaceValue < kTolerance;
+    Real_v surfaceValue   = rho2 - (paraboloid.fK1 * point.z() + paraboloid.fK2);
+    bool isOnParabolicSurface =
+        Abs(point.z()) < paraboloid.fDz + kTolerance && InSideBand(paraboloid, rho2, surfaceValue);
 
     if (isOnZPlane) nsurf += 1;
     if (isOnTopZPlane) normal[2] = Real_v(1.);
