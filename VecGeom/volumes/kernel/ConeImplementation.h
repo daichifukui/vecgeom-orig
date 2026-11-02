@@ -187,7 +187,8 @@ struct ConeImplementation {
 
     const Real_v rsq = point.Perp2();
     return (rsq <= MakePlusTolerantSquare<true>(rmax, cone.fOuterTolerance)) &&
-           (rsq >= MakeMinusTolerantSquare<true>(rmax, cone.fOuterTolerance));
+           (rsq >= MakeMinusTolerantSquare<true>(rmax, cone.fOuterTolerance)) &&
+           !ConeUtilities::IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq);
   }
 
   template <typename Real_v>
@@ -483,8 +484,10 @@ struct ConeImplementation {
       return hitZSurface;
     }
 
-    bool onSurfaceAndExiting = (rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance)) &&
-                               (direction.Dot(GetNormal<Real_v, false>(cone, point)) > -kHalfTolerance);
+    const bool onOuterSurface = rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
+    if (onOuterSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq)) return hitZSurface;
+    bool onSurfaceAndExiting =
+        onOuterSurface && (direction.Dot(GetNormal<Real_v, false>(cone, point)) > -kHalfTolerance);
     if (!onDegenerateClosingRing && onSurfaceAndExiting) {
       distance = zero;
       if constexpr (RecordHitInfo) SetConicalExitHit<Real_v, false>(cone, point, direction, distance, hit_info);
@@ -499,6 +502,7 @@ struct ConeImplementation {
 
       // rejection of points on surface and exiting
       bool onInnerSurface = rsq < MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+      if (onInnerSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq)) return hitZSurface;
       onSurfaceAndExiting = onInnerSurface && (direction.Dot(GetNormal<Real_v, true>(cone, point)) >= kHalfTolerance);
       if (!onDegenerateClosingRing && onSurfaceAndExiting) {
         distance = zero;
@@ -761,6 +765,9 @@ struct ConeImplementation {
       if (checkPhiTreatment<coneTypeT>(cone)) safety = Max(safetyPhi, safety);
     }
 
+    // Finite radial bounds prevent vanishing relative safety beyond a steep rim.
+    safety = Max(safety, rho - Real_v(Max(cone.fRmax1, cone.fRmax2)));
+    if (checkRminTreatment<coneTypeT>(cone)) safety = Max(safety, Real_v(Min(cone.fRmin1, cone.fRmin2)) - rho);
     if (Abs(safety) < kTolerance) safety = Real_v(0.);
   }
 
@@ -827,7 +834,8 @@ struct ConeImplementation {
     if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
       if (checkPhiTreatment<coneTypeT>(cone)) safety = Min(safetyPhi, safety);
     }
-    if (Abs(safety) < kTolerance) safety = Real_v(0.);
+    if (Abs(safety) < kTolerance)
+      safety = IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq) ? Real_v(-1.) : Real_v(0.);
   }
 
   template <typename Real_v, bool ForInnerSurface>

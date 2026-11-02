@@ -160,6 +160,23 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v GetRadiusOfConeAtPoin
   }
 }
 
+/// @brief Reject the radial extension of a finite cone's surface band near a cap.
+/// @details The finite solid lies between its minimum inner and maximum outer
+/// radii. Away from the caps, the ordinary conical band already implies these bounds.
+/// @param cone Cone data.
+/// @param absz Absolute local z coordinate.
+/// @param radiusSquared Squared transverse radius.
+/// @return True when the point exceeds a finite radial bound by more than kTolerance.
+template <typename Real_v, typename ConeStructT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsBeyondFiniteRadialBounds(ConeStructT const &cone,
+                                                                                    Real_v absz, Real_v radiusSquared)
+{
+  if (absz < Real_v(cone.fDz - kTolerance)) return false;
+  const Real_v outer = Real_v(Max(cone.fRmax1, cone.fRmax2) + kTolerance);
+  const Real_v inner = Real_v(Max(Precision(0.), Min(cone.fRmin1, cone.fRmin2) - kTolerance));
+  return radiusSquared > outer * outer || radiusSquared < inner * inner;
+}
+
 /// @brief Intersect a trajectory with one cone phi plane.
 /// @details Points on the phi plane lie on `s * (alongX, alongY)`. Points on
 /// the trajectory lie on `(x, y) + t * (vx, vy)`, which gives
@@ -404,6 +421,9 @@ public:
 
     distance              = kInfLength;
     bool onConicalSurface = IsOnConicalSurface<Real_v, ForInnerSurface>(cone, point);
+    if constexpr (ForDistToIn) {
+      if (onConicalSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), point.Perp2())) onConicalSurface = false;
+    }
     // Inside rejects starts beyond the z band; their entry is still ahead.
     if (onConicalSurface && (!ForDistToIn || Abs(point.z()) < Real_v(cone.fDz + kTolerance))) {
       Vector3D<Real_v> normal = ConeUtilities::GetNormal<Real_v, ForInnerSurface>(cone, point);
@@ -571,6 +591,9 @@ public:
           }
           Real_v newZ = point.z() + (direction.z() * distance);
           if (Abs(newZ) >= cone.fDz + kHalfTolerance) return false;
+          if (Abs(newZ) >= cone.fDz - kTolerance &&
+              IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2()))
+            return false;
         } else {
           if (b < zero) {
             distance = (-b + delta) / NonZero(a);
@@ -622,6 +645,10 @@ public:
     // check on RMAX
     Real_v rmax(0.);
     Real_v r2 = point.x() * point.x() + point.y() * point.y();
+    if (ConeUtilities::IsBeyondFiniteRadialBounds(cone, absz, r2)) {
+      completelyoutside = true;
+      return;
+    }
     // calculate cone radius at the z-height of position
     if (cone.fRmax1 == cone.fRmax2)
       rmax = Real_v(cone.fRmax1);
@@ -711,6 +738,9 @@ public:
     using namespace ConeTypes;
     distance              = kInfLength;
     bool onConicalSurface = IsOnConicalSurface<Precision, ForInnerSurface>(cone, point);
+    if constexpr (ForDistToIn) {
+      if (onConicalSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), point.Perp2())) onConicalSurface = false;
+    }
 
     // Inside rejects starts beyond the z band; their entry is still ahead.
     if (onConicalSurface && (!ForDistToIn || Abs(point.z()) < cone.fDz + kTolerance)) {
@@ -904,6 +934,8 @@ public:
           }
           Precision newZ = point.z() + (direction.z() * distance);
           ok             = (Abs(newZ) < cone.fDz + kHalfTolerance);
+          if (ok && Abs(newZ) >= cone.fDz - kTolerance)
+            ok = !IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2());
         } else {
           if (b < 0.) {
             distance = (-b + delta) / NonZero(a);
@@ -960,6 +992,10 @@ public:
 
     // check on RMAX
     Precision r2 = point.x() * point.x() + point.y() * point.y();
+    if (ConeUtilities::IsBeyondFiniteRadialBounds(cone, absz, r2)) {
+      completelyoutside = true;
+      return;
+    }
     // calculate cone radius at the z-height of position
     Precision rmax = 0.;
     if (cone.fRmax1 == cone.fRmax2)
