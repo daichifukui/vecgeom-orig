@@ -17,6 +17,152 @@
 using vecgeom::kPi;
 using vecgeom::Precision;
 
+// A repeated-z inner step can touch a ray without crossing out of material.
+void TestReentrantStepExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {0.001, 1., 1000.}) {
+    const Precision z[] = {0., 10. * scale, 10. * scale, 20. * scale};
+    for (bool mirrored : {false, true}) {
+      const Precision inner[] = {scale * (mirrored ? 2. : 4.), scale * (mirrored ? 1. : 5.),
+                                 scale * (mirrored ? 5. : 1.), scale * (mirrored ? 4. : 2.)};
+      const Precision outer[] = {10. * scale, 10. * scale, 10. * scale, 10. * scale};
+      for (Precision span : {kPi, kTwoPi}) {
+        const int sides       = span < kTwoPi ? 9 : 18;
+        const Precision start = 10. * kDegToRad, step = span / sides;
+        SimplePolyhedron solid("reentrant-step", start, span, sides, 4, z, inner, outer);
+        // Alternate facet centres and vertices, excluding the phi-cut edges.
+        for (int i = 1; i < 2 * sides; ++i) {
+          const Precision phi = start + .5 * i * step;
+          const Vec radial(std::cos(phi), std::sin(phi), 0.);
+          const Precision radius = 5. * scale / (i % 2 ? 1. : std::cos(.5 * step));
+          const Vec corner       = radius * radial + Vec(0., 0., 10. * scale);
+          for (Precision vz : {-1., 1.}) {
+            for (Precision slope : {-1.e-6, 0., 1.e-6}) {
+              const Vec direction = (slope * radial + Vec(0., 0., vz)).Unit();
+              for (Precision offset : {-1.e-5, 0., 1.e-5}) {
+                // Keep displaced starts outside the incident wall's tolerance band.
+                const Vec point          = corner + Max(scale, Precision(.1)) * offset * direction;
+                const Precision expected = (vz > 0. ? 20. * scale - point.z() : -point.z()) / direction.z();
+                Vec normal;
+                SurfaceHitView<Precision> hit{&normal}, flag;
+                const Precision plain      = solid.DistanceToOut(point, direction);
+                const Precision withNormal = solid.DistanceToOut(point, direction, kInfLength, &hit);
+                const Precision withFlag   = solid.DistanceToOut(point, direction, kInfLength, &flag);
+                assert(std::abs(plain - expected) < 1.e-9 * (scale + expected));
+                assert(plain == withNormal && plain == withFlag);
+                assert(normal == Vec(0., 0., vz));
+                assert(hit.fLeftBehind && flag.fLeftBehind);
+                assert(solid.Inside(point + plain * direction) == EInside::kSurface);
+              }
+            }
+          }
+          // Entering the hole through both incident faces retains the corner hit.
+          const Vec intoHole = (-radial + Vec(0., 0., mirrored ? 1. : -1.)).Unit();
+          assert(std::abs(solid.DistanceToOut(corner - 1.e-5 * scale * intoHole, intoHole) - 1.e-5 * scale) <
+                 1.e-9 * scale);
+          // Crossing the interior of the step really leaves material.
+          const Vec outward(0., 0., mirrored ? 1. : -1.);
+          const Vec face = 3. * scale * radial + Vec(0., 0., 10. * scale);
+          assert(solid.DistanceToOut(face, outward) < kTolerance);
+          assert(std::abs(solid.DistanceToOut(face - 1.e-5 * scale * outward, outward) - 1.e-5 * scale) <
+                 1.e-9 * scale);
+        }
+      }
+    }
+  }
+}
+
+// Touching an outer waist or step must continue through the next material section.
+void TestOuterReentrantStepExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.001, 1., 1000.}) {
+    for (int shape = 0; shape < 4; ++shape) {
+      const bool repeated     = shape != 0;
+      const Precision z[]     = {0., 10. * scale, (repeated ? 10. : 20.) * scale, 20. * scale};
+      const Precision hole    = shape == 3 ? scale : 0.;
+      const Precision inner[] = {hole, hole, hole, hole};
+      const Precision outer[] = {(shape == 2 ? 10. : 9.) * scale, (shape == 2 ? 10. : 8.) * scale,
+                                 (shape == 1 ? 10.
+                                  : repeated ? 8.
+                                             : 9.) *
+                                     scale,
+                                 (shape == 1 ? 10. : 9.) * scale};
+      for (Precision span : {kPi, kTwoPi}) {
+        const int sides       = span < kTwoPi ? 9 : 18;
+        const Precision start = 10. * kDegToRad, step = span / sides;
+        SimplePolyhedron solid("outer-reentrant", start, span, sides, repeated ? 4 : 3, z, inner, outer);
+        for (int i = 1; i < 2 * sides; ++i) {
+          const Precision phi = start + .5 * i * step;
+          const Vec radial(std::cos(phi), std::sin(phi), 0.);
+          const Precision radius = 8. * scale / (i % 2 ? 1. : std::cos(.5 * step));
+          const Vec corner       = radius * radial + Vec(0., 0., 10. * scale);
+          const Vec seamInterior = 7.5 * scale * radial + Vec(0., 0., 10. * scale);
+          assert(solid.Contains(seamInterior) && solid.Inside(seamInterior) == EInside::kInside);
+          for (Precision vz : {-1., 1.}) {
+            for (Precision slope : {-1.e-6, 0., 1.e-6}) {
+              const Vec direction = (slope * radial + Vec(0., 0., vz)).Unit();
+              for (Precision offset :
+                   {-5. * scale, -1.e-5 * Max(scale, Precision(.1)), 0., 1.e-5 * Max(scale, Precision(.1)), 5. * scale,
+                    -.5 * kTolerance, .5 * kTolerance}) {
+                const Vec point          = corner + offset * direction;
+                const Precision expected = (vz > 0. ? 20. * scale - point.z() : -point.z()) / direction.z();
+                Vec normal;
+                SurfaceHitView<Precision> hit{&normal}, flag;
+                const Precision distance = solid.DistanceToOut(point, direction);
+                assert(std::abs(distance - expected) < 1.e-9 * (scale + expected));
+                assert(solid.DistanceToOut(point, direction, kInfLength, &hit) == distance);
+                assert(solid.DistanceToOut(point, direction, kInfLength, &flag) == distance);
+                assert(normal == Vec(0., 0., vz) && hit.fLeftBehind && flag.fLeftBehind);
+                const Vec landing = point + distance * direction;
+                assert(solid.Inside(landing) == EInside::kSurface);
+                assert(std::abs(solid.DistanceToIn(landing + scale * direction, -direction) - scale) < 1.e-8 * scale);
+              }
+              const Vec outside     = corner - 11. * scale / std::abs(direction.z()) * direction;
+              const Precision entry = solid.DistanceToIn(outside, direction);
+              assert(std::abs(entry - scale / std::abs(direction.z())) < 1.e-8 * scale);
+              const Vec inside = outside + (entry + .01 * scale) * direction;
+              assert(std::abs(solid.DistanceToOut(inside, direction) -
+                              (20. * scale / std::abs(direction.z()) - .01 * scale)) < 1.e-8 * scale);
+            }
+          }
+          // A radial crossing leaves both incident outer faces and remains a real exit.
+          for (Precision vz : {-1., 1.}) {
+            if ((shape == 1 && vz > 0.) || (shape == 2 && vz < 0.)) continue;
+            const Vec direction    = (radial + Vec(0., 0., vz)).Unit();
+            const Precision travel = 1.e-5 * scale;
+            assert(std::abs(solid.DistanceToOut(corner - travel * direction, direction) - travel) < 1.e-8 * scale);
+          }
+          if (shape == 1 || shape == 2) {
+            const Vec direction(0., 0., shape == 1 ? -1. : 1.);
+            const Vec face = 9. * scale / (i % 2 ? 1. : std::cos(.5 * step)) * radial + Vec(0., 0., 10. * scale);
+            assert(std::abs(solid.DistanceToOut(face - scale * direction, direction) - scale) < 1.e-8 * scale);
+          }
+          // At a vertex, one inward next-section plane must not mask another outward plane.
+          if (shape == 0 && i % 2 == 0) {
+            const Precision mixedOuter[] = {9. * scale, 8. * scale, 20. * scale};
+            SimplePolyhedron mixed("mixed-vertex", start, span, sides, 3, z, inner, mixedOuter);
+            const Vec tangent(-radial.y(), radial.x(), 0.);
+            for (Precision sense : {-1., 1.}) {
+              const Vec direction = (sense * tangent + Vec(0., 0., -1.)).Unit();
+              const Vec point     = corner - 2. * scale * direction;
+              assert(mixed.Inside(point) == EInside::kInside);
+              assert(std::abs(mixed.DistanceToOut(point, direction) - 2. * scale) < 1.e-8 * scale);
+              const Precision outsideTravel = 1.e-3 * Max(scale, Precision(.1));
+              const Vec outside             = corner + outsideTravel * direction;
+              assert(mixed.Inside(outside) == EInside::kOutside);
+              assert(std::abs(mixed.DistanceToIn(outside, -direction) - outsideTravel) < 1.e-8 * scale);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 void TestInnerEdgeExit()
 {
   using namespace vecgeom;
@@ -932,6 +1078,8 @@ void TestShellPlaneOutsidePhiWedge()
 
 int main(int argc, char *argv[])
 {
+  TestReentrantStepExit();
+  TestOuterReentrantStepExit();
   TestInnerEdgeExit();
   TestSurfaceBandExits();
   TestEndcapNextToHole();
