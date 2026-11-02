@@ -498,6 +498,26 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
         }
       }
     }
+    if (distance < InfinityLength<Real_v>() && direction.z() != 0.) {
+      const bool forward     = direction.z() > 0.;
+      const Real_v crossingZ = point.z() + distance * direction.z();
+      const int nextSegment  = segmentIndex + (forward ? 1 : -1);
+      if (Abs(crossingZ - (forward ? zMax : zMin)) < kTolerance && nextSegment >= 0 &&
+          nextSegment < int(unplaced.fZSegments.size())) {
+        auto const &inner   = unplaced.fZSegments[nextSegment].inner;
+        const auto crossing = point + distance * direction;
+        // At a reentrant z-edge, crossing this facet need not enter the
+        // hole: an incident inner plane in the next segment can lead into material.
+        if (inner.size() == 0) distance = InfinityLength<Real_v>();
+        for (int i = 0; i < inner.size(); ++i) {
+          auto const normal = inner.GetNormal(i);
+          if (Abs(crossing.Dot(normal) + inner.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance) {
+            distance = InfinityLength<Real_v>();
+            break;
+          }
+        }
+      }
+    }
     if (hit && distance < InfinityLength<Real_v>()) *hit = {ExitSurface::kInner, face};
     // Even if an inner surface is hit, there may be a phi hit before if there is no large phi cut
     if (unplaced.fHasLargePhiCutout) {
@@ -523,6 +543,31 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // Finally check outer shell
   int face       = -1;
   Real_v distout = segment.outer.DistanceToOut<Real_v>(point, direction, zMin, zMax, hit ? &face : nullptr);
+  if (distout < InfinityLength<Real_v>() && direction.z() != 0.) {
+    const int increment    = direction.z() > 0. ? 1 : -1;
+    const Real_v crossingZ = point.z() + distout * direction.z();
+    if (Abs(crossingZ - (increment > 0 ? zMax : zMin)) < kTolerance) {
+      int nextSegment = segmentIndex + increment;
+      // A repeated-z connector has no forward material interval of its own.
+      while (nextSegment >= 0 && nextSegment < int(unplaced.fZSegments.size()) &&
+             unplaced.fZPlanes[nextSegment] == unplaced.fZPlanes[nextSegment + 1])
+        nextSegment += increment;
+      if (nextSegment >= 0 && nextSegment < int(unplaced.fZSegments.size())) {
+        auto const &outer   = unplaced.fZSegments[nextSegment].outer;
+        const auto crossing = point + distout * direction;
+        bool entersNext     = outer.size() > 0;
+        // Outer continuation requires every incident plane to admit the ray.
+        // One inward plane at a vertex must not hide another outward crossing.
+        for (int i = 0; entersNext && i < outer.size(); ++i) {
+          auto const normal          = outer.GetNormal(i);
+          const Real_v planeDistance = crossing.Dot(normal) + outer.GetDistance(i);
+          if (planeDistance > kTolerance || (planeDistance > -kTolerance && direction.Dot(normal) >= 0.))
+            entersNext = false;
+        }
+        if (entersNext) distout = InfinityLength<Real_v>();
+      }
+    }
+  }
   if (!done) {
     distance = distout;
     if (hit && distout < InfinityLength<Real_v>()) *hit = {ExitSurface::kOuter, face};
@@ -802,9 +847,12 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
   // Identify phi index
   int phiIndex = FindPhiSegment<Precision>(unplaced, point);
   if (phiIndex < 0) return EInside::kOutside;
+  // Identical repeated-z profiles have no connector facets; reuse the cached radial normal.
   // Get the vector perpendicular to the rmax edge of the outer quadrilateral
-  Vector3D<Precision> const &vout = (segment.outer.size()) ? segment.outer.GetSideVectors()[0].GetNormals()[phiIndex]
-                                                           : segment.inner.GetSideVectors()[0].GetNormals()[phiIndex];
+  Vector3D<Precision> const &vout = segment.outer.size()   ? segment.outer.GetSideVectors()[0].GetNormals()[phiIndex]
+                                    : segment.inner.size() ? segment.inner.GetSideVectors()[0].GetNormals()[phiIndex]
+                                                           : Vector3D<Precision>(unplaced.fPhiMid[phiIndex].cosMid,
+                                                                                 unplaced.fPhiMid[phiIndex].sinMid, 0.);
   // Compute the projection of the point vectoron the vout vector. This
   // corresponds to a "radius" or the point.
   Precision rdotvout = Abs<Precision>(point.Dot(vout));
@@ -961,12 +1009,15 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
       inside = false;
       return;
     }
-    Vector3D<Precision> const &vout = (segment.outer.size()) ? segment.outer.GetSideVectors()[0].GetNormals()[phiIndex]
-                                                             : segment.inner.GetSideVectors()[0].GetNormals()[phiIndex];
-    Precision rdotvout              = Abs<Precision>(localPoint.Dot(vout));
-    bool in1                        = (rdotvout >= unplaced.fRMin[zIndex]) && (rdotvout <= unplaced.fRMax[zIndex]);
-    bool in2 = (rdotvout >= unplaced.fRMin[zIndex + 1]) && (rdotvout <= unplaced.fRMax[zIndex + 1]);
-    inside   = (in1 | in2);
+    Vector3D<Precision> const &vout =
+        segment.outer.size() ? segment.outer.GetSideVectors()[0].GetNormals()[phiIndex]
+        : segment.inner.size()
+            ? segment.inner.GetSideVectors()[0].GetNormals()[phiIndex]
+            : Vector3D<Precision>(unplaced.fPhiMid[phiIndex].cosMid, unplaced.fPhiMid[phiIndex].sinMid, 0.);
+    Precision rdotvout = Abs<Precision>(localPoint.Dot(vout));
+    bool in1           = (rdotvout >= unplaced.fRMin[zIndex]) && (rdotvout <= unplaced.fRMax[zIndex]);
+    bool in2           = (rdotvout >= unplaced.fRMin[zIndex + 1]) && (rdotvout <= unplaced.fRMax[zIndex + 1]);
+    inside             = (in1 | in2);
     return;
   }
 
