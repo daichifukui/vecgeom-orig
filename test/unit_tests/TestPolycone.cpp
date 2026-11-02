@@ -34,6 +34,25 @@ bool TestPolycone()
       }
     }
   }
+  // A steep section's normal-distance band cannot extend past its finite radial rim.
+  for (bool inner : {false, true})
+    for (Precision span : {vecgeom::kTwoPi, 1.9 * vecgeom::kPi}) {
+      const Precision z[] = {0., .01}, increasing[] = {344., 458.1}, constant[] = {600., 600.}, zero[] = {0., 0.};
+      GenericUnplacedPolycone solid(0., span, 2, z, inner ? increasing : zero, inner ? constant : increasing);
+      for (Precision offset : {-.75, -.25, 0., .25, .75}) {
+        const Vec_t point =
+            inner ? Vec_t(344. - 1.e-6, 0., -offset * kTolerance) : Vec_t(458.1 + 1.e-6, 0., .01 + offset * kTolerance);
+        VECGEOM_ASSERT(solid.Inside(point) == vecgeom::EInside::kOutside);
+        VECGEOM_ASSERT(!solid.Contains(point));
+        VECGEOM_ASSERT(solid.SafetyToIn(point) > .99e-6);
+        VECGEOM_ASSERT(solid.SafetyToOut(point) < 0.);
+        const Vec_t direction(inner ? 1. : -1., 0., 0.);
+        VECGEOM_ASSERT(solid.DistanceToOut(point, direction) < 0.);
+        const Precision entry = solid.DistanceToIn(point, direction);
+        VECGEOM_ASSERT(entry > kTolerance);
+        if (entry < kInfLength) VECGEOM_ASSERT(solid.Inside(point + entry * direction) == vecgeom::EInside::kSurface);
+      }
+    }
   {
     // A distant axial start must enter the thin sloped section before the next cap.
     const Precision z[]     = {-100., -5., -4.999, 40., 40.001, 100.};

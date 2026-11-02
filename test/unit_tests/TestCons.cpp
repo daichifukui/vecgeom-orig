@@ -1429,8 +1429,65 @@ bool TestCons()
   return true;
 }
 
+// A conical tolerance band ends at the finite cap rim, even for a very steep side.
+void TestFiniteConeExtent()
+{
+  using K = ConeImplementation<ConeTypes::UniversalCone>;
+  using V = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (bool inner : {false, true})
+      for (bool mirrored : {false, true})
+        for (Precision span : {kTwoPi, 1.9 * kPi}) {
+          Precision lo = 344. * scale, hi = 458.1 * scale, dz = .005 * scale;
+          const ConeStruct<Precision> cone(
+              inner ? (mirrored ? hi : lo) : 0., inner ? 600. * scale : (mirrored ? hi : lo),
+              inner ? (mirrored ? lo : hi) : 0., inner ? 600. * scale : (mirrored ? lo : hi), dz, 0., span);
+          const Precision endSign = (inner != mirrored) ? -1. : 1.;
+          const V radial(std::cos(.25), std::sin(.25), 0.);
+          for (Precision radialGap : {1.e-6 * scale, 1.e-4 * scale})
+            for (Precision offset : {-.75, -.25, 0., .25, .75, 10., 1000.}) {
+              const V point =
+                  (inner ? lo - radialGap : hi + radialGap) * radial + V(0., 0., endSign * (dz + offset * kTolerance));
+              Inside_t state;
+              K::Inside(cone, point, state);
+              VECGEOM_ASSERT(state == EInside::kOutside);
+              bool contains;
+              K::Contains(cone, point, contains);
+              VECGEOM_ASSERT(!contains);
+              Precision safety, exit;
+              K::SafetyToIn(cone, point, safety);
+              VECGEOM_ASSERT(safety + 8. * kEpsilon * hi >= std::hypot(radialGap, offset * kTolerance) / std::sqrt(2.));
+              VECGEOM_ASSERT(safety <= std::hypot(radialGap, offset * kTolerance) + 8. * kEpsilon * hi);
+              K::SafetyToOut(cone, point, safety);
+              VECGEOM_ASSERT(safety < 0.);
+              const V direction = (inner ? 1. : -1.) * radial;
+              K::DistanceToOut(cone, point, direction, kInfLength, exit);
+              VECGEOM_ASSERT(exit < 0.);
+              Precision entry;
+              K::DistanceToIn(cone, point, direction, kInfLength, entry);
+              VECGEOM_ASSERT(entry > kTolerance);
+              if (entry < kInfLength) {
+                K::Inside(cone, point + entry * direction, state);
+                VECGEOM_ASSERT(state == EInside::kSurface);
+              }
+            }
+          // Preserve the normal-distance band on the finite side and the cap rim.
+          const V side   = .5 * (lo + hi) * radial;
+          const V normal = (inner ? -1. : 1.) * (radial + V(0., 0., mirrored ? 11410. : -11410.)).Unit();
+          for (Precision offset : {-.75, -.25, 0., .25, .75}) {
+            Inside_t state;
+            K::Inside(cone, side + offset * kTolerance * normal, state);
+            VECGEOM_ASSERT(state == EInside::kSurface);
+            const V rim = (inner ? lo : hi) * radial + V(0., 0., endSign * dz);
+            K::Inside(cone, rim + (inner ? -1. : 1.) * offset * kTolerance * radial, state);
+            VECGEOM_ASSERT(state == EInside::kSurface);
+          }
+        }
+}
+
 int main(int argc, char *argv[])
 {
+  TestFiniteConeExtent();
 #if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
   if (__builtin_cpu_supports("fma"))
     TestPhiPlaneProjectionConsistency();

@@ -72,6 +72,26 @@ bool TestGenericPolycone()
     VECGEOM_ASSERT(std::abs(zigzag.DistanceToIn(nearSide, Vec_t(0., 0., 1.)) -
                             (2. * (nearSide.x() - 10.) - 140. - point.z())) < kTolerance);
   }
+  // A steep section's normal-distance band cannot extend past its finite radial rim.
+  for (bool inner : {false, true})
+    for (Precision span : {vecgeom::kTwoPi, 1.9 * vecgeom::kPi}) {
+      const Precision r[] = {inner ? 344. : 0., inner ? 600. : 344., inner ? 600. : 458.1, inner ? 458.1 : 0.};
+      const Precision z[] = {0., 0., .01, .01};
+      vecgeom::UnplacedGenericPolycone solid(0., span, 4, r, z);
+      for (Precision offset : {-.75, -.25, 0., .25, .75}) {
+        const Vec_t point =
+            inner ? Vec_t(344. - 1.e-6, 0., -offset * kTolerance) : Vec_t(458.1 + 1.e-6, 0., .01 + offset * kTolerance);
+        VECGEOM_ASSERT(solid.Inside(point) == vecgeom::EInside::kOutside);
+        VECGEOM_ASSERT(!solid.Contains(point));
+        VECGEOM_ASSERT(solid.SafetyToIn(point) > .99e-6);
+        VECGEOM_ASSERT(solid.SafetyToOut(point) < 0.);
+        const Vec_t direction(inner ? 1. : -1., 0., 0.);
+        VECGEOM_ASSERT(solid.DistanceToOut(point, direction) < 0.);
+        const Precision entry = solid.DistanceToIn(point, direction);
+        VECGEOM_ASSERT(entry > kTolerance);
+        if (entry < kInfLength) VECGEOM_ASSERT(solid.Inside(point + entry * direction) == vecgeom::EInside::kSurface);
+      }
+    }
   {
     const Precision r[] = {1., 5., 3., 4., 9., 9., 3., 3., 2., 1.};
     const Precision z[] = {0., 1., 2., 3., 0., 5., 4., 3., 2., 1.};
