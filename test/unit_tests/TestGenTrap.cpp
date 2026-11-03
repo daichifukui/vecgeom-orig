@@ -803,7 +803,7 @@ int main(int argc, char *argv[])
     entryFailures += !ok;
   };
   {
-    auto const &entry = absorber.GetUnplacedVolume()->GetStruct().fEntry;
+    auto const &entry = absorber.GetUnplacedVolume()->GetStruct();
     Precision distance;
     // Outside the planar outer face beyond the band, crossing it at cos = -5e-10 along the face centre line:
     // the general path does not enter through a face crossed this flat.
@@ -836,15 +836,8 @@ int main(int argc, char *argv[])
     auto const &st    = allTwisted.GetUnplacedVolume()->GetStruct();
     auto const &entry = st.fEntry;
     entryCheck(entry.nt == 4, "all_twisted has four twisted faces");
-    auto f = [&](int i, Vector3D<Precision> const &q) {
-      auto const &w = entry.tw[i];
-      return (w.A * q.x() + w.B * q.y() + w.C * q.z()) * q.z() + w.D * q.x() + w.E * q.y() + w.F * q.z() + w.G;
-    };
-    auto grad = [&](int i, Vector3D<Precision> const &q) {
-      auto const &w = entry.tw[i];
-      return Vector3D<Precision>(w.A * q.z() + w.D, w.B * q.z() + w.E,
-                                 w.A * q.x() + w.B * q.y() + 2. * w.C * q.z() + w.F);
-    };
+    auto f    = [&](int i, Vector3D<Precision> const &q) { return st.fSurf[entry.twface[i]].Evaluate(q); };
+    auto grad = [&](int i, Vector3D<Precision> const &q) { return st.fSurf[entry.twface[i]].EvaluateGradient(q); };
     // the shared edge of faces 0 and 1 is the generator through vertices 1 and 5; its middle, then 5e-8 beyond it
     // on face 0, and 5e-10 inside face 0
     const Vector3D<Precision> edge = 0.5 * (st.fVertices[1] + st.fVertices[5]);
@@ -858,10 +851,23 @@ int main(int argc, char *argv[])
     const Vector3D<Precision> inward = (beyond.Cross(n0).Unit() - 0.1 * n0).Unit();
     Precision distance;
     entryCheck(f(1, start) > 2. * kTolerance, "edge start outside the next face");
-    entryCheck(!GenTrap_Entry<Precision>(entry, start, inward, kInfLength, distance), "edge start in the band decided");
+    entryCheck(!GenTrap_Entry<Precision>(st, start, inward, kInfLength, distance), "edge start in the band decided");
   }
   entryCheck(alignof(GenTrapStruct<Precision>) == kGenTrapStructAlignment, "GenTrapStruct over-aligned");
   VECGEOM_ASSERT(entryFailures == 0);
+
+  {
+    // The ray touches x = 2 + yz/4 at t = 1, stays inside, and exits through z = 2 at t = 3.5.
+    const Precision touchX[8] = {-2., -2., 1., 3., -2., -2., 3., 1.};
+    const Precision touchY[8] = {-2., 2., 2., -2., -2., 2., 2., -2.};
+    SimpleGenTrap touch("concave_double_root", touchX, touchY, 2.);
+    const Vector3D<Precision> start(2., -0.6, -0.8), direction(0., 0.6, 0.8);
+    auto const &data = touch.GetUnplacedVolume()->GetStruct();
+    const Precision faceExit =
+        GenTrapImplementation::DistanceToSurf<Precision>(data, start, direction, 2, true, 0., kInfLength, true);
+    VECGEOM_ASSERT(faceExit == kInfLength);
+    VECGEOM_ASSERT(Abs(touch.DistanceToOut(start, direction) - 3.5) < kTolerance);
+  }
 
   TestGenTrap();
   std::cout << "VecGeom GenTrap passed\n";
