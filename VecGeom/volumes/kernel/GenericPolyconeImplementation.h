@@ -834,7 +834,7 @@ struct GenericPolyconeImplementation {
 
     distance      = kInfLength;
     int increment = (v.z() > 0) ? 1 : -1;
-    if (Abs(v.z()) < kTolerance) increment = 0;
+    if (v.z() == Real_v(0.)) increment = 0;
     int index = polycone.GetSectionIndex(p.z());
     if (index < 0) {
       const bool lowerCap  = index == -1;
@@ -873,6 +873,7 @@ struct GenericPolyconeImplementation {
       }
     }
 
+    bool triedNeighbor = false;
     do {
       // now we have to find a section
       GenericPolyconeSection const &sec = polycone.GetSection(index);
@@ -888,7 +889,9 @@ struct GenericPolyconeImplementation {
 
       CoaxialConesImplementation::template DistanceToIn<Real_v>(*sec.fCoaxialCones, localPoint, v, stepMax, distance);
 
-      if (distance > Real_v(kTolerance) && distance < Real_v(kInfLength)) {
+      // A start already in the cap band can enter a side before the rounded plane crossing.
+      if (distance > Real_v(kTolerance) && distance < Real_v(kInfLength) &&
+          Abs(localPoint.z()) > Real_v(sec.fCoaxialCones->fDz + kTolerance)) {
         const Real_v localHitZ        = p.z() + distance * v.z() - Real_v(sec.fShift);
         const bool onSectionZBoundary = Abs(localHitZ - Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance) ||
                                         Abs(localHitZ + Real_v(sec.fCoaxialCones->fDz)) < Real_v(kTolerance);
@@ -969,7 +972,20 @@ struct GenericPolyconeImplementation {
       std::cerr << "Polycone::DistToIn() (spot 3):" << " distToIn() = " << distance << "\n";
 #endif
 
-      if (distance < kInfLength || !increment) break;
+      if (distance < kInfLength) break;
+      if (!increment) {
+        // A horizontal start in a shared-plane band can still enter the neighboring section.
+        if (triedNeighbor) break;
+        triedNeighbor   = true;
+        const Real_v dz = Real_v(sec.fCoaxialCones->fDz);
+        if (index + 1 < polycone.GetNSections() && Abs(localPoint.z() - dz) < Real_v(kTolerance))
+          ++index;
+        else if (index > 0 && Abs(localPoint.z() + dz) < Real_v(kTolerance))
+          --index;
+        else
+          break;
+        continue;
+      }
       index += increment;
     } while (index >= 0 && index < polycone.GetNSections());
     return;
@@ -997,7 +1013,7 @@ struct GenericPolyconeImplementation {
     Vector3D<Real_v> pn = point;
     Precision dist      = 0.;
     int increment       = (dir.z() > 0) ? 1 : -1;
-    if (Abs(dir.z()) < kTolerance) increment = 0;
+    if (dir.z() == Real_v(0.)) increment = 0;
 
     // specialization for N==1??? It should be a cone in the first place
     if (polycone.GetNSections() == 1) {
@@ -1078,10 +1094,11 @@ struct GenericPolyconeImplementation {
         return;
       }
 
+      // A nonzero z component selects the forward side even at grazing incidence.
       int selectedIndex = indexLow;
       if (!lowOwns)
         selectedIndex = indexHigh;
-      else if (highOwns && dir.z() > kTolerance)
+      else if (highOwns && dir.z() > 0.)
         selectedIndex = indexHigh;
       indexLow = indexHigh = selectedIndex;
     }

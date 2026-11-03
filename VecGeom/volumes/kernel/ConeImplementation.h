@@ -243,9 +243,11 @@ struct ConeImplementation {
     distance = kInfLength;
 
     // outside of Z range and going away?
-    Real_v distz         = Abs(point.z()) - cone.fDz; // avoid a division for now
-    bool outZAndGoingOut = (distz > kTolerance && (point.z() * dir.z()) >= zero) ||
-                           (Abs(distz) < kTolerance && (point.z() * dir.z()) > zero);
+    Real_v distz = Abs(point.z()) - cone.fDz; // avoid a division for now
+    // A cap less than kTolerance ahead cannot be preceded by entry from outside a side band.
+    bool outZAndGoingOut =
+        (distz > kTolerance && point.z() * dir.z() >= zero) ||
+        (Abs(distz) < kTolerance && point.z() * dir.z() > zero && distz > -kTolerance * Abs(dir.z()));
     if (outZAndGoingOut) return;
 
     // outside or *on* outer cone and going away?
@@ -259,6 +261,21 @@ struct ConeImplementation {
       if (!checkRminTreatment<coneTypeT>(cone) || rsq >= outerRad * outerRad) return;
       const Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       if (rsq >= innerRad * innerRad) return;
+    }
+
+    // Only a point in the cap footprint owns an outward cap-surface start.
+    // Outside the annulus or phi sector, radial/phi entry can precede the cap.
+    if (Abs(distz) < kTolerance && point.z() * dir.z() > zero) {
+      bool onCap = rsq < MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
+      if (checkRminTreatment<coneTypeT>(cone) && onCap) {
+        const Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
+        onCap                 = rsq > MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+      }
+      if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
+        if (checkPhiTreatment<coneTypeT>(cone) && onCap) onCap = cone.fPhiWedge.ContainsWithBoundary(point);
+      }
+      if (externalWedge && onCap) onCap = externalWedge->ContainsWithBoundary(point);
+      if (onCap) return;
     }
 
     //=== Next, check all dimensions of the cone: for points inside --> return -1
@@ -296,7 +313,7 @@ struct ConeImplementation {
       return;
     }
 
-    if (distz >= -kTolerance && dir.z() != zero) {
+    if (distz >= -kTolerance && point.z() * dir.z() < zero) {
       // A start inside the cap's tolerance band enters at zero distance, however grazing the ray.
       Real_v distToZ = Max(distz, zero) / NonZero(Abs(dir.z()));
 
@@ -327,7 +344,8 @@ struct ConeImplementation {
       if (okz && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, distToZ)) okz = false;
       if (okz) {
         distance = distToZ;
-        return;
+        // From inside the cap band a grazing ray can reach a side or phi root first.
+        if (distz >= kTolerance || distToZ <= kTolerance) return;
       }
     }
 
@@ -513,9 +531,9 @@ struct ConeImplementation {
       skipRmin = onInnerSurface;
     }
 
+    bool completelyInsidePhi = true;
     if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
       if (checkPhiTreatment<coneTypeT>(cone)) {
-        bool completelyInsidePhi(false);
         bool completelyOutsidePhi(false);
         ClassifyPointInCyclicalSector<Real_v, coneTypeT>(cone, point.x(), point.y(), completelyInsidePhi,
                                                          completelyOutsidePhi);
@@ -544,13 +562,18 @@ struct ConeImplementation {
               onInnerConeBoundary && (direction.Dot(GetNormal<Real_v, true>(cone, point)) < -kHalfTolerance);
         }
         if (!enteringThroughZEdge) {
-          distance = Max(-distz / NonZeroAbs(direction.z()), zero);
-          if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
-          if constexpr (RecordZHit) hitZSurface = true;
-          return hitZSurface;
+          const Real_v capDistance = Max(-distz / NonZeroAbs(direction.z()), zero);
+          // A larger cap candidate must compete with radial/phi exits. A small
+          // shortcut is safe away from phi edges; near an edge it could leave the band.
+          if (capDistance == zero || (capDistance < kTolerance && completelyInsidePhi)) {
+            distance = capDistance;
+            if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
+            if constexpr (RecordZHit) hitZSurface = true;
+            return hitZSurface;
+          }
         }
-        enteringThroughTopZEdge    = leavingTopZ;
-        enteringThroughBottomZEdge = leavingBottomZ;
+        enteringThroughTopZEdge    = enteringThroughZEdge && leavingTopZ;
+        enteringThroughBottomZEdge = enteringThroughZEdge && leavingBottomZ;
       }
     }
 
