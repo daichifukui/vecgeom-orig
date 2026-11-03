@@ -824,6 +824,348 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Inside(
 }
 
 //______________________________________________________________________________
+/**
+ * \brief Where a point lies against the kTolerance band of a set of face values.
+ *
+ * Every face value is a first-order distance with |grad| <= 1 over the solid, so a value beyond kTolerance
+ * lies beyond the band. \return -1 inside all faces beyond the band, +1 outside one face beyond it, 0 otherwise.
+ */
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE int GenTrap_EntryClass(Real_v vmax)
+{
+  return vmax < -Real_v(kTolerance) ? -1 : (vmax > Real_v(kTolerance) ? 1 : 0);
+}
+
+/**
+ * \brief Entry candidate of the ray-entry kernel, checked against every face but the one it lies on.
+ *
+ * \param r distance from the start; \param skip twisted face the candidate is a root of, or -1
+ * \return -1 accepted, +1 rejected, 0 within the band of a face, the z caps or the step limit
+ */
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE int GenTrap_EntryCheck(arb4helpers::Arb4Entry<Real_v> const &s,
+                                                                    Vector3D<Real_v> const &p,
+                                                                    Vector3D<Real_v> const &v, Real_v r, int skip,
+                                                                    Real_v const a[4], Real_v const b[4],
+                                                                    Real_v const c[4], Real_v stepMax)
+{
+  if (r >= stepMax + Real_v(kTolerance)) return 1;
+  const Real_v x = p.x() + r * v.x(), y = p.y() + r * v.y(), z = p.z() + r * v.z();
+  Real_v vmax = Abs(z) - s.dz;
+  for (int k = 0; k < s.nlin; ++k) {
+    auto const &pl = s.pl[k];
+    vmax           = Max(vmax, pl.nx * x + pl.ny * y + pl.nz * z + pl.d);
+  }
+  for (int j = 0; j < s.nt; ++j)
+    if (j != skip) vmax = Max(vmax, (a[j] * r + b[j]) * r + c[j]);
+  const int cls = GenTrap_EntryClass(vmax);
+  if (cls == -1 && r > stepMax - Real_v(kTolerance)) return 0;
+  return cls;
+}
+
+/**
+ * \brief Whether the chord of a twisted face between its two roots may be a graze in the general path.
+ *
+ * Its depth disc / |a| is compared with twice the band: with the gradient bound inside the widened box, and with
+ * the gradient at the middle of the chord outside it, where the bound does not hold.
+ */
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_EntryGraze(
+    arb4helpers::Arb4Entry<Real_v> const &s, typename arb4helpers::Arb4Entry<Real_v>::Twist const &w,
+    Vector3D<Real_v> const &p, Vector3D<Real_v> const &v, Real_v a, Real_v b, Real_v disc)
+{
+  constexpr Real_v tol = kTolerance;
+  // without a division: the depth disc / |a| against 2 kTolerance, and the middle p - b / (2a) v against the box
+  const Real_v a2 = Real_v(2.) * Abs(a), sb = a < Real_v(0.) ? -b : b;
+  if (disc <= tol * a2) return true;
+  if (Abs(a2 * p.x() - sb * v.x()) <= a2 * s.xm && Abs(a2 * p.y() - sb * v.y()) <= a2 * s.ym &&
+      Abs(a2 * p.z() - sb * v.z()) <= a2 * s.zm)
+    return false;
+  const Real_v depth       = disc / Abs(a);
+  const Vector3D<Real_v> m = p - (b / (Real_v(2.) * a)) * v;
+  const Vector3D<Real_v> g(w.A * m.z() + w.D, w.B * m.z() + w.E,
+                           w.A * m.x() + w.B * m.y() + Real_v(2.) * w.C * m.z() + w.F);
+  return depth * depth <= Real_v(4.) * tol * tol * g.Mag2();
+}
+
+/**
+ * \brief Ray entry into a GenTrap with twisted faces, for starts and crossings clear of the surface band.
+ *
+ * Along the ray every face function is a polynomial in t of degree one (planar) or two (twisted), so the
+ * solid on the ray is an intersection of intervals. Its first point is either the entry into the z slab and
+ * the planar faces, or the descending root of one twisted face, whichever is the first to satisfy all the
+ * other faces. No face is tested against its finite bounds.
+ *
+ * A start or a first crossing within kTolerance of a face, of the z caps or of the step limit, and a
+ * crossing on a chord of depth within the band, are left to the general path, which owns the band rules.
+ *
+ * \param[out] distance -1 for a start inside, the entry distance, or +inf for no entry before \p stepMax
+ * \return false when the general path must decide
+ */
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_Entry(arb4helpers::Arb4Entry<Real_v> const &s,
+                                                                Vector3D<Real_v> const &p, Vector3D<Real_v> const &v,
+                                                                Real_v stepMax, Real_v &distance)
+{
+  constexpr Real_v tol = kTolerance;
+  const Real_v inf     = InfinityLength<Real_v>();
+  const int nlin = s.nlin, nt = s.nt;
+  // Single precision lacks the margin between rounding and kTolerance; far starts lose it too
+  // (rfar is negative for a solid the kernel does not take)
+  if (sizeof(Real_v) < sizeof(double) || !(Max(Max(Abs(p.x()), Abs(p.y())), Abs(p.z())) <= s.rfar)) return false;
+
+  // The linear constraints at the start. A start within the band of a planar face is left to the general path;
+  // within the band of a z cap it counts as inside the slab, and candidates near the cap are left there instead.
+  const Real_v zs  = Abs(p.z()) - s.dz;
+  const bool zband = Abs(zs) <= tol;
+  if (zband && v.z() == Real_v(0.)) return false;
+  Real_v lmax = zband ? -inf : zs;
+  for (int k = 0; k < nlin; ++k) {
+    auto const &pl    = s.pl[k];
+    const Real_v dist = pl.nx * p.x() + pl.ny * p.y() + pl.nz * p.z() + pl.d;
+    if (Abs(dist) <= tol) return false;
+    lmax = Max(lmax, dist);
+  }
+  const int lin = GenTrap_EntryClass(lmax);
+  if (zband && lin > 0) return false;
+
+  // t0: the entry into the z slab and the planar faces (the start when inside them); hi: their exit, or for a
+  // start inside them only the z exit, since every candidate is checked against the planar faces anyway
+  Real_v t0 = Real_v(0.), hi = inf;
+  const Real_v invz = Real_v(1.) / NonZero(v.z());
+  if (lin < 0) {
+    hi = (CopySign(s.dz, v.z()) - p.z()) * invz;
+  } else {
+    if (zs > Real_v(0.) && p.z() * v.z() >= Real_v(0.)) {
+      distance = inf;
+      return true;
+    }
+    const Real_v t1 = (-s.dz - p.z()) * invz, t2 = (s.dz - p.z()) * invz;
+    t0 = Min(t1, t2);
+    hi = Max(t1, t2);
+    for (int k = 0; k < nlin; ++k) {
+      auto const &pl    = s.pl[k];
+      const Real_v dist = pl.nx * p.x() + pl.ny * p.y() + pl.nz * p.z() + pl.d;
+      const Real_v cosa = pl.nx * v.x() + pl.ny * v.y() + pl.nz * v.z();
+      // moving away: no entry; crossing this flat: the general path does not enter through the face
+      if (dist > Real_v(0.) && cosa >= -kToleranceDist<Real_v>) {
+        if (cosa < Real_v(0.)) return false;
+        distance = inf;
+        return true;
+      }
+      const Real_v t = -dist / NonZero(cosa);
+      if (cosa < Real_v(0.)) t0 = Max(t0, t);
+      if (cosa > Real_v(0.)) hi = Min(hi, t);
+    }
+  }
+  const Real_v hr = Min(hi, stepMax) + tol;
+  if (!(t0 < hr)) {
+    distance = inf;
+    return true;
+  }
+
+  // The twisted faces as quadratics in t from the start
+  Real_v a[4], b[4], c[4];
+  Real_v cmax = -inf;
+  for (int i = 0; i < nt; ++i) {
+    auto const &w   = s.tw[i];
+    const Real_v s1 = w.A * v.x() + w.B * v.y() + w.C * v.z();
+    const Real_v s0 = w.A * p.x() + w.B * p.y() + w.C * p.z();
+    a[i]            = s1 * v.z();
+    b[i]            = s1 * p.z() + s0 * v.z() + (w.D * v.x() + w.E * v.y() + w.F * v.z());
+    c[i]            = s0 * p.z() + (w.D * p.x() + w.E * p.y() + w.F * p.z()) + w.G;
+    cmax            = Max(cmax, c[i]);
+  }
+  if (lin < 0) {
+    // The twisted faces at the start. Inside or outside is decided with the band f^2 <= kTolerance^2 |grad f|^2, as
+    // in FaceBeyondBand. A start that is not inside every face is decided here only if, for every face within twice
+    // that band (DistanceToSurf measures its band in another scaling of the face), the ray clearly leaves it
+    // (df/dt = grad f . v > kTolerance >= kTolerance |grad f|), so that it does not enter at once, and is not an
+    // outward graze, which enters at once.
+    constexpr Real_v tb = Real_v(2.) * kTolerance;
+    // Outside one face by more than rskip: the band rules of the others need a start within the uv limits of their
+    // patch, which InSurfLimits widens by kToleranceDist, so they cannot apply.
+    int start = cmax > s.rskip ? 1 : -1;
+    if (start < 0 && !(cmax < -tb)) {
+      unsigned near = 0; // faces within twice the band
+      for (int i = 0; i < nt; ++i) {
+        if (c[i] < -tb) continue;
+        if (c[i] > tb) {
+          start = 1;
+          continue;
+        }
+        auto const &w   = s.tw[i];
+        const Real_v g2 = Vector3D<Real_v>(w.A * p.z() + w.D, w.B * p.z() + w.E,
+                                           w.A * p.x() + w.B * p.y() + Real_v(2.) * w.C * p.z() + w.F)
+                              .Mag2();
+        if (c[i] > Real_v(0.) || !(c[i] * c[i] > tol * tol * g2)) start = 1;
+        if (c[i] * c[i] <= tb * tb * g2) near |= 1u << i;
+      }
+      for (int i = 0; start > 0 && i < nt; ++i) {
+        if (!((near >> i) & 1u)) continue;
+        const Real_v hb = Real_v(0.5) * b[i];
+        if (!(b[i] > tol) ||
+            (a[i] < Real_v(0.) && GenTrap_EntryGraze(s, s.tw[i], p, v, a[i], b[i], hb * hb - a[i] * c[i])))
+          return false;
+      }
+    }
+    if (start < 0) {
+      if (zband) {
+        // Laterally inside, within the band of a cap: entering through it enters at once
+        if (p.z() * v.z() < Real_v(0.)) {
+          distance = Real_v(0.);
+          return true;
+        }
+      } else {
+#ifdef VECGEOM_NO_WRONGSIDE_CONV
+        distance = Real_v(0.);
+#else
+        distance = Real_v(-1.);
+#endif
+        return true;
+      }
+    }
+  } else {
+    // The entry into the linear constraints, on one of them: an entry when all twisted faces hold there
+    if (t0 >= stepMax + tol) {
+      distance = inf;
+      return true;
+    }
+    Real_v vt = -inf;
+    for (int j = 0; j < nt; ++j)
+      vt = Max(vt, (a[j] * t0 + b[j]) * t0 + c[j]);
+    int cls = GenTrap_EntryClass(vt);
+    if (cls == 0 || (cls < 0 && t0 > stepMax - tol)) return false;
+    // Another linear constraint within the band there: an edge of the polyhedron
+    const Real_v x = p.x() + t0 * v.x(), y = p.y() + t0 * v.y(), z = p.z() + t0 * v.z();
+    int nband = Abs(z) - s.dz > -tol;
+    for (int k = 0; k < nlin; ++k) {
+      auto const &pl = s.pl[k];
+      nband += pl.nx * x + pl.ny * y + pl.nz * z + pl.d > -tol;
+    }
+    if (nband > 1) return false;
+    if (cls < 0) {
+      distance = t0;
+      return true;
+    }
+  }
+
+  // Descending roots of the twisted faces within [t0, hr)
+  Real_v best = inf, undecided = inf;
+  for (int i = 0; i < nt; ++i) {
+    // Outside this face at both ends of the window with no dip in between: no entry, and no square root
+    const Real_v cl   = (a[i] * t0 + b[i]) * t0 + c[i];
+    const Real_v gend = (a[i] * hr + b[i]) * hr + c[i];
+    const Real_v tv   = -b[i] / NonZero(Real_v(2.) * a[i]);
+    const bool dip    = (a[i] > Real_v(0.)) & (tv > t0) & (tv < hr);
+    if ((cl > tol) & (gend > tol) & !dip) {
+      distance = inf;
+      return true;
+    }
+    // A face the ray is inside of over the window start gives the entry only if the ray leaves and re-enters it
+    if (cl < -tol && !(a[i] < Real_v(0.) && tv > t0)) continue;
+    const Real_v hb   = Real_v(0.5) * b[i];
+    const Real_v disc = hb * hb - a[i] * c[i];
+    if (disc < Real_v(0.)) continue;
+    const Real_v q = -(hb + CopySign(Sqrt(disc), hb));
+    // the descending root: c/q is the smaller root for q < 0, q/a the larger one
+    if (hb >= Real_v(0.) && a[i] == Real_v(0.)) continue;
+    const Real_v r = hb >= Real_v(0.) ? q / a[i] : c[i] / q;
+    if (!(r >= t0 - tol) || !(r < hr)) continue;
+    if (r < t0) {
+      undecided = Min(undecided, t0);
+      continue;
+    }
+    int cls = GenTrap_EntryCheck(s, p, v, r, i, a, b, c, stepMax);
+    // An inside chord (a > 0) within the band is a graze, which the general path does not enter
+    if (cls < 0 && a[i] > Real_v(0.) && GenTrap_EntryGraze(s, s.tw[i], p, v, a[i], b[i], disc)) cls = 0;
+    if (cls < 0) best = Min(best, r);
+    if (cls == 0) undecided = Min(undecided, r);
+  }
+  if (undecided < best + tol) return false;
+  distance = best;
+  return true;
+}
+
+/**
+ * \brief Ray exit from a GenTrap with twisted faces, for starts inside every face beyond twice the surface band.
+ *
+ * The exit is the first point where one of the faces turns outside: the minimum over the cap ahead, the planar
+ * faces turned towards the ray and the first forward root of each twisted face. Like the general path from such a
+ * start, no face is tested against its finite bounds. An outward graze chord of a twisted face (which the general
+ * path does not take as an exit) and a double root are left to the general path.
+ *
+ * \param[out] distance the exit distance
+ * \param[out] surface the exit surface as a GenTrapImplementation::ExitSurface value
+ * \param[out] tie whether another surface lies within kTolerance of the exit
+ * \return false when the general path must decide
+ */
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_Exit(arb4helpers::Arb4Entry<Real_v> const &s,
+                                                               Vector3D<Real_v> const &p, Vector3D<Real_v> const &v,
+                                                               Real_v &distance, int &surface, bool &tie)
+{
+  constexpr Real_v tol = kTolerance;
+  constexpr Real_v tb  = Real_v(2.) * kTolerance;
+  if (sizeof(Real_v) < sizeof(double) || !(s.rfar >= Real_v(0.))) return false;
+  const Real_v px = p.x(), py = p.y(), pz = p.z(), vx = v.x(), vy = v.y(), vz = v.z();
+  if (!(Abs(pz) - s.dz < -tb)) return false;
+
+  Real_v best = InfinityLength<Real_v>(), second = InfinityLength<Real_v>();
+  surface   = -1;
+  auto take = [&](Real_v t, int surf) {
+    if (t < best) {
+      second  = best;
+      best    = t;
+      surface = surf;
+    } else {
+      second = Min(second, t);
+    }
+  };
+  // the cap ahead (0: -dz, 1: +dz), skipped for a ray this flat as in the general path
+  if (Abs(vz) >= kToleranceDist<Real_v>) take((CopySign(s.dz, vz) - pz) / vz, vz < Real_v(0.) ? 0 : 1);
+  for (int k = 0; k < s.nlin; ++k) {
+    auto const &pl    = s.pl[k];
+    const Real_v dist = pl.nx * px + pl.ny * py + pl.nz * pz + pl.d;
+    if (!(dist < -tb)) return false;
+    const Real_v cosa = pl.nx * vx + pl.ny * vy + pl.nz * vz;
+    if (cosa > Real_v(0.)) take(-dist / cosa, 2 + s.plface[k]);
+  }
+  for (int i = 0; i < s.nt; ++i) {
+    auto const &w   = s.tw[i];
+    const Real_v s1 = w.A * vx + w.B * vy + w.C * vz;
+    const Real_v s0 = w.A * px + w.B * py + w.C * pz;
+    const Real_v a  = s1 * vz;
+    const Real_v b  = s1 * pz + s0 * vz + (w.D * vx + w.E * vy + w.F * vz);
+    const Real_v c  = s0 * pz + (w.D * px + w.E * py + w.F * pz) + w.G;
+    if (!(c < -tb)) {
+      // within twice the band by value: decided only beyond it with the exact gradient
+      const Vector3D<Real_v> grad(w.A * pz + w.D, w.B * pz + w.E, w.A * px + w.B * py + Real_v(2.) * w.C * pz + w.F);
+      if (!(c < Real_v(0.)) || c * c <= tb * tb * grad.Mag2()) return false;
+    }
+    if (a == Real_v(0.)) {
+      if (b > Real_v(0.)) take(-c / b, 2 + s.twface[i]);
+      continue;
+    }
+    const Real_v hb   = Real_v(0.5) * b;
+    const Real_v disc = hb * hb - a * c;
+    if (disc < Real_v(0.)) continue;
+    if (disc == Real_v(0.)) return false;
+    // a < 0: both roots ahead for b > 0, an excursion outside the face, which may be a graze; none ahead otherwise
+    if (a < Real_v(0.)) {
+      if (!(b > Real_v(0.))) continue;
+      if (GenTrap_EntryGraze(s, w, p, v, a, b, disc)) return false;
+    }
+    // the first forward root, as in the general path
+    const Real_v q = -hb - CopySign(Sqrt(disc), hb);
+    take(q < Real_v(0.) ? c / q : q / a, 2 + s.twface[i]);
+  }
+  distance = best;
+  tie      = second < best + tol;
+  return true;
+}
+
+//______________________________________________________________________________
 template <typename Real_v>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::DistanceToIn(UnplacedStruct_t const &unplaced,
                                                                                       Vector3D<Real_v> const &point,
@@ -883,6 +1225,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
       distance = unplaced.fTslHelper->DistanceToIn<false>(point, direction, invdirz, stepMax);
     return;
   }
+
+  // Twisted: the ray-entry kernel, unless the start or the first crossing lies within the surface band
+  if (GenTrap_Entry<Real_v>(unplaced.fEntry, point, direction, stepMax, distance)) return;
   // Summary:
   //  1) Handle trivially-inside start (convention distance=-1).
   //  2) Intersect the AABB to get an upper bound and early-out if unreachable.
@@ -1104,6 +1449,17 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
       distance = unplaced.fTslHelper->DistanceToOut(point, direction);
     }
     return;
+  }
+  // Twisted: the ray-exit kernel for starts clear of the surface band; with hit info also not at a tie of two faces
+  {
+    int exitSurface = -1;
+    bool tie        = false;
+    if (GenTrap_Exit<Real_v>(unplaced.fEntry, point, direction, distance, exitSurface, tie) &&
+        !(RecordHitInfo && tie)) {
+      if constexpr (RecordHitInfo)
+        SetExitHit(unplaced, static_cast<ExitSurface>(exitSurface), point + distance * direction, hitInfo);
+      return;
+    }
   }
   // With wrong-side conventions enabled, outside starts return -1. Otherwise
   // callers guarantee an inside/surface start. Compute
