@@ -426,29 +426,21 @@ struct Arb4Mesh {
 };
 
 /**
- * \brief The faces of a twisted GenTrap in the order the ray-entry kernel reads them.
+ * \brief The bounds and face order used by the twisted GenTrap ray-entry kernel.
  *
  * The solid is the z slab cut by its planar lateral faces (n.x + d <= 0) and by f <= 0 for each twisted face,
  * with f the normalized Arb4Surf function (|grad f| <= 1 within |x| <= xm, |y| <= ym, |z| <= zm).
  */
 template <typename T>
 struct Arb4Entry {
-  struct Plane {
-    T nx, ny, nz, d;
-  };
-  struct Twist {
-    T A, B, C, D, E, F, G, pad;
-  };
   T dz{0.};                 ///< half-height
   T xm{0.}, ym{0.}, zm{0.}; ///< the widened box of the gradient bound
   T rfar{-1.};              ///< starts beyond this coordinate are left to the general path (rounding); < 0: none
   T rskip{0.};              ///< outside a twisted face by more than this, the band rules of the others cannot apply
   int nlin{0};              ///< planar lateral faces in use
   int nt{0};                ///< twisted lateral faces in use
-  Plane pl[4];
-  Twist tw[4];
-  int plface[4]; ///< lateral face index of each plane (for the exit surface)
-  int twface[4]; ///< lateral face index of each twisted face
+  int plface[4];            ///< planar face indices in fSurf
+  int twface[4];            ///< twisted face indices in fSurf
 };
 } // namespace arb4helpers
 
@@ -479,7 +471,7 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
   arb4helpers::Arb4Surf<T> fSurf[4]; ///< Twisted/planar implicit coefficients for each lateral face
   arb4helpers::Arb4Mesh<T> fMesh[4]; ///< Two-triangle bounding slabs per lateral face side
   UChar_t fFlags{0};                 ///< Bitfield: [0..3]=twisted flags per face, [4..7]=degenerated flags
-  arb4helpers::Arb4Entry<T> fEntry;  ///< Faces for the ray-entry kernel of twisted solids
+  arb4helpers::Arb4Entry<T> fEntry;  ///< Bounds and face order for the twisted ray-entry kernel
 
 #if GENTRAP_USE_HYBRID_COEFFS
   // --- Hybrid precompute (tiny storage, reduces ALU) ---------------------
@@ -840,8 +832,7 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
         f /= scale;
         g /= scale;
         fSurf[i].Set(a, b, c, d, e, f, g);
-        fEntry.twface[fEntry.nt] = i;
-        fEntry.tw[fEntry.nt++]   = {a, b, c, d, e, f, g, T(0.)};
+        fEntry.twface[fEntry.nt++] = i;
 #if GENTRAP_USE_HYBRID_COEFFS
         // The ray-quadratic terms (only used by the twisted intersection) build
         // c = dMid x p + MM + z (dT x p + MT + z TT), with
@@ -872,8 +863,7 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
         g = -normal.Dot((p1 + p2 + p3 + p4) / 4.); // plane through the face centroid
         fSurf[i].Set(0., 0., 0., d, e, f, g);
         if (!IsDegenerated(i)) {
-          fEntry.plface[fEntry.nlin] = i;
-          fEntry.pl[fEntry.nlin++]   = {d, e, f, g};
+          fEntry.plface[fEntry.nlin++] = i;
         }
       }
     }
