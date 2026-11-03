@@ -32,6 +32,7 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeomTest/ShapeContractChecks.h"
 #include "VecGeomTest/ShapeOffBandChecks.h"
+#include "VecGeomTest/ShapeSafetyUsefulnessChecks.h"
 #include "VecGeomTest/TestCaseGdmlSolids.h"
 #include "VecGeomTest/TestCaseManualEdgeCases.h"
 #include "VecGeomTest/TestCaseSolids.h"
@@ -52,6 +53,7 @@ enum class ShapeContractTestFamily {
   kHitConsistency,
   kClippedExtent,
   kOffBand,
+  kSafetyUsefulness,
   kManualEdgeCases,
   kAll
 };
@@ -166,6 +168,11 @@ struct ShapeOffBandOutcome {
   vecgeom::test::ShapeCheckResult result;
 };
 
+struct ShapeSafetyUsefulnessOutcome {
+  vecgeom::test::ShapeSafetyUsefulnessSummary summary;
+  vecgeom::test::ShapeCheckResult result;
+};
+
 struct ShapeClippedExtentOutcome {
   vecgeom::test::ShapeClippedExtentCheckSummary summary;
   vecgeom::test::ShapeCheckResult result;
@@ -219,6 +226,8 @@ const char *TestFamilyLabel(ShapeContractTestFamily family)
     return "clipped_extent";
   case ShapeContractTestFamily::kOffBand:
     return "offband";
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    return "safety_usefulness";
   case ShapeContractTestFamily::kManualEdgeCases:
     return "manual_edge_cases";
   case ShapeContractTestFamily::kAll:
@@ -266,6 +275,11 @@ const char *TestFamilyDescription(ShapeContractTier tier, ShapeContractTestFamil
     return tier == ShapeContractTier::kFast
                ? "Fast shape off-band test"
                : (tier == ShapeContractTier::kMedium ? "Medium shape off-band test" : "Slow shape off-band test");
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    return tier == ShapeContractTier::kFast
+               ? "Fast shape safety-usefulness test"
+               : (tier == ShapeContractTier::kMedium ? "Medium shape safety-usefulness test"
+                                                     : "Slow shape safety-usefulness test");
   case ShapeContractTestFamily::kManualEdgeCases:
     return "Manual shape edge-case test";
   case ShapeContractTestFamily::kAll:
@@ -287,6 +301,7 @@ ShapeContractTestFamily ParseTestFamilySelection(const std::string &family_name)
   if (family_name == "hit_consistency") return ShapeContractTestFamily::kHitConsistency;
   if (family_name == "clipped_extent") return ShapeContractTestFamily::kClippedExtent;
   if (family_name == "offband") return ShapeContractTestFamily::kOffBand;
+  if (family_name == "safety_usefulness") return ShapeContractTestFamily::kSafetyUsefulness;
   if (family_name == "manual_edge_cases") return ShapeContractTestFamily::kManualEdgeCases;
   if (family_name == "all") return ShapeContractTestFamily::kAll;
   VECGEOM_VALIDATE(false, << "Unknown shape contract test family '" << family_name
@@ -335,7 +350,7 @@ std::string JoinConfiguredFamilyNames()
 std::string JoinConfiguredTestFamilyNames()
 {
   return "contracts, normals, surface, distance_to_out, distance_to_in, safeties, hit_consistency, "
-         "clipped_extent, offband (opt-in, not in all), manual_edge_cases, all";
+         "clipped_extent, offband and safety_usefulness (opt-in, not in all), manual_edge_cases, all";
 }
 
 bool IsManualGrazingEntryMethod(const std::string &method) { return method == "grazing_entry"; }
@@ -396,6 +411,7 @@ void PrintUsage(const char *argv0)
   std::cout << "  Use -test_family hit_consistency to run only the extracted propagated-hit consistency checks.\n";
   std::cout << "  Use -test_family clipped_extent to run only clipped-extent coverage checks.\n";
   std::cout << "  Use -test_family offband to run the opt-in off-band shallow-ray checks (not part of all).\n";
+  std::cout << "  Use -test_family safety_usefulness to run the opt-in safety-usefulness checks (not part of all).\n";
   std::cout << "  Use -test_family manual_edge_cases to run curated hand-picked solid/ray reproductions.\n";
   std::cout << "  Use -test_family all to run every available helper family for the selected solid and tier.\n";
   std::cout << "  Use -family <name> to run all configured solids in one shape family.\n";
@@ -826,10 +842,29 @@ void ValidateBenchmarkOptions(const ShapeContractOptions &options)
   VECGEOM_VALIDATE(options.benchmark_target_calls > 0, << "Use -benchmark_target_calls with a positive integer.");
 }
 
-/// Surface seeds per case for the off-band family; each seed spawns 180 rays.
-int OffBandSeedLimit(ShapeContractTier tier)
+/// Nesting depth of a Boolean tree; 0 for any other solid.
+int BooleanDepth(vecgeom::VUnplacedVolume const *unplaced)
 {
-  return tier == ShapeContractTier::kFast ? 250 : (tier == ShapeContractTier::kMedium ? 2500 : 25000);
+  using namespace vecgeom;
+  auto depth = [](VPlacedVolume const *left, VPlacedVolume const *right) {
+    return 1 + std::max(BooleanDepth(left->GetUnplacedVolume()), BooleanDepth(right->GetUnplacedVolume()));
+  };
+  if (auto const *b = dynamic_cast<UnplacedBooleanVolume<kUnion> const *>(unplaced))
+    return depth(b->GetLeft(), b->GetRight());
+  if (auto const *b = dynamic_cast<UnplacedBooleanVolume<kSubtraction> const *>(unplaced))
+    return depth(b->GetLeft(), b->GetRight());
+  if (auto const *b = dynamic_cast<UnplacedBooleanVolume<kIntersection> const *>(unplaced))
+    return depth(b->GetLeft(), b->GetRight());
+  return 0;
+}
+
+/// Surface seeds per case for the off-band family; each seed spawns 984 rays.
+/// Deep Boolean trees cost one query per level, so they get fewer seeds.
+int OffBandSeedLimit(ShapeContractTier tier, int boolean_depth)
+{
+  const int seeds   = tier == ShapeContractTier::kFast ? 250 : (tier == ShapeContractTier::kMedium ? 2500 : 25000);
+  const int divisor = boolean_depth >= 10 ? 256 : (boolean_depth >= 3 ? 4 : 1);
+  return std::max(1, seeds / divisor);
 }
 
 int ViolationDisplayLimit(ShapeContractTier tier)
@@ -885,6 +920,12 @@ std::string MakeHowToDebugHint(const std::string &executable_path, const std::st
     out << "  replay_function: vecgeom::test::ReplayShapeOffBandSample\n";
     out << "  evaluator_function: vecgeom::test::EvaluateShapeOffBandRay\n";
     out << "  geometry_function: Inside, DistanceToIn/Out, SafetyToIn/Out, Normal\n";
+    return out.str();
+  }
+  if (test_family == ShapeContractTestFamily::kSafetyUsefulness) {
+    out << "  replay_function: vecgeom::test::ReplayShapeSafetyUsefulnessSample\n";
+    out << "  evaluator_function: vecgeom::test::EvaluateShapeSafetyUsefulness\n";
+    out << "  geometry_function: SafetyToIn/Out, DistanceToIn/Out, Inside, Normal\n";
     return out.str();
   }
   if (test_family == ShapeContractTestFamily::kClippedExtent) {
@@ -948,6 +989,17 @@ public:
         fSolidTolerance(ResolveSolidTolerance(solid_case)), fGrazingTolerance(ResolveGrazingTolerance(options)),
         fShape(solid_case.make_shape())
   {
+    // The off-band and safety-usefulness families only seed from surface samples: generate just enough of them.
+    // Sampling dominates the cost for deep Boolean trees.
+    const bool seeded_family = options.test_family_name == "offband" || options.test_family_name == "safety_usefulness";
+    if (seeded_family && options.npoints < 0) {
+      const Precision surface_fraction =
+          1. - (fConfig.inside_percent + fConfig.outside_percent + fConfig.edge_percent) / 100.;
+      const int seeds = OffBandSeedLimit(tier, BooleanDepth(fShape->GetUnplacedVolume()));
+      // Stay at or below the seed count: a few surplus samples would double the seed stride.
+      if (surface_fraction > 0.)
+        fConfig.max_points = std::min(fConfig.max_points, std::max(1, static_cast<int>(seeds / surface_fraction) - 2));
+    }
   }
 
   const vecgeom::test::TestCaseSolid &SolidCase() const { return fSolidCase; }
@@ -1070,11 +1122,24 @@ public:
     if (!fOffBandOutcomeReady) {
       auto view = vecgeom::test::MakeShapeContractSampleView(Samples());
       vecgeom::test::ShapeContractViolationSink sink(fOffBandOutcome.result, ViolationDisplayLimit(fTier));
-      fOffBandOutcome.summary =
-          vecgeom::test::RunShapeOffBandChecks(fShape.get(), view, fSolidTolerance, OffBandSeedLimit(fTier), sink);
+      fOffBandOutcome.summary = vecgeom::test::RunShapeOffBandChecks(
+          fShape.get(), view, fSolidTolerance, OffBandSeedLimit(fTier, BooleanDepth(fShape->GetUnplacedVolume())),
+          sink);
       fOffBandOutcomeReady = true;
     }
     return fOffBandOutcome;
+  }
+
+  const ShapeSafetyUsefulnessOutcome &SafetyUsefulnessOutcome()
+  {
+    if (!fUsefulnessOutcomeReady) {
+      auto view = vecgeom::test::MakeShapeContractSampleView(Samples());
+      vecgeom::test::ShapeContractViolationSink sink(fUsefulnessOutcome.result, ViolationDisplayLimit(fTier));
+      fUsefulnessOutcome.summary = vecgeom::test::RunShapeSafetyUsefulnessChecks(
+          fShape.get(), view, OffBandSeedLimit(fTier, BooleanDepth(fShape->GetUnplacedVolume())), sink);
+      fUsefulnessOutcomeReady = true;
+    }
+    return fUsefulnessOutcome;
   }
 
 private:
@@ -1107,6 +1172,7 @@ private:
   ShapeHitConsistencyOutcome fHitConsistencyOutcome;
   ShapeClippedExtentOutcome fClippedExtentOutcome;
   ShapeOffBandOutcome fOffBandOutcome;
+  ShapeSafetyUsefulnessOutcome fUsefulnessOutcome;
   bool fSamplesReady               = false;
   bool fContractOutcomeReady       = false;
   bool fNormalOutcomeReady         = false;
@@ -1117,6 +1183,7 @@ private:
   bool fHitConsistencyOutcomeReady = false;
   bool fClippedExtentOutcomeReady  = false;
   bool fOffBandOutcomeReady        = false;
+  bool fUsefulnessOutcomeReady     = false;
 };
 
 struct ShapeBenchmarkSlice {
@@ -1245,6 +1312,9 @@ std::vector<ShapeBenchmarkWorkload> BuildBenchmarkWorkloadsForFamily(
   case ShapeContractTestFamily::kOffBand:
     VECGEOM_VALIDATE(false, << "offband is a validation family, not a benchmark family.");
     break;
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    VECGEOM_VALIDATE(false, << "safety_usefulness is a validation family, not a benchmark family.");
+    break;
   case ShapeContractTestFamily::kAll:
     add_contracts();
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kNormal, surface_samples);
@@ -1300,6 +1370,9 @@ std::vector<ShapeBenchmarkWorkload> BuildReplayBenchmarkWorkloads(ShapeContractT
     break;
   case ShapeContractTestFamily::kOffBand:
     VECGEOM_VALIDATE(false, << "offband replay is not benchmarked.");
+    break;
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    VECGEOM_VALIDATE(false, << "safety_usefulness replay is not benchmarked.");
     break;
   case ShapeContractTestFamily::kAll:
     AppendBenchmarkWorkload(workloads, ShapeBenchmarkOperation::kInside, replay_sample);
@@ -2046,6 +2119,9 @@ void ValidateManualEdgeCase(const vecgeom::test::ManualEdgeCase &manual_case, co
   case ShapeContractTestFamily::kOffBand:
     VECGEOM_VALIDATE(false, << "offband has no manual edge cases.");
     break;
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    VECGEOM_VALIDATE(false, << "safety_usefulness has no manual edge cases.");
+    break;
   case ShapeContractTestFamily::kManualEdgeCases:
   case ShapeContractTestFamily::kAll:
     VECGEOM_VALIDATE(false, << "Manual edge case '" << manual_case.name << "' has unsupported target family '"
@@ -2221,6 +2297,16 @@ void ReplayOffBandSample(ShapeContractExecutionCache &cache, const ShapeContract
   auto replay =
       vecgeom::test::ReplayShapeOffBandSample(cache.Shape(), view, options.replay_index, cache.SolidTolerance());
   std::cout << vecgeom::test::DescribeShapeOffBandReplay(replay) << std::endl;
+}
+
+void ReplaySafetyUsefulnessSample(ShapeContractExecutionCache &cache, const ShapeContractOptions &options)
+{
+  auto view = vecgeom::test::MakeShapeContractSampleView(cache.Samples());
+  VECGEOM_VALIDATE(options.replay_index >= 0 && options.replay_index < view.TotalPoints(),
+                   << "Replay index " << options.replay_index << " is outside [0, " << view.TotalPoints()
+                   << ") for solid '" << cache.SolidCase().name << "'.");
+  auto replay = vecgeom::test::ReplayShapeSafetyUsefulnessSample(cache.Shape(), view, options.replay_index);
+  std::cout << vecgeom::test::DescribeShapeSafetyUsefulnessReplay(replay) << std::endl;
 }
 
 void ValidateContractsFamily(ShapeContractExecutionCache &cache, const std::string &executable_path)
@@ -2432,6 +2518,14 @@ void ValidateClippedExtentFamily(ShapeContractExecutionCache &cache, const std::
   }
 }
 
+std::string DescribeOffBandFailureCounts(const vecgeom::test::ShapeOffBandCheckSummary &summary)
+{
+  std::ostringstream out;
+  for (auto const &[check, count] : summary.failures_by_check)
+    out << "\n  " << check << ": " << count << " of " << summary.rays_checked << " rays";
+  return out.str();
+}
+
 void ValidateOffBandFamily(ShapeContractExecutionCache &cache, const std::string &executable_path)
 {
   auto const &outcome    = cache.OffBandOutcome();
@@ -2444,6 +2538,7 @@ void ValidateOffBandFamily(ShapeContractExecutionCache &cache, const std::string
                    << "' failed." << " seed=" << config.seed << " stream_id=" << config.stream_id
                    << " npoints=" << config.max_points << " seeds=" << outcome.summary.seeds_checked
                    << " rays=" << outcome.summary.rays_checked << " failed_rays=" << outcome.summary.failed_rays
+                   << DescribeOffBandFailureCounts(outcome.summary)
                    << vecgeom::test::DescribeShapeCheckResult(outcome.result)
                    << MakeHowToDebugHint(executable_path, solid_case.name, outcome.result, config, solid_case, tier,
                                          ShapeContractTestFamily::kOffBand, cache.GrazingTolerance()));
@@ -2455,6 +2550,35 @@ void ValidateOffBandFamily(ShapeContractExecutionCache &cache, const std::string
               << " seed=" << config.seed << " stream_id=" << config.stream_id << " npoints=" << config.max_points
               << " seeds=" << outcome.summary.seeds_checked << " rays=" << outcome.summary.rays_checked
               << " fingerprint=" << cache.Fingerprint() << std::endl;
+  }
+}
+
+void ValidateSafetyUsefulnessFamily(ShapeContractExecutionCache &cache, const std::string &executable_path)
+{
+  auto const &outcome    = cache.SafetyUsefulnessOutcome();
+  auto const &solid_case = cache.SolidCase();
+  auto const &config     = cache.Config();
+  const auto tier        = cache.Tier();
+  auto describe          = [&](std::ostream &out) -> std::ostream          &{
+    return out << " seed=" << config.seed << " stream_id=" << config.stream_id << " npoints=" << config.max_points
+               << " points=" << outcome.summary.points_checked << " min_ratio=" << outcome.summary.min_ratio
+               << " below_" << vecgeom::test::kShapeSafetyUsefulnessFail << "=" << outcome.summary.below_fail
+               << " below_1/sqrt2=" << outcome.summary.below_report;
+  };
+  std::ostringstream summary;
+  describe(summary);
+
+  VECGEOM_VALIDATE(outcome.summary.Passed() && outcome.result.CountErrors() == 0,
+                   << TestFamilyDescription(tier, ShapeContractTestFamily::kSafetyUsefulness) << " '" << solid_case.name
+                   << "' failed." << summary.str() << vecgeom::test::DescribeShapeCheckResult(outcome.result)
+                   << MakeHowToDebugHint(executable_path, solid_case.name, outcome.result, config, solid_case, tier,
+                                         ShapeContractTestFamily::kSafetyUsefulness, cache.GrazingTolerance()));
+
+  VECGEOM_ASSERT(outcome.result.CountErrors() == 0);
+
+  if (tier != ShapeContractTier::kFast) {
+    std::cout << TestFamilyDescription(tier, ShapeContractTestFamily::kSafetyUsefulness) << " '" << solid_case.name
+              << "' passed" << summary.str() << " fingerprint=" << cache.Fingerprint() << std::endl;
   }
 }
 
@@ -2489,6 +2613,9 @@ void ValidateOneFamily(ShapeContractExecutionCache &cache, const std::string &ex
     break;
   case ShapeContractTestFamily::kOffBand:
     ValidateOffBandFamily(cache, executable_path);
+    break;
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    ValidateSafetyUsefulnessFamily(cache, executable_path);
     break;
   case ShapeContractTestFamily::kManualEdgeCases:
     VECGEOM_VALIDATE(false, << "manual_edge_cases should be handled before sampled family dispatch.");
@@ -2563,6 +2690,9 @@ void ReplaySelectedFamily(const vecgeom::test::TestCaseSolid &solid_case, const 
     break;
   case ShapeContractTestFamily::kOffBand:
     ReplayOffBandSample(cache, options);
+    break;
+  case ShapeContractTestFamily::kSafetyUsefulness:
+    ReplaySafetyUsefulnessSample(cache, options);
     break;
   case ShapeContractTestFamily::kManualEdgeCases:
     VECGEOM_VALIDATE(false, << "manual_edge_cases do not use -replay_index. Rerun the selected manual case instead.");
