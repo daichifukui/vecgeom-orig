@@ -796,6 +796,73 @@ int main(int argc, char *argv[])
   VECGEOM_ASSERT(glue.DistanceToIn(glueStart, glueDir) == 0.);
   VECGEOM_ASSERT(glue.DistanceToOut(glueStart, glueDir) > 1.);
 
+  // The ray-entry kernel of twisted GenTraps leaves to the general path what it cannot decide like it.
+  int entryFailures = 0;
+  auto entryCheck   = [&](bool ok, const char *what) {
+    if (!ok) std::cout << "ray-entry kernel: " << what << std::endl;
+    entryFailures += !ok;
+  };
+  {
+    auto const &entry = absorber.GetUnplacedVolume()->GetStruct().fEntry;
+    Precision distance;
+    // Outside the planar outer face beyond the band, crossing it at cos = -5e-10 along the face centre line:
+    // the general path does not enter through a face crossed this flat.
+    const Vector3D<Precision> along = Vector3D<Precision>(-1.5786, 0., 1.).Unit();
+    const Vector3D<Precision> flat  = Vector3D<Precision>(along.x(), -5.e-10, along.z()).Unit();
+    const Vector3D<Precision> above(15.78, 2033.8526711998 + 5.e-9, -10.);
+    entryCheck(!GenTrap_Entry<Precision>(entry, above, flat, kInfLength, distance), "grazing planar entry decided");
+    // Starts far from the solid, where the quadratics lose precision against kTolerance
+    entryCheck(!GenTrap_Entry<Precision>(entry, Vector3D<Precision>(0., 20000., 0.), Vector3D<Precision>(0., -1., 0.),
+                                         kInfLength, distance),
+               "far start decided");
+  }
+  {
+    // A planar lateral face of almost no area gets the normal (0, 0, 1) through z = 0 in GenTrapStruct; a
+    // vertical ray onto the top cap must still enter there.
+    const Precision lineX[8] = {-10., -10., 10., 10., -11., -9., 10., 10.};
+    const Precision lineY[8] = {-10., 10., 0., 0., -9., 11., 5.e-7, -5.e-7};
+    SimpleGenTrap lineFace("line_face", lineX, lineY, 10.);
+    entryCheck(!lineFace.GetUnplacedVolume()->IsPlanar(), "line_face is planar");
+    const Precision capEntry =
+        lineFace.DistanceToIn(Vector3D<Precision>(0., 0., 15.), Vector3D<Precision>(0., 0., -1.));
+    entryCheck(Abs(capEntry - 5.) < kTolerance, "line_face cap entry");
+  }
+  {
+    // A start within the band of a twisted face and just past its edge with the next twisted face, outside that
+    // face by more than twice the band but within the uv slack of InSurfLimits: the general path's band rules apply.
+    const Precision twX[8] = {-30., -30., 30., 30., -25., -35., 20., 35.};
+    const Precision twY[8] = {-40., 40., 40., -40., -30., 25., 35., -25.};
+    SimpleGenTrap allTwisted("all_twisted", twX, twY, 20.);
+    auto const &st    = allTwisted.GetUnplacedVolume()->GetStruct();
+    auto const &entry = st.fEntry;
+    entryCheck(entry.nt == 4, "all_twisted has four twisted faces");
+    auto f = [&](int i, Vector3D<Precision> const &q) {
+      auto const &w = entry.tw[i];
+      return (w.A * q.x() + w.B * q.y() + w.C * q.z()) * q.z() + w.D * q.x() + w.E * q.y() + w.F * q.z() + w.G;
+    };
+    auto grad = [&](int i, Vector3D<Precision> const &q) {
+      auto const &w = entry.tw[i];
+      return Vector3D<Precision>(w.A * q.z() + w.D, w.B * q.z() + w.E,
+                                 w.A * q.x() + w.B * q.y() + 2. * w.C * q.z() + w.F);
+    };
+    // the shared edge of faces 0 and 1 is the generator through vertices 1 and 5; its middle, then 5e-8 beyond it
+    // on face 0, and 5e-10 inside face 0
+    const Vector3D<Precision> edge = 0.5 * (st.fVertices[1] + st.fVertices[5]);
+    const Vector3D<Precision> n0 = grad(0, edge).Unit(), n1 = grad(1, edge).Unit();
+    Vector3D<Precision> beyond = n1 - n1.Dot(n0) * n0;
+    beyond.Normalize();
+    Vector3D<Precision> q = edge + 5.e-8 * beyond;
+    for (int it = 0; it < 4; ++it)
+      q -= (f(0, q) / grad(0, q).Mag2()) * grad(0, q);
+    const Vector3D<Precision> start  = q - 5.e-10 * n0;
+    const Vector3D<Precision> inward = (beyond.Cross(n0).Unit() - 0.1 * n0).Unit();
+    Precision distance;
+    entryCheck(f(1, start) > 2. * kTolerance, "edge start outside the next face");
+    entryCheck(!GenTrap_Entry<Precision>(entry, start, inward, kInfLength, distance), "edge start in the band decided");
+  }
+  entryCheck(alignof(GenTrapStruct<Precision>) == kGenTrapStructAlignment, "GenTrapStruct over-aligned");
+  VECGEOM_ASSERT(entryFailures == 0);
+
   TestGenTrap();
   std::cout << "VecGeom GenTrap passed\n";
   return 0;
