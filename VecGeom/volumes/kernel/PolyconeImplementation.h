@@ -560,10 +560,14 @@ struct PolyconeImplementation {
 
     distance      = kInfLength;
     int increment = (v.z() > 0) ? 1 : -1;
-    if (Abs(v.z()) < Real_v(kTolerance)) increment = 0;
-    int index = polycone.GetSectionIndex(p.z());
+    int index     = polycone.GetSectionIndex(p.z());
     if (index == -1) index = 0;
     if (index == -2) index = polycone.GetNSections() - 1;
+    // Only cap-band starts need the near-horizontal ownership fallback.
+    if (Abs(v.z()) < Real_v(kTolerance) &&
+        (v.z() == Real_v(0.) || Abs(Abs(p.z() - Real_v(polycone.GetSection(index).fShift)) -
+                                    Real_v(polycone.GetSection(index).fSolid.fDz)) < Real_v(kTolerance)))
+      increment = 0;
 
     if (increment) {
       // Keep the rare z-grazing hand-off path out of the common section walk.
@@ -660,9 +664,11 @@ struct PolyconeImplementation {
       // because the nearer one can be only a grazing boundary of the
       // exposed transition annulus.
       SectionDistanceToIn(nextSec, wedge, p - Vector3D<Precision>(0, 0, nextSec.fShift), v, stepMax, nextDistance);
-      if (zPositive) {
+      // Keep a radial entry reached before the shared plane.
+      if (zPositive && nextDistance < kInfLength &&
+          (distance == kInfLength || p.z() + distance * v.z() >= Real_v(polycone.GetZAtPlane(index + 1)))) {
         distance = nextDistance;
-      } else if (!zNegative && nextDistance < kInfLength) {
+      } else if (!zPositive && !zNegative && nextDistance < kInfLength) {
         distance = (distance < kInfLength) ? Max(distance, nextDistance) : nextDistance;
       }
     }
@@ -674,9 +680,10 @@ struct PolyconeImplementation {
       // horizontal rays keep the material-after, farther finite entry.
       SectionDistanceToIn(previousSec, wedge, p - Vector3D<Precision>(0, 0, previousSec.fShift), v, stepMax,
                           previousDistance);
-      if (zNegative) {
+      if (zNegative && previousDistance < kInfLength &&
+          (distance == kInfLength || p.z() + distance * v.z() <= Real_v(polycone.GetZAtPlane(index)))) {
         distance = previousDistance;
-      } else if (!zPositive && previousDistance < kInfLength) {
+      } else if (!zPositive && !zNegative && previousDistance < kInfLength) {
         distance = (distance < kInfLength) ? Max(distance, previousDistance) : previousDistance;
       }
     }
@@ -722,8 +729,8 @@ struct PolyconeImplementation {
                                                                                         bool upperEnd,
                                                                                         Vector3D<Real_v> const &dir)
   {
-    const bool entersFromLower = !upperEnd && dir.z() > Real_v(kTolerance);
-    const bool entersFromUpper = upperEnd && dir.z() < -Real_v(kTolerance);
+    const bool entersFromLower = !upperEnd && dir.z() > Real_v(0.);
+    const bool entersFromUpper = upperEnd && dir.z() < Real_v(0.);
     if (!(entersFromLower || entersFromUpper)) return false;
 
     const Real_v rmin = upperEnd ? Real_v(section.fSolid.fRmin2) : Real_v(section.fSolid.fRmin1);
@@ -813,13 +820,16 @@ struct PolyconeImplementation {
       return false;
     }
 
+    // Any nonzero z component selects a side of the shared plane, even when
+    // the ray stays in its tolerance band. Only an exactly horizontal ray
+    // keeps the low-section convention.
     // When both sections own the shared plane, prefer the section that owns a
     // forward material interval. Otherwise keep the section being left so the
     // distance query returns the immediate boundary exit.
-    if (dir.z() > Real_v(kTolerance)) {
+    if (dir.z() > Real_v(0.)) {
       index =
           SectionEndHasForwardMaterial(polycone.GetSection(highIndex), point, rho2, false, dir) ? highIndex : lowIndex;
-    } else if (dir.z() < -Real_v(kTolerance)) {
+    } else if (dir.z() < Real_v(0.)) {
       index =
           SectionEndHasForwardMaterial(polycone.GetSection(lowIndex), point, rho2, true, dir) ? lowIndex : highIndex;
     } else {
@@ -925,7 +935,7 @@ struct PolyconeImplementation {
     Precision totalDistance = 0.;
     Precision dist;
     int increment = (dir.z() > 0) ? 1 : -1;
-    if (Abs(dir.z()) < Real_v(kTolerance)) increment = 0;
+    if (dir.z() == Real_v(0.)) increment = 0;
 
     int istep                              = 0;
     bool wrongSideStart                    = false;
@@ -945,6 +955,8 @@ struct PolyconeImplementation {
       // classification is deferred until the final section has been selected.
       if (increment != 0) {
         hitZSurface = SectionImpl_t::template DistanceToOutWithZHit<Real_v>(section.fSolid, pn, dir, stepMax, dist);
+        // A radial hit can remain near the incoming cap; only the outgoing cap hands off.
+        if (hitZSurface && dist < kInfLength) hitZSurface = (pn.z() + dist * dir.z()) * dir.z() > Real_v(0.);
       } else {
         SectionImpl_t::template DistanceToOut<Real_v>(section.fSolid, pn, dir, stepMax, dist);
       }

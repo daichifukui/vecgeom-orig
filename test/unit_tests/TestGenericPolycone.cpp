@@ -5,6 +5,7 @@
 #undef NDEBUG
 
 #include <iomanip>
+#include <algorithm>
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
 // #include "VecGeom/volumes/EllipticUtilities.h"
@@ -19,6 +20,120 @@ bool testvecgeom = false;
 using vecgeom::kInfLength;
 using vecgeom::kTolerance;
 using vecgeom::Precision;
+
+// Nonzero z motion selects the forward side of a shared plane even at grazing incidence.
+void TestGrazingStepExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.}) {
+    for (bool mirrored : {false, true}) {
+      Precision r[] = {0., 264., 239., 239., 234., 234., 0.};
+      Precision z[] = {0., 0., 177.884243059605211, 740., 740., 790., 790.};
+      for (int i = 0; i < 7; ++i) {
+        r[i] *= scale;
+        z[i] *= mirrored ? -scale : scale;
+      }
+      for (Precision span : {kTwoPi, 1.9 * kPi}) {
+        UnplacedGenericPolycone solid(0., span, 7, r, z);
+        for (Precision phi : {.25, kPi / 2., 2.5}) {
+          const Vec radial(std::cos(phi), std::sin(phi), 0.), tangent(-radial.y(), radial.x(), 0.);
+          const Vec point = 234. * scale * radial + Vec(0., 0., (mirrored ? -740. : 740.) * scale);
+          for (Precision dz : {6.123233995736766e-17, 1.e-12, 1.e-9, 1.e-3}) {
+            const Vec direction =
+                (-radial + (span < kTwoPi ? .1 : 0.) * tangent + Vec(0., 0., mirrored ? -dz : dz)).Unit();
+            const Precision expected =
+                -2. * (point.x() * direction.x() + point.y() * direction.y()) / direction.Perp2();
+            Vec normal;
+            SurfaceHitView<Precision> hit{&normal}, flag;
+            const Precision distance = solid.DistanceToOut(point, direction);
+            VECGEOM_ASSERT(std::abs(distance - expected) < 1.e-8 * scale);
+            VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &hit) == distance);
+            VECGEOM_ASSERT(solid.DistanceToOut(point, direction, kInfLength, &flag) == distance);
+            VECGEOM_ASSERT(hit.fLeftBehind == flag.fLeftBehind);
+            VECGEOM_ASSERT(std::abs(normal.Mag2() - 1.) < 1.e-12 && normal.Dot(direction) > 0.);
+            VECGEOM_ASSERT(solid.Inside(point + distance * direction) == EInside::kSurface);
+            for (Precision offset : {-.75, -.5, -.25, 0., .25, .5, .75}) {
+              const Vec bandPoint          = point + Vec(0., 0., offset * kTolerance);
+              const Precision bandDistance = solid.DistanceToOut(bandPoint, direction);
+              VECGEOM_ASSERT(std::abs(bandDistance - expected) < 1.e-8 * scale);
+              VECGEOM_ASSERT(solid.Inside(bandPoint + bandDistance * direction) == EInside::kSurface);
+            }
+          }
+          // Exactly horizontal rays retain the existing low-section convention.
+          VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, radial) - (mirrored ? 0. : 5.) * scale) < 1.e-8 * scale);
+          const Vec stepPoint = 236. * scale * radial + Vec(0., 0., point.z());
+          const Vec outward(0., 0., mirrored ? -1. : 1.);
+          VECGEOM_ASSERT(std::abs(solid.DistanceToOut(stepPoint, outward)) < kTolerance);
+          VECGEOM_ASSERT(std::abs(solid.DistanceToIn(stepPoint + scale * outward, -outward) - scale) < 1.e-8 * scale);
+        }
+      }
+    }
+  }
+}
+
+// A positive cap candidate must still be compared with the radial exit.
+void TestStepFaceExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (bool mirrored : {false, true})
+      for (bool innerStep : {false, true})
+        for (Precision span : {kTwoPi, 1.9 * kPi}) {
+          Precision r[] = {0., 264., 239., 239., 234., 234., 0.};
+          Precision z[] = {0., 0., 177.884243059605211, 740., 740., 790., 790.};
+          if (innerStep) {
+            const Precision innerR[] = {100., 264., 264., 239., 239., 234., 200.};
+            const Precision innerZ[] = {0., 0., 790., 790., 740., 740., 177.884243059605211};
+            std::copy(innerR, innerR + 7, r);
+            std::copy(innerZ, innerZ + 7, z);
+          }
+          for (int i = 0; i < 7; ++i) {
+            r[i] *= scale;
+            z[i] *= mirrored ? -scale : scale;
+          }
+          UnplacedGenericPolycone solid(0., span, 7, r, z);
+          for (Precision phi : {.25, kPi / 2., 2.5}) {
+            const Vec radial(std::cos(phi), std::sin(phi), 0.), tangent(-radial.y(), radial.x(), 0.);
+            for (Precision offset : {-.75, -.25, 0., .25, .75})
+              for (Precision dz :
+                   {-1.e-3, -1.e-9, -1.e-12, -6.123233995736766e-17, 0., 6.123233995736766e-17, 1.e-12, 1.e-9, 1.e-3}) {
+                const Precision sign = mirrored ? -1. : 1.;
+                const Vec point      = 236. * scale * radial + Vec(0., 0., sign * (740. * scale + offset * kTolerance));
+                const Vec direction =
+                    ((innerStep ? 1. : -1.) * radial + (span < kTwoPi ? .1 : 0.) * tangent + Vec(0., 0., sign * dz))
+                        .Unit();
+                const Precision radius = (innerStep ? 264. : 239.) * scale;
+                const Precision a = direction.Perp2(), b = point.x() * direction.x() + point.y() * direction.y();
+                const Precision radialExit = (-b + std::sqrt(b * b - a * (point.Perp2() - radius * radius))) / a;
+                Vec normal;
+                SurfaceHitView<Precision> hit{&normal}, flag;
+                const Precision distance = solid.DistanceToOut(point, direction);
+                VECGEOM_ASSERT(distance >= 0. && distance <= radialExit + 1.e-8 * scale);
+                VECGEOM_ASSERT(solid.Inside(point + distance * direction) == EInside::kSurface);
+                VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, direction, kInfLength, &hit) - distance) <
+                               kTolerance);
+                VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, direction, kInfLength, &flag) - distance) <
+                               kTolerance);
+                VECGEOM_ASSERT(hit.fLeftBehind == flag.fLeftBehind);
+                VECGEOM_ASSERT(std::abs(normal.Mag2() - 1.) < 1.e-12 && normal.Dot(direction) > 0.);
+                if (std::abs(distance - radialExit) < 1.e-8 * scale) {
+                  const Precision travel = 1.e-4 * scale;
+                  const Vec outside      = point + (distance + travel) * direction;
+                  VECGEOM_ASSERT(solid.Inside(outside) == EInside::kOutside);
+                  const Precision entry = solid.DistanceToIn(outside, -direction);
+                  VECGEOM_ASSERT(entry >= 0. && entry < kInfLength);
+                  VECGEOM_ASSERT(solid.Inside(outside - entry * direction) == EInside::kSurface);
+                }
+              }
+            const Vec point = 236. * scale * radial + Vec(0., 0., (mirrored ? -740. : 740.) * scale);
+            const Vec outward(0., 0., mirrored ? -1. : 1.);
+            VECGEOM_ASSERT(solid.DistanceToOut(point, outward) < kTolerance);
+            VECGEOM_ASSERT(std::abs(solid.DistanceToIn(point + scale * outward, -outward) - scale) < 1.e-8 * scale);
+          }
+        }
+}
 
 template <class GenericPolycone_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
 bool TestGenericPolycone()
@@ -501,8 +616,88 @@ bool TestGenericPolycone()
   return true;
 }
 
+// Assert first crossings at both joins, including rays that traverse the inner hole.
+void TestJoinFirstCrossing()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (bool mirrored : {false, true})
+      for (bool hollow : {false, true})
+        for (Precision span : {kTwoPi, 1.9 * kPi}) {
+          Precision r[] = {0., 264., 239., 239., 234., 234., 0.};
+          Precision z[] = {0., 0., 177.884243059605211, 740., 740., 790., 790.};
+          r[0] = r[6] = hollow ? 100. : 0.;
+          for (int i = 0; i < 7; ++i) {
+            r[i] *= scale;
+            z[i] *= mirrored ? -scale : scale;
+          }
+          UnplacedGenericPolycone solid(0., span, 7, r, z);
+          for (Precision plane : {177.884243059605211, 740.})
+            for (Precision phi : {.25, kPi / 2., 2.5}) {
+              const Vec radial(std::cos(phi), std::sin(phi), 0.);
+              for (Precision offset : {-1.25, -.75, -.25, 0., .25, .75, 1.25})
+                for (Precision vz :
+                     {-1.e-12, -1.e-16, -6.123233995736766e-17, 0., 6.123233995736766e-17, 1.e-16, 1.e-12}) {
+                  const Precision sign = mirrored ? -1. : 1.;
+                  const Vec direction  = (-radial + Vec(0., 0., sign * vz)).Unit();
+                  const Vec zPoint(0., 0., sign * (plane * scale + offset * kTolerance));
+                  const Vec outside     = 300. * scale * radial + zPoint;
+                  const Precision entry = solid.DistanceToIn(outside, direction);
+                  const Precision first = 61. * scale, last = (plane == 740. ? 66. : 61.) * scale;
+                  VECGEOM_ASSERT(entry >= first - 8. * kTolerance && entry <= last + 8. * kTolerance);
+                  VECGEOM_ASSERT(solid.Inside(outside + entry * direction) == EInside::kSurface);
+                  for (Precision fraction : {.25, .5, .75})
+                    VECGEOM_ASSERT(solid.Inside(outside + fraction * entry * direction) != EInside::kInside);
+                  if (!hollow) continue;
+                  const Vec point          = 186. * scale * radial + zPoint;
+                  const Precision distance = solid.DistanceToOut(point, direction);
+                  VECGEOM_ASSERT(std::abs(distance - 86. * scale) < 8. * kTolerance);
+                  VECGEOM_ASSERT(solid.Inside(point + distance * direction) == EInside::kSurface);
+                  for (Precision fraction : {.25, .5, .75})
+                    VECGEOM_ASSERT(solid.Inside(point + fraction * distance * direction) != EInside::kOutside);
+                  const Vec hole = point + (distance + scale) * direction;
+                  VECGEOM_ASSERT(solid.Inside(hole) == EInside::kOutside);
+                  const Precision reverse = solid.DistanceToIn(hole, -direction);
+                  VECGEOM_ASSERT(std::abs(reverse - scale) < 8. * kTolerance);
+                  VECGEOM_ASSERT(solid.Inside(hole - reverse * direction) == EInside::kSurface);
+                }
+            }
+        }
+}
+
+// Grazing rays from the step-face band must enter at the upper section's wall, not at the plane crossing.
+void TestStepFaceBandEntry()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (Precision sign : {-1., 1.}) {
+      Precision r[] = {0., 264., 239., 239., 234., 234., 0.};
+      Precision z[] = {0., 0., 177.884243059605211, 740., 740., 790., 790.};
+      for (int i = 0; i < 7; ++i) {
+        r[i] *= scale;
+        z[i] *= sign * scale;
+      }
+      UnplacedGenericPolycone solid(0., kTwoPi, 7, r, z);
+      const Vec radial(std::cos(.25), std::sin(.25), 0.);
+      for (Precision offset : {-.95, -.5, 0., .5, .95})
+        for (Precision vz : {0., 6.123233995736766e-17, 1.e-12, 1.e-10, 1.e-9}) {
+          const Vec point       = 234.5 * scale * radial + Vec(0., 0., sign * (740. * scale + offset * kTolerance));
+          const Vec direction   = (-radial + Vec(0., 0., sign * vz)).Unit();
+          const Precision entry = solid.DistanceToIn(point, direction);
+          VECGEOM_ASSERT(std::abs(entry - .5 * scale) < 8. * kTolerance);
+          VECGEOM_ASSERT(solid.Inside(point + entry * direction) == EInside::kSurface);
+        }
+    }
+}
+
 int main(int argc, char *argv[])
 {
+  TestGrazingStepExit();
+  TestJoinFirstCrossing();
+  TestStepFaceBandEntry();
+  TestStepFaceExit();
   VECGEOM_ASSERT(TestGenericPolycone<vecgeom::SimpleGenericPolycone>());
   std::cout << "VecGeomGenericPolycone passed\n";
 

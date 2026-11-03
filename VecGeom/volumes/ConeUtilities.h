@@ -237,7 +237,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryInter
     Real_v innerRadIrTol = GetRadiusOfConeAtPoint<Real_v, true>(cone, hitz) + kTolerance;
     Real_v outerRadIrTol = GetRadiusOfConeAtPoint<Real_v, false>(cone, hitz) - kTolerance;
 
-    ok = Abs(hitz) <= cone.fTolIz && (r2 >= innerRadIrTol * innerRadIrTol) && (r2 <= outerRadIrTol * outerRadIrTol);
+    // Cap-band hits still own the phi plane, as for the conical roots.
+    ok = Abs(hitz) < cone.fDz + kTolerance && (r2 >= innerRadIrTol * innerRadIrTol) &&
+         (r2 <= outerRadIrTol * outerRadIrTol);
     if (!ok) return;
 
     // For cones with two distinct phi planes, keep only intersections on the
@@ -535,7 +537,13 @@ public:
 
       if (distance < zero) return false;
       Real_v newZ = point.z() + (direction.z() * distance);
-      if (Abs(newZ) >= fDz) return false;
+      // Cap-band roots still own the inner wall; entry also respects the finite rim.
+      if (Abs(newZ) >= fDz + kTolerance) return false;
+      if constexpr (ForDistToIn) {
+        if (Abs(newZ) >= fDz - kTolerance &&
+            IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2()))
+          return false;
+      }
 
     } else {
 
@@ -590,7 +598,7 @@ public:
             distance = c / NonZero(-b + delta);
           }
           Real_v newZ = point.z() + (direction.z() * distance);
-          if (Abs(newZ) >= cone.fDz + kHalfTolerance) return false;
+          if (Abs(newZ) >= cone.fDz + kTolerance) return false;
           if (Abs(newZ) >= cone.fDz - kTolerance &&
               IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2()))
             return false;
@@ -878,7 +886,12 @@ public:
 
       if (distance < 0.) return false;
       Precision newZ = point.z() + (direction.z() * distance);
-      ok             = (Abs(newZ) < cone.fDz);
+      // Cap-band roots still own the inner wall; entry also respects the finite rim.
+      ok = Abs(newZ) < cone.fDz + kTolerance;
+      if constexpr (ForDistToIn) {
+        if (ok && Abs(newZ) >= cone.fDz - kTolerance)
+          ok = !IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2());
+      }
 
     } else {
 
@@ -933,7 +946,7 @@ public:
             distance = (c / NonZero(-b + delta));
           }
           Precision newZ = point.z() + (direction.z() * distance);
-          ok             = (Abs(newZ) < cone.fDz + kHalfTolerance);
+          ok             = (Abs(newZ) < cone.fDz + kTolerance);
           if (ok && Abs(newZ) >= cone.fDz - kTolerance)
             ok = !IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2());
         } else {

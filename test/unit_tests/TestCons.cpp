@@ -1485,9 +1485,169 @@ void TestFiniteConeExtent()
         }
 }
 
+// A tolerated cap start can reach a radial boundary before its positive cap candidate.
+void TestCapRadialExitMinimum()
+{
+  using K   = ConeImplementation<ConeTypes::UniversalCone>;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (bool inner : {false, true})
+      for (Precision sign : {-1., 1.}) {
+        const Precision dz = .5 * (740. - 177.884243059605211) * scale;
+        const ConeStruct<Precision> cone(inner ? 100. * scale : 0., 239. * scale, inner ? 100. * scale : 0.,
+                                         239. * scale, dz, 0., kTwoPi);
+        for (Precision z : {std::nextafter(dz, Precision(0.)), dz - .25 * kTolerance, dz - .75 * kTolerance})
+          for (Precision vz : {6.123233995736766e-17, 1.e-12, 1.e-9, 1.e-3, 1.}) {
+            const Vec point(236. * scale, 0., sign * z), direction = Vec(-1., 0., sign * vz).Unit();
+            const Precision radialExit = (inner ? 136. : 475.) * scale / -direction.x();
+            const Precision capExit    = (dz - z) / std::abs(direction.z());
+            Vec normal;
+            SurfaceHitView<Precision> hit{&normal}, flag;
+            Precision distance, withNormal, withFlag;
+            K::DistanceToOut(cone, point, direction, kInfLength, distance);
+            VECGEOM_ASSERT(distance >= 0. && distance <= radialExit + kTolerance);
+            // A cap-coordinate ULP is amplified along a grazing ray; check its z displacement.
+            VECGEOM_ASSERT(std::abs((distance - Min(radialExit, capExit)) * direction.z()) < kTolerance);
+            K::DistanceToOut(cone, point, direction, kInfLength, withNormal, &hit);
+            K::DistanceToOut(cone, point, direction, kInfLength, withFlag, &flag);
+            VECGEOM_ASSERT(std::abs(distance - withNormal) < kTolerance && std::abs(distance - withFlag) < kTolerance &&
+                           hit.fLeftBehind == flag.fLeftBehind);
+            VECGEOM_ASSERT(std::abs(normal.Mag2() - 1.) < 1.e-12 && normal.Dot(direction) > 0.);
+            Inside_t state;
+            const Vec landing = point + distance * direction;
+            K::Inside(cone, landing, state);
+            VECGEOM_ASSERT(state == EInside::kSurface);
+            if (radialExit < capExit) {
+              const Precision travel = 1.e-5 * scale;
+              Precision entry;
+              K::DistanceToIn(cone, landing + travel * direction, -direction, kInfLength, entry);
+              VECGEOM_ASSERT(std::abs(entry - travel) < kTolerance);
+            }
+          }
+      }
+  // An origin outside a side can enter before reaching a nearby outward cap.
+  for (Precision scale : {.01, 1., 100.})
+    for (Precision sign : {-1., 1.})
+      for (bool inner : {false, true}) {
+        const ConeStruct<Precision> cone(100. * scale, 239. * scale, 100. * scale, 239. * scale, 10. * scale, 0.,
+                                         kTwoPi);
+        const Precision travel = 1.e-4 * scale;
+        const Vec point(inner ? 100. * scale - travel : 239. * scale + travel, 0.,
+                        sign * (10. * scale - .75 * kTolerance));
+        const Vec direction = Vec(inner ? 1. : -1., 0., sign * 1.e-12).Unit();
+        Precision distance;
+        K::DistanceToIn(cone, point, direction, kInfLength, distance);
+        VECGEOM_ASSERT(std::abs(distance - travel) < kTolerance);
+      }
+  for (Precision sign : {-1., 1.}) {
+    const ConeStruct<Precision> cone(0., 239., 0., 239., 10., 0., kPi / 2.);
+    const Vec point(100., -1.e-5, sign * (10. - .75 * kTolerance));
+    const Vec direction = Vec(0., 1., sign * 1.e-12).Unit();
+    Precision distance;
+    K::DistanceToIn(cone, point, direction, kInfLength, distance);
+    VECGEOM_ASSERT(std::abs(distance - 1.e-5) < kTolerance);
+  }
+  // The short-cap rejection must keep a real side entry reached first.
+  for (Precision sign : {-1., 1.})
+    for (bool phiSide : {false, true}) {
+      const ConeStruct<Precision> cone(0., 239., 0., 239., 10., 0., phiSide ? kPi / 2. : kTwoPi);
+      for (Precision vz : {.2, .5}) {
+        const Vec direction = Vec(phiSide ? 0. : -1., phiSide ? 1. : 0., sign * vz).Unit();
+        // Keep the entering phi root inside the existing inner cap limit.
+        const Precision depth = vz == .2 ? .9 : .25;
+        const Vec point(phiSide ? 100. : 239. + 1.5 * kTolerance, phiSide ? -1.5 * kTolerance : 0.,
+                        sign * (10. - depth * kTolerance));
+        Precision distance;
+        K::DistanceToIn(cone, point, direction, kInfLength, distance);
+        if (vz == .5) {
+          VECGEOM_ASSERT(distance == kInfLength);
+        } else {
+          VECGEOM_ASSERT(std::abs(distance - 1.5 * kTolerance * std::sqrt(1. + vz * vz)) < kTolerance);
+          Inside_t state;
+          K::Inside(cone, point + distance * direction, state);
+          VECGEOM_ASSERT(state == EInside::kSurface);
+        }
+      }
+    }
+  // A tolerance-sized cap shortcut must not step beyond an incident phi band.
+  for (Precision sign : {-1., 1.}) {
+    const ConeStruct<Precision> cone(0., 239., 0., 239., 10., 0., kPi / 2.);
+    const Vec point(100., -.75 * kTolerance, sign * (10. - .25 * kTolerance));
+    const Vec direction(0., -std::sqrt(.75), sign * .5);
+    Precision distance;
+    K::DistanceToOut(cone, point, direction, kInfLength, distance);
+    VECGEOM_ASSERT(distance == 0.);
+    Inside_t state;
+    K::Inside(cone, point + distance * direction, state);
+    VECGEOM_ASSERT(state == EInside::kSurface);
+  }
+}
+
+// Cap-band rays must stop at the first inner-wall crossing, not the far outer wall.
+void TestCapBandInnerCrossing()
+{
+  using K   = ConeImplementation<ConeTypes::UniversalCone>;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (Precision sign : {-1., 1.})
+      for (Precision span : {kTwoPi, 1.9 * kPi}) {
+        const ConeStruct<Precision> cone(100. * scale, 239. * scale, 100. * scale, 239. * scale, 10. * scale, 0., span);
+        for (Precision offset : {-.75, -.25, 0., .25, .75})
+          for (Precision vz : {0., 6.123233995736766e-17, 1.e-16, 1.e-12, 1.e-3}) {
+            const Vec point(186. * scale, 0., sign * (10. * scale - offset * kTolerance));
+            const Vec direction      = Vec(-1., 0., -sign * vz).Unit();
+            const Precision expected = 86. * scale / -direction.x();
+            Precision distance, withNormal;
+            Vec normal;
+            SurfaceHitView<Precision> hit{&normal};
+            K::DistanceToOut(cone, point, direction, kInfLength, distance);
+            K::DistanceToOut(cone, point, direction, kInfLength, withNormal, &hit);
+            VECGEOM_ASSERT(std::abs(distance - expected) < 8. * kTolerance);
+            VECGEOM_ASSERT(std::abs(distance - withNormal) < kTolerance);
+            VECGEOM_ASSERT(normal.x() < -.999 && normal.Dot(direction) > 0. && !hit.fLeftBehind);
+            Inside_t state;
+            K::Inside(cone, point + distance * direction, state);
+            VECGEOM_ASSERT(state == EInside::kSurface);
+            for (Precision fraction : {.25, .5, .75}) {
+              K::Inside(cone, point + fraction * distance * direction, state);
+              VECGEOM_ASSERT(state != EInside::kOutside);
+            }
+            K::Inside(cone, point + (distance + scale) * direction, state);
+            VECGEOM_ASSERT(state == EInside::kOutside);
+          }
+      }
+}
+
+// A cap-band start outside rmax must enter at the side, not at the grazing cap crossing.
+void TestCapBandSideEntry()
+{
+  using K   = ConeImplementation<ConeTypes::UniversalCone>;
+  using Vec = Vector3D<Precision>;
+  for (Precision scale : {.01, 1., 100.})
+    for (Precision sign : {-1., 1.})
+      for (Precision span : {kTwoPi, 1.9 * kPi}) {
+        const ConeStruct<Precision> cone(0., 234. * scale, 0., 234. * scale, 25. * scale, 0., span);
+        for (Precision offset : {.25, .5, .95})
+          for (Precision vz : {1.e-12, 5.e-12, 1.e-10, 1.e-9}) {
+            const Vec point(234.5 * scale, 0., sign * (25. * scale + offset * kTolerance));
+            const Vec direction      = Vec(-1., 0., -sign * vz).Unit();
+            const Precision expected = .5 * scale / -direction.x();
+            Precision distance;
+            K::DistanceToIn(cone, point, direction, kInfLength, distance);
+            VECGEOM_ASSERT(std::abs(distance - expected) < 8. * kTolerance);
+            Inside_t state;
+            K::Inside(cone, point + distance * direction, state);
+            VECGEOM_ASSERT(state == EInside::kSurface);
+          }
+      }
+}
+
 int main(int argc, char *argv[])
 {
   TestFiniteConeExtent();
+  TestCapRadialExitMinimum();
+  TestCapBandInnerCrossing();
+  TestCapBandSideEntry();
 #if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
   if (__builtin_cpu_supports("fma"))
     TestPhiPlaneProjectionConsistency();
