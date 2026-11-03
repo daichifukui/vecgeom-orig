@@ -36,6 +36,7 @@ The existing `ShapeTester` and `shape_test*` executables still exist. This docum
 | `safeties` | Safety magnitude and safety-sphere checks. | sampled inside and outside points |
 | `hit_consistency` | Cross-checks between distances, propagated hit points, `Inside`, and `Normal`. | sampled inside and outside points |
 | `offband` | Opt-in: shallow rays from just beyond the tolerance band (see 8). Not part of `all`. | sampled surface points as seeds |
+| `safety_usefulness` | Opt-in: safety must stay a useful fraction of the distance (see 9). Not part of `all`. | sampled surface points as seeds |
 | `manual_edge_cases` | Hand-picked reproductions for chosen solids, topologies, and helper families. | curated explicit rays or outside/inside point pairs |
 | `all` | Run every sampled helper family above except `manual_edge_cases` in one process, reusing one sample cache. | same as selected solid/tier sample cache |
 
@@ -200,11 +201,16 @@ samples essentially never produce them, yet missed shallow exits, false zero ent
 there. The family was derived from the CMS D110 solid campaign.
 
 From each sampled surface point `q` with unit normal `n` (up to 250, 2500 or 25000 seeds for the fast, medium and
-slow tiers):
+slow tiers; a quarter of that for Boolean trees 3 to 9 levels deep and 1/256 from 10 levels, whose queries cost one
+call per level):
 
-- starts `q + s·δ·n` for `s = ±1` and `δ` in {0.25, 2, 32} × kTolerance and max(1024 × kTolerance, 1e-8 × extent);
-- directions `±n` and two orthogonal tangents `±t`, `±u`, each tilted by {0, ±1e-8, ±1e-5} along `n`;
+- starts `q + s·δ·n` for `s = ±1` and `δ` in {0.25, 0.75, 0.99, 1.25, 2, 32} × kTolerance and
+  max(1024 × kTolerance, 1e-8 × extent);
+- directions `±n` and two orthogonal tangents `±t`, `±u`, each tilted along `n` by 0, ±6.123e-17 (the rounding
+  residual of cos 90°), ±1e-16, ±1e-12, ±5e-10, ±1e-9, ±2e-9, ±1e-8 and ±1e-5;
 - the exact tangents from `q` itself.
+
+Run alone, the family samples only as many points as its seeds need.
 
 Offsets and the allowance `A = max(32 × kTolerance, 1e-11 × bounding-box diagonal)` use the geometric surface
 tolerance, not the looser contract tolerance of curved families; the diagonal term keeps 10-100 m solids free of
@@ -218,6 +224,11 @@ rounding false positives.
 | inside or outside, finite distance `d` | the propagated point is within `A` of the boundary (`missed_exit` from inside; `false_zero_entry` or `entry_off_boundary` from outside) |
 | inside or outside, finite distance `d` | a point `max(16A, 1e-8 d)` before the hit is still on the start side, or within `A` (`before_hit_state`) |
 | inside or outside, finite distance `d` | re-querying from that point returns the remaining step within `max(32A, 1e-7 d)`, or geometrically consistent surface-band hits (`distance_translation`) |
+| outside, finite entry `d` | no point at 0.1 to 0.9 `d` is inside by more than `4A` (`entry_skips_material`) |
+| inside, finite exit `d` | no point at 0.1 to 0.9 `d` is outside by more than `4A` (`exit_skips_outside`) |
+| outside, no entry | no point along two bounding-box diagonals is inside by more than `4A` (`missed_entry`) |
+| classified surface, finite `DistanceToIn` / `DistanceToOut` | as above (`surface_entry_skips_material`, `surface_exit_skips_outside`) |
+| classified surface, no entry and `DistanceToOut` ≤ kTolerance | no material more than `4A` deep along the ray (`surface_missed_material`): either query may own a surface start, but not both may give up |
 
 For shallow rays, translation compares boundary displacement when the ray-distance
 difference exceeds that band: both hits and their midpoint must be surface, their
@@ -226,8 +237,29 @@ must be within `A`, not the wider ray-distance band. Unequal sentinels and
 non-finite results fail.
 This reuses the benchmark's geometric comparator; no solid kernel is changed.
 
-`before_hit_state` catches answers that run to a far face after the ray has already left. Replay a failing seed with
-`-test_family offband ... -replay_index <index>`; it lists every failing ray of that seed with full precision.
+`before_hit_state` catches answers that run to a far face after the ray has already left. The path checks catch
+answers that skip material or miss it altogether: for example, a ray leaving a concave wall almost tangentially that
+never leaves the band, while `DistanceToOut` returns 0 and `DistanceToIn` returns no entry. A failing case reports
+the number of failing rays per check. Replay a failing seed with `-test_family offband ... -replay_index <index>`;
+it lists every failing ray of that seed with full precision.
+
+### 9. Safety Usefulness (`safety_usefulness`, opt-in)
+
+Checks the lower bound of the "Conservative safety must remain useful" rule (section 3): `s >= alpha * d`. From each
+surface seed `q` with normal `n` (same seed counts as `offband`), one point `p = q ± t·n` is probed, with `t`
+log-spaced in [1e-5, 0.3 × extent] and the side alternating, both derived from the sample index.
+
+- **Reference distance:** `d_ref` is the smallest of `t` and the directional distances along 16 Fibonacci-sphere
+  directions and back along the normal. It is never below the true distance, so `s / d_ref` can only understate
+  usefulness.
+- **Failure:** `s / d_ref < 0.1`, confirmed with 1024 directions before it is reported. Ratios below `1/sqrt(2)` are
+  counted and reported but do not fail. Points with `d_ref < 1e-6` or classified on the surface are skipped.
+- **Output:** points probed, minimum ratio, and the counts below both thresholds.
+
+A low ratio means slow transport near that surface (many short safety steps), not a wrong answer: `s <= d` is checked
+by the `safeties` family. Replay a point with `-test_family safety_usefulness ... -replay_index <index>`.
+
+Register it with `-DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON` (label `safety_usefulness`).
 
 ## Sampling Tiers
 
@@ -268,7 +300,8 @@ The local helper executable is always available for all tiers:
 
 CTest registers every configured solid case with all sampled helper families.
 The opt-in `offband` family is registered separately, for the built-in and LHC solids, with
-`-DVECGEOM_SHAPE_CONTRACT_OFFBAND=ON` (label `offband`).
+`-DVECGEOM_SHAPE_CONTRACT_OFFBAND=ON` (label `offband`), and the opt-in `safety_usefulness` family with
+`-DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON` (label `safety_usefulness`).
 If a new case exposes a real bug, fix the bug before adding that case to the
 CTest registry.
 

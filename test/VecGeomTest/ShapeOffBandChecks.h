@@ -13,6 +13,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@ struct ShapeOffBandCheckSummary {
   int seeds_checked = 0;
   int rays_checked  = 0;
   int failed_rays   = 0;
+  std::map<std::string, int> failures_by_check;
 
   bool Passed() const { return failed_rays == 0; }
 };
@@ -75,10 +77,26 @@ inline std::array<Precision, 7> ShapeOffBandOffsets(ImplT const *volume)
           std::max(static_cast<Precision>(1024.) * kTolerance, static_cast<Precision>(1e-8) * (hi - lo).Mag())};
 }
 
-/// Tilts of a tangent direction along the normal.
-inline std::array<Precision, 11> ShapeOffBandTilts()
+/// Tilts of a tangent direction along the normal, down to the cos(90 deg) rounding residual.
+inline std::array<Precision, 17> ShapeOffBandTilts()
 {
-  return {0., -5e-10, 5e-10, -1e-9, 1e-9, -2e-9, 2e-9, -1e-8, 1e-8, -1e-5, 1e-5};
+  return {0.,
+          -6.123233995736766e-17,
+          6.123233995736766e-17,
+          -1e-16,
+          1e-16,
+          -1e-12,
+          1e-12,
+          -5e-10,
+          5e-10,
+          -1e-9,
+          1e-9,
+          -2e-9,
+          2e-9,
+          -1e-8,
+          1e-8,
+          -1e-5,
+          1e-5};
 }
 
 template <typename ImplT>
@@ -87,6 +105,30 @@ inline Precision ShapeOffBandSideSafety(ImplT const *volume, const Vec_t &point,
   if (inside == vecgeom::EnumInside::kInside) return volume->SafetyToOut(point);
   if (inside == vecgeom::EnumInside::kOutside) return volume->SafetyToIn(point);
   return 0.;
+}
+
+/// True if the ray crosses material (or, for outside, exterior space) deeper than `deep` at one of the sampled
+/// fractions of [0, distance], or, for an infinite distance, anywhere along two bounding-box diagonals.
+template <typename ImplT>
+inline bool ShapeOffBandPathCrosses(ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision distance,
+                                    bool material, Precision deep)
+{
+  auto crosses = [&](const Vec_t &q) {
+    const auto state = volume->Inside(q);
+    if (material) return state == vecgeom::EnumInside::kInside && volume->SafetyToOut(q) > deep;
+    return state == vecgeom::EnumInside::kOutside && volume->SafetyToIn(q) > deep;
+  };
+  if (distance < kInfLength) {
+    for (Precision f : {0.1, 0.3, 0.5, 0.7, 0.9})
+      if (crosses(point + f * distance * direction)) return true;
+    return false;
+  }
+  Vec_t lo, hi;
+  volume->Extent(lo, hi);
+  const Precision span = static_cast<Precision>(2.) * (hi - lo).Mag();
+  for (int m = 1; m <= 64; ++m)
+    if (crosses(point + (span * m / 64) * direction)) return true;
+  return false;
 }
 
 /// Check every finite entry/exit endpoint, including zero steps and surface starts, against kTolerance.
@@ -111,17 +153,30 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
     const Precision roundoff = 8 * std::numeric_limits<Precision>::epsilon() * scale;
     if (!std::isfinite(offset) || std::abs(offset - kTolerance) > roundoff) fail(check, distance, offset);
   };
-  const auto inside = volume->Inside(point);
+  // Material or exterior crossed this deep before a reported hit was skipped, not grazed.
+  const Precision deep = static_cast<Precision>(4.) * allowance;
+  const auto inside    = volume->Inside(point);
   if (inside == vecgeom::EnumInside::kSurface) {
     const Precision exit = volume->DistanceToOut(point, direction);
     if (!(exit < kInfLength))
       fail("surface_exit_infinite", exit, 0.);
     else if (exit < -kTolerance)
       fail("surface_exit_negative", exit, 0.);
-    else
+    else {
       check_endpoint(std::max(Precision(0.), exit), "surface_exit_off_boundary");
+      if (exit > kTolerance && ShapeOffBandPathCrosses(volume, point, direction, exit, false, deep))
+        fail("surface_exit_skips_outside", exit, 0.);
+    }
     const Precision entry = volume->DistanceToIn(point, direction);
-    if (entry >= 0. && entry < kInfLength) check_endpoint(entry, "surface_entry_off_boundary");
+    if (entry >= 0. && entry < kInfLength) {
+      check_endpoint(entry, "surface_entry_off_boundary");
+      if (entry > kTolerance && ShapeOffBandPathCrosses(volume, point, direction, entry, true, deep))
+        fail("surface_entry_skips_material", entry, 0.);
+    }
+    // Either distance may own a surface start; material ahead is lost only if both give up.
+    if (!(entry < kInfLength) && exit <= kTolerance &&
+        ShapeOffBandPathCrosses(volume, point, direction, kInfLength, true, deep))
+      fail("surface_missed_material", exit, 0.);
     return;
   }
   const bool from_inside = inside == vecgeom::EnumInside::kInside;
@@ -132,7 +187,13 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
     fail("inside_finite_exit", distance, 0.);
     return;
   }
+  if (!from_inside && !(distance < kInfLength)) {
+    if (ShapeOffBandPathCrosses(volume, point, direction, kInfLength, true, deep)) fail("missed_entry", distance, 0.);
+    return;
+  }
   if (!(distance >= 0. && distance < kInfLength)) return;
+  if (ShapeOffBandPathCrosses(volume, point, direction, distance, !from_inside, deep))
+    fail(from_inside ? "exit_skips_outside" : "entry_skips_material", distance, 0.);
   if (safety > distance + allowance) fail("safety_le_directional", distance, safety);
 
   check_endpoint(distance, from_inside ? "missed_exit" : (distance == 0. ? "false_zero_entry" : "entry_off_boundary"));
@@ -221,6 +282,8 @@ ShapeOffBandCheckSummary RunShapeOffBandChecks(ImplT const *volume, const ShapeC
     ++summary.seeds_checked;
     summary.rays_checked += seed.rays_checked;
     summary.failed_rays += static_cast<int>(seed.failures.size());
+    for (auto const &failure : seed.failures)
+      ++summary.failures_by_check[failure.check];
     for (auto const &failure : seed.failures)
       sink.Record("Off-band " + failure.check, failure.point, failure.direction, failure.distance, seed.context);
   }
