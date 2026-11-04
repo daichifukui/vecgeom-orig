@@ -2522,7 +2522,8 @@ std::string DescribeOffBandFailureCounts(const vecgeom::test::ShapeOffBandCheckS
 {
   std::ostringstream out;
   for (auto const &[check, count] : summary.failures_by_check)
-    out << "\n  " << check << ": " << count << " of " << summary.rays_checked << " rays";
+    out << "\n  " << check << ": " << count << " of " << summary.rays_checked << " rays\n    "
+        << summary.first_failure.at(check);
   return out.str();
 }
 
@@ -2532,6 +2533,14 @@ void ValidateOffBandFamily(ShapeContractExecutionCache &cache, const std::string
   auto const &solid_case = cache.SolidCase();
   auto const &config     = cache.Config();
   const auto tier        = cache.Tier();
+
+  auto const &landing = outcome.summary.landings;
+  std::cout << "offband landings '" << solid_case.name << "' bins_kTol=[" << landing.counts[0] << ","
+            << landing.counts[1] << "," << landing.counts[2] << "," << landing.counts[3] << "," << landing.counts[4]
+            << "] max_offset=" << landing.max_offset << " continuation_probes=" << landing.continuation_probes
+            << " wrong_side_queries=" << landing.wrong_side_queries
+            << " unresolved_offsets=" << landing.unresolved_offsets
+            << " zero_exit_reentry=" << landing.zero_exit_reentry << std::endl;
 
   VECGEOM_VALIDATE(outcome.summary.Passed() && outcome.result.CountErrors() == 0,
                    << TestFamilyDescription(tier, ShapeContractTestFamily::kOffBand) << " '" << solid_case.name
@@ -2566,11 +2575,11 @@ void ValidateSafetyUsefulnessFamily(ShapeContractExecutionCache &cache, const st
             << "' done. seed=" << config.seed << " stream_id=" << config.stream_id << " npoints=" << config.max_points
             << " points=" << outcome.summary.points_checked << " min_ratio=" << outcome.summary.min_ratio
             << " candidates_below_" << vecgeom::test::kShapeSafetyUsefulnessCandidate << "="
-            << outcome.summary.candidates << " below_1/sqrt2=" << outcome.summary.below_report
-            << " fingerprint=" << cache.Fingerprint();
+            << outcome.summary.ratio_candidates << " below_1/sqrt2=" << outcome.summary.below_report
+            << " zero_off_surface=" << outcome.summary.zero_safety << " box_like=" << outcome.summary.box_safety
+            << " candidates=" << outcome.summary.candidates << " fingerprint=" << cache.Fingerprint();
   if (outcome.summary.candidates > 0) {
-    std::cout << "\nCandidates (sampled reference distance; replay and check the nearest boundary before treating "
-                 "as a defect):"
+    std::cout << "\nCandidates (report-only; replay and compare a verified reference safety):"
               << vecgeom::test::DescribeShapeCheckResult(outcome.candidates)
               << MakeHowToDebugHint(executable_path, solid_case.name, outcome.candidates, config, solid_case, tier,
                                     ShapeContractTestFamily::kSafetyUsefulness, cache.GrazingTolerance());
