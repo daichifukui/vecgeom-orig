@@ -5,12 +5,14 @@
 // so the check uses d_ref >= d: the offset of a point placed along a surface normal, and the smallest directional
 // distance over fixed directions. s / d_ref therefore only understates usefulness: a low ratio can come from boundary
 // that all sampled directions miss (e.g. a small Boolean component), so it is reported as a candidate, not a failure.
+// Also reports zero safety off the surface and box-distance fallbacks whose closest box point is outside the solid.
 
 #ifndef VECGEOM_TEST_VECGEOMTEST_SHAPESAFETYUSEFULNESSCHECKS_HH
 #define VECGEOM_TEST_VECGEOMTEST_SHAPESAFETYUSEFULNESSCHECKS_HH
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -26,19 +28,27 @@ inline constexpr Precision kShapeSafetyUsefulnessCandidate = 0.1;
 inline constexpr Precision kShapeSafetyUsefulnessReport    = 0.70710678118654752;
 
 struct ShapeSafetyUsefulnessSummary {
-  int points_checked  = 0;
-  int candidates      = 0;
-  int below_report    = 0;
-  Precision min_ratio = kInfLength;
+  int points_checked   = 0;
+  int candidates       = 0;
+  int ratio_candidates = 0;
+  int below_report     = 0;
+  int zero_safety      = 0;
+  int box_safety       = 0;
+  Precision min_ratio  = kInfLength;
 };
 
 struct ShapeSafetyUsefulnessProbe {
-  bool checked = false;
-  bool outside = false;
+  bool checked     = false;
+  bool outside     = false;
+  bool zero_safety = false;
+  bool box_safety  = false;
+  bool has_ratio   = false;
   Vec_t point;
-  Precision safety = 0.;
-  Precision d_ref  = 0.;
-  Precision ratio  = 0.;
+  Precision safety       = 0.;
+  Precision d_ref        = 0.;
+  Precision ratio        = 0.;
+  Precision box_axis     = 0.;
+  Precision box_distance = 0.;
 };
 
 struct ShapeSafetyUsefulnessReplay {
@@ -76,22 +86,39 @@ template <typename ImplT>
 void EvaluateShapeSafetyUsefulnessProbe(ImplT const *volume, const Vec_t &surface_point, const Vec_t &normal,
                                         Precision offset, Precision side, ShapeSafetyUsefulnessProbe &out)
 {
+  out               = {};
   const Vec_t point = surface_point + side * offset * normal;
   const auto inside = volume->Inside(point);
   if (inside == vecgeom::EnumInside::kSurface) return;
-  const bool outside = inside == vecgeom::EnumInside::kOutside;
-  const Vec_t back   = -side * normal; // toward the seed surface
-  Precision d_ref    = ShapeSafetyReferenceDistance(volume, point, outside, 16, back, offset);
-  if (d_ref < 1e-6) return;
-  const Precision s = outside ? volume->SafetyToIn(point) : volume->SafetyToOut(point);
-  if (s < kShapeSafetyUsefulnessCandidate * d_ref)
-    d_ref = ShapeSafetyReferenceDistance(volume, point, outside, 1024, back, d_ref); // denser before reporting
-  out.checked = true;
-  out.outside = outside;
-  out.point   = point;
-  out.safety  = s;
-  out.d_ref   = d_ref;
-  out.ratio   = s / d_ref;
+  out.checked      = true;
+  out.outside      = inside == vecgeom::EnumInside::kOutside;
+  out.point        = point;
+  out.safety       = out.outside ? volume->SafetyToIn(point) : volume->SafetyToOut(point);
+  out.zero_safety  = out.safety == 0.;
+  const Vec_t back = -side * normal; // toward the seed surface
+  Precision d_ref  = ShapeSafetyReferenceDistance(volume, point, out.outside, 16, back, offset);
+  if (d_ref >= 1e-6) {
+    if (out.safety < kShapeSafetyUsefulnessCandidate * d_ref)
+      d_ref = ShapeSafetyReferenceDistance(volume, point, out.outside, 1024, back, d_ref); // denser before reporting
+    out.has_ratio = true;
+    out.d_ref     = d_ref;
+    out.ratio     = out.safety / d_ref;
+  }
+  if (!out.outside) return;
+  Vec_t lo, hi;
+  volume->Extent(lo, hi);
+  const Vec_t closest(std::max(lo.x(), std::min(hi.x(), point.x())), std::max(lo.y(), std::min(hi.y(), point.y())),
+                      std::max(lo.z(), std::min(hi.z(), point.z())));
+  const Vec_t delta = (point - closest).Abs();
+  out.box_axis      = delta.Max();
+  out.box_distance  = delta.Mag();
+  const Precision rounding =
+      16 * std::numeric_limits<Precision>::epsilon() * std::max({point.Abs().Max(), lo.Abs().Max(), hi.Abs().Max()});
+  // A box-face contact on the solid itself is a useful bound, including Box and Tube caps.
+  out.box_safety =
+      out.box_axis > kTolerance &&
+      (std::abs(out.safety - out.box_axis) <= rounding || std::abs(out.safety - out.box_distance) <= rounding) &&
+      volume->Inside(closest) == vecgeom::EnumInside::kOutside;
 }
 
 /// Usefulness probes from a surface sample: one point on each side, at a log-spaced offset along the normal.
@@ -130,13 +157,26 @@ ShapeSafetyUsefulnessSummary RunShapeSafetyUsefulnessChecks(ImplT const *volume,
     for (auto const &side : probe.probes) {
       if (!side.checked) continue;
       ++summary.points_checked;
-      summary.min_ratio = std::min(summary.min_ratio, side.ratio);
-      if (side.ratio < kShapeSafetyUsefulnessReport) ++summary.below_report;
-      if (side.ratio < kShapeSafetyUsefulnessCandidate) {
-        ++summary.candidates;
+      const bool low_ratio = side.has_ratio && side.ratio < kShapeSafetyUsefulnessCandidate;
+      if (side.has_ratio) {
+        summary.min_ratio = std::min(summary.min_ratio, side.ratio);
+        if (side.ratio < kShapeSafetyUsefulnessReport) ++summary.below_report;
+      }
+      if (low_ratio) {
+        ++summary.ratio_candidates;
         sink.Record(side.outside ? "Safety usefulness candidate SafetyToIn" : "Safety usefulness candidate SafetyToOut",
                     side.point, Vec_t(0., 0., 0.), side.safety, probe.context);
       }
+      if (side.zero_safety) {
+        ++summary.zero_safety;
+        sink.Record(side.outside ? "Safety zero off surface SafetyToIn" : "Safety zero off surface SafetyToOut",
+                    side.point, Vec_t(0., 0., 0.), side.safety, probe.context);
+      }
+      if (side.box_safety) {
+        ++summary.box_safety;
+        sink.Record("Safety equals bounding box SafetyToIn", side.point, Vec_t(0., 0., 0.), side.safety, probe.context);
+      }
+      if (low_ratio || side.zero_safety || side.box_safety) ++summary.candidates;
     }
   }
   return summary;
@@ -162,11 +202,12 @@ inline std::string DescribeShapeSafetyUsefulnessReplay(const ShapeSafetyUsefulne
     auto const &probe = replay.probes[i];
     out << "\n  " << label[i] << ":";
     if (!probe.checked) {
-      out << " no probe (not a surface sample, no normal, surface point or reference distance below 1e-6)";
+      out << " no probe (not a surface sample, no normal or classified surface)";
       continue;
     }
     out << " point=" << FormatVec(probe.point) << (probe.outside ? " SafetyToIn=" : " SafetyToOut=") << probe.safety
-        << " d_ref=" << probe.d_ref << " ratio=" << probe.ratio;
+        << " d_ref=" << probe.d_ref << " ratio=" << probe.ratio << " zero_off_surface=" << probe.zero_safety
+        << " box_like=" << probe.box_safety << " box_axis=" << probe.box_axis << " box_distance=" << probe.box_distance;
   }
   return out.str();
 }

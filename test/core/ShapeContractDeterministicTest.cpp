@@ -14,6 +14,7 @@
 #include "VecGeomTest/ApproxEqual.h"
 #include "VecGeomTest/ShapeContractChecks.h"
 #include "VecGeomTest/ShapeOffBandChecks.h"
+#include "VecGeomTest/ShapeSafetyUsefulnessChecks.h"
 #include "VecGeomTest/ShapeSampleSet.h"
 #include "VecGeomTest/TestCaseCone.h"
 #include "VecGeomTest/TestCaseSolids.h"
@@ -2233,6 +2234,118 @@ void CheckHitConsistencyHappyPathAndReplay()
   VECGEOM_ASSERT(outside_replay.exit_inside_result == vecgeom::EnumInside::kSurface);
 }
 
+void CheckOffBandBandState()
+{
+  struct ZeroExitTube : vecgeom::SimpleTube {
+    using vecgeom::SimpleTube::DistanceToIn;
+    using vecgeom::SimpleTube::DistanceToOut;
+    using vecgeom::SimpleTube::SimpleTube;
+    Precision DistanceToOut(const Vec_t &, const Vec_t &, Precision = vecgeom::kInfLength) const override { return 0.; }
+    Precision DistanceToIn(const Vec_t &, const Vec_t &, Precision = vecgeom::kInfLength) const override
+    {
+      return entry;
+    }
+    Precision entry = vecgeom::kInfLength;
+  };
+  ZeroExitTube hollow("band-hollow", 3., 5., 10., 0., vecgeom::kTwoPi);
+  ZeroExitTube reentry("band-reentry", 3., 5., 10., 0., vecgeom::kTwoPi);
+  reentry.entry = 9e-5;
+  vecgeom::SimpleTube full("band-full", 0., 5., 10., 0., vecgeom::kTwoPi);
+  auto box   = vecgeom::test::MakeBoxTestSolid();
+  auto check = [&](auto const *volume, const Vec_t &point, const Vec_t &direction, const char *name) {
+    int rays = 0;
+    std::vector<vecgeom::test::ShapeOffBandFailure> failures;
+    vecgeom::test::EvaluateShapeOffBandRay(volume, point, direction, vecgeom::test::ShapeOffBandAllowance(volume), rays,
+                                           failures);
+    return std::count_if(failures.begin(), failures.end(), [&](auto const &f) { return f.check == name; });
+  };
+  // The inner-wall excursion stays within kTolerance; the exit must follow material.
+  const Vec_t shallow = Vec_t(-1.5e-5, 1., 0.).Unit();
+  VECGEOM_ASSERT(check(&hollow, Vec_t(3., 0., 0.), shallow, "false_zero_exit") == 1);
+  // Re-entry by the first material point loses a step, not material: reported, not failed.
+  VECGEOM_ASSERT(check(&reentry, Vec_t(3., 0., 0.), shallow, "false_zero_exit") == 0);
+  {
+    int rays = 0;
+    std::vector<vecgeom::test::ShapeOffBandFailure> failures;
+    vecgeom::test::ShapeOffBandLandingSummary landings;
+    vecgeom::test::EvaluateShapeOffBandRay(&reentry, Vec_t(3., 0., 0.), shallow,
+                                           vecgeom::test::ShapeOffBandAllowance(&reentry), rays, failures, &landings);
+    VECGEOM_ASSERT(landings.zero_exit_reentry == 1);
+  }
+  VECGEOM_ASSERT(check(&hollow, Vec_t(3., 0., 0.), Vec_t(-1e-4, 1., 0.).Unit(), "false_zero_exit") == 0);
+  const Precision real_tilt = 1.0001 * std::sqrt(2 * vecgeom::kTolerance / 3.);
+  VECGEOM_ASSERT(check(&hollow, Vec_t(3., 0., 0.), Vec_t(-real_tilt, 1., 0.).Unit(), "false_zero_exit") == 0);
+  VECGEOM_ASSERT(check(&full, Vec_t(5., 0., 0.), Vec_t(0., 1., 0.), "false_zero_exit") == 0);
+  VECGEOM_ASSERT(check(&full, Vec_t(5., 0., 0.), Vec_t(-1., 0., 0.), "band_zero_entry") == 0);
+  VECGEOM_ASSERT(check(box.get(), Vec_t(10., 0., 0.), Vec_t(0., 1., 0.), "band_zero_entry") == 0);
+
+  ScriptedContractVolume entry;
+  ScriptedProfile band;
+  band.distance_to_in = band.distance_to_out = 0.;
+  entry.SetProfile(0, band);
+  ScriptedProfile exterior;
+  exterior.inside_result = vecgeom::EnumInside::kOutside;
+  exterior.safety_to_in  = 1.;
+  entry.SetProfile(1, exterior);
+  ScriptedProfile material;
+  material.inside_result = vecgeom::EnumInside::kInside;
+  material.safety_to_out = 1.;
+  entry.SetProfile(2, material);
+  VECGEOM_ASSERT(check(&entry, Vec_t(0.), Vec_t(1., 0., 0.), "band_zero_entry") == 1);
+}
+
+void CheckOffBandContinuation()
+{
+  auto box = vecgeom::test::MakeBoxTestSolid();
+  std::vector<vecgeom::test::ShapeOffBandFailure> failures;
+  vecgeom::test::ShapeOffBandLandingSummary summary;
+  // Both nominal states at an off-band point, including arbitrary wrong-side answers.
+  for (bool entered : {false, true}) {
+    vecgeom::test::EvaluateShapeOffBandContinuation(box.get(), Vec_t(10. + 3 * vecgeom::kTolerance, 0., 0.),
+                                                    Vec_t(1., 0., 0.), entered, 32 * vecgeom::kTolerance, summary,
+                                                    failures);
+    VECGEOM_ASSERT(failures.empty());
+  }
+  VECGEOM_ASSERT(summary.wrong_side_queries > 0);
+
+  ScriptedContractVolume broken;
+  ScriptedProfile inside;
+  inside.inside_result   = vecgeom::EnumInside::kInside;
+  inside.distance_to_out = vecgeom::kInfLength;
+  broken.SetProfile(0, inside);
+  summary = {};
+  vecgeom::test::EvaluateShapeOffBandContinuation(&broken, Vec_t(0.), Vec_t(1., 0., 0.), true, 32 * vecgeom::kTolerance,
+                                                  summary, failures);
+  VECGEOM_ASSERT(failures.size() == 2 && failures[0].check == "continuation_lost_exit_forward");
+  failures.clear();
+  inside.distance_to_out = 0.;
+  broken.SetProfile(0, inside);
+  vecgeom::test::EvaluateShapeOffBandContinuation(&broken, Vec_t(0.), Vec_t(1., 0., 0.), true, 32 * vecgeom::kTolerance,
+                                                  summary, failures);
+  VECGEOM_ASSERT(failures.size() == 2 && failures[0].check == "continuation_zero_step_loop_forward");
+}
+
+void CheckSafetyUsefulnessDetectors()
+{
+  auto box = vecgeom::test::MakeBoxTestSolid();
+  vecgeom::SimpleTube full("safety-full", 0., 5., 10., 0., vecgeom::kTwoPi);
+  vecgeom::test::ShapeSafetyUsefulnessProbe probe;
+  vecgeom::test::EvaluateShapeSafetyUsefulnessProbe(box.get(), Vec_t(10., 0., 0.), Vec_t(1., 0., 0.), 1., 1., probe);
+  VECGEOM_ASSERT(probe.checked && !probe.zero_safety && !probe.box_safety);
+  vecgeom::test::EvaluateShapeSafetyUsefulnessProbe(&full, Vec_t(0., 0., 10.), Vec_t(0., 0., 1.), 1., 1., probe);
+  VECGEOM_ASSERT(probe.checked && !probe.zero_safety && !probe.box_safety);
+  auto gentrap = vecgeom::test::MakeGenTrapTwistedTestSolid();
+  vecgeom::test::EvaluateShapeSafetyUsefulnessProbe(gentrap.get(), Vec_t(3., 3., 0.), Vec_t(1., 0., 0.), 1., 1., probe);
+  VECGEOM_ASSERT(probe.checked && probe.box_safety && !probe.zero_safety);
+  ScriptedContractVolume zero;
+  ScriptedProfile outside;
+  outside.inside_result = vecgeom::EnumInside::kOutside;
+  outside.safety_to_in  = 0.;
+  zero.SetProfile(0, outside);
+  vecgeom::test::EvaluateShapeSafetyUsefulnessProbe(&zero, Vec_t(0.), Vec_t(1., 0., 0.), 0.5, 1., probe);
+  VECGEOM_ASSERT(probe.checked && probe.zero_safety && !probe.box_safety);
+}
+
 void CheckOffBandEndpoints()
 {
   ScriptedContractVolume volume;
@@ -2279,12 +2392,20 @@ void CheckOffBandEndpoints()
   volume.SetProfile(1, hit);
   check();
   VECGEOM_ASSERT(failures.empty());
+  hit.safety_to_in = 0.;
+  volume.SetProfile(1, hit);
+  vecgeom::test::ShapeOffBandLandingSummary landing;
+  vecgeom::test::EvaluateShapeOffBandRay(&volume, Vec_t(0.), Vec_t(1., 0., 0.), 32 * tol, rays, failures, &landing);
+  VECGEOM_ASSERT(landing.unresolved_offsets == 2 && landing.continuation_probes == 4);
 }
 
 } // namespace
 
 int main()
 {
+  CheckOffBandBandState();
+  CheckOffBandContinuation();
+  CheckSafetyUsefulnessDetectors();
   CheckOffBandEndpoints();
   CheckSurfaceDistanceToInEnteringBit();
   CheckWrongSideConventionBits();

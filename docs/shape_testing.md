@@ -35,10 +35,10 @@ The existing `ShapeTester` and `shape_test*` executables still exist. This docum
 | `distance_to_in` | Outside-to-entry distance propagation checks. | sampled outside points plus paired inside targets |
 | `safeties` | Safety magnitude and safety-sphere checks. | sampled inside and outside points |
 | `hit_consistency` | Cross-checks between distances, propagated hit points, `Inside`, and `Normal`. | sampled inside and outside points |
-| `offband` | Opt-in: shallow rays from just beyond the tolerance band (see 8). Not part of `all`. | sampled surface points as seeds |
-| `safety_usefulness` | Opt-in: safety must stay a useful fraction of the distance (see 9). Not part of `all`. | sampled surface points as seeds |
+| `offband` | Opt-in: band-state shallow rays, strict landings and continuation (see 8). Not part of `all`. | sampled surface points as seeds |
+| `safety_usefulness` | Opt-in: report zero and box-like safety alarms (see 9). Not part of `all`. | sampled surface points as seeds |
 | `manual_edge_cases` | Hand-picked reproductions for chosen solids, topologies, and helper families. | curated explicit rays or outside/inside point pairs |
-| `all` | Run every sampled helper family above except `manual_edge_cases` in one process, reusing one sample cache. | same as selected solid/tier sample cache |
+| `all` | Run the default sampled helper families, excluding `offband`, `safety_usefulness` and `manual_edge_cases` in one process, reusing one sample cache. | same as selected solid/tier sample cache |
 
 ## Shape-Level Contracts
 
@@ -218,17 +218,19 @@ rounding false positives.
 
 | Start | Check |
 | --- | --- |
-| classified surface | `DistanceToOut` is finite (`surface_exit_infinite`) and not below `-A` (`surface_exit_negative`) |
+| classified surface | `DistanceToOut` is finite (`surface_exit_infinite`) and not below `-kTolerance` (`surface_exit_negative`) |
 | inside | `DistanceToOut` is finite (`inside_finite_exit`) |
 | inside or outside, finite distance `d` | safety from the start side ≤ `d + A` (`safety_le_directional`) |
-| inside or outside, finite distance `d` | the propagated point is within `A` of the boundary (`missed_exit` from inside; `false_zero_entry` or `entry_off_boundary` from outside) |
+| any start, finite nonnegative distance `d`, including zero | the endpoint is surface, or at the diffuse kTolerance edge within propagation roundoff (`surface_exit_off_boundary`, `surface_entry_off_boundary`, `missed_exit`, `false_zero_entry`, `entry_off_boundary`) |
 | inside or outside, finite distance `d` | a point `max(16A, 1e-8 d)` before the hit is still on the start side, or within `A` (`before_hit_state`) |
 | inside or outside, finite distance `d` | re-querying from that point returns the remaining step within `max(32A, 1e-7 d)`, or geometrically consistent surface-band hits (`distance_translation`) |
 | outside, finite entry `d` | no point at 0.1 to 0.9 `d` is inside by more than `4A` (`entry_skips_material`) |
 | inside, finite exit `d` | no point at 0.1 to 0.9 `d` is outside by more than `4A` (`exit_skips_outside`) |
 | outside, no entry | no point along two bounding-box diagonals is inside by more than `4A` (`missed_entry`) |
 | classified surface, finite `DistanceToIn` / `DistanceToOut` | as above (`surface_entry_skips_material`, `surface_exit_skips_outside`) |
-| classified surface, no entry and `DistanceToOut` ≤ kTolerance | no material more than `4A` deep along the ray (`surface_missed_material`): either query may own a surface start, but not both may give up |
+| classified surface, zero exit, first resolved side is material | entry reaches that material, otherwise the material is lost or skipped (`false_zero_exit`). Re-entry there costs only a step, as in native Geant4 on most solids: counted as `zero_exit_reentry`, report-only |
+| classified surface, zero entry | no exterior continuation followed by resolved material (`band_zero_entry`); pure grazing contacts remain accepted |
+| classified surface, no entry and `DistanceToOut` <= kTolerance | no material more than `4A` deep along the ray (`surface_missed_material`) |
 
 For shallow rays, translation compares boundary displacement when the ray-distance
 difference exceeds that band: both hits and their midpoint must be surface, their
@@ -237,32 +239,76 @@ must be within `A`, not the wider ray-distance band. Unequal sentinels and
 non-finite results fail.
 This reuses the benchmark's geometric comparator; no solid kernel is changed.
 
-`before_hit_state` catches answers that run to a far face after the ray has already left. The path checks catch
-answers that skip material or miss it altogether: for example, a ray leaving a concave wall almost tangentially that
-never leaves the band, while `DistanceToOut` returns 0 and `DistanceToIn` returns no entry. A failing case reports
-the number of failing rays per check. Replay a failing seed with `-test_family offband ... -replay_index <index>`;
-it lists every failing ray of that seed with full precision.
+The tolerance band belongs to the current state. An exit must follow material when the ray stays in the band
+before reaching interior space. A real gap must extend beyond kTolerance for a finite interval. The band-state
+check marches with doubling steps from kTolerance to two bounding-box diagonals, then refines the prefix to the
+first resolved witness three times with 64 samples. It also tests the interval to a finite entry to reject narrow
+real gaps. Sampling is evidence, not a proof that every arbitrarily narrow interval was found. A zero entry is
+reported when exterior continuation precedes material; a contact that only grazes the surface remains accepted.
+Negative entry sentinels are not bounded by this check.
+
+Every queried finite nonnegative landing contributes to `offband landings`: counts in absolute-offset bins
+`<=1`, `(1,2]`, `(2,32]`, `(32,1024]`, `>1024`, in units of kTolerance, plus the maximum offset in length units.
+Surface classifications contribute zero; other offsets use the correct-side safety, a lower bound rather than an
+independent closest-surface distance. A weak safety can therefore understate the landing error. `unresolved_offsets` counts failed non-surface
+endpoints whose safety does not establish an offset beyond kTolerance; these also receive continuation probes.
+
+Landings beyond kTolerance plus propagation roundoff retain their strict endpoint failure and additionally seed
+a continuation probe, as do unresolved non-surface endpoints. Starting in the solver's reported state (entry: inside; exit: outside), the probe goes
+forward and reverses direction, following up to four alternating entry/exit queries. It reports `continuation_`
+checks for `lost_entry`, `lost_exit`, `zero_step_loop`, `skipped_material` and `skipped_exit`, suffixed `_forward`
+or `_back`. A wrong-side answer alone is diagnostic, with both settings of `VECGEOM_NO_WRONGSIDE_CONV`.
+Lost entries and skipped intervals require sampled material/exterior evidence; a lost exit or a negative answer
+requires a correct-side query. A loop requires two consecutive nonadvancing queries at an off-band point. The probe does not push the point. A clean short probe does not certify unlimited transport or excuse a
+far-off landing. The histogram is a lower-bound diagnostic; classification failures are retained independently of it.
+
+Replay a failing seed to list its rays with full precision:
+
+```bash
+cmake -S . -B <build-dir> -DBUILD_TESTING=ON -DVECGEOM_GDML=ON \
+  -DVECGEOM_SHAPE_CONTRACT_CTEST_TIER=medium \
+  -DVECGEOM_SHAPE_CONTRACT_OFFBAND=ON -DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON
+cmake --build <build-dir> --target ShapeContractTest ShapeContractDeterministicTest
+<build-dir>/test/ShapeContractTest -tier medium -test_family offband -case_name tube_fullphi
+# Copy seed, stream_id, npoints and sample_index from the failure's replay_command.
+<build-dir>/test/ShapeContractTest -tier medium -test_family offband -case_name tube_fullphi \
+  -seed 23 -stream_id 1 -npoints 4998 -replay_index 1250
+ctest --test-dir <build-dir> -L offband --output-on-failure
+ctest --test-dir <build-dir> -LE 'offband|safety_usefulness' --output-on-failure
+# Reconfigure and rebuild to exercise the same continuation probes without wrong-side conventions.
+cmake -S . -B <build-dir> -DVECGEOM_NO_WRONGSIDE_CONV=ON
+cmake --build <build-dir> --target ShapeContractTest ShapeContractDeterministicTest
+```
 
 ### 9. Safety Usefulness (`safety_usefulness`, opt-in)
 
-Checks the lower bound of the "Conservative safety must remain useful" rule (section 3): `s >= alpha * d`. From each
-surface seed `q` with normal `n` (same seed counts as `offband`), two points `p = q ± t·n` are probed, one on each
-side, with `t` log-spaced in [1e-5, 0.3 × extent] and derived from the sample index.
+Report-only detectors for the lower-bound quality requirement in section 3. From each surface seed `q` with normal
+`n` (same seed counts as `offband`), probe `q +/- t*n`, with `t` log-spaced in `[1e-5, 0.3 * extent]` and derived
+from the sample index. Surface classifications are skipped.
 
-- **Reference distance:** `d_ref` is the smallest of `t` and the directional distances along 16 Fibonacci-sphere
-  directions and back along the normal. It is never below the true distance, so `s / d_ref` can only understate
-  usefulness.
-- **Candidates, not failures:** `s / d_ref < 0.1`, rechecked with 1024 directions, is recorded as a candidate with a
-  replay command. No finite direction set certifies the nearest distance (a small Boolean component can lie between
-  all sampled directions), so a low ratio is not proof of a weak safety and the family never fails on it. Ratios
-  below `1/sqrt(2)` are only counted. Points with `d_ref < 1e-6` or classified on the surface are skipped.
-- **Output:** points probed, minimum ratio, the counts below both thresholds, and the first candidates.
+- **Sampled ratio:** `s / d_ref`, with `d_ref` the smallest directional distance over 16 fixed directions and the
+  direction back to `q`, capped by `t`, and confirmed with 1024 directions below 0.1. `d_ref` is an upper bound of the
+  nearest distance, so a low ratio is a candidate, not a proof.
 
-A low ratio means slow transport near that surface (many short safety steps), not a wrong answer: `s <= d` is checked
-by the `safeties` family. Replay a seed (both probes) with `-test_family safety_usefulness ... -replay_index <index>`
-and check the nearest boundary before treating a candidate as a defect.
+- **Zero off surface:** the correct-side safety is exactly zero at a point classified inside or outside.
+- **Box-like safety:** an exterior safety equals either the Euclidean bounding-box distance or its largest axial
+  component, within 16 machine epsilons times coordinate scale. The box distance must exceed kTolerance and the
+  closest point on the box must be classified outside the solid. This last condition excludes useful tight bounds
+  such as Box faces and Tube caps. Equality alone does not establish a defect: compare the replay with a verified
+  independent safety, such as native Geant4 on the identical point.
+- **Output:** points checked, minimum ratio, counts of each detector, and candidate points with replay commands.
+  Replays print the safety, `d_ref`, the ratio and both box distances. Candidates never fail the family.
 
-Register it with `-DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON` (label `safety_usefulness`).
+```bash
+<build-dir>/test/ShapeContractTest -tier medium -test_family safety_usefulness -case_name gentrap_twisted
+# Use the exact parameters printed by that run.
+<build-dir>/test/ShapeContractTest -tier medium -test_family safety_usefulness -case_name gentrap_twisted \
+  -seed 67 -stream_id 45 -npoints 4998 -replay_index 1262
+ctest --test-dir <build-dir> -L safety_usefulness --output-on-failure
+```
+
+Register with `-DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON`. Both optional families remain excluded from `all`
+and from default CTest registration unless their options are enabled.
 
 ## Sampling Tiers
 
