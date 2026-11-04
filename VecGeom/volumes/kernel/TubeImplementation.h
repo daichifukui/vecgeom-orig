@@ -866,40 +866,38 @@ struct TubeImplementation {
      * Here I compute values used in both rmin and rmax calculations.
      */
 
-    Real_v invnsq = Real_v(1.) / NonZero(dir.x() * dir.x() + dir.y() * dir.y());
-    Real_v b      = invnsq * rdotn;
-    // Ignore cylindrical surface crossings for directions near-parallel to Z
-    // The upper limit matches the direction for which a point on the surface could still hit the cylinder before
-    // hitting the Z plane
-    bool checkTube = invnsq < tube.fZ * tube.fZ * kInvTolerance * kInvTolerance;
+    const Real_v nsq = dir.x() * dir.x() + dir.y() * dir.y();
+    Real_v invnsq    = Real_v(1.) / NonZero(nsq);
+    Real_v b         = invnsq * rdotn;
+    // Even tiny transverse motion can leave a radial band before the cap.
+    bool checkTube = nsq > Real_v(0.);
 
     /*
      * rmin
      */
 
-    if (checkTube && checkRminTreatment<tubeTypeT>(tube)) {
-      // The wrong-side check already bounds the accepted bore band. Include all
-      // of it here so an inward surface start cannot skip the radial exit.
-      const bool isOnInnerSurface = crmin <= tube.fTolIrmin2 - tube.fRmin2;
-      if (isOnInnerSurface) {
-        const Real_v nsq                       = dir.x() * dir.x() + dir.y() * dir.y();
-        const Real_v radialProjectionTolerance = Real_v(0.5) * kToleranceDist<Real_v> * nsq;
-        if (rdotn < -radialProjectionTolerance) {
+    if (checkTube && checkRminTreatment<tubeTypeT>(tube) && rdotn < Real_v(0.)) {
+      // A bore chord must leave the band before the cap, as well as before re-entry.
+      const Real_v tmin = Min(-b, distance);
+      if (crmin + tmin * (Real_v(2.) * rdotn + tmin * nsq) < -Real_v(2. * kTolerance * tube.fRmin)) {
+        // The wrong-side check already bounds the accepted bore band. Include all
+        // of it here so an inward surface start cannot skip the radial exit.
+        if (crmin < Real_v(2. * kTolerance * tube.fRmin)) {
           if constexpr (RecordHitInfo) {
             // Keep an equal zero-distance cap hit selected earlier.
             if (distance > Real_v(0.)) hitSurface = ExitSurface::kInner;
           }
           distance = Real_v(0.);
-        }
-      } else {
-        Real_v dist_rmin = kInfLength;
-        bool ok_rmin     = false;
-        crmin *= invnsq;
-        CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(b, crmin, tube, point, dir,
-                                                                                        dist_rmin, ok_rmin);
-        if (ok_rmin && dist_rmin < distance) {
-          distance = dist_rmin;
-          if constexpr (RecordHitInfo) hitSurface = ExitSurface::kInner;
+        } else {
+          Real_v dist_rmin = kInfLength;
+          bool ok_rmin     = false;
+          crmin *= invnsq;
+          CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(b, crmin, tube, point, dir,
+                                                                                          dist_rmin, ok_rmin);
+          if (ok_rmin && dist_rmin < distance) {
+            distance = dist_rmin;
+            if constexpr (RecordHitInfo) hitSurface = ExitSurface::kInner;
+          }
         }
       }
     }
@@ -908,16 +906,12 @@ struct TubeImplementation {
      * rmax
      */
 
-    if (checkTube) {
+    // As in G4Tubs, ignore an outer crossing that stays in the band up to the cap.
+    if (checkTube && crmax + distance * (Real_v(2.) * rdotn + distance * nsq) > Real_v(2. * kTolerance * tube.fRmax)) {
       // The wrong-side check already bounds the accepted exterior band. Include
       // all of it here so an outward surface start cannot skip the radial exit.
-      const bool isOnOuterSurface       = crmax >= tube.fTolIrmax2 - tube.fRmax2;
-      bool exitsOuterSurfaceImmediately = false;
-      if (isOnOuterSurface) {
-        const Real_v nsq             = dir.x() * dir.x() + dir.y() * dir.y();
-        exitsOuterSurfaceImmediately = rdotn >= -Real_v(0.5) * kToleranceDist<Real_v> * nsq;
-      }
-      if (exitsOuterSurfaceImmediately) {
+      const bool isOnOuterSurface = crmax >= tube.fTolIrmax2 - tube.fRmax2;
+      if (isOnOuterSurface && rdotn >= Real_v(0.)) {
         if constexpr (RecordHitInfo) {
           // Keep an equal zero-distance cap hit selected earlier.
           if (distance > Real_v(0.)) hitSurface = ExitSurface::kOuter;
