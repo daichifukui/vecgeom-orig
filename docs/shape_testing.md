@@ -246,18 +246,21 @@ it lists every failing ray of that seed with full precision.
 ### 9. Safety Usefulness (`safety_usefulness`, opt-in)
 
 Checks the lower bound of the "Conservative safety must remain useful" rule (section 3): `s >= alpha * d`. From each
-surface seed `q` with normal `n` (same seed counts as `offband`), one point `p = q ± t·n` is probed, with `t`
-log-spaced in [1e-5, 0.3 × extent] and the side alternating, both derived from the sample index.
+surface seed `q` with normal `n` (same seed counts as `offband`), two points `p = q ± t·n` are probed, one on each
+side, with `t` log-spaced in [1e-5, 0.3 × extent] and derived from the sample index.
 
 - **Reference distance:** `d_ref` is the smallest of `t` and the directional distances along 16 Fibonacci-sphere
   directions and back along the normal. It is never below the true distance, so `s / d_ref` can only understate
   usefulness.
-- **Failure:** `s / d_ref < 0.1`, confirmed with 1024 directions before it is reported. Ratios below `1/sqrt(2)` are
-  counted and reported but do not fail. Points with `d_ref < 1e-6` or classified on the surface are skipped.
-- **Output:** points probed, minimum ratio, and the counts below both thresholds.
+- **Candidates, not failures:** `s / d_ref < 0.1`, rechecked with 1024 directions, is recorded as a candidate with a
+  replay command. No finite direction set certifies the nearest distance (a small Boolean component can lie between
+  all sampled directions), so a low ratio is not proof of a weak safety and the family never fails on it. Ratios
+  below `1/sqrt(2)` are only counted. Points with `d_ref < 1e-6` or classified on the surface are skipped.
+- **Output:** points probed, minimum ratio, the counts below both thresholds, and the first candidates.
 
 A low ratio means slow transport near that surface (many short safety steps), not a wrong answer: `s <= d` is checked
-by the `safeties` family. Replay a point with `-test_family safety_usefulness ... -replay_index <index>`.
+by the `safeties` family. Replay a seed (both probes) with `-test_family safety_usefulness ... -replay_index <index>`
+and check the nearest boundary before treating a candidate as a defect.
 
 Register it with `-DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON` (label `safety_usefulness`).
 
@@ -299,7 +302,8 @@ The local helper executable is always available for all tiers:
 ```
 
 CTest registers every configured solid case with all sampled helper families.
-The opt-in `offband` family is registered separately, for the built-in and LHC solids, with
+The opt-in `offband` family is registered separately, for the built-in solids and, with
+`VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS`, the LHC solids, with
 `-DVECGEOM_SHAPE_CONTRACT_OFFBAND=ON` (label `offband`), and the opt-in `safety_usefulness` family with
 `-DVECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS=ON` (label `safety_usefulness`).
 If a new case exposes a real bug, fix the bug before adding that case to the

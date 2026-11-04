@@ -678,7 +678,7 @@ if(VECGEOM_SHAPE_CONTRACT_OFFBAND)
       -test_family offband -case_name ${_case})
     set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};offband" TIMEOUT 300)
   endforeach()
-  if(VECGEOM_GDML)
+  if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS)
     foreach(_collection lhc_solids)
       set(_gdml "${PROJECT_SOURCE_DIR}/test/gdml/gdmls/${_collection}.gdml")
       set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_gdml}")
@@ -698,8 +698,8 @@ if(VECGEOM_SHAPE_CONTRACT_OFFBAND)
   endif()
 endif()
 
-# Opt-in safety-usefulness family: safety must stay a useful fraction of the distance. Not part of
-# -test_family all; registered only on request while the kernel weaknesses it exposes are being fixed.
+# Opt-in safety-usefulness family: safety must stay a useful fraction of the distance. Report-only (sampled
+# reference distances cannot prove a violation); not part of -test_family all.
 if(VECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS)
   foreach(_case ${SHAPE_CONTRACT_SOLID_CASES})
     set(_test ShapeContractTest:${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}:safety_usefulness:${_case})
@@ -708,7 +708,7 @@ if(VECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS)
     set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};safety_usefulness"
       TIMEOUT 300)
   endforeach()
-  if(VECGEOM_GDML)
+  if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS)
     set(_gdml "${PROJECT_SOURCE_DIR}/test/gdml/gdmls/lhc_solids.gdml")
     file(STRINGS "${_gdml}" _volume_lines REGEX "<volume name=\"[^\"]+\"")
     foreach(_line ${_volume_lines})
