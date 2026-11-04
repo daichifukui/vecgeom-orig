@@ -170,7 +170,7 @@ struct ShapeOffBandOutcome {
 
 struct ShapeSafetyUsefulnessOutcome {
   vecgeom::test::ShapeSafetyUsefulnessSummary summary;
-  vecgeom::test::ShapeCheckResult result;
+  vecgeom::test::ShapeCheckResult candidates; // sampled low ratios: reported, never failures
 };
 
 struct ShapeClippedExtentOutcome {
@@ -1134,7 +1134,7 @@ public:
   {
     if (!fUsefulnessOutcomeReady) {
       auto view = vecgeom::test::MakeShapeContractSampleView(Samples());
-      vecgeom::test::ShapeContractViolationSink sink(fUsefulnessOutcome.result, ViolationDisplayLimit(fTier));
+      vecgeom::test::ShapeContractViolationSink sink(fUsefulnessOutcome.candidates, ViolationDisplayLimit(fTier));
       fUsefulnessOutcome.summary = vecgeom::test::RunShapeSafetyUsefulnessChecks(
           fShape.get(), view, OffBandSeedLimit(fTier, BooleanDepth(fShape->GetUnplacedVolume())), sink);
       fUsefulnessOutcomeReady = true;
@@ -2553,33 +2553,29 @@ void ValidateOffBandFamily(ShapeContractExecutionCache &cache, const std::string
   }
 }
 
+// Report-only: a sampled d_ref is an upper bound on the nearest distance, so a low ratio cannot prove a violation.
 void ValidateSafetyUsefulnessFamily(ShapeContractExecutionCache &cache, const std::string &executable_path)
 {
   auto const &outcome    = cache.SafetyUsefulnessOutcome();
   auto const &solid_case = cache.SolidCase();
   auto const &config     = cache.Config();
   const auto tier        = cache.Tier();
-  auto describe          = [&](std::ostream &out) -> std::ostream          &{
-    return out << " seed=" << config.seed << " stream_id=" << config.stream_id << " npoints=" << config.max_points
-               << " points=" << outcome.summary.points_checked << " min_ratio=" << outcome.summary.min_ratio
-               << " below_" << vecgeom::test::kShapeSafetyUsefulnessFail << "=" << outcome.summary.below_fail
-               << " below_1/sqrt2=" << outcome.summary.below_report;
-  };
-  std::ostringstream summary;
-  describe(summary);
+  if (tier == ShapeContractTier::kFast && outcome.summary.candidates == 0) return;
 
-  VECGEOM_VALIDATE(outcome.summary.Passed() && outcome.result.CountErrors() == 0,
-                   << TestFamilyDescription(tier, ShapeContractTestFamily::kSafetyUsefulness) << " '" << solid_case.name
-                   << "' failed." << summary.str() << vecgeom::test::DescribeShapeCheckResult(outcome.result)
-                   << MakeHowToDebugHint(executable_path, solid_case.name, outcome.result, config, solid_case, tier,
-                                         ShapeContractTestFamily::kSafetyUsefulness, cache.GrazingTolerance()));
-
-  VECGEOM_ASSERT(outcome.result.CountErrors() == 0);
-
-  if (tier != ShapeContractTier::kFast) {
-    std::cout << TestFamilyDescription(tier, ShapeContractTestFamily::kSafetyUsefulness) << " '" << solid_case.name
-              << "' passed" << summary.str() << " fingerprint=" << cache.Fingerprint() << std::endl;
+  std::cout << TestFamilyDescription(tier, ShapeContractTestFamily::kSafetyUsefulness) << " '" << solid_case.name
+            << "' done. seed=" << config.seed << " stream_id=" << config.stream_id << " npoints=" << config.max_points
+            << " points=" << outcome.summary.points_checked << " min_ratio=" << outcome.summary.min_ratio
+            << " candidates_below_" << vecgeom::test::kShapeSafetyUsefulnessCandidate << "="
+            << outcome.summary.candidates << " below_1/sqrt2=" << outcome.summary.below_report
+            << " fingerprint=" << cache.Fingerprint();
+  if (outcome.summary.candidates > 0) {
+    std::cout << "\nCandidates (sampled reference distance; replay and check the nearest boundary before treating "
+                 "as a defect):"
+              << vecgeom::test::DescribeShapeCheckResult(outcome.candidates)
+              << MakeHowToDebugHint(executable_path, solid_case.name, outcome.candidates, config, solid_case, tier,
+                                    ShapeContractTestFamily::kSafetyUsefulness, cache.GrazingTolerance());
   }
+  std::cout << std::endl;
 }
 
 // Validate one sampled helper family on an already prepared case cache.
