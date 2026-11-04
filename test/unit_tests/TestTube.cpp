@@ -728,6 +728,41 @@ bool TestTubs()
 
 int main(int argc, char *argv[])
 {
+  // A near-tangent bore chord must cross the full band before it counts as an exit.
+  SimpleTube bandTube("bore_band_continuation", 3., 5., 10., 0., kTwoPi);
+  for (Precision offset : {-0.75 * kTolerance, 0., 0.75 * kTolerance}) {
+    const Vector3D<Precision> point(3. + offset, 0., 0.);
+    VECGEOM_ASSERT(bandTube.Inside(point) == kSurface);
+    for (Precision tilt : {0., 1.e-9, 1.5e-5, 2.e-5, 4.e-5}) {
+      const Vector3D<Precision> direction(-tilt, Sqrt(1. - tilt * tilt), 0.);
+      const Precision minRadius2 = point.x() * point.x() * (1. - tilt * tilt);
+      const Precision distance   = bandTube.DistanceToOut(point, direction);
+      if (minRadius2 < 3. * (3. - 2. * kTolerance)) {
+        VECGEOM_ASSERT(distance == 0.);
+      } else {
+        VECGEOM_ASSERT(distance > 3.9 && distance < 4.1);
+        VECGEOM_ASSERT(bandTube.Inside(point + distance * direction) == kSurface);
+        VECGEOM_ASSERT(bandTube.Inside(point + 0.5 * distance * direction) == kInside);
+      }
+    }
+  }
+  // A shallow bore chord is ignored even when starting in resolved material.
+  const Vector3D<Precision> nearBore(3. + 2. * kTolerance, 0., 0.);
+  const Vector3D<Precision> shallowBore(-4.e-5, Sqrt(1. - 16.e-10), 0.);
+  VECGEOM_ASSERT(bandTube.Inside(nearBore) == kInside);
+  VECGEOM_ASSERT(bandTube.DistanceToOut(nearBore, shallowBore) > 3.9);
+  const Vector3D<Precision> axialBore(3. - 0.75 * kTolerance, 0., 0.);
+  VECGEOM_ASSERT(bandTube.DistanceToOut(axialBore, Vector3D<Precision>(-1.e-16, 0., 1.)) == 10.);
+
+  // Radial band starts still need radial checks for directions almost parallel to Z.
+  SimpleTube solidTube("near_axial_band_exit", 0., 5., 10., 0., kTwoPi);
+  const Vector3D<Precision> radialBand(5. + 0.99 * kTolerance, 0., 0.);
+  VECGEOM_ASSERT(solidTube.Inside(radialBand) == kSurface);
+  VECGEOM_ASSERT(solidTube.DistanceToOut(radialBand, Vector3D<Precision>(1.e-12, 0., -1.)) == 0.);
+  VECGEOM_ASSERT(solidTube.DistanceToOut(radialBand, Vector3D<Precision>(0., 0., -1.)) == 10.);
+  const Vector3D<Precision> inwardBand(5. - 0.25 * kTolerance, 0., 0.);
+  VECGEOM_ASSERT(solidTube.DistanceToOut(inwardBand, Vector3D<Precision>(1.e-16, 0., 1.)) == 10.);
+
   // Boolean traversal pushes beyond the radial boundary while still in the
   // accepted exit band. An outward ray must stop here, not at the distant cap.
   SimpleTube surfaceTube("boolean_surface_exit", 0., 3., 6., 0., kTwoPi);
