@@ -60,8 +60,8 @@ void TestGrazingStepExit()
               VECGEOM_ASSERT(solid.Inside(bandPoint + bandDistance * direction) == EInside::kSurface);
             }
           }
-          // Exactly horizontal rays retain the existing low-section convention.
-          VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, radial) - (mirrored ? 0. : 5.) * scale) < 1.e-8 * scale);
+          // An exactly horizontal ray along the step face never leaves the band: it exits here.
+          VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, radial)) < kTolerance);
           const Vec stepPoint = 236. * scale * radial + Vec(0., 0., point.z());
           const Vec outward(0., 0., mirrored ? -1. : 1.);
           VECGEOM_ASSERT(std::abs(solid.DistanceToOut(stepPoint, outward)) < kTolerance);
@@ -468,6 +468,8 @@ bool TestGenericPolycone()
     if (distance == kInfLength) {
       VECGEOM_ASSERT(!hit.fLeftBehind);
       VECGEOM_ASSERT(normal == sentinel);
+    } else {
+      VECGEOM_ASSERT(std::abs(normal.Mag2() - 1.) < 1.e-12 && normal.z() > 0. && hit.fLeftBehind);
     }
   }
   {

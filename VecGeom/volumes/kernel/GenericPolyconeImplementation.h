@@ -1206,6 +1206,42 @@ struct GenericPolyconeImplementation {
       DistanceToOutImpl<Real_v, true>(polycone, point, dir, stepMax, distance, hitInfo);
     else
       DistanceToOutImpl<Real_v, false>(polycone, point, dir, stepMax, distance, nullptr);
+    if (dir.z() == Real_v(0.) && distance > Real_v(kTolerance) && distance < Real_v(kInfLength) &&
+        LeavesStepCorner(polycone, point, dir)) {
+      distance = Real_v(0.);
+      if (hitInfo) {
+        hitInfo->SetLeftBehind(false);
+        if (hitInfo->WantsNormal()) hitInfo->SetNormal(dir);
+      }
+    }
+  }
+
+  /// @brief Return whether a ray in a section plane starts at a step corner and moves off the shared material.
+  /// @details Only the corner exits at once, as in G4Polycone: material lies on both sides just behind the start, and
+  /// on one side only just ahead of it. A start elsewhere on the step face keeps its real exit.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool LeavesStepCorner(UnplacedStruct_t const &polycone,
+                                                                              Vector3D<Real_v> const &point,
+                                                                              Vector3D<Real_v> const &dir)
+  {
+    const auto covers = [&](int index, bool upperEnd, Real_v const &rho) {
+      for (auto const *cone : polycone.GetSection(index).fCoaxialCones->fConeStructVector) {
+        const Precision rmin = upperEnd ? cone->fRmin2 : cone->fRmin1, rmax = upperEnd ? cone->fRmax2 : cone->fRmax1;
+        if (rho >= Real_v(rmin) && rho < Real_v(rmax)) return true;
+      }
+      return false;
+    };
+    const int count = polycone.GetNSections();
+    for (int plane = 1; plane < count; ++plane) {
+      if (Abs(point.z() - Real_v(polycone.GetZAtPlane(plane))) >= Real_v(kTolerance)) continue;
+      const auto shared = [&](Real_v const &rho) { return covers(plane - 1, true, rho) && covers(plane, false, rho); };
+      const Real_v radial = point.x() * dir.x() + point.y() * dir.y();
+      if (radial == Real_v(0.)) return false;
+      const Real_v rho  = point.Perp();
+      const Real_v step = radial > Real_v(0.) ? Real_v(2. * kTolerance) : Real_v(-2. * kTolerance);
+      return shared(Abs(rho - step)) && !shared(Abs(rho + step));
+    }
+    return false;
   }
 
   /// @brief Compute safety from an outside point to the generic polycone.

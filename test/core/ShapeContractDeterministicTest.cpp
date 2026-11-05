@@ -365,6 +365,10 @@ void CheckSurfaceDistanceToInEnteringBit()
   surface_profile.safety_to_out   = 0.;
   surface_profile.valid_normal    = true;
   volume.SetProfile(1, surface_profile);
+  // The ray reaches material, so a late entry is a real violation.
+  ScriptedProfile interior_profile;
+  interior_profile.inside_result = vecgeom::EnumInside::kInside;
+  volume.SetProfile(0, interior_profile);
 
   auto samples = MakeManualSamples({}, {{Vec_t(1., 0., 0.), Vec_t(-1., 0., 0.)}}, {});
   auto view    = vecgeom::test::MakeShapeContractSampleView(samples);
@@ -842,7 +846,9 @@ std::uint64_t ShallowOutwardScore(vecgeom::VPlacedVolume const &volume, const Ve
   auto distance_to_out = [&](const vecgeom::VPlacedVolume *placed, const Vec_t &p, const Vec_t &d, Vec_t &n) {
     const Precision projection = d.Dot(normal);
     if (inject >= 0. && p == point && projection > 0. && projection < 1.e-6) return inject;
-    return placed->DistanceToOut(p, d, n);
+    const Precision distance = placed->DistanceToOut(p, d);
+    if (distance >= 0. && distance < vecgeom::kInfLength) placed->Normal(p + distance * d, n);
+    return distance;
   };
   vecgeom::test::CheckSurfacePoints(&volume, view, vecgeom::kTolerance, 0., distance_to_out, sink, score, options);
   return score;
@@ -885,6 +891,15 @@ void CheckSurfaceShallowOutwardConcaveApexContinuation()
     // A continuation that stops in material, short of the exit through the outer cone, is not accepted.
     VECGEOM_ASSERT(ShallowOutwardScore(cone, points[i], directions[i], normal, 5.) & kShallowOutwardBit);
   }
+  // A rounded near-generator chord stays in the band and may report the real exit.
+  vecgeom::SimpleCone almostCylinder("test-cone-rounded-generator", 31.35, 34.25, 31.0480849430644, 34.25, 20.19, 0.,
+                                     vecgeom::kTwoPi);
+  const Vec_t point(26.102114725734921, 16.899390937540375, 13.892099865688973);
+  const Vec_t direction(.58808851332429335, .59385741204134834, -.5490767475131092);
+  Vec_t normal;
+  VECGEOM_ASSERT(almostCylinder.Normal(point, normal));
+  VECGEOM_ASSERT(ShallowOutwardScore(almostCylinder, point, direction, normal, -1.) == 0);
+  VECGEOM_ASSERT(ShallowOutwardScore(almostCylinder, point, direction, normal, 5.) & kShallowOutwardBit);
 }
 
 void CheckSurfaceGrazingToleranceTiltsRay()
@@ -2236,6 +2251,16 @@ void CheckHitConsistencyHappyPathAndReplay()
 
 void CheckOffBandBandState()
 {
+  {
+    // The doubling march and three prefix scans skip the short initial interior interval.
+    auto cone = vecgeom::test::MakeConeFullPhiTestSolid();
+    const Vec_t point(2.4595931534076061, -0.30534828576068734, -11.999999999750001);
+    const Vec_t direction(-1., 0., 5e-10);
+    Precision witness = 0.;
+    VECGEOM_ASSERT(vecgeom::test::ShapeOffBandFirstSide(cone.get(), point, direction, witness) ==
+                   vecgeom::EnumInside::kInside);
+    VECGEOM_ASSERT(witness > 1.5 && witness < 1.5073524146057382);
+  }
   struct ZeroExitTube : vecgeom::SimpleTube {
     using vecgeom::SimpleTube::DistanceToIn;
     using vecgeom::SimpleTube::DistanceToOut;
@@ -2278,6 +2303,12 @@ void CheckOffBandBandState()
   VECGEOM_ASSERT(check(&full, Vec_t(5., 0., 0.), Vec_t(0., 1., 0.), "false_zero_exit") == 0);
   VECGEOM_ASSERT(check(&full, Vec_t(5., 0., 0.), Vec_t(-1., 0., 0.), "band_zero_entry") == 0);
   VECGEOM_ASSERT(check(box.get(), Vec_t(10., 0., 0.), Vec_t(0., 1., 0.), "band_zero_entry") == 0);
+  {
+    // Native G4Cons also owns this cap-band segment at zero, then exits before the hole.
+    auto cone = vecgeom::test::MakeConeFullPhiTestSolid();
+    VECGEOM_ASSERT(check(cone.get(), Vec_t(2.920992047235321, -3.8379836418716451, 11.999999999750001),
+                         Vec_t(0., 1., -5e-10), "band_zero_entry") == 0);
+  }
 
   ScriptedContractVolume entry;
   ScriptedProfile band;
@@ -2291,6 +2322,10 @@ void CheckOffBandBandState()
   material.inside_result = vecgeom::EnumInside::kInside;
   material.safety_to_out = 1.;
   entry.SetProfile(2, material);
+  VECGEOM_ASSERT(check(&entry, Vec_t(0.), Vec_t(1., 0., 0.), "band_zero_entry") == 1);
+  // A positive exit beyond the first exterior witness still skips that exterior.
+  band.distance_to_out = 2.;
+  entry.SetProfile(0, band);
   VECGEOM_ASSERT(check(&entry, Vec_t(0.), Vec_t(1., 0., 0.), "band_zero_entry") == 1);
 }
 
@@ -2356,7 +2391,7 @@ void CheckOffBandEndpoints()
   volume.SetProfile(0, start);
   ScriptedProfile hit;
   hit.inside_result = vecgeom::EnumInside::kOutside;
-  hit.safety_to_in  = 2 * tol; // Previously hidden by the 32-tolerance allowance.
+  hit.safety_to_in  = 3 * tol; // Beyond the 2-tolerance rim landing, previously hidden by the 32-tolerance allowance.
   volume.SetProfile(1, hit);
   int rays = 0;
   std::vector<vecgeom::test::ShapeOffBandFailure> failures;

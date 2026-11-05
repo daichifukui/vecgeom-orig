@@ -541,6 +541,55 @@ struct PolyconeImplementation {
     RadialDistanceToIn(polycone, point, direction, stepMax, distance, &polycone.fPhiWedge);
   }
 
+  /// @brief Return whether a ray in a section plane starts at a step corner and moves off the shared material.
+  /// @details Only the corner exits at once, as in G4Polycone: material lies on both sides just behind the start, and
+  /// on one side only just ahead of it. A start elsewhere on the step face keeps its real exit.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool LeavesStepCorner(UnplacedStruct_t const &polycone,
+                                                                              Vector3D<Real_v> const &point,
+                                                                              Vector3D<Real_v> const &dir)
+  {
+    const int count = polycone.GetNSections();
+    for (int plane = 1; plane < count; ++plane) {
+      if (Abs(point.z() - Real_v(polycone.GetZAtPlane(plane))) >= Real_v(kTolerance)) continue;
+      const auto &below = polycone.GetSection(plane - 1).fSolid;
+      const auto &above = polycone.GetSection(plane).fSolid;
+      const auto shared = [&](Real_v const &rho) {
+        return rho >= Real_v(below.fRmin2) && rho < Real_v(below.fRmax2) && rho >= Real_v(above.fRmin1) &&
+               rho < Real_v(above.fRmax1);
+      };
+      const Real_v radial = point.x() * dir.x() + point.y() * dir.y();
+      if (radial == Real_v(0.)) return false;
+      const Real_v rho  = point.Perp();
+      const Real_v step = radial > Real_v(0.) ? Real_v(2. * kTolerance) : Real_v(-2. * kTolerance);
+      return shared(Abs(rho - step)) && !shared(Abs(rho + step));
+    }
+    return false;
+  }
+
+  /// @brief Return whether a band start reaches @p hit inside the end of its own section.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool StartFollowsMaterial(UnplacedStruct_t const &polycone,
+                                                                                  int startIndex, bool upperEnd,
+                                                                                  Vector3D<Real_v> const &point,
+                                                                                  Vector3D<Real_v> const &hit,
+                                                                                  evolution::Wedge const *wedge)
+  {
+    auto const &cone  = polycone.GetSection(startIndex).fSolid;
+    const Real_v rmin = Real_v((upperEnd ? cone.fRmin2 : cone.fRmin1) + kTolerance);
+    const Real_v rmax = Real_v((upperEnd ? cone.fRmax2 : cone.fRmax1) - kTolerance);
+    const Real_v rho2 = hit.Perp2();
+    if (rho2 <= rmin * rmin || rho2 >= rmax * rmax || Abs(hit.z() - point.z()) <= Real_v(kTolerance)) return false;
+    if (polycone.GetSectionIndex(point.z()) != startIndex || (wedge && wedge->Inside(point) != EInside::kInside))
+      return false;
+    const Real_v localZ   = point.z() - Real_v(polycone.GetSection(startIndex).fShift);
+    const Real_v rsq      = point.Perp2();
+    const Real_v outerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, false>(cone, localZ);
+    const Real_v innerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, true>(cone, localZ);
+    return rsq < MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance) &&
+           rsq > MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+  }
+
   template <typename Real_v>
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
   VECCORE_FORCE_NOINLINE
@@ -633,6 +682,12 @@ struct PolyconeImplementation {
         if (distance < kInfLength) break;
         index += increment;
       } while (index >= 0 && index < polycone.GetNSections());
+      // Material crossing a shared plane is no entry: the band start already follows it.
+      if (distance < kInfLength && index - increment >= 0 && index - increment < polycone.GetNSections() &&
+          Abs(p.z() + distance * v.z() - Real_v(polycone.GetZAtPlane(increment > 0 ? index : index + 1))) <
+              Real_v(kTolerance) &&
+          StartFollowsMaterial(polycone, index - increment, increment > 0, p, p + distance * v, wedge))
+        distance = Real_v(0.);
       return;
     }
 
@@ -1075,6 +1130,14 @@ struct PolyconeImplementation {
       DistanceToOutImpl<Real_v, true>(polycone, point, dir, stepMax, distance, hitInfo);
     else
       DistanceToOutImpl<Real_v, false>(polycone, point, dir, stepMax, distance, nullptr);
+    if (dir.z() == Real_v(0.) && distance > Real_v(kTolerance) && distance < Real_v(kInfLength) &&
+        LeavesStepCorner(polycone, point, dir)) {
+      distance = Real_v(0.);
+      if (hitInfo) {
+        hitInfo->SetLeftBehind(false);
+        if (hitInfo->WantsNormal()) hitInfo->SetNormal(dir);
+      }
+    }
   }
 
   /**

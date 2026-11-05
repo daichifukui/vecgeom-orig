@@ -2540,7 +2540,8 @@ void ValidateOffBandFamily(ShapeContractExecutionCache &cache, const std::string
             << "] max_offset=" << landing.max_offset << " continuation_probes=" << landing.continuation_probes
             << " wrong_side_queries=" << landing.wrong_side_queries
             << " unresolved_offsets=" << landing.unresolved_offsets
-            << " zero_exit_reentry=" << landing.zero_exit_reentry << std::endl;
+            << " zero_exit_reentry=" << landing.zero_exit_reentry
+            << " zero_exit_zero_entry=" << landing.zero_exit_zero_entry << std::endl;
 
   VECGEOM_VALIDATE(outcome.summary.Passed() && outcome.result.CountErrors() == 0,
                    << TestFamilyDescription(tier, ShapeContractTestFamily::kOffBand) << " '" << solid_case.name

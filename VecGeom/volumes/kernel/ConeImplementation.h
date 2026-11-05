@@ -322,14 +322,19 @@ struct ConeImplementation {
 
       Real_v r2 = (hitx * hitx) + (hity * hity);
 
+      // Never wider than Inside, whose band is radial; the squared bound is tighter at large radii.
       Precision innerZTol       = cone.fDz - kTolerance;
-      bool isHittingTopPlane    = (point.z() >= innerZTol) && (r2 <= cone.fSqRmax2 + kTolerance);
-      bool isHittingBottomPlane = (point.z() <= -innerZTol) && (r2 <= cone.fSqRmax1 + kTolerance);
+      bool isHittingTopPlane    = (point.z() >= innerZTol) && (r2 <= cone.fSqRmax2 + kTolerance) &&
+                                  (r2 <= MakePlusTolerantSquare<true>(Real_v(cone.fRmax2), cone.fOuterTolerance));
+      bool isHittingBottomPlane = (point.z() <= -innerZTol) && (r2 <= cone.fSqRmax1 + kTolerance) &&
+                                  (r2 <= MakePlusTolerantSquare<true>(Real_v(cone.fRmax1), cone.fOuterTolerance));
       bool okz                  = isHittingTopPlane || isHittingBottomPlane;
 
       if (checkRminTreatment<coneTypeT>(cone)) {
-        isHittingTopPlane &= (r2 >= cone.fSqRmin2 - kTolerance);
-        isHittingBottomPlane &= (r2 >= cone.fSqRmin1 - kTolerance);
+        isHittingTopPlane    = isHittingTopPlane && (r2 >= cone.fSqRmin2 - kTolerance) &&
+                               (r2 >= MakeMinusTolerantSquare<true>(Real_v(cone.fRmin2), cone.fInnerTolerance));
+        isHittingBottomPlane = isHittingBottomPlane && (r2 >= cone.fSqRmin1 - kTolerance) &&
+                               (r2 >= MakeMinusTolerantSquare<true>(Real_v(cone.fRmin1), cone.fInnerTolerance));
         okz &= (isHittingTopPlane || isHittingBottomPlane);
       }
 
@@ -504,31 +509,13 @@ struct ConeImplementation {
 
     const bool onOuterSurface = rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
     if (onOuterSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq)) return hitZSurface;
-    bool onSurfaceAndExiting =
-        onOuterSurface && (direction.Dot(GetNormal<Real_v, false>(cone, point)) > -kHalfTolerance);
-    if (!onDegenerateClosingRing && onSurfaceAndExiting) {
-      distance = zero;
-      if constexpr (RecordHitInfo) SetConicalExitHit<Real_v, false>(cone, point, direction, distance, hit_info);
-      if constexpr (RecordZHit) hitZSurface = IsIncidentOnZSurface(cone, point);
-      return hitZSurface;
-    }
-
-    bool skipRmin = false;
     if (checkRminTreatment<coneTypeT>(cone)) {
       Real_v innerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       if (rsq < MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance)) return hitZSurface;
 
-      // rejection of points on surface and exiting
+      // Reject finite-rim extensions of the inner surface band.
       bool onInnerSurface = rsq < MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
       if (onInnerSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq)) return hitZSurface;
-      onSurfaceAndExiting = onInnerSurface && (direction.Dot(GetNormal<Real_v, true>(cone, point)) >= kHalfTolerance);
-      if (!onDegenerateClosingRing && onSurfaceAndExiting) {
-        distance = zero;
-        if constexpr (RecordHitInfo) SetConicalExitHit<Real_v, true>(cone, point, direction, distance, hit_info);
-        if constexpr (RecordZHit) hitZSurface = IsIncidentOnZSurface(cone, point);
-        return hitZSurface;
-      }
-      skipRmin = onInnerSurface;
     }
 
     bool completelyInsidePhi = true;
@@ -613,7 +600,7 @@ struct ConeImplementation {
     }
 
     Real_v dist_rInner(kInfLength);
-    if (checkRminTreatment<coneTypeT>(cone) && !skipRmin) {
+    if (checkRminTreatment<coneTypeT>(cone)) {
       bool ok_innerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
           template DetectIntersectionAndCalculateDistanceToConicalSurface<false, true>(cone, point, direction,
                                                                                        dist_rInner);

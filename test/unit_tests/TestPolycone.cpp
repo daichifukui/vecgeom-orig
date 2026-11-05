@@ -8,12 +8,14 @@
 #include "VecGeom/base/FpeEnable.h"
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/GenericPolycone.h"
 #include "VecGeom/volumes/Polycone.h"
 #include "VecGeom/volumes/Cone.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "ApproxEqual.h"
 #include <cmath>
+#include <vector>
 #include <algorithm>
 #include "VecGeom/management/GeoManager.h"
 
@@ -57,8 +59,8 @@ void TestGrazingStepExit()
               VECGEOM_ASSERT(solid.Inside(bandPoint + bandDistance * direction) == EInside::kSurface);
             }
           }
-          // Exactly horizontal rays retain the existing low-section convention.
-          VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, radial) - (mirrored ? 0. : 5.) * scale) < 1.e-8 * scale);
+          // An exactly horizontal ray along the step face never leaves the band: it exits here.
+          VECGEOM_ASSERT(std::abs(solid.DistanceToOut(point, radial)) < kTolerance);
           const Vec stepPoint = 236. * scale * radial + Vec(0., 0., point.z());
           const Vec outward(0., 0., mirrored ? -1. : 1.);
           VECGEOM_ASSERT(std::abs(solid.DistanceToOut(stepPoint, outward)) < kTolerance);
@@ -974,8 +976,87 @@ void TestStepFaceBandEntry()
     }
 }
 
+// A band start that follows material must not take a shared section plane for its entry.
+void TestBandStartSharedPlane()
+{
+  using Vec = vecgeom::Vector3D<vecgeom::Precision>;
+  using vecgeom::kTolerance;
+  {
+    // The line misses the bore of the start section.
+    const vecgeom::Precision z[]   = {-1520.,  -804., -804., -515.345, -515.345, -177.,  -177., 149.561,
+                                      149.561, 575.,  575.,  982.812,  982.812,  1166.7, 1524.};
+    const vecgeom::Precision in[]  = {1238., 1238., 1238., 1238., 1238., 1238., 1238.,  1238.,
+                                      1238., 1238., 1238., 1238., 1238., 1238., 1455.22};
+    const vecgeom::Precision out[] = {1555.01, 1555.01, 1538.05, 1538.05, 1523.26, 1523.26, 1506.24, 1506.24,
+                                      1488.52, 1488.52, 1471.28, 1471.28, 1455.22, 1455.22, 1455.22};
+    vecgeom::GenericUnplacedPolycone solid(0., vecgeom::kTwoPi, 15, z, in, out);
+    const Vec v(0., -0.71059817905238387, -0.70359805850175305);
+    for (const Vec p : {Vec(-1009.8206845726297, 761.24111278055477, 1210.4619568044536),
+                        Vec(-1009.8206845724592, 761.24111278042619, 1210.4619568045835)})
+      VECGEOM_ASSERT(solid.DistanceToIn(p, v) == 0. && solid.DistanceToOut(p, v) > 60.);
+  }
+  {
+    // The line touches the bore: only the shared plane shows that the ray stays in material.
+    const vecgeom::Precision z[]   = {0., 15., 23., 108., 110., 150.};
+    const vecgeom::Precision in[]  = {50., 50., 50., 121.32183908045977, 123., 123.};
+    const vecgeom::Precision out[] = {50.6, 50.6, 57.309677419354843, 128.6, 128.6, 128.6};
+    vecgeom::GenericUnplacedPolycone solid(vecgeom::kPi, vecgeom::kPi, 6, z, in, out);
+    const Vec p(70.219982351024697, -99.732328543735818, 108.77589721570874);
+    const Vec v(0.89749866197124617, 0.30778854046215598, 0.31585181037948573);
+    VECGEOM_ASSERT(solid.DistanceToIn(p, v) == 0. && solid.DistanceToOut(p, v) > kTolerance);
+  }
+  {
+    // A start in the phi band that leaves through the phi face is a real exit.
+    const vecgeom::Precision z[]  = {-20., 0., 0., 20.};
+    const vecgeom::Precision in[] = {5., 5., 5., 5.}, out[] = {20., 20., 30., 30.};
+    vecgeom::GenericUnplacedPolycone solid(.2, 2., 4, z, in, out);
+    const Vec p(-9.4599745978601941, 12.99633121941225, 11.575453021069659);
+    const Vec v(-8.0849640381959027e-13, -5.8850111725534593e-13, -1.);
+    VECGEOM_ASSERT(solid.DistanceToOut(p, v) > kTolerance || solid.DistanceToIn(p, v) > kTolerance);
+  }
+  {
+    // Along a step plane only the corner exits at once; material or the rest of the face keep their real exit.
+    const vecgeom::Precision z[]  = {0., 177.884243059605211, 740., 740., 790.};
+    const vecgeom::Precision in[] = {0., 0., 0., 0., 0.}, out[] = {264., 239., 239., 234., 234.};
+    const vecgeom::Precision rz[] = {0., 264., 239., 239., 234., 234., 0.};
+    const vecgeom::Precision zz[] = {0., 0., 177.884243059605211, 740., 740., 790., 790.};
+    vecgeom::GenericUnplacedPolycone solid(0., vecgeom::kTwoPi, 5, z, in, out);
+    vecgeom::UnplacedGenericPolycone generic(0., vecgeom::kTwoPi, 7, rz, zz);
+    const Vec x(1., 0., 0.);
+    for (const vecgeom::VUnplacedVolume *shape : std::vector<const vecgeom::VUnplacedVolume *>{&solid, &generic}) {
+      VECGEOM_ASSERT(shape->DistanceToOut(Vec(230., 0., 740.), x) > 3.);
+      VECGEOM_ASSERT(shape->DistanceToOut(Vec(236., 0., 740.), x) > 2.);
+      VECGEOM_ASSERT(shape->DistanceToOut(Vec(236., 0., 740.), -x) > 400.);
+      VECGEOM_ASSERT(std::abs(shape->DistanceToOut(Vec(234., 0., 740.), x)) < kTolerance);
+    }
+    Vec normal(0., 0., 1.);
+    vecgeom::SurfaceHitView<vecgeom::Precision> hit{&normal};
+    VECGEOM_ASSERT(std::abs(solid.DistanceToOut(Vec(234., 0., 740.), x, vecgeom::kInfLength, &hit)) < kTolerance);
+    VECGEOM_ASSERT(normal.x() == 1. && !hit.fLeftBehind);
+  }
+  {
+    // Beyond the bore band at a small radius the cap is not entered: the ray reaches the floor instead.
+    const vecgeom::Precision z[]  = {0., .5, .5, 1.7};
+    const vecgeom::Precision in[] = {0., 0., .4, .4}, out[] = {1.1, 1.1, 1.1, 1.1};
+    vecgeom::GenericUnplacedPolycone solid(0., vecgeom::kTwoPi, 4, z, in, out);
+    const Vec p(-0.39441077333165853, -0.066634383070525535, 1.7000000000000002);
+    const Vec v(-4.9301346800916506e-10, -8.3292979065321249e-11, -1.);
+    VECGEOM_ASSERT(std::abs(solid.DistanceToIn(p, v) - 1.2) < 1.e-9);
+  }
+  {
+    // A start beyond the band has not reached material, whatever the walk meets later.
+    const vecgeom::Precision z[]  = {13352., 13442., 13442., 18478.};
+    const vecgeom::Precision in[] = {0., 0., 0., 0.}, out[] = {105.1, 105.1, 76., 76.};
+    vecgeom::GenericUnplacedPolycone solid(0., vecgeom::kTwoPi, 4, z, in, out);
+    const Vec p(43.227488029870933, 62.509073571901268, 17131.903928146327);
+    const Vec v(-5.6878273722578881e-13, -8.224878101430678e-13, -1.);
+    VECGEOM_ASSERT(solid.DistanceToIn(p, v) > 1.);
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestBandStartSharedPlane();
   TestGrazingStepExit();
   TestStepFaceBandEntry();
   TestJoinFirstCrossing();

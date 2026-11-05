@@ -744,18 +744,27 @@ public:
 
     using namespace ConeUtilities;
     using namespace ConeTypes;
-    distance              = kInfLength;
-    bool onConicalSurface = IsOnConicalSurface<Precision, ForInnerSurface>(cone, point);
+    distance                = kInfLength;
+    const Precision pDotV2D = point.x() * direction.x() + point.y() * direction.y();
+    bool onConicalSurface   = IsOnConicalSurface<Precision, ForInnerSurface>(cone, point);
+    // An axis band start has no conical normal; retain the cap-only solve.
+    if (!ForDistToIn && !ForInnerSurface && onConicalSurface && point.Perp2() == 0.) return false;
     if constexpr (ForDistToIn) {
       if (onConicalSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), point.Perp2())) onConicalSurface = false;
     }
 
     // Inside rejects starts beyond the z band; their entry is still ahead.
-    if (onConicalSurface && (!ForDistToIn || Abs(point.z()) < cone.fDz + kTolerance)) {
-      // The normal calculation contains a sqrt, so pay it only for the rare
-      // surface-start convention path and reuse it for the side test.
-      Vector3D<Precision> normal = ConeUtilities::GetNormal<Precision, ForInnerSurface>(cone, point);
-      Precision normalDot        = direction.Dot(normal);
+    if (ForDistToIn && onConicalSurface && Abs(point.z()) < cone.fDz + kTolerance) {
+      Precision normalDot;
+      if constexpr (ForInnerSurface) {
+        // At a rounded tangency either sign can be noise, so the normal decides below the bore-exit threshold.
+        const Precision radius = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
+        normalDot              = radius * (direction.z() * cone.fInnerSlope) - pDotV2D;
+        if (normalDot > 0. && normalDot < kHalfTolerance)
+          normalDot = direction.Dot(ConeUtilities::GetNormal<Precision, true>(cone, point));
+      } else {
+        normalDot = direction.Dot(ConeUtilities::GetNormal<Precision, false>(cone, point));
+      }
       if (Abs(normalDot) == 0. && !(ForDistToIn && ForInnerSurface)) return false;
 
       if (ForDistToIn) {
@@ -764,6 +773,11 @@ public:
         bool isMovingInside = normalDot <= 0.;
 
         if constexpr (!ForInnerSurface) {
+          // As G4Cons: where the wall is thinner than the band, a zero entry needs the point beyond the inner band.
+          if (isMovingInside && checkRminTreatment<coneTypeT>(cone)) {
+            const Precision innerRad = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
+            isMovingInside           = point.Perp2() > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+          }
           if (isMovingInside) {
             const Precision radius = GetRadiusOfConeAtPoint<Precision, false>(cone, point.z());
             const Precision dirT   = direction.z() * cone.fOuterSlope;
@@ -794,36 +808,9 @@ public:
           }
         }
       }
-
-      else { // !ForDistToIn
-        bool isMovingOutside = normalDot >= 0.;
-
-        if (externalWedge) {
-          if (isMovingOutside && externalWedge->ContainsWithBoundary(point)) {
-            distance = 0.;
-            return true;
-          }
-          return false;
-        } else if constexpr (NeedsPhiTreatment<coneTypeT>::value == kNo) {
-          if (isMovingOutside) {
-            distance = 0.;
-            return true;
-          }
-        } else {
-          bool insector(false);
-          ConeUtilities::PointInCyclicalSector<Precision, coneTypeT, false, true>(cone, point.x(), point.y(), insector,
-                                                                                  kTolerance);
-
-          if (insector && isMovingOutside) {
-            distance = 0.;
-            return true;
-          }
-        }
-      }
     }
 
     bool ok(false);
-    Precision pDotV2D = point.x() * direction.x() + point.y() * direction.y();
 
     Precision a(kInfLength), b(kInfLength), c(kInfLength);
     if (ForInnerSurface) {
@@ -864,23 +851,30 @@ public:
           ac = exactAC;
         }
       }
+      // A line that misses the bore stays in material, also from the band.
       if (b2 < ac) return false;
-
-      Precision d2 = b2 - ac;
-
-      Precision delta = Sqrt(d2);
-      if (ForDistToIn) {
-        if (b >= 0.) {
-          distance = (c / NonZero(-b - delta));
-        } else {
-          distance = (-b + delta) / NonZero(a);
-        }
+      if (!ForDistToIn && onConicalSurface) {
+        // A chord within squared-radius roundoff does not resolve a bore crossing.
+        if (b2 - ac <= 8. * kEpsilon * Abs(a) * point.Perp2()) return false;
+        // Use entry's derivative so a band start cannot enter and exit at zero.
+        const Precision radius = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
+        if (radius * (direction.z() * cone.fInnerSlope) - pDotV2D < kHalfTolerance) return false;
+        distance = 0.;
       } else {
-        if (b == 0. && delta == 0.) return false;
-        if (b >= 0.) {
-          distance = (-b - delta) / NonZero(a);
+        Precision delta = Sqrt(b2 - ac);
+        if (ForDistToIn) {
+          if (b >= 0.) {
+            distance = (c / NonZero(-b - delta));
+          } else {
+            distance = (-b + delta) / NonZero(a);
+          }
         } else {
-          distance = (c / NonZero(-b + delta));
+          if (b == 0. && delta == 0.) return false;
+          if (b >= 0.) {
+            distance = (-b - delta) / NonZero(a);
+          } else {
+            distance = (c / NonZero(-b + delta));
+          }
         }
       }
 
@@ -950,14 +944,15 @@ public:
           if (ok && Abs(newZ) >= cone.fDz - kTolerance)
             ok = !IsBeyondFiniteRadialBounds(cone, Abs(newZ), (point + distance * direction).Perp2());
         } else {
-          if (b < 0.) {
+          // Only an outward crossing (or convex tangency) can leave at zero.
+          if (onConicalSurface && b >= 0. && c >= 0.) {
+            distance = 0.;
+          } else if (b < 0.) {
             distance = (-b + delta) / NonZero(a);
-          } else if (onConicalSurface) {
-            distance = (-b - delta) / NonZero(a);
           } else {
             distance = (c / NonZero(-b - delta));
           }
-          ok = distance > 0.;
+          ok = distance >= 0. && (b != 0. || a > 0.);
         }
       }
 
