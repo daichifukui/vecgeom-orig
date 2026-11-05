@@ -33,6 +33,8 @@ struct ShapeOffBandLandingSummary {
   int wrong_side_queries  = 0;
   int unresolved_offsets  = 0;
   int zero_exit_reentry   = 0;
+  // Exit and entry both at zero: no progress without a navigator push.
+  int zero_exit_zero_entry = 0;
 };
 
 struct ShapeOffBandCheckSummary {
@@ -149,10 +151,15 @@ inline bool ShapeOffBandPathCrosses(ImplT const *volume, const Vec_t &point, con
 template <typename ImplT>
 Inside_t ShapeOffBandFirstSide(ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision &witness)
 {
-  auto side = [&](Precision t) {
-    const Vec_t q    = point + t * direction;
-    const auto state = volume->Inside(q);
-    return ShapeOffBandSideSafety(volume, q, state) > kTolerance ? state : vecgeom::EnumInside::kSurface;
+  auto side = [&](Precision t, bool refining = false) {
+    const Vec_t q      = point + t * direction;
+    const auto state   = volume->Inside(q);
+    Precision roundoff = 0.;
+    if (state == vecgeom::EnumInside::kOutside || refining) {
+      const Precision scale = std::max({point.Abs().Max(), q.Abs().Max(), std::abs(t)});
+      roundoff              = 8 * std::numeric_limits<Precision>::epsilon() * scale;
+    }
+    return ShapeOffBandSideSafety(volume, q, state) > kTolerance + roundoff ? state : vecgeom::EnumInside::kSurface;
   };
   Vec_t lo, hi;
   volume->Extent(lo, hi);
@@ -161,7 +168,8 @@ Inside_t ShapeOffBandFirstSide(ImplT const *volume, const Vec_t &point, const Ve
   for (Precision t = kTolerance; t < span; t *= 2) {
     first = side(t);
     if (first == vecgeom::EnumInside::kSurface) continue;
-    witness = t;
+    witness         = t;
+    Precision lower = 0.;
     // Repeatedly resolve the earliest off-band interval, including the whole prefix.
     for (int pass = 0; pass < 3; ++pass) {
       const Precision end = witness;
@@ -169,9 +177,28 @@ Inside_t ShapeOffBandFirstSide(ImplT const *volume, const Vec_t &point, const Ve
         const Precision refined = end * i / 64;
         const auto state        = side(refined);
         if (state == vecgeom::EnumInside::kSurface) continue;
+        lower   = end * (i - 1) / 64;
         first   = state;
         witness = refined;
         break;
+      }
+    }
+    if (first != vecgeom::EnumInside::kOutside) return first;
+    // Look for a missed interior interval before exterior. Revise the state only with a robust
+    // witness; keep the original exterior witness so downstream path sampling stays unchanged.
+    Precision upper = witness;
+    while (upper - lower > kTolerance) {
+      const Precision mid = lower + (upper - lower) / 2;
+      if (!(mid > lower && mid < upper)) break;
+      const auto state = side(mid, true);
+      if (state == vecgeom::EnumInside::kInside) {
+        witness = mid;
+        return state;
+      }
+      if (state == vecgeom::EnumInside::kSurface) {
+        lower = mid;
+      } else {
+        upper = mid;
       }
     }
     return first;
@@ -259,7 +286,10 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
     // without turning a geometry-size tolerance into the endpoint contract.
     const Precision scale    = std::max({point.Abs().Max(), hit.Abs().Max(), std::abs(distance)});
     const Precision roundoff = 8 * std::numeric_limits<Precision>::epsilon() * scale;
-    if (!std::isfinite(offset) || std::abs(offset - kTolerance) > roundoff) {
+    // A surface exit may land past a flared rim, as in Geant4; D8 allows that with a clean continuation.
+    const bool rimLanding =
+        std::string(check) == "surface_exit_off_boundary" && offset >= kTolerance && offset <= 2 * kTolerance;
+    if (!std::isfinite(offset) || (std::abs(offset - kTolerance) > roundoff && !rimLanding)) {
       fail(check, distance, offset);
       if (landings) {
         // A weak safety can hide a far landing; probe these unresolved endpoints too.
@@ -288,6 +318,8 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
       if (entry > kTolerance && ShapeOffBandPathCrosses(volume, point, direction, entry, true, deep))
         fail("surface_entry_skips_material", entry, 0.);
     }
+    if (landings && exit >= -kTolerance && exit <= kTolerance && entry >= -kTolerance && entry <= kTolerance)
+      ++landings->zero_exit_zero_entry;
     if (exit <= kTolerance || entry <= kTolerance) {
       Precision witness   = 0.;
       const auto first    = ShapeOffBandFirstSide(volume, point, direction, witness);
@@ -300,8 +332,10 @@ void EvaluateShapeOffBandRay(ImplT const *volume, const Vec_t &point, const Vec_
         else if (landings)
           ++landings->zero_exit_reentry;
       }
-      // A pure grazing contact need not become a material crossing.
+      // A zero entry may own the initial band segment if a positive exit ends it
+      // before exterior is resolved. A pure graze need not cross material.
       if (entry >= 0. && entry <= kTolerance && first == vecgeom::EnumInside::kOutside &&
+          (exit <= kTolerance || exit > witness + kTolerance) &&
           ShapeOffBandPathCrosses(volume, point + witness * direction, direction, kInfLength, true, kTolerance))
         fail("band_zero_entry", entry, witness);
     }
@@ -421,6 +455,7 @@ ShapeOffBandCheckSummary RunShapeOffBandChecks(ImplT const *volume, const ShapeC
     summary.landings.wrong_side_queries += seed.landings.wrong_side_queries;
     summary.landings.unresolved_offsets += seed.landings.unresolved_offsets;
     summary.landings.zero_exit_reentry += seed.landings.zero_exit_reentry;
+    summary.landings.zero_exit_zero_entry += seed.landings.zero_exit_zero_entry;
     for (auto const &failure : seed.failures) {
       if (summary.failures_by_check[failure.check] == 0)
         summary.first_failure[failure.check] =

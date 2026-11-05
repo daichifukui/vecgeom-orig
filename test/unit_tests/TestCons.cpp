@@ -578,14 +578,19 @@ bool TestCons()
   VECGEOM_ASSERT(c1.DistanceToIn(outerToleranceOutside, vmx) == 0.);
   VECGEOM_ASSERT(c1.SafetyToIn(outerToleranceOutside) == 0.);
   VECGEOM_ASSERT(c1.Inside(outerToleranceInside) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(c1.DistanceToOut(outerToleranceInside, vx) == 0.);
+  Precision const outerBandExit = c1.DistanceToOut(outerToleranceInside, vx);
+  VECGEOM_ASSERT(outerBandExit >= 0. && outerBandExit <= 100. - outerToleranceInside.x() + 8. * kEpsilon * 100.);
+  VECGEOM_ASSERT(c1.Inside(outerToleranceInside + outerBandExit * vx) == vecgeom::EInside::kSurface);
   VECGEOM_ASSERT(c1.SafetyToOut(outerToleranceInside) == 0.);
   Precision const toleranceRadius = 10000. * vecgeom::kTolerance;
   Cone_t toleranceCone("Tolerance endpoint tube", 0., toleranceRadius, 0., toleranceRadius, 1., 0., vecgeom::kTwoPi);
   Precision const lowerOuterRadius = toleranceRadius - vecgeom::kTolerance;
   Vec_t const lowerOuterEndpoint(lowerOuterRadius, 0., 0.);
   VECGEOM_ASSERT(toleranceCone.Inside(lowerOuterEndpoint) == vecgeom::EInside::kSurface);
-  VECGEOM_ASSERT(toleranceCone.DistanceToOut(lowerOuterEndpoint, vx) == 0.);
+  Precision const endpointExit = toleranceCone.DistanceToOut(lowerOuterEndpoint, vx);
+  VECGEOM_ASSERT(endpointExit >= 0. &&
+                 endpointExit <= toleranceRadius - lowerOuterRadius + 8. * kEpsilon * toleranceRadius);
+  VECGEOM_ASSERT(toleranceCone.Inside(lowerOuterEndpoint + endpointExit * vx) == vecgeom::EInside::kSurface);
   VECGEOM_ASSERT(toleranceCone.SafetyToOut(lowerOuterEndpoint) == 0.);
 
   if constexpr (vecgeom::kConeTolerance > vecgeom::kTolerance) {
@@ -1642,11 +1647,106 @@ void TestCapBandSideEntry()
       }
 }
 
+void TestBandExitContinuation()
+{
+  using K   = ConeImplementation<ConeTypes::UniversalCone>;
+  using Vec = Vector3D<Precision>;
+  for (Precision span : {kTwoPi, .05}) {
+    const ConeStruct<Precision> cone(2., 5., 3., 7., 5., 0., span);
+    for (Precision offset : {.25, .75, .99}) {
+      // The line misses the bore despite its inward radial velocity.
+      const Vec point(2.5 + offset * kTolerance, 0., 0.), direction = Vec(-1.e-9, 1., 0.).Unit();
+      Precision distance, withNormal, entry;
+      Vec normal;
+      SurfaceHitView<Precision> hit{&normal};
+      K::DistanceToOut(cone, point, direction, kInfLength, distance);
+      K::DistanceToOut(cone, point, direction, kInfLength, withNormal, &hit);
+      K::DistanceToIn(cone, point, direction, kInfLength, entry);
+      VECGEOM_ASSERT(distance >= 0. && distance < kInfLength && distance == withNormal);
+      VECGEOM_ASSERT(distance > kTolerance);
+      Inside_t state;
+      K::Inside(cone, point + .01 * direction, state);
+      VECGEOM_ASSERT(state == EInside::kInside);
+      K::Inside(cone, point + distance * direction, state);
+      VECGEOM_ASSERT(state == EInside::kSurface && normal.Dot(direction) > 0.);
+
+      // An inward ray in the outer band still has material ahead.
+      const Vec outerPoint(6. - offset * kTolerance, 0., 0.);
+      const Vec outerDirection = Vec(-1.e-12, 1., 0.).Unit();
+      K::DistanceToOut(cone, outerPoint, outerDirection, kInfLength, distance);
+      VECGEOM_ASSERT(distance > 1.e-6 && distance < .001);
+      K::Inside(cone, outerPoint + distance * outerDirection, state);
+      VECGEOM_ASSERT(state == EInside::kSurface);
+    }
+    Precision distance;
+    K::DistanceToOut(cone, Vec(2.5, 0., 0.), Vec(-1.e-3, 1., 0.).Unit(), kInfLength, distance);
+    VECGEOM_ASSERT(distance == 0.);
+  }
+  // A rounded tangent may have a tiny chord, but must recover with finite progress.
+  const ConeStruct<Precision> hollow(2., 5., 3., 7., 5., 0., kTwoPi);
+  const Vec tangentPoint(2.8235925482293074, .06873902463395376, 3.2442913381159215);
+  const Vec tangentDirection(.078630120227879893, -.80311609834819531, .5906114092759478);
+  Precision tangentExit, tangentEntry;
+  K::DistanceToOut(hollow, tangentPoint, tangentDirection, kInfLength, tangentExit);
+  K::DistanceToIn(hollow, tangentPoint, tangentDirection, kInfLength, tangentEntry);
+  if (tangentExit <= kTolerance) {
+    VECGEOM_ASSERT(tangentEntry > kTolerance && tangentEntry < kInfLength);
+    for (Precision fraction : {.25, .5, .75, 1.}) {
+      Inside_t state;
+      K::Inside(hollow, tangentPoint + fraction * tangentEntry * tangentDirection, state);
+      VECGEOM_ASSERT(state == EInside::kSurface);
+    }
+  }
+  // A rounded normal must not turn this immediate entry into a 16 mm landing in material.
+  const ConeStruct<Precision> apexCone(0., 5., 45., 50., 12.5, 0., kTwoPi);
+  const Vec entryPoint(-2.7643834731733112, -15.713155324656656, -3.6364063692836659);
+  const Vec entryDirection(0., .87726855838159157, -.47999987132819527);
+  Precision entry;
+  K::DistanceToIn(apexCone, entryPoint, entryDirection, kInfLength, entry);
+  VECGEOM_ASSERT(entry == 0.);
+  // A rejected negative entry root must not replace the nearby outer exit with a distant cap.
+  const ConeStruct<Precision> cone(0., 145.632294429708, 0., 68565.2785145889, 2501256.4, 0., kTwoPi);
+  const Vec point(64890.682149610024, 21324.510942117962, 2482205.9578887816);
+  const Vec direction(-.014395144160175512, -1.9114747933743406e-17, -.99989638454422258);
+  Precision distance;
+  K::DistanceToOut(cone, point, direction, kInfLength, distance);
+  VECGEOM_ASSERT(distance >= 0. && distance < 10.);
+  Inside_t state;
+  K::Inside(cone, point + distance * direction, state);
+  VECGEOM_ASSERT(state == EInside::kSurface);
+  // Resolve the material side of this large-radius band before roundoff changes its classification.
+  const Vec materialPoint(-19414.281716383244, -63945.633012072125, 2374222.2895763381);
+  const Vec materialDirection(-2.9048477742556828e-13, -.014292055622758032, .99989786335709119);
+  K::DistanceToOut(cone, materialPoint, materialDirection, kInfLength, distance);
+  K::DistanceToIn(cone, materialPoint, materialDirection, kInfLength, entry);
+  VECGEOM_ASSERT(distance > kTolerance || entry <= kTolerance);
+
+  // A wall thinner than the band has no material here: the exit stands and no zero entry may pair with it.
+  const Vec ringPoint(78.737742496040639, -1453.0883029966369, 178.64999999879635);
+  const Vec ringDirection(0., .96303610547401142, .26937234370560226);
+  const ConeStruct<Precision> ring(1238., 1455.22, 1455.22, 1455.22, 178.65, 0., kTwoPi);
+  K::DistanceToOut(ring, ringPoint, ringDirection, kInfLength, distance);
+  K::DistanceToIn(ring, ringPoint, ringDirection, kInfLength, entry);
+  VECGEOM_ASSERT(distance == 0. && entry > kTolerance);
+
+  const ConeStruct<Precision> tip(0., 5., 0., 0., 5., 0., kTwoPi);
+  const Vec sentinel(17., 19., 23.);
+  Vec normal = sentinel;
+  SurfaceHitView<Precision> hit{&normal};
+  K::DistanceToOut(tip, Vec(0., 0., 5.), Vec(1., 0., 0.), kInfLength, distance, &hit);
+  if (distance < kInfLength) {
+    VECGEOM_ASSERT(Abs(normal.Mag2() - 1.) < 1.e-12 && normal.z() > 0. && hit.fLeftBehind);
+  } else {
+    VECGEOM_ASSERT(normal == sentinel && !hit.fLeftBehind);
+  }
+}
+
 int main(int argc, char *argv[])
 {
   TestFiniteConeExtent();
   TestCapRadialExitMinimum();
   TestCapBandInnerCrossing();
+  TestBandExitContinuation();
   TestCapBandSideEntry();
 #if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
   if (__builtin_cpu_supports("fma"))
