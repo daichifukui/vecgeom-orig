@@ -181,6 +181,31 @@ struct PolyhedronImplementation {
   VECGEOM_FORCE_INLINE
   static Inside_t InsideSegBorder(UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point, int zIndex);
 
+  /// @brief Whether `z` is within tolerance of a z limit of segment `zIndex`.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool NearSectionPlane(UnplacedStruct_t const &unplaced,
+                                                                            int zIndex, Precision z)
+  {
+    return Min(z - unplaced.fZPlanes[zIndex], unplaced.fZPlanes[zIndex + 1] - z) < kTolerance;
+  }
+
+  /// @brief Inside for a point at an interior z limit of a segment, which the neighboring segment's faces also bound.
+  /// @details Out of line, with the point by value: `Inside` stays free of a stack frame.
+  /// @param here Classification against segment `zIndex`.
+  __attribute__((noinline)) VECCORE_ATT_HOST_DEVICE static Inside_t InsideAtSectionPlane(
+      UnplacedStruct_t const &unplaced, int zIndex, Inside_t here, Precision x, Precision y, Precision z);
+
+  /// @brief Segment beside connector `zIndex` on the point's side, if the walk would leave that side behind.
+  /// @return `zIndex` when the walk reaches the point's side by itself.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static int SegmentBesideConnector(UnplacedStruct_t const &unplaced,
+                                                                                 int zIndex, Precision z,
+                                                                                 bool goingRight)
+  {
+    // On the plane itself both sides are the point's: start on the one the walk would leave behind.
+    const bool above = goingRight ? z > unplaced.fZPlanes[zIndex] : z >= unplaced.fZPlanes[zIndex];
+    const int side   = above ? zIndex + 1 : zIndex - 1;
+    return above == goingRight || side < 0 || side >= int(unplaced.fZSegments.size()) ? zIndex : side;
+  }
+
   /// @brief Surface normal kernel.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -202,6 +227,13 @@ struct PolyhedronImplementation {
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(UnplacedStruct_t const &unplaced,
                                                                   Vector3D<Real_v> const &point, Inside_t &inside);
+
+  /// @brief `Inside` against one z segment.
+  /// @param[out] section The segment if the point was classified against its shells, otherwise unset.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void InsideSegment(UnplacedStruct_t const &unplaced,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Inside_t &inside, int &section);
 
   /// @brief Public `DistanceToIn` entry point.
   template <typename Real_v>
@@ -252,25 +284,6 @@ struct PolyhedronImplementation {
 }; // End struct PolyhedronImplementation
 
 namespace {
-
-/// @brief Select the bounding-tube helper used by polyhedron bounds checks.
-/// @details The current implementation keeps `UniversalTube` for both cases so
-///          phi-limited hollow polyhedra preserve the historical behavior.
-
-// SW (19.6.2015): switching to UniversalTube as Phi section was not
-// correctly treated with a hollow tube
-// TODO: this could be CORRECTLY put back for optimization
-template <Polyhedron::EInnerRadii innerRadiiT>
-struct HasInnerRadiiTraits {
-  /// @brief Tube helper type used when inner radii are present.
-  typedef TubeImplementation<TubeTypes::UniversalTube> TubeKernels;
-};
-
-template <>
-struct HasInnerRadiiTraits<Polyhedron::EInnerRadii::kFalse> {
-  /// @brief Tube helper type used when inner radii are absent.
-  typedef TubeImplementation<TubeTypes::UniversalTube> TubeKernels;
-};
 
 /// @brief Decide whether inner radii participate in the current query.
 /// @param hasInnerRadius Runtime segment flag.
@@ -416,12 +429,16 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // for a zero crossing at a knife edge (rmin = rmax) that leaves an incident
   // inner face into the hole: it does not enter the solid. The start must be on
   // that face, not only in its plane: same-z steps have coplanar inner and outer rings.
-  distance = segment.outer.DistanceToIn<Real_v, false>(point, direction);
+  // A step ring has a kink at its edge, as the walls of the hole.
+  distance = unplaced.fSameZ[segmentIndex] ? segment.outer.DistanceToIn<Real_v, false, true>(point, direction)
+                                           : segment.outer.DistanceToIn<Real_v, false>(point, direction);
   if (TreatInner<innerRadiiT>(segment.hasInnerRadius()) && distance < kTolerance) {
     for (int i = 0; i < segment.inner.size(); ++i) {
-      auto const normal = segment.inner.GetNormal(i);
-      if (Abs(point.Dot(normal) + segment.inner.GetDistance(i)) < kTolerance && direction.Dot(normal) < -kTolerance &&
-          segment.inner.RayHitsQuadrilateral(i, point)) {
+      auto const normal  = segment.inner.GetNormal(i);
+      const Real_v depth = point.Dot(normal) + segment.inner.GetDistance(i);
+      if (Abs(depth) >= kTolerance) continue;
+      const Real_v along = direction.Dot(normal);
+      if ((along < 0. || (along == 0. && depth < 0.)) && segment.inner.RayHitsQuadrilateral(i, point)) {
         distance = InfinityLength<Real_v>();
         break;
       }
@@ -449,9 +466,11 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
     // leaves does not enter the solid (e.g. a knife edge where rmin = rmax).
     if (distrmin < kTolerance) {
       for (int i = 0; i < segment.outer.size(); ++i) {
-        auto const normal = segment.outer.GetNormal(i);
-        if (Abs(point.Dot(normal) + segment.outer.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance &&
-            segment.outer.RayHitsQuadrilateral(i, point)) {
+        auto const normal  = segment.outer.GetNormal(i);
+        const Real_v depth = point.Dot(normal) + segment.outer.GetDistance(i);
+        if (Abs(depth) >= kTolerance) continue;
+        const Real_v along = direction.Dot(normal);
+        if ((along > 0. || (along == 0. && depth > 0.)) && segment.outer.RayHitsQuadrilateral(i, point)) {
           distrmin = InfinityLength<Real_v>();
           break;
         }
@@ -501,14 +520,21 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
     if (distance < InfinityLength<Real_v>() && direction.z() != 0.) {
       const bool forward     = direction.z() > 0.;
       const Real_v crossingZ = point.z() + distance * direction.z();
-      const int nextSegment  = segmentIndex + (forward ? 1 : -1);
+      const int increment    = forward ? 1 : -1;
+      int nextSegment        = segmentIndex + increment;
+      // A repeated-z connector has no hole of its own.
+      while (nextSegment >= 0 && nextSegment < int(unplaced.fZSegments.size()) && unplaced.fSameZ[nextSegment])
+        nextSegment += increment;
       if (Abs(crossingZ - (forward ? zMax : zMin)) < kTolerance && nextSegment >= 0 &&
           nextSegment < int(unplaced.fZSegments.size())) {
         auto const &inner   = unplaced.fZSegments[nextSegment].inner;
         const auto crossing = point + distance * direction;
         // At a reentrant z-edge, crossing this facet need not enter the
         // hole: an incident inner plane in the next segment can lead into material.
-        if (inner.size() == 0) distance = InfinityLength<Real_v>();
+        // Past a same-z step the hole may be narrower: the crossing then runs into the ring.
+        if (inner.size() == 0 || (nextSegment != segmentIndex + increment &&
+                                  inner.Inside<Precision, Inside_t>(crossing) == EInside::kOutside))
+          distance = InfinityLength<Real_v>();
         for (int i = 0; i < inner.size(); ++i) {
           auto const normal = inner.GetNormal(i);
           if (Abs(crossing.Dot(normal) + inner.GetDistance(i)) < kTolerance && direction.Dot(normal) > kTolerance) {
@@ -543,7 +569,8 @@ VECCORE_ATT_HOST_DEVICE Real_v PolyhedronImplementation<innerRadiiT, phiCutoutT>
   // Finally check outer shell
   int face       = -1;
   Real_v distout = segment.outer.DistanceToOut<Real_v>(point, direction, zMin, zMax, hit ? &face : nullptr);
-  if (distout < InfinityLength<Real_v>() && direction.z() != 0.) {
+  // Continuation needs real motion along z, not a rounded direction.
+  if (distout < InfinityLength<Real_v>() && Abs(direction.z()) > kTolerance) {
     const int increment    = direction.z() > 0. ? 1 : -1;
     const Real_v crossingZ = point.z() + distout * direction.z();
     if (Abs(crossingZ - (increment > 0 ? zMax : zMin)) < kTolerance) {
@@ -836,6 +863,26 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool PolyhedronImplementation<inner
 }
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutoutT>::InsideAtSectionPlane(
+    UnplacedStruct_t const &unplaced, int zIndex, Inside_t here, Precision x, Precision y, Precision z)
+{
+  // At a connector the lower limit is the upper one too: the point's side decides.
+  const bool lower =
+      unplaced.fSameZ[zIndex] ? z < unplaced.fZPlanes[zIndex] : z - unplaced.fZPlanes[zIndex] < kTolerance;
+  const int neighbor = lower ? zIndex - 1 : zIndex + 1;
+  // Past a cap, or at a step whose ring is another segment.
+  if (neighbor < 0 || neighbor >= int(unplaced.fZSegments.size()) || unplaced.fSameZ[neighbor]) return here;
+  ZSegment const &next = unplaced.fZSegments[neighbor];
+  const Vector3D<Precision> point(x, y, z);
+  const Inside_t outer = next.outer.Inside<Precision, Inside_t>(point);
+  const Inside_t inner = TreatInner<innerRadiiT>(next.hasInnerRadius()) ? next.inner.Inside<Precision, Inside_t>(point)
+                                                                        : Inside_t(EInside::kOutside);
+  if (here == EInside::kInside)
+    return outer == EInside::kInside && inner == EInside::kOutside ? EInside::kInside : EInside::kSurface;
+  return outer != EInside::kOutside && inner != EInside::kInside ? EInside::kSurface : EInside::kOutside;
+}
+
+template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutoutT>::InsideSegBorder(
     UnplacedStruct_t const &unplaced, Vector3D<Precision> const &point, int zIndex)
 {
@@ -865,11 +912,6 @@ VECCORE_ATT_HOST_DEVICE Inside_t PolyhedronImplementation<innerRadiiT, phiCutout
     if ((rdotvout < unplaced.fRMin[zIndex] + kTolerance) || (rdotvout > unplaced.fRMax[zIndex] - kTolerance) ||
         (rdotvout < unplaced.fRMin[zIndex + 1] + kTolerance) || (rdotvout > unplaced.fRMax[zIndex + 1] - kTolerance))
       return EInside::kSurface;
-    // Need to check phi surface
-    if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-      Inside_t insidePhi = unplaced.fPhiWedge.Inside<Precision>(point);
-      return insidePhi;
-    }
     return EInside::kInside;
   }
   if (!in1 && !in2) return EInside::kOutside;
@@ -982,7 +1024,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   // First check if in bounding tube.
   {
     bool inBounds;
-    HasInnerRadiiTraits<innerRadiiT>::TubeKernels::template Contains<>(
+    TubeImplementation<TubeTypes::UniversalTube>::Contains<>(
         unplaced.fBoundingTube,
         Vector3D<Precision>(localPoint[0], localPoint[1], localPoint[2] - unplaced.fBoundingTubeOffset), inBounds);
     if (!inBounds) {
@@ -1047,6 +1089,17 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
                                                                                        Vector3D<Real_v> const &point,
                                                                                        Inside_t &inside)
 {
+  int section = -1;
+  InsideSegment(unplaced, point, inside, section);
+  if (inside != EInside::kSurface && section >= 0 && NearSectionPlane(unplaced, section, point[2]))
+    inside = InsideAtSectionPlane(unplaced, section, inside, point[0], point[1], point[2]);
+}
+
+template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::InsideSegment(
+    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Inside_t &inside, int &section)
+{
   Vector3D<Precision> localPoint(point[0], point[1], point[2]);
 
   {
@@ -1055,7 +1108,7 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
     // reject compatible with the tolerance-sensitive inside checks below. The
     // old ideal tube was too tight for early rejection because this path must
     // preserve the same tolerance envelope as the detailed segment checks.
-    HasInnerRadiiTraits<innerRadiiT>::TubeKernels::template Contains<>(
+    TubeImplementation<TubeTypes::UniversalTube>::Contains<>(
         unplaced.fBoundingTube,
         Vector3D<Precision>(localPoint[0], localPoint[1], localPoint[2] - unplaced.fBoundingTubeOffset), inBounds);
     if (!inBounds) {
@@ -1075,21 +1128,25 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   }
 
   ZSegment const &segment = unplaced.fZSegments[zIndex];
-  if (unplaced.fSameZ[zIndex]) {
-    inside = InsideSegBorder(unplaced, localPoint, zIndex);
-    return;
-  }
 
   // With a phi cutout the shell planes extend beyond the phi span: phi decides first whether the point can be on the
   // solid at all.
   bool onSurface = false;
   if (TreatPhi<phiCutoutT>(unplaced.fHasPhiCutout)) {
-    Inside_t insidePhi = segment.phi.Inside<Precision, Inside_t>(localPoint);
+    Inside_t insidePhi = unplaced.fSameZ[zIndex] ? unplaced.fPhiWedge.Inside<Precision>(localPoint)
+                                                 : segment.phi.Inside<Precision, Inside_t>(localPoint);
     if (insidePhi == EInside::kOutside) {
       inside = EInside::kOutside;
       return;
     }
     onSurface = insidePhi == EInside::kSurface;
+  }
+
+  section = zIndex;
+  if (unplaced.fSameZ[zIndex]) {
+    inside = InsideSegBorder(unplaced, localPoint, zIndex);
+    if (onSurface && inside == EInside::kInside) inside = EInside::kSurface;
+    return;
   }
 
   {
@@ -1134,11 +1191,11 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   Vector3D<Precision> localDirection(direction[0], direction[1], direction[2]);
   Precision localStepMax = stepMax;
 
-  if ((localPoint[2] < unplaced.fZPlanes[0] + kTolerance) && localDirection[2] <= 0) {
+  if (localPoint[2] <= unplaced.fZPlanes[0] && localDirection[2] < 0) {
     distance = InfinityLength<Real_v>();
     return;
   }
-  if ((localPoint[2] > unplaced.fZPlanes[unplaced.fZSegments.size()] - kTolerance) && localDirection[2] >= 0) {
+  if (localPoint[2] >= unplaced.fZPlanes[unplaced.fZSegments.size()] && localDirection[2] > 0) {
     distance = InfinityLength<Real_v>();
     return;
   }
@@ -1151,20 +1208,27 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
     distance = Real_v(-1.);
     return;
   }
+  // A surface start moving along a cap in its band never enters. Over a hole the ray can reach the ring.
+  if (insideState == kSurface &&
+      ((localPoint[2] < unplaced.fZPlanes[0] + kTolerance && localDirection[2] <= 0) ||
+       (localPoint[2] > unplaced.fZPlanes[unplaced.fZSegments.size()] - kTolerance && localDirection[2] >= 0))) {
+    distance = InfinityLength<Real_v>();
+    return;
+  }
 
   bool inBounds;
   Precision tubeDistance = 0.;
   {
     Vector3D<Precision> boundsPoint(localPoint[0], localPoint[1], localPoint[2] - unplaced.fBoundingTubeOffset);
-    HasInnerRadiiTraits<innerRadiiT>::TubeKernels::template Contains<>(unplaced.fBoundingTube, boundsPoint, inBounds);
+    TubeImplementation<TubeTypes::UniversalTube>::Contains<>(unplaced.fBoundingTube, boundsPoint, inBounds);
     // If the point is inside the bounding tube, its DistanceToIn value is not
     // reliable for rejecting the ray; the tube can report a forward boundary
     // even though the polyhedron entry must be decided by the detailed segments.
     if (!inBounds) {
       // When the point is outside the bounding tube, a missed tube entry is a
       // valid early rejection for the whole polyhedron.
-      HasInnerRadiiTraits<innerRadiiT>::TubeKernels::template DistanceToIn<>(
-          unplaced.fBoundingTube, boundsPoint, localDirection, localStepMax, tubeDistance);
+      TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn<>(unplaced.fBoundingTube, boundsPoint, localDirection,
+                                                                   localStepMax, tubeDistance);
       if (tubeDistance == InfinityLength<Precision>()) {
         distance = InfinityLength<Real_v>();
         return;
@@ -1178,7 +1242,14 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   // checked even when the start point is outside the nominal Z range.
   zIndex = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
 
-  bool goingRight                     = localDirection[2] >= 0;
+  bool goingRight = localDirection[2] >= 0;
+  // In the band of a same-z step the ray can enter either side, also the one the walk leaves behind.
+  Precision besideStep = InfinityLength<Precision>();
+  if (unplaced.fSameZ[zIndex]) {
+    const int behind = zIndex + (goingRight ? -1 : 1);
+    if (behind >= 0 && behind < zMax)
+      besideStep = DistanceToInZSegment<Precision>(unplaced, behind, localPoint, localDirection);
+  }
   constexpr Precision boundsTolerance = 1E-6;
   if (zMax > 2 && tubeDistance > boundsTolerance) {
     // No accepted hit precedes the bounding-tube entry beyond the final check's tolerance.
@@ -1212,6 +1283,8 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
       if (result >= 0 && result < InfinityLength<Precision>()) break;
     }
   }
+
+  if (besideStep >= 0 && besideStep < result) result = besideStep;
 
   // Endcaps are not part of the Z-segment side traversal, so minimize them
   // explicitly. The final tube comparison is only a sanity check against the
@@ -1252,6 +1325,29 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   zIndex     = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
 
   bool goingRight = localDirection[2] >= 0;
+  // Only material beside the connector has its walls ahead.
+  if (unplaced.fSameZ[zIndex]) {
+    const int beside     = SegmentBesideConnector(unplaced, zIndex, localPoint[2], goingRight);
+    ZSegment const &side = unplaced.fZSegments[beside];
+    if (side.outer.template Contains<Precision>(localPoint) &&
+        !(side.hasInnerRadius() && side.inner.template Contains<Precision>(localPoint)))
+      zIndex = beside;
+  }
+
+  // Past a cap in its band, with no way back through it, the ray is out.
+  const Precision pastCap = Max(unplaced.fZPlanes[0] - localPoint[2], localPoint[2] - unplaced.fZPlanes[zMax]);
+  if (pastCap > kPastPlane) {
+    Precision back = InfinityLength<Precision>();
+    if (!DistanceToEndcaps<false>(unplaced, goingRight, localPoint, localDirection, back)) {
+      distance = Real_v(0.);
+      if constexpr (RecordHitInfo) {
+        ExitHit capHit;
+        capHit.surface = localPoint[2] < unplaced.fZPlanes[0] ? ExitSurface::kZMin : ExitSurface::kZMax;
+        SetExitHit(unplaced, -1, capHit, hitInfo);
+      }
+      return;
+    }
+  }
 
   Precision result = InfinityLength<Precision>();
   ExitHit finalHit;
@@ -1288,7 +1384,7 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
     }
   }
 
-  if (Abs(localDirection[2]) > kTolerance) {
+  if (localDirection[2] != 0.) {
     bool const endcapHit = DistanceToEndcaps<true>(unplaced, goingRight, localPoint, localDirection, result);
     if constexpr (RecordHitInfo) {
       if (endcapHit) {

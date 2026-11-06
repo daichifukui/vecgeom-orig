@@ -20,6 +20,9 @@
 
 namespace vecgeom {
 
+/// A point on a plane has a random sign to rounding: only beyond this is it past the plane.
+constexpr Precision kPastPlane = 0.01 * kTolerance;
+
 VECGEOM_DEVICE_FORWARD_DECLARE(class Quadrilaterals;);
 VECGEOM_DEVICE_DECLARE_CONV(class, Quadrilaterals);
 
@@ -169,6 +172,17 @@ public:
     return valid;
   }
 
+  /// @brief Whether a start past plane `index`, turning back, misses the face: it then reaches no material through it.
+  /// @param depth Distance past the plane.
+  /// @param projection Direction cosine along the plane normal.
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  bool MissesFaceBack(int index, Vector3D<Precision> const &point, Vector3D<Precision> const &direction,
+                      Precision depth, Precision projection) const
+  {
+    return projection == 0. || !RayHitsQuadrilateral(index, point + (depth / Abs(projection)) * direction);
+  }
+
   /// @brief Set the corners of one quadrilateral.
   /// @param index Quadrilateral index to overwrite.
   /// @param corner0 First corner in counterclockwise order.
@@ -201,8 +215,8 @@ public:
   /// @param direction Shell-local ray direction.
   /// @param hitIndex Optional output index; unchanged if no quadrilateral is hit.
   /// @return First valid entry distance, or infinity if the shell is missed.
-  /// @tparam exitCrossingT The crossing leaves the solid: a start in the plane's
-  /// tolerance band crosses it now. Entries keep the exact root.
+  /// @tparam exitCrossingT A crossing that leaves the solid, or a face with a kink at its edge. A start past the plane
+  /// in its band has crossed, unless the ray turns back through the face.
   template <typename Real_v, bool behindPlanesT, bool exitCrossingT = false>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToIn(Vector3D<Real_v> const &point,
                                                                    Vector3D<Real_v> const &direction,
@@ -378,7 +392,6 @@ struct AcceleratedDistanceToIn<Precision> {
                                                                       Vector3D<Precision> const &direction,
                                                                       Precision &distance, int *hitIndex)
   {
-
     // Explicitly vectorize over quadrilaterals using Vc
     for (; i <= n - kQuadrilateralsVectorSize; i += kQuadrilateralsVectorSize) {
       Vector3D<QuadrilateralsVectorReal> plane(QuadrilateralsVectorReal(planes.GetNormals().x() + i),
@@ -387,27 +400,21 @@ struct AcceleratedDistanceToIn<Precision> {
       QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
       QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
       Precision bestDistance;
+      // A band start is decided face by face in the scalar loop.
+      if (!vecCore::MaskEmpty(Abs(distanceTest) < kTolerance)) return;
 
       // Check if the point is in front of/behind the plane according to the template parameter
       QuadrilateralsVectorBool valid = Flip<behindPlanesT>::FlipSign(distanceTest) > -kTolerance;
       if (vecCore::MaskEmpty(valid)) continue;
 
       QuadrilateralsVectorReal directionProjection = plane.Dot(direction);
-      // Match the scalar path: reject grazing rays with only numerical
-      // wrong-side projection so DistanceToIn does not report a zero hit.
-      valid &= Flip<!behindPlanesT>::FlipSign(directionProjection) > kTolerance;
+      // A direction cosine, not a length: any tilt can reach the plane.
+      valid &= Flip<!behindPlanesT>::FlipSign(directionProjection) > QuadrilateralsVectorReal(0.);
       if (vecCore::MaskEmpty(valid)) continue;
       QuadrilateralsVectorReal tiny = CopySign(QuadrilateralsVectorReal(1E-20), directionProjection);
-      [[maybe_unused]] const QuadrilateralsVectorReal planeDistance = distanceTest;
       distanceTest /= -(directionProjection + tiny);
-      // An exit from a start in the plane tolerance band crosses it now; an
-      // entry keeps the exact root so its entry point lies on the plane. Test the bounds
-      // at the start, not at a point back-projected along a shallow ray, possibly
-      // off the face.
-      if constexpr (exitCrossingT)
-        distanceTest = vecCore::Blend(Abs(planeDistance) < kTolerance, QuadrilateralsVectorReal(0.), distanceTest);
-      else
-        distanceTest = Max(distanceTest, QuadrilateralsVectorReal(0.));
+      // An entry keeps the exact root so its entry point lies on the plane.
+      distanceTest = Max(distanceTest, QuadrilateralsVectorReal(0.));
       Vector3D<QuadrilateralsVectorReal> intersection =
           Vector3D<QuadrilateralsVectorReal>(direction) * distanceTest + point;
 
@@ -475,29 +482,39 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       Real_v distance            = point.Dot(normal) + fPlanes.GetDistance(i);
       // Check if the point is in front of/behind the plane according to the
       // template parameter
-      bool valid = Flip<behindPlanesT>::FlipSign(distance) > -kTolerance;
-      if (!valid) continue;
+      Real_v testAt;
+      const Real_v front = Flip<behindPlanesT>::FlipSign(distance);
+      if (front <= -kTolerance) continue;
       Real_v directionProjection = direction.Dot(normal);
-      valid                      = Flip<!behindPlanesT>::FlipSign(directionProjection) > kTolerance;
-      if (!valid) continue;
-      [[maybe_unused]] const Real_v planeDistance = distance;
-      distance /= -(directionProjection + CopySign(Real_v(1E-20), directionProjection));
-      // An exit from a start in the plane tolerance band crosses it now; an
-      // entry keeps the exact root so its entry point lies on the plane. Test the bounds
-      // at the start, not at a point back-projected along a shallow ray,
-      // possibly off the face.
-      if constexpr (exitCrossingT) {
-        if (Abs(planeDistance) < kTolerance) distance = Real_v(0.);
+      const bool outward         = Flip<!behindPlanesT>::FlipSign(directionProjection) > Real_v(0.);
+      if constexpr (exitCrossingT || behindPlanesT) {
+        // Past the plane in its band: no way back through the face is a crossing, as is moving on.
+        if (front < -kPastPlane) {
+          if (!outward && !MissesFaceBack(i, point, direction, -front, directionProjection)) continue;
+          distance = testAt = Real_v(0.);
+        } else {
+          if (!outward) continue;
+          distance = testAt = Max(front, Real_v(0.)) / Abs(directionProjection);
+        }
       } else {
-        distance = Max(distance, Real_v(0.));
+        if (!outward) continue;
+        const Real_v inverse = 1. / Abs(directionProjection);
+        // As G4PolyhedraSide, the plane hit must be on the face. A start past the plane has no hit ahead and
+        // must be near the face, and a ray in the band has not entered: it must also leave the band on it.
+        testAt   = front * inverse;
+        distance = Max(testAt, Real_v(0.));
+        if (front < -kPastPlane) {
+          if (!RayHitsQuadrilateral(i, point)) continue;
+          testAt = (front + kTolerance) * inverse;
+        }
       }
-      Vector3D<Real_v> intersection = point + direction * distance;
+      Vector3D<Real_v> intersection = point + direction * testAt;
       // On lateral polyhedron faces, bounds 1 and 3 delimit the phi span.
       // Test these first to reject misses before evaluating the end edges.
-      valid = intersection.Dot(fSideVectors[1].GetNormal(i)) + fSideVectors[1].GetDistances()[i] >= -kTolerance &&
-              intersection.Dot(fSideVectors[3].GetNormal(i)) + fSideVectors[3].GetDistances()[i] >= -kTolerance &&
-              intersection.Dot(fSideVectors[0].GetNormal(i)) + fSideVectors[0].GetDistances()[i] >= -kTolerance &&
-              intersection.Dot(fSideVectors[2].GetNormal(i)) + fSideVectors[2].GetDistances()[i] >= -kTolerance;
+      bool valid = intersection.Dot(fSideVectors[1].GetNormal(i)) + fSideVectors[1].GetDistances()[i] >= -kTolerance &&
+                   intersection.Dot(fSideVectors[3].GetNormal(i)) + fSideVectors[3].GetDistances()[i] >= -kTolerance &&
+                   intersection.Dot(fSideVectors[0].GetNormal(i)) + fSideVectors[0].GetDistances()[i] >= -kTolerance &&
+                   intersection.Dot(fSideVectors[2].GetNormal(i)) + fSideVectors[2].GetDistances()[i] >= -kTolerance;
       if (!valid) continue;
       bestDistance = distance;
       if (hitIndex) *hitIndex = i;
@@ -515,7 +532,7 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToIn(Vector3D<Real_v> con
       Bool_v valid = Flip<behindPlanesT>::FlipSign(distance) > -kTolerance;
       if (vecCore::MaskEmpty(valid)) continue;
       Real_v directionProjection = direction.Dot(normal);
-      valid &= Flip<!behindPlanesT>::FlipSign(directionProjection) > kTolerance;
+      valid &= Flip<!behindPlanesT>::FlipSign(directionProjection) > Real_v(0.);
       if (vecCore::MaskEmpty(valid)) continue;
       [[maybe_unused]] const Real_v planeDistance = distance;
       distance /= -(directionProjection + CopySign(Real_v(1E-20), directionProjection));
@@ -566,6 +583,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
     QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
     QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
     Precision bestDistance;
+    // An exit from a band start is decided face by face in the scalar loop.
+    if (!vecCore::MaskEmpty(Abs(distanceTest) < kTolerance)) break;
     // Check if the point is behind the plane
     QuadrilateralsVectorBool valid = distanceTest < kTolerance;
     if (vecCore::MaskEmpty(valid)) continue;
@@ -574,13 +593,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
     // normal. Use sign here so tolerated surface exits are not skipped.
     valid &= directionProjection > 0.;
     if (vecCore::MaskEmpty(valid)) continue;
-    const QuadrilateralsVectorReal planeDistance = distanceTest;
     distanceTest /= -NonZero(directionProjection);
-    valid &= distanceTest < distance && distanceTest > -kTolerance / NonZero(directionProjection);
+    valid &= distanceTest < distance;
     if (vecCore::MaskEmpty(valid)) continue;
-    // A start in the plane tolerance band exits now: test the bounds at the
-    // start, not at a back-projected point.
-    distanceTest = vecCore::Blend(Abs(planeDistance) < kTolerance, QuadrilateralsVectorReal(0.), distanceTest);
 
     if (zMin == zMax) { // need a careful treatment in case of degenerate Z planes
       // in this case need proper hit detection
@@ -643,21 +658,21 @@ VECCORE_ATT_HOST_DEVICE Real_v Quadrilaterals::DistanceToOut(Vector3D<Real_v> co
     for (; i < n; ++i) {
       Vector3D<Precision> normal = fPlanes.GetNormal(i);
       Real_v distanceTest        = point.Dot(normal) + fPlanes.GetDistance(i);
-      // Check if the point is behind the plane
-      bool valid = distanceTest < kTolerance;
-      if (!valid) continue;
+      if (distanceTest >= kTolerance) continue;
       Real_v directionProjection = direction.Dot(normal);
-      // Because the point is behind the plane, the direction must be along the
-      // normal. Use sign here so tolerated surface exits are not skipped.
-      valid = directionProjection > Real_v(0.);
+      if (distanceTest > kPastPlane) {
+        // Past the plane in its band: no way back through the face is an exit, as is moving out.
+        if (directionProjection <= Real_v(0.) &&
+            !MissesFaceBack(i, point, direction, distanceTest, directionProjection))
+          continue;
+        distanceTest = Real_v(0.);
+      } else {
+        // Behind the plane the direction must be along the normal. As G4PolyhedraSide, test the real plane hit.
+        if (directionProjection <= Real_v(0.)) continue;
+        distanceTest = Max(-distanceTest, Real_v(0.)) / directionProjection;
+      }
+      bool valid = distanceTest < bestDistance;
       if (!valid) continue;
-      const Real_v planeDistance = distanceTest;
-      distanceTest /= -directionProjection;
-      valid = distanceTest < bestDistance && distanceTest > -kTolerance / directionProjection;
-      if (!valid) continue;
-      // A start in the plane tolerance band exits now: test the bounds at
-      // the start, not at a back-projected point.
-      if (Abs(planeDistance) < kTolerance) distanceTest = Real_v(0.);
 
       // this is a tricky test when zMin == zMax ( degenerate planes )
       if (zMin == zMax) {

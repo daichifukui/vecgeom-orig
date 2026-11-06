@@ -77,7 +77,8 @@ struct BooleanImplementation<kUnion> {
       fPtrSolidA->Normal(point, normalA);
       fPtrSolidB->Normal(point, normalB);
 
-      if (normalA.Dot(normalB) < 0)
+      // As G4UnionSolid: only opposite normals mean touching. Others can meet at a concave edge.
+      if ((normalA + normalB).Mag2() < 1e-6)
         inside = EInside::kInside; // touching solids -)(-
       else
         inside = EInside::kSurface; // overlapping solids =))
