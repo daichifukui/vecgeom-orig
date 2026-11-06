@@ -621,16 +621,9 @@ struct PolyhedronStruct {
 
     // Create bounding tube with biggest outer radius and smallest inner radius
     Precision boundingTubeZ = 0.5 * (zPlanes[zPlaneCount - 1] - zPlanes[0]) + kTolerance;
-    // Make bounding tube phi range a bit larger to contain all points on phi boundaries
-    const Precision kPhiTolerance = 100 * kTolerance;
-    // The increase in the angle has to be large enough to contain most of
-    // kSurface points. There will be some points close to the Z axis which will
-    // not be contained. The value is empirical to satisfy ShapeTester
-    Precision boundsPhiStart = !fHasPhiCutout ? 0 : phiStart - kPhiTolerance;
-    Precision boundsPhiDelta = !fHasPhiCutout ? kTwoPi : phiDelta + 2 * kPhiTolerance;
-
-    fBoundingTube = TubeStruct<Precision>(innerRadius - kHalfTolerance, outerRadius + kHalfTolerance, boundingTubeZ,
-                                          boundsPhiStart, boundsPhiDelta);
+    // No phi range: an angular margin cannot hold the surface band near the axis, and the segments test phi anyway.
+    fBoundingTube =
+        TubeStruct<Precision>(innerRadius - kHalfTolerance, outerRadius + kHalfTolerance, boundingTubeZ, 0, kTwoPi);
 
     // The offset has to match the middle of the polyhedron
     fBoundingTubeOffset = 0.5 * (zPlanes[0] + zPlanes[zPlaneCount - 1]);
@@ -794,16 +787,9 @@ struct PolyhedronStruct {
 
     // Create bounding tube with biggest outer radius and smallest inner radius
     Precision boundingTubeZ = 0.5 * (zPlanes[zPlaneCount - 1] - zPlanes[0]) + kTolerance;
-    // Make bounding tube phi range a bit larger to contain all points on phi boundaries
-    const Precision kPhiTolerance = 100 * kTolerance;
-    // The increase in the angle has to be large enough to contain most of
-    // kSurface points. There will be some points close to the Z axis which will
-    // not be contained. The value is empirical to satisfy ShapeTester
-    Precision boundsPhiStart = !fHasPhiCutout ? 0 : phiStart - kPhiTolerance;
-    Precision boundsPhiDelta = !fHasPhiCutout ? kTwoPi : phiDelta + 2 * kPhiTolerance;
-
-    fBoundingTube = TubeStruct<Precision>(innerRadius - kHalfTolerance, outerRadius + kHalfTolerance, boundingTubeZ,
-                                          boundsPhiStart, boundsPhiDelta);
+    // No phi range: an angular margin cannot hold the surface band near the axis, and the segments test phi anyway.
+    fBoundingTube =
+        TubeStruct<Precision>(innerRadius - kHalfTolerance, outerRadius + kHalfTolerance, boundingTubeZ, 0, kTwoPi);
 
     // The offset has to match the middle of the polyhedron
     fBoundingTubeOffset = 0.5 * (zPlanes[0] + zPlanes[zPlaneCount - 1]);

@@ -250,9 +250,10 @@ void TestInnerEdgeExit()
   }
 }
 
-// Shallow exits from starts inside a face's tolerance band, near a z step
+// Shallow rays from starts inside a face's tolerance band, near a z step
 // (ALICE TGeoPgon, 8 sides) and near a phi-face seam between z segments
-// (CMS HCAL endcap cable, 1 side): the ray leaves the start face at once.
+// (CMS HCAL endcap cable, 1 side). As Geant4: the first reaches the wider
+// section before its plane hit and runs on to the far cap.
 void TestSurfaceBandExits()
 {
   using namespace vecgeom;
@@ -265,7 +266,7 @@ void TestSurfaceBandExits()
   const Vec stepStart = Vec(4709.5717319808446, 5239.4206793138801, 6199.9994486550495) - inBand * stepNormal;
   const Vec stepDir = (Vec(-0.32645954540593075, 0.3264595454059312, 0.88704471726441492) + 2.e-9 * stepNormal).Unit();
   assert(step.Inside(stepStart) == EInside::kSurface);
-  assert(step.DistanceToOut(stepStart, stepDir) == 0.);
+  assert(ApproxEqual(step.DistanceToOut(stepStart, stepDir), 969.512060223));
 
   Precision z2[]    = {3242., 3347.8, 3347.8, 3436.4, 3436.4, 3770.42, 3816.02, 4462.99, 4493.47, 5541.};
   Precision rmin2[] = {1775., 1775., 1775., 1775., 1838.8, 1838.8, 1838.8, 2770.7, 2813.42, 2813.42};
@@ -274,7 +275,38 @@ void TestSurfaceBandExits()
   const Vec seamNormal(-0.17364817766692903, 0.98480775301220824, 0.);
   const Vec seamStart = Vec(2795.4895942876624, 492.92023976267456, 4463.0174916511351) - inBand * seamNormal;
   assert(seam.Inside(seamStart) == EInside::kSurface);
-  assert(seam.DistanceToOut(seamStart, Vec(-0.70873787839808078, -0.12496960818080255, -0.69431492620778668)) == 0.);
+  const Vec seamDir(-0.70873787839808078, -0.12496960818080255, -0.69431492620778668);
+  assert(seam.Inside(seamStart + seam.DistanceToOut(seamStart, seamDir) * seamDir) == EInside::kSurface);
+}
+
+// A ray sliding in a band on the material side reaches material past a kink without crossing any face.
+void TestBandPastKink()
+{
+  using namespace vecgeom;
+  using Vec     = Vector3D<Precision>;
+  Precision z[] = {-4., -1., 0., 1., 4.}, rmin[] = {1., .75, .5, .75, 1.}, rmax[] = {1.5, 1.5, 1.5, 1.5, 1.5};
+  SimplePolyhedron wall("hole-wall", 15. * kDegToRad, 340. * kDegToRad, 5, 5, z, rmin, rmax);
+  const Vec wallStart(0.27569889348202747, -0.7828846999412028, -0.82777434761580637);
+  const Vec wallDir(0.65694061301379214, 0.70067939805821244, -0.27834764613670504);
+  assert(wall.Inside(wallStart) == EInside::kSurface);
+  assert(wall.DistanceToIn(wallStart, wallDir) == 0.);
+
+  Precision z2[] = {6050., 6200., 6200., 7060.}, rmin2[] = {6000., 6000., 6000., 6000.},
+            rmax2[] = {7035., 7035., 7855., 7855.};
+  SimplePolyhedron ring("step-ring", 0., kTwoPi, 8, 4, z2, rmin2, rmax2);
+  const Vec radial(std::cos(22.5 * kDegToRad), std::sin(22.5 * kDegToRad), 0.);
+  const Vec ringStart = 7500. * radial + Vec(0., 0., 6200. + .75 * kTolerance);
+  assert(ring.Inside(ringStart) == EInside::kSurface);
+  assert(ring.DistanceToIn(ringStart, (Vec(0., 0., 1.e-12) - radial).Unit()) == 0.);
+
+  // Past a corner, moving away: on Vc the same as in the scalar face loop.
+  Precision z3[] = {-80., 80.}, rmin3[] = {3., 3.}, rmax3[] = {10., 10.};
+  SimplePolyhedron square("corner", -kPi / 4, kTwoPi, 4, 2, z3, rmin3, rmax3);
+  const Vec cornerStart(10. - .75 * kTolerance, 10. + .5 * kTolerance, 0.);
+  const Vec away = Vec(-1.e-12, 1., 0.).Unit();
+  assert(square.Inside(cornerStart) == EInside::kSurface);
+  assert(square.DistanceToIn(cornerStart, away) >= kInfLength);
+  assert(square.DistanceToOut(cornerStart, away) == 0.);
 }
 
 // A shallow ray can reach an endcap next to the hole before crossing a lateral.
@@ -1074,11 +1106,24 @@ void TestShellPlaneOutsidePhiWedge()
   }
   assert(plate.Inside(Vec(1790., -1790. * t, 157.5)) == vecgeom::EInside::kSurface); // on the phi face
   assert(plate.Inside(Vec(1790., 0., 157.5)) == vecgeom::EInside::kInside);
+
+  // A bounding angle cannot hold the linear phi band near the axis.
+  const double caps[] = {-1., 1.}, noHole[] = {0., 0.}, outer[] = {10., 10.};
+  vecgeom::SimplePolyhedron axis("phi-band-axis", 0., vecgeom::kPi / 2, 1, 2, caps, noHole, outer);
+  for (double offset : {-0.99, -0.75, 0., 0.75})
+    assert(axis.Inside(Vec(1.e-6, offset * vecgeom::kTolerance, 0.)) == vecgeom::EInside::kSurface);
+  assert(axis.Inside(Vec(1.e-6, -2. * vecgeom::kTolerance, 0.)) == vecgeom::EInside::kOutside);
+
+  const double stepZ[] = {-20., 0., 0., 20.}, stepInner[] = {5., 5., 5., 5.}, stepOuter[] = {20., 20., 30., 30.};
+  vecgeom::SimplePolyhedron step("step-outside-phi", .2, 1.2, 4, 4, stepZ, stepInner, stepOuter);
+  for (double offset : {-0.75, 0., 0.75})
+    assert(step.Inside(Vec(15., 0., offset * vecgeom::kTolerance)) == vecgeom::EInside::kOutside);
 }
 
 int main(int argc, char *argv[])
 {
   TestReentrantStepExit();
+  TestBandPastKink();
   TestOuterReentrantStepExit();
   TestInnerEdgeExit();
   TestSurfaceBandExits();
@@ -1089,6 +1134,51 @@ int main(int argc, char *argv[])
   TestSafetyWithoutInnerSurface();
   TestSafetyOutsidePhiWedge();
   TestShellPlaneOutsidePhiWedge();
+  // A direction cosine is not a length: any tilt reaches a cap or a wall.
+  {
+    using namespace vecgeom;
+    using V          = Vector3D<Precision>;
+    Precision zHex[] = {-8., 0., 8.}, inHex[] = {1., 1., 1.}, outHex[] = {5., 6., 5.};
+    SimplePolyhedron hex("cap_skim", 0., kTwoPi, 6, 3, zHex, inHex, outHex);
+    const V nearCap(-0.072174096495336459, -1.5100742737801474, -8. + 1.25e-9);
+    VECGEOM_ASSERT(hex.Inside(nearCap) == kInside);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(hex.DistanceToOut(nearCap, V(0., -1., -1.e-9)), 1.25));
+
+    Precision zPrism[] = {-80., 80.}, inPrism[] = {0., 0.}, outPrism[] = {10., 10.};
+    SimplePolyhedron prism("wall_skim", -kPi / 4, kTwoPi, 4, 2, zPrism, inPrism, outPrism);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(prism.DistanceToIn(V(10. + 5.e-9, 0., 70.), V(-1.e-9, 0., -1.)), 5.));
+
+    // Noise along a face is no crossing: the band start keeps its real exit.
+    VECGEOM_ASSERT(prism.DistanceToOut(V(0., 10. - 0.5 * kTolerance, 0.), V(1., 1.e-16, 0.)) > 9.);
+
+    // A landing at a section plane is on the neighboring face.
+    const Precision zKink = 5.7735025882720947;
+    Precision zRing[]     = {-10., -zKink, zKink, 10.};
+    Precision inRing[]    = {6837.0001220703125, 6827.0001220703125, 6827.0001220703125, 6837.0001220703125};
+    Precision outRing[]   = {6837.1001220703124, 6847.0001220703125, 6847.0001220703125, 6837.1001220703124};
+    SimplePolyhedron ring("kink_landing", 22.5 * kDegToRad, kTwoPi, 8, 4, zRing, inRing, outRing);
+    const V start(6847.0001220690619, -72.90358152386807, 5.6515550139013717), down(0., 0., -1.);
+    VECGEOM_ASSERT(ring.Inside(start + ring.DistanceToOut(start, down) * down) == kSurface);
+
+    // A band start past a face or a cap, with no way back through it, is out.
+    Precision zSide[] = {-10., 10.}, inSide[] = {3., 3.}, outSide[] = {5., 5.};
+    SimplePolyhedron side("past_plane", -kPi / 4, kTwoPi, 4, 2, zSide, inSide, outSide);
+    VECGEOM_ASSERT(side.DistanceToOut(V(5. + 0.5 * kTolerance, 0., 0.), V(0., 1., 8.e-13).Unit()) == 0.);
+    VECGEOM_ASSERT(side.DistanceToOut(V(4., 0., 10. + 0.75 * kTolerance), V(0., 1., 0.)) == 0.);
+
+    // Beside a same-z step the walk starts on the point's own side.
+    Precision zStep[] = {6050., 6200., 6200., 7060.}, inStep[] = {6000., 6000., 6000., 6000.};
+    Precision outStep[] = {7035., 7035., 7855., 7855.};
+    SimplePolyhedron stepped("step_side", 22.5 * kDegToRad, kTwoPi, 8, 4, zStep, inStep, outStep);
+    const V aboveStep(2757.08613668929, 7820.8744403196979, 6200. + 2.5e-10);
+    VECGEOM_ASSERT(ApproxEqual<Precision>(stepped.DistanceToOut(aboveStep, V(0., 1., -6.1e-17)), 34.12555968));
+    const V belowStep(-6764.7707874048292, -3370.4818416381427, 6200. - 2.5e-10);
+    VECGEOM_ASSERT(stepped.DistanceToIn(belowStep, V(0., 1., 0.)) < 200.);
+    // A hole of the same radius goes on through the connector.
+    const Precision toBore = stepped.DistanceToOut(aboveStep, V(0., -1., -6.1e-17));
+    VECGEOM_ASSERT(toBore > 1700. && toBore < 2200.);
+  }
+
   VECGEOM_ASSERT(TestPolyhedra<vecgeom::SimplePolyhedron>());
   std::cout << "VecGeom Polyhedron passed\n";
 
