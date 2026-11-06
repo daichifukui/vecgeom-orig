@@ -509,6 +509,43 @@ struct GenericPolyconeImplementation {
     return inBand;
   }
 
+  /// @brief Return whether a section-local point is in the band of a conical wall or of a phi face.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool OnSectionSideBand(GenericPolyconeSection const &section,
+                                                                             Vector3D<Real_v> const &point)
+  {
+    for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
+      if (cone->fDPhi < kTwoPi && cone->fPhiWedge.Inside(point) != EInside::kInside) return true;
+      if (Abs(SectionImpl_t::template SafeDistanceToConicalSurface<Real_v, false>(*cone, point)) < Real_v(kTolerance))
+        return true;
+      if (cone->fRmin1 > 0. || cone->fRmin2 > 0.) {
+        if (Abs(SectionImpl_t::template SafeDistanceToConicalSurface<Real_v, true>(*cone, point)) < Real_v(kTolerance))
+          return true;
+      }
+    }
+    return false;
+  }
+
+  /// @brief Return whether a band start reaches @p hit inside the end of its own section.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool StartFollowsMaterial(UnplacedStruct_t const &polycone,
+                                                                                  int startIndex, bool upperEnd,
+                                                                                  Vector3D<Real_v> const &point,
+                                                                                  Vector3D<Real_v> const &hit)
+  {
+    GenericPolyconeSection const &section = polycone.GetSection(startIndex);
+    const Real_v rho                      = hit.Perp();
+    bool inMaterial                       = false;
+    for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
+      if (cone->fDPhi < kTwoPi && cone->fPhiWedge.Inside(point) != EInside::kInside) return false;
+      inMaterial |= rho > Real_v((upperEnd ? cone->fRmin2 : cone->fRmin1) + kTolerance) &&
+                    rho < Real_v((upperEnd ? cone->fRmax2 : cone->fRmax1) - kTolerance);
+    }
+    if (!inMaterial || Abs(hit.z() - point.z()) <= Real_v(kTolerance)) return false;
+    if (polycone.GetSectionIndex(point.z()) != startIndex) return false;
+    return OnSectionSideBand(section, point - Vector3D<Precision>(0, 0, section.fShift));
+  }
+
   /// @brief Test whether a section-local z-plane point is an internal hand-off.
   /// @details Section cone helpers report their own z end planes as surfaces.
   /// Generic polycones must ignore that zero when the same global z plane is
@@ -534,7 +571,8 @@ struct GenericPolyconeImplementation {
     const bool currentBand = IsOnZPlaneBand(*section.fCoaxialCones, localPoint, onLowerPlane, r2, currentRing);
     const bool neighborBand =
         IsOnZPlaneBand(*neighborSection.fCoaxialCones, neighborLocalPoint, !onLowerPlane, r2, neighborRing);
-    return currentBand && neighborBand && !currentRing && !neighborRing;
+    return currentBand && neighborBand && !currentRing && !neighborRing && !OnSectionSideBand(section, localPoint) &&
+           !OnSectionSideBand(neighborSection, neighborLocalPoint);
   }
 
   /// @brief Compute inside safety to section lateral/phi boundaries only.
@@ -784,8 +822,12 @@ struct GenericPolyconeImplementation {
 
         if (surfLow && surfHigh) {
           // Match PolyconeImplementation for shared z planes, except keep
-          // generic-polycone radial shell edges as true surface boundaries.
-          completelyInside = !IsSharedSectionRing<Real_v>(unplaced, indexLow, indexHigh, localPoint);
+          // generic-polycone radial shell edges, walls and phi faces as true surface boundaries.
+          GenericPolyconeSection const &low  = unplaced.GetSection(indexLow);
+          GenericPolyconeSection const &high = unplaced.GetSection(indexHigh);
+          completelyInside = !IsSharedSectionRing<Real_v>(unplaced, indexLow, indexHigh, localPoint) &&
+                             !OnSectionSideBand(low, localPoint - Vector3D<Precision>(0, 0, low.fShift)) &&
+                             !OnSectionSideBand(high, localPoint - Vector3D<Precision>(0, 0, high.fShift));
           return;
         } else {
           // else if point is on surface of only one of the two sections then point is actually on surface , the default
@@ -988,6 +1030,13 @@ struct GenericPolyconeImplementation {
       }
       index += increment;
     } while (index >= 0 && index < polycone.GetNSections());
+    // Material crossing a shared plane is no entry: the band start already follows it.
+    if (increment && distance > Real_v(0.) && distance < kInfLength && index - increment >= 0 &&
+        index - increment < polycone.GetNSections() &&
+        Abs(p.z() + distance * v.z() - Real_v(polycone.GetZAtPlane(increment > 0 ? index : index + 1))) <
+            Real_v(kTolerance) &&
+        StartFollowsMaterial(polycone, index - increment, increment > 0, p, p + distance * v))
+      distance = Real_v(0.);
     return;
   }
 

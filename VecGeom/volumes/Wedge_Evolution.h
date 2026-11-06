@@ -429,22 +429,20 @@ VECCORE_ATT_HOST_DEVICE bool Wedge::IsOnSurfaceGeneric(Vector3D<Precision> const
                                                        Vector3D<Precision> const &normalVector,
                                                        Vector3D<Real_v> const &point)
 {
-  // on right side of half plane ??
-  bool condition1 = alongVector.x() * point.x() + alongVector.y() * point.y() >= Real_v(0.);
-  if (!condition1) return false;
   // within the right distance to the plane ??
   bool condition2 = Abs(normalVector.x() * point.x() + normalVector.y() * point.y()) < kTolerance;
-  return condition1 && condition2;
+  if (!condition2) return false;
+  // on right side of half plane ??
+  return alongVector.x() * point.x() + alongVector.y() * point.y() >= Real_v(0.);
 }
 
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool Wedge::IsOnSurfaceGeneric(Vector3D<Precision> const &alongVector,
                                                                             Vector3D<Precision> const &normalVector,
                                                                             Vector3D<Precision> const &point)
 {
-  bool condition1 = alongVector.x() * point.x() + alongVector.y() * point.y() >= Precision(0.);
-  if (!condition1) return false;
   bool condition2 = Abs(normalVector.x() * point.x() + normalVector.y() * point.y()) < kTolerance;
-  return condition2;
+  if (!condition2) return false;
+  return alongVector.x() * point.x() + alongVector.y() * point.y() >= Precision(0.);
 }
 
 template <typename Real_v>

@@ -694,8 +694,30 @@ void TestStepFaceBandEntry()
     }
 }
 
+// A shared plane is internal only away from walls and phi faces.
+void TestSharedPlaneSurfaces()
+{
+  using Vec            = vecgeom::Vector3D<Precision>;
+  const Precision r1[] = {1., 5., 3., 4., 9., 9., 3., 3., 2., 1.}, z1[] = {0., 1., 2., 3., 0., 5., 4., 3., 2., 1.};
+  const Precision r2[] = {5., 20., 20., 30., 30., 5.}, z2[] = {-20., -20., 0., 0., 20., 20.};
+  const auto expectExit0 = [](vecgeom::UnplacedGenericPolycone const &solid, Vec const &p, Vec const &v) {
+    VECGEOM_ASSERT(solid.Inside(p) == vecgeom::EInside::kSurface);
+    VECGEOM_ASSERT(std::abs(solid.DistanceToOut(p, v)) < vecgeom::kTolerance);
+    VECGEOM_ASSERT(solid.DistanceToIn(p, v) >= 0.);
+  };
+  vecgeom::UnplacedGenericPolycone irregular(0., vecgeom::kTwoPi, 10, r1, z1);
+  vecgeom::UnplacedGenericPolycone narrow(.2, 2., 6, r2, z2);
+  vecgeom::UnplacedGenericPolycone wide(.2, 3.5, 6, r2, z2);
+  expectExit0(irregular, Vec(-1.5448935074917411, 2.5716345136561136, 4.),
+              Vec(-5.1496450188737328e-09, 8.5721150353684009e-09, 1.));
+  expectExit0(narrow, Vec(18.150594307478588, 3.6793076165724941, 0.), Vec(0., -1., 0.));
+  expectExit0(wide, Vec(-12.847732098470816, -8.0264031832442377, -8.8817841970012523e-16),
+              Vec(3.2443106701808625e-17, -5.1931149459545998e-17, -1.));
+}
+
 int main(int argc, char *argv[])
 {
+  TestSharedPlaneSurfaces();
   TestGrazingStepExit();
   TestJoinFirstCrossing();
   TestStepFaceBandEntry();

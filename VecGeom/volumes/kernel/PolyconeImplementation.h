@@ -461,9 +461,11 @@ struct PolyconeImplementation {
           if constexpr (ForInside) {
             const bool radialLow  = SectionPointOnConicalSurface(unplaced.GetSection(indexLow), localPoint);
             const bool radialHigh = SectionPointOnConicalSurface(unplaced.GetSection(indexHigh), localPoint);
-            if (radialLow || radialHigh) {
+            const bool phiFace =
+                unplaced.fDeltaPhi < kTwoPi && unplaced.fPhiWedge.Inside(localPoint) != EInside::kInside;
+            if (radialLow || radialHigh || phiFace) {
               // Adjacent sections can both see a point as surface near a
-              // shared z plane. Keep exposed conical edge/side hits as
+              // shared z plane. Keep exposed conical edge/side/phi hits as
               // kSurface; only pure internal cap overlap collapses to inside.
               return;
             }

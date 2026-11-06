@@ -284,11 +284,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
     }
   }
 
-  Real_v dtube = InfinityLength<Real_v>();
+  // The cut planes are the tube's caps for its band rule.
+  const Real_v planeLimit = distance < Real_v(0.) ? stepMax : distance;
+  Real_v dtube            = InfinityLength<Real_v>();
   if constexpr (RecordHitInfo) {
     using TubeImpl                             = TubeImplementation<TubeTypes::UniversalTube>;
     typename TubeImpl::ExitSurface tubeSurface = TubeImpl::ExitSurface::kNone;
-    TubeImpl::template DistanceToOutImpl<Real_v, true, false>(unplaced.GetTubeStruct(), point, direction, stepMax,
+    TubeImpl::template DistanceToOutImpl<Real_v, true, false>(unplaced.GetTubeStruct(), point, direction, planeLimit,
                                                               dtube, nullptr, &tubeSurface);
     if (dtube < distance) {
       distance = dtube;
@@ -303,7 +305,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::Distanc
     }
   } else {
     TubeImplementation<TubeTypes::UniversalTube>::DistanceToOutImpl<Real_v, false, false>(
-        unplaced.GetTubeStruct(), point, direction, stepMax, dtube, nullptr);
+        unplaced.GetTubeStruct(), point, direction, planeLimit, dtube, nullptr);
     if (dtube < distance) distance = dtube;
   }
 }
