@@ -7,6 +7,7 @@
 #include "VecGeom/base/FpeEnable.h"
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/CutTube.h"
 #include "VecGeom/volumes/Tube.h"
 #include "ApproxEqual.h"
 #include "VecGeom/base/Global.h"
@@ -728,6 +729,32 @@ bool TestTubs()
 
 int main(int argc, char *argv[])
 {
+  // Tube entry decisions use the band of Inside: no entry going out, none through a phi face.
+  SimpleTube entryBand("entry_band", 3., 5., 10., 0., kTwoPi);
+  VECGEOM_ASSERT(entryBand.DistanceToIn(Vector3D<Precision>(5. - 0.75 * kTolerance, 0., 0.),
+                                        Vector3D<Precision>(1., 0., 0.)) >= kInfLength);
+  // A line that misses the bore stays in material.
+  const Precision missTilt = 1.e-5;
+  VECGEOM_ASSERT(entryBand.DistanceToIn(Vector3D<Precision>(3. + 0.25 * kTolerance, 0., 0.),
+                                        Vector3D<Precision>(-missTilt, Sqrt(1. - missTilt * missTilt), 0.)) == 0.);
+  SimpleTube phiCorner("bore_phi_corner", 900., 902.05, 219.5, 0., kPi / 2);
+  for (Precision offset : {-0.99, -0.75, -0.25, 0.25, 0.75, 0.99}) {
+    const Vector3D<Precision> corner(0., 900. + offset * kTolerance, 10.);
+    VECGEOM_ASSERT(phiCorner.DistanceToOut(corner, Vector3D<Precision>(-1., 0., 0.)) <= kTolerance);
+    VECGEOM_ASSERT(phiCorner.DistanceToIn(corner, Vector3D<Precision>(-1., 0., 0.)) >= kInfLength);
+    VECGEOM_ASSERT(phiCorner.DistanceToIn(corner, Vector3D<Precision>(1., 0., 0.)) == 0.);
+  }
+
+  // The cut planes bound the band rule; a band start leaving the tube has no entry.
+  SimpleCutTube cutBand("cut_band", 3., 5., 10., 0., kTwoPi, Vector3D<Precision>(0., 0., -1.),
+                        Vector3D<Precision>(0., 0., 1.));
+  const Vector3D<Precision> nearWall(3. + 0.5 * kTolerance, 0., 5.), alongWall(-1.e-12, 0., -1.);
+  VECGEOM_ASSERT(ApproxEqual(cutBand.DistanceToOut(nearWall, alongWall), 15.));
+  VECGEOM_ASSERT(cutBand.DistanceToIn(Vector3D<Precision>(5. - 0.75 * kTolerance, 0., 0.),
+                                      Vector3D<Precision>(1., 0., 0.)) >= kInfLength);
+  VECGEOM_ASSERT(ApproxEqual(
+      cutBand.DistanceToIn(Vector3D<Precision>(3. + 0.75 * kTolerance, 0., 0.), Vector3D<Precision>(-1., 0., 0.)), 6.));
+
   // A near-tangent bore chord must cross the full band before it counts as an exit.
   SimpleTube bandTube("bore_band_continuation", 3., 5., 10., 0., kTwoPi);
   for (Precision offset : {-0.75 * kTolerance, 0., 0.75 * kTolerance}) {

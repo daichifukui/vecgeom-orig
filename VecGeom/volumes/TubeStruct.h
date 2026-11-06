@@ -52,8 +52,8 @@ struct TubeStruct {
   void UpdatedRMin()
   {
     fRmin2     = fRmin * fRmin;
-    fTolOrmin  = (fRmin - kHalfTolerance);
-    fTolIrmin  = (fRmin + kHalfTolerance);
+    fTolOrmin  = (fRmin - kTolerance);
+    fTolIrmin  = (fRmin + kTolerance);
     fTolOrmin2 = fTolOrmin * fTolOrmin;
     fTolIrmin2 = fTolIrmin * fTolIrmin;
   }
@@ -62,8 +62,8 @@ struct TubeStruct {
   void UpdatedRMax()
   {
     fRmax2     = fRmax * fRmax;
-    fTolOrmax  = (fRmax + kHalfTolerance);
-    fTolIrmax  = (fRmax - kHalfTolerance);
+    fTolOrmax  = (fRmax + kTolerance);
+    fTolIrmax  = (fRmax - kTolerance);
     fTolOrmax2 = fTolOrmax * fTolOrmax;
     fTolIrmax2 = fTolIrmax * fTolIrmax;
     fMaxVal    = Max(fRmax, fZ);

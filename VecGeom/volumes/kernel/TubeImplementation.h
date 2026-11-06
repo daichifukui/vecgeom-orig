@@ -689,7 +689,9 @@ struct TubeImplementation {
       // point on inner cyl?
       const bool isOnInnerSurface = rsq >= tube.fTolOrmin2 && rsq <= tube.fTolIrmin2 && absz < (tube.fZ + kTolerance);
       const Real_v radialProjectionTolerance = Real_v(0.5) * kToleranceDist<Real_v> * nsq;
-      isOnSurfaceAndMovingInside |= isOnInnerSurface && rdotn >= -radialProjectionTolerance;
+      // A line that misses the bore stays in material.
+      isOnSurfaceAndMovingInside |=
+          isOnInnerSurface && (rdotn >= -radialProjectionTolerance || rdotn * rdotn < nsq * (rsq - tube.fRmin2));
     }
 
     if (!checkPhiTreatment<tubeTypeT>(tube)) {
@@ -700,7 +702,10 @@ struct TubeImplementation {
     } else {
       bool insector = false;
       PointInCyclicalSector<Real_v, tubeTypeT, UnplacedStruct_t, false>(tube, point.x(), point.y(), insector);
-      if (insector && isOnSurfaceAndMovingInside) {
+      // As G4Tubs, no zero entry through an outgoing phi face.
+      if (insector && isOnSurfaceAndMovingInside &&
+          !tube.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) &&
+          !tube.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir)) {
         distance = Real_v(0.);
         return;
       }
@@ -797,7 +802,7 @@ struct TubeImplementation {
    * defer normal construction until the tube candidate wins.
    * @return None. The result is written to @p distance.
    */
-  /// @tparam HasZPlanes False only for an infinite tube bounded by its caller's cut planes.
+  /// @tparam HasZPlanes False only for an infinite tube bounded by its caller's cut planes, passed in @p stepMax.
   template <typename Real_v, bool RecordHitInfo, bool HasZPlanes = true>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
       UnplacedStruct_t const &tube, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v const &stepMax,
@@ -859,6 +864,8 @@ struct TubeImplementation {
         distance = Max(Real_v(0.), distz);
         if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
       }
+    } else {
+      distance = stepMax;
     }
 
     /*
