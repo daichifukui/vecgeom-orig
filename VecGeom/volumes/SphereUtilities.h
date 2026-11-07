@@ -240,6 +240,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnThetaSurfaceAndMoving
 {
   if (!unplaced.fThetaCone.IsOnSurfaceGeneric<Real_v, ForStartTheta>(point)) return false;
 
+  // Exit and entry must not both be zero: a cone curving away decides against the normal at the start.
+  if constexpr (!MovingOut) {
+    Real_v first, second;
+    bool hitFirst, hitSecond;
+    unplaced.fThetaCone.DistanceToOut(point, dir, first, second, hitFirst, hitSecond);
+    if (ForStartTheta ? hitFirst && first == Real_v(0.) : hitSecond && second == Real_v(0.)) return false;
+  }
   auto motion = ThetaConeImplicitMotion<Real_v, ForStartTheta>(unplaced, point, dir);
   return IsThetaConeMotion<Real_v, ForStartTheta, MovingOut>(unplaced, motion);
 }

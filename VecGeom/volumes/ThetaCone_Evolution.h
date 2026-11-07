@@ -367,11 +367,15 @@ private:
         rho > Real_v(0.) ? (Start ? -derivative : derivative) : SurfaceResidual<Real_v, Start>(dir, Sqrt(dirRho2));
     const Real_v cross     = point.x() * dir.y() - point.y() * dir.x();
     const Real_v curvature = (Start ? -cosine : cosine) * cross * cross;
-    // Treat unresolved grazing motion as tangential only when its turning
-    // point stays in the band. Generator motion (zero curvature) is retained.
+    // Along the ray rho is a hyperbola, so the residual's peak is exact: the motion is
+    // tangential if the ray turns back (turn > 0, a >= 0) before leaving the band.
+    const Real_v side = motion > Real_v(0.) ? Real_v(1.) : Real_v(-1.);
+    const Real_v turn = side * (Start ? cosine : -cosine);
+    const Real_v a    = cosine * cosine * dirRho2 - sine * sine * dir.z() * dir.z();
+    const Real_v peak = (side * surface - Real_v(kTolerance) + turn * rho) * dirRho2 -
+                        side * (Start ? sine : -sine) * dir.z() * pDotV2d;
     if (Abs(motion) <= Real_v(8. * kEpsilon) * rho ||
-        (Abs(motion) < kToleranceDist<Real_v> * rho &&
-         motion * motion * rho < Real_v(2.) * (Real_v(kTolerance) - Abs(surface)) * Abs(curvature)))
+        (turn > Real_v(0.) && a >= Real_v(0.) && peak < Abs(cross) * Sqrt(a)))
       motion = Real_v(0.);
     // An outward-running generator stays on this face; rounding must not
     // invent a zero root in one of the optional-output instantiations.
@@ -384,8 +388,7 @@ private:
       if (intersects) distance = Real_v(0.);
       return true;
     }
-    if (ForExit ? (motion > Real_v(0.) || (discriminant < Real_v(0.) && surface > Real_v(0.)))
-                : (motion < Real_v(0.) && discriminant >= Real_v(0.))) {
+    if (ForExit ? (motion > Real_v(0.) || (discriminant < Real_v(0.) && surface > Real_v(0.))) : motion < Real_v(0.)) {
       distance   = Real_v(0.);
       intersects = true;
       return true;

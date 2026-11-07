@@ -72,7 +72,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PointLineOrientation(Real_v co
   crossProduct = vx * py - vy * px;
 }
 
-/// @brief Intersects a ray with one bounded lateral Trd face.
+/// @brief Intersects an entering ray with one bounded lateral Trd face.
 /// @details The face is first treated as its infinite supporting plane in the
 /// `(V, Z)` section, where `V` is either `X` or `Y`. Points on the lateral edge
 /// satisfy `(v1, -dz) + s * (alongV, alongZ)`, while ray points satisfy
@@ -88,13 +88,12 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PointLineOrientation(Real_v co
 /// @tparam Real_v Scalar floating-point type.
 /// @tparam forY Selects a Y-varying face when true, otherwise an X-varying face.
 /// @tparam mirroredPoint Selects the mirrored face of the same axis.
-/// @tparam toInside Selects the orientation convention for DistanceToIn versus DistanceToOut.
 /// @param trd Trd data structure with cached geometric coefficients.
 /// @param pos Ray origin in the Trd local frame.
 /// @param dir Unit ray direction in the Trd local frame.
 /// @param dist Output distance to the candidate face when the function returns true.
-/// @return True if the ray hits the bounded face with the requested orientation.
-template <typename Real_v, bool forY, bool mirroredPoint, bool toInside>
+/// @return True if the ray enters through the bounded face.
+template <typename Real_v, bool forY, bool mirroredPoint>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(TrdStruct<Precision> const &trd,
                                                                              Vector3D<Real_v> const &pos,
                                                                              Vector3D<Real_v> const &dir, Real_v &dist)
@@ -126,46 +125,18 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool FaceTrajectoryIntersection(Trd
     dirV *= Real_v(-1.);
   }
 
-  if constexpr (!toInside) {
-    // Exit queries can intersect the supporting plane directly; the remaining
-    // coordinates below retain the finite-face validation.
-    Real_v alongZ     = Real_v(2.0) * trd.fDZ;
-    Real_v projection = dirV + fV * dir.z();
-    if (alongZ * projection <= kTolerance) return false;
-
-    Real_v halfV      = (forY ? trd.fHalfY1plusY2 : trd.fHalfX1plusX2) - fV * pos.z();
-    Real_v faceSafety = (halfV - posV) * (forY ? trd.fCalfY : trd.fCalfX);
-    if (faceSafety <= MakePlusTolerant<true>(0.)) {
-      dist = Real_v(0.);
-      return true;
-    }
-    dist = (halfV - posV) / projection;
-
-    Real_v hitz = pos.z() + dist * dir.z();
-    if (Abs(hitz) >= MakePlusTolerant<true>(trd.fDZ)) return false;
-
-    Real_v hitk = posK + dist * dirK;
-    Real_v dK   = halfKplus - fK * hitz;
-    return Abs(hitk) < MakePlusTolerant<true>(dK);
-  }
-
   Real_v alongZ       = Real_v(2.0) * trd.fDZ;
   Real_v ndotv_alongZ = alongZ * (dirV + fV * dir.z());
-  bool ok             = toInside ? ndotv_alongZ < -kTolerance : ndotv_alongZ > kTolerance;
-  if (!ok) return false;
+  if (!(ndotv_alongZ < -kTolerance)) return false;
 
   // distance from trajectory to face
   Real_v signedDistance = alongZ * (posV - v1) - alongV * (pos.z() + trd.fDZ);
   dist                  = signedDistance / (dir.z() * alongV - dirV * alongZ + kTiny);
   if (dist <= Real_v(MakeMinusTolerant<true>(0.))) {
-    if constexpr (toInside) {
-      bool zeroSurfaceEntry =
-          signedDistance <= Real_v(0.) && signedDistance >= -Real_v(forY ? trd.fToleranceY : trd.fToleranceX);
-      if (!zeroSurfaceEntry) return false;
-      dist = Real_v(0.);
-    } else {
-      return false;
-    }
+    bool zeroSurfaceEntry =
+        signedDistance <= Real_v(0.) && signedDistance >= -Real_v(forY ? trd.fToleranceY : trd.fToleranceX);
+    if (!zeroSurfaceEntry) return false;
+    dist = Real_v(0.);
   }
 
   // Validate that the candidate hits the bounded trapezoid face, not only its
@@ -406,12 +377,12 @@ struct TrdImplementation {
     // hitting X faces?
     if (!inx) {
 
-      if (FaceTrajectoryIntersection<Real_v, false, false, true>(trd, point, direction, distx)) {
+      if (FaceTrajectoryIntersection<Real_v, false, false>(trd, point, direction, distx)) {
         distance = distx;
         return;
       }
 
-      if (FaceTrajectoryIntersection<Real_v, false, true, true>(trd, point, direction, distx)) {
+      if (FaceTrajectoryIntersection<Real_v, false, true>(trd, point, direction, distx)) {
         distance = distx;
         return;
       }
@@ -420,18 +391,18 @@ struct TrdImplementation {
     // hitting Y faces?
     if (checkVaryingY<trdTypeT>(trd)) {
       if (!iny) {
-        if (FaceTrajectoryIntersection<Real_v, true, false, true>(trd, point, direction, disty)) {
+        if (FaceTrajectoryIntersection<Real_v, true, false>(trd, point, direction, disty)) {
           distance = disty;
           return;
         }
 
-        if (FaceTrajectoryIntersection<Real_v, true, true, true>(trd, point, direction, disty)) {
+        if (FaceTrajectoryIntersection<Real_v, true, true>(trd, point, direction, disty)) {
           distance = disty;
           return;
         }
       }
     } else {
-      if (!iny) {
+      if (!iny && direction.y() != Real_v(0.)) {
         // A start inside the surface band enters at zero distance, however grazing the direction.
         disty       = Max(disty, Real_v(0.)) / Abs(direction.y());
         Real_v zhit = point.z() + disty * direction.z();
@@ -463,133 +434,44 @@ struct TrdImplementation {
     using namespace TrdUtilities;
     using namespace TrdTypes;
 
-    Real_v hitx, hity;
-    // Real_v hitz;
     if (hitInfo) hitInfo->Clear();
-    distance = Real_v(0.0);
-
-    // hit top Z face?
-    Real_v invdir = Real_v(1.) / Abs(dir.z() + kTiny);
-    Real_v safz   = trd.fDZ - Abs(point.z());
-    bool out      = safz < Real_v(MakeMinusTolerant<true>(0.));
-    Real_v distx  = trd.fHalfX1plusX2 - trd.fFx * point.z();
-    out |= (distx - Abs(point.x())) * trd.fCalfX < Real_v(MakeMinusTolerant<true>(0.));
-    Real_v disty;
-    if (checkVaryingY<trdTypeT>(trd)) {
-      disty = trd.fHalfY1plusY2 - trd.fFy * point.z();
-      out |= (disty - Abs(point.y())) * trd.fCalfY < Real_v(MakeMinusTolerant<true>(0.));
-    } else {
-      disty = trd.fDY1 - Abs(point.y());
-      out |= disty < Real_v(MakeMinusTolerant<true>(0.));
-    }
-    if (out) {
+    const Real_v hx = trd.fHalfX1plusX2 - trd.fFx * point.z();
+    const Real_v hy = trd.fHalfY1plusY2 - trd.fFy * point.z();
+    if (trd.fDZ - Abs(point.z()) < Real_v(MakeMinusTolerant<true>(0.)) ||
+        (hx - Abs(point.x())) * trd.fCalfX < Real_v(MakeMinusTolerant<true>(0.)) ||
+        (hy - Abs(point.y())) * trd.fCalfY < Real_v(MakeMinusTolerant<true>(0.))) {
       distance = Real_v(-1.);
       return;
     }
 
-    // A start on a lateral face leaving through it exits now. Faces are otherwise
-    // tried in a fixed order, and a shallow exit could first match a tolerant
-    // hit on a later face, e.g. the opposite face at an apex edge.
-    const Real_v alongZ = Real_v(2.) * trd.fDZ;
-    if ((distx - Abs(point.x())) * trd.fCalfX <= MakePlusTolerant<true>(0.) &&
-        alongZ * (Sign(point.x()) * dir.x() + trd.fFx * dir.z()) > kTolerance) {
-      if (hitInfo) {
-        if (point.x() < Real_v(0.))
-          SetLateralExitHit<Real_v, false, true>(trd, hitInfo);
-        else
-          SetLateralExitHit<Real_v, false, false>(trd, hitInfo);
+    // The Trd is convex: the exit is the nearest plane the ray leaves through, as G4Trd. Distances are kept
+    // as num / den with den > 0, so only the result is divided; a band start already past a plane it leaves
+    // through exits now.
+    Real_v num = dir.z() == Real_v(0.) ? InfinityLength<Real_v>() : Real_v(trd.fDZ) - Sign(dir.z()) * point.z();
+    Real_v den = dir.z() == Real_v(0.) ? Real_v(1.) : Abs(dir.z());
+    int face   = 0;
+    auto plane = [&](Real_v half, Real_v pos, Real_v vel, Real_v slope, int id) {
+      const Real_v cosine = vel + slope * dir.z();
+      if (cosine > Real_v(0.) && (half - pos) * den < num * cosine) {
+        num  = half - pos;
+        den  = cosine;
+        face = id;
       }
-      return;
-    }
-    const bool exitY = checkVaryingY<trdTypeT>(trd)
-                           ? (disty - Abs(point.y())) * trd.fCalfY <= MakePlusTolerant<true>(0.) &&
-                                 alongZ * (Sign(point.y()) * dir.y() + trd.fFy * dir.z()) > kTolerance
-                           : disty <= MakePlusTolerant<true>(0.) && Sign(point.y()) * dir.y() > Real_v(0.);
-    if (exitY) {
-      if (hitInfo) {
-        if (point.y() < Real_v(0.))
-          SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
-        else
-          SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
-      }
-      return;
-    }
+    };
+    if (num > Real_v(0.)) plane(hx, point.x(), dir.x(), trd.fFx, 1);
+    if (num > Real_v(0.)) plane(hx, -point.x(), -dir.x(), trd.fFx, 2);
+    if (num > Real_v(0.)) plane(hy, point.y(), dir.y(), trd.fFy, 3);
+    if (num > Real_v(0.)) plane(hy, -point.y(), -dir.y(), trd.fFy, 4);
+    distance = num > Real_v(0.) ? num / den : Real_v(0.);
+    if (distance < kTolerance) distance = Real_v(0.);
 
-    // A shallow cap crossing can still be the first exit from a near-cap start.
-    bool okzt = dir.z() > Real_v(0.);
-    if (okzt) {
-      // An accepted exterior cap start exits now; do not project its footprint backwards.
-      Real_v distz = Max(trd.fDZ - point.z(), Real_v(0.)) * invdir;
-      hitx         = Abs(point.x() + distz * dir.x());
-      hity         = Abs(point.y() + distz * dir.y());
-      okzt &= hitx < MakePlusTolerant<true>(trd.fDX2) && hity < MakePlusTolerant<true>(trd.fDY2);
-      if (okzt) {
-        distance = distz;
-        if (Abs(distance) < kTolerance) distance = Real_v(0.0);
-        if (hitInfo) SetZExitHit(hitInfo, true);
-        return;
-      }
+    if (hitInfo) {
+      if (face == 0) SetZExitHit(hitInfo, dir.z() > Real_v(0.));
+      if (face == 1) SetLateralExitHit<Real_v, false, false>(trd, hitInfo);
+      if (face == 2) SetLateralExitHit<Real_v, false, true>(trd, hitInfo);
+      if (face == 3) SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
+      if (face == 4) SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
     }
-
-    // hit bottom Z face?
-    bool okzb = dir.z() < Real_v(0.);
-    if (okzb) {
-      Real_v distz = Max(point.z() + trd.fDZ, Real_v(0.)) * invdir;
-      hitx         = Abs(point.x() + distz * dir.x());
-      hity         = Abs(point.y() + distz * dir.y());
-      okzb &= hitx < MakePlusTolerant<true>(trd.fDX1) && hity < MakePlusTolerant<true>(trd.fDY1);
-      if (okzb) {
-        distance = distz;
-        if (Abs(distance) < kTolerance) distance = Real_v(0.0);
-        if (hitInfo) SetZExitHit(hitInfo, false);
-        return;
-      }
-    }
-
-    // hitting X faces?
-    if (FaceTrajectoryIntersection<Real_v, false, false, false>(trd, point, dir, distx)) {
-      distance = distx;
-      if (hitInfo) SetLateralExitHit<Real_v, false, false>(trd, hitInfo);
-      return;
-    }
-
-    if (FaceTrajectoryIntersection<Real_v, false, true, false>(trd, point, dir, distx)) {
-      distance = distx;
-      if (hitInfo) SetLateralExitHit<Real_v, false, true>(trd, hitInfo);
-      return;
-    }
-
-    // hitting Y faces?
-    if (checkVaryingY<trdTypeT>(trd)) {
-      if (FaceTrajectoryIntersection<Real_v, true, false, false>(trd, point, dir, disty)) {
-        distance = disty;
-        if (hitInfo) SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
-        return;
-      }
-
-      if (FaceTrajectoryIntersection<Real_v, true, true, false>(trd, point, dir, disty)) {
-        distance = disty;
-        if (hitInfo) SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
-      }
-    } else {
-      Real_v plane = trd.fDY1;
-      if (dir.y() < Real_v(0.)) plane = Real_v(-trd.fDY1);
-      disty       = (plane - point.y()) / dir.y();
-      Real_v zhit = point.z() + disty * dir.z();
-      Real_v xhit = point.x() + disty * dir.x();
-      Real_v dx   = trd.fHalfX1plusX2 - trd.fFx * zhit;
-      bool oky    = Abs(xhit) < MakePlusTolerant<true>(dx) && Abs(zhit) < MakePlusTolerant<true>(trd.fDZ);
-      if (oky) {
-        distance = disty;
-        if (hitInfo) {
-          if (dir.y() < Real_v(0.))
-            SetLateralExitHit<Real_v, true, true>(trd, hitInfo);
-          else
-            SetLateralExitHit<Real_v, true, false>(trd, hitInfo);
-        }
-      }
-    }
-    if (Abs(distance) < kTolerance) distance = Real_v(0.0);
   }
 
   /// @brief Computes safety from an outside point to the Trd boundary.

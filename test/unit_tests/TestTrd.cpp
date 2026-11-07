@@ -629,9 +629,30 @@ void TestShallowCapLanding()
   }
 }
 
+// The exit is the nearest plane the ray leaves through, however shallow the tilt and at an apex edge.
+void TestShallowLateralExit()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  // ATLAS thin box-like Trd: a 1e-12 outward tilt reaches the x face after 1250 mm.
+  SimpleTrd thin("thin", 97.057104110718, 97.057104110718, 5874.0002094941, 5874.0002094941, 8.50874996185305);
+  const Vec_t p(97.057104109468, 286.87063135863082, 5.8056370455275736), v(1e-12, -1., 0.);
+  const Precision d = thin.DistanceToOut(p, v);
+  VECGEOM_ASSERT(d > 1249. && d < 1251.);
+  VECGEOM_ASSERT(thin.Inside(p + d * v) == kSurface);
+  // ALICE apex Trd: a ray almost along the -x face leaves it near 1.25 mm, before the apex at 2.66 mm.
+  SimpleTrd apex("apex", 0., 151., 150., 150., 74.438631460324640);
+  const Vec_t q(-1.8943585521493691, -125.16528521934468, -72.570903536487663),
+      w(0.71209432706811537, 0., -0.70208380508127943);
+  const Precision e = apex.DistanceToOut(q, w);
+  VECGEOM_ASSERT(e > 1. && e < 2.);
+  VECGEOM_ASSERT(apex.Inside(q + e * w) == kSurface);
+}
+
 int main(int argc, char *argv[])
 {
   TestShallowCapLanding();
+  TestShallowLateralExit();
   TestTrdToleranceBand<SimpleTrd>({2., 4., 0.5});
 
 #ifndef VECGEOM_NO_SPECIALIZATION
