@@ -515,13 +515,12 @@ struct PolyconeImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SectionDistanceToIn(PolyconeSection const &section,
-                                                                               evolution::Wedge const *wedge,
-                                                                               Vector3D<Real_v> const &point,
-                                                                               Vector3D<Real_v> const &direction,
-                                                                               Real_v const &stepMax, Real_v &distance)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SectionDistanceToIn(
+      PolyconeSection const &section, evolution::Wedge const *wedge, Vector3D<Real_v> const &point,
+      Vector3D<Real_v> const &direction, Real_v const &stepMax, Real_v &distance, bool allowPreCapBand = false)
   {
-    SectionImpl_t::template DistanceToIn<Real_v>(section.fSolid, point, direction, stepMax, distance, wedge);
+    SectionImpl_t::template DistanceToIn<Real_v>(section.fSolid, point, direction, stepMax, distance, wedge,
+                                                 allowPreCapBand);
   }
 
   template <typename Real_v>
@@ -614,10 +613,11 @@ struct PolyconeImplementation {
     int index     = polycone.GetSectionIndex(p.z());
     if (index == -1) index = 0;
     if (index == -2) index = polycone.GetNSections() - 1;
+    const int startIndex = index;
     // Only cap-band starts need the near-horizontal ownership fallback.
     if (Abs(v.z()) < Real_v(kTolerance) &&
-        (v.z() == Real_v(0.) || Abs(Abs(p.z() - Real_v(polycone.GetSection(index).fShift)) -
-                                    Real_v(polycone.GetSection(index).fSolid.fDz)) < Real_v(kTolerance)))
+        (v.z() == Real_v(0.) || Abs(Abs(p.z() - Real_v(polycone.GetSection(startIndex).fShift)) -
+                                    Real_v(polycone.GetSection(startIndex).fSolid.fDz)) < Real_v(kTolerance)))
       increment = 0;
 
     if (increment) {
@@ -630,7 +630,14 @@ struct PolyconeImplementation {
         // now we have to find a section
         PolyconeSection const &sec = polycone.GetSection(index);
 
-        SectionDistanceToIn(sec, wedge, p - Vector3D<Precision>(0, 0, sec.fShift), v, stepMax, distance);
+        // The original start can share a pre-cap band only with the adjacent section.
+        const bool allowPreCapBand =
+            index == startIndex + increment &&
+            Abs(Abs(p.z() - Real_v(polycone.GetSection(startIndex).fShift)) -
+                Real_v(polycone.GetSection(startIndex).fSolid.fDz)) < Real_v(kTolerance) &&
+            Abs(p.z() - Real_v(polycone.GetZAtPlane(increment > 0 ? index : index + 1))) < Real_v(kTolerance);
+        SectionDistanceToIn(sec, wedge, p - Vector3D<Precision>(0, 0, sec.fShift), v, stepMax, distance,
+                            allowPreCapBand);
 
         if (distance < kInfLength) {
           const int nextIndex     = index + increment;
@@ -720,7 +727,8 @@ struct PolyconeImplementation {
       // section; exactly horizontal rays use the farther finite circle
       // because the nearer one can be only a grazing boundary of the
       // exposed transition annulus.
-      SectionDistanceToIn(nextSec, wedge, p - Vector3D<Precision>(0, 0, nextSec.fShift), v, stepMax, nextDistance);
+      SectionDistanceToIn(nextSec, wedge, p - Vector3D<Precision>(0, 0, nextSec.fShift), v, stepMax, nextDistance,
+                          true);
       // Keep a radial entry reached before the shared plane.
       if (zPositive && nextDistance < kInfLength &&
           (distance == kInfLength || p.z() + distance * v.z() >= Real_v(polycone.GetZAtPlane(index + 1)))) {
@@ -736,7 +744,7 @@ struct PolyconeImplementation {
       // shared plane: negative-z rays use the low-z section, while exactly
       // horizontal rays keep the material-after, farther finite entry.
       SectionDistanceToIn(previousSec, wedge, p - Vector3D<Precision>(0, 0, previousSec.fShift), v, stepMax,
-                          previousDistance);
+                          previousDistance, true);
       if (zNegative && previousDistance < kInfLength &&
           (distance == kInfLength || p.z() + distance * v.z() <= Real_v(polycone.GetZAtPlane(index)))) {
         distance = previousDistance;

@@ -111,15 +111,16 @@ struct CoaxialConesImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &coaxialcones,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> const &direction,
-                                                                        Real_v const &stepMax, Real_v &distance)
+                                                                        Real_v const &stepMax, Real_v &distance,
+                                                                        bool allowPreCapBand = false)
   {
     /* TODO :  Logic to calculate Distance from outside point to the CoaxialCones surface */
 
     distance = kInfLength;
     for (unsigned int i = 0; i < coaxialcones.fConeStructVector.size(); i++) {
       Real_v dist(kInfLength);
-      ConeImplementation<ConeTypes::UniversalCone>::template DistanceToIn<Real_v>(*coaxialcones.fConeStructVector[i],
-                                                                                  point, direction, stepMax, dist);
+      ConeImplementation<ConeTypes::UniversalCone>::template DistanceToIn<Real_v>(
+          *coaxialcones.fConeStructVector[i], point, direction, stepMax, dist, nullptr, allowPreCapBand);
 
       if (dist < distance) distance = dist;
     }

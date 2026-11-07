@@ -69,6 +69,114 @@ void TestPhiPlaneProjectionConsistency()
   CheckPhiPlaneTangent(endSector, insideEnd, outwardEnd, false);
 }
 
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
+__attribute__((target("fma"), noinline))
+#endif
+void TestFmaBandStarts()
+{
+  using Kernel = ConeImplementation<ConeTypes::UniversalCone>;
+  const ConeStruct<Precision> cone(.5, 4., 3., 7., 10., kPi / 9., 1.3 * kPi);
+  volatile Precision ray[] = {-1.015733501398979, -3.5422836829649031, 3.4223115344584123, .27563735581699977,
+                              .96126169593831889};
+  const Vector3D<Precision> point(ray[0], ray[1], ray[2]);
+  for (Precision z : {Precision(0.), Precision(-0.)}) {
+    const Vector3D<Precision> direction(ray[3], ray[4], z);
+    Precision entry, exit;
+    Kernel::DistanceToIn(cone, point, direction, kInfLength, entry);
+    Kernel::DistanceToOut(cone, point, direction, kInfLength, exit);
+    // The ray follows the phi band through the bore; neither crossing is immediate.
+    VECGEOM_ASSERT(Abs(entry - 5.8628246589291342) < kTolerance);
+    VECGEOM_ASSERT(Abs(exit - 1.5072467753145322) < kTolerance);
+  }
+  // FMA can round the bore discriminant to zero while its linear coefficient remains positive.
+  const ConeStruct<Precision> shell(49.9, 50., 79.9, 80., 200., 0., kTwoPi);
+  volatile Precision shellRay[] = {-.71886867869721838, -60.023515903757911, -64.962393372685128, .074795281806773362,
+                                   -.99719890985672732};
+  Precision entry;
+  Kernel::DistanceToIn(shell, Vector3D<Precision>(shellRay[0], shellRay[1], shellRay[2]),
+                       Vector3D<Precision>(0., shellRay[3], shellRay[4]), kInfLength, entry);
+  VECGEOM_ASSERT(entry == 0.);
+  const ConeStruct<Precision> narrow(124.95, 1450., 1020., 1450., 224.75, -10. * kDegToRad, 20. * kDegToRad);
+  volatile Precision narrowRay[] = {888.98612710373425,  8.8960198177154268,   158.97632399053873,
+                                    -.89364833068209093, .0022551620259816897, -.44876227037636396};
+  Kernel::DistanceToIn(narrow, Vector3D<Precision>(narrowRay[0], narrowRay[1], narrowRay[2]),
+                       Vector3D<Precision>(narrowRay[3], narrowRay[4], narrowRay[5]), kInfLength, entry);
+  VECGEOM_ASSERT(entry == 0.);
+  const ConeStruct<Precision> taper(394.54, 425.513, 340.367, 371.34, 32.2805, 0., kTwoPi);
+  volatile Precision taperRay[] = {375.64104057578186,  -8.0336896570338734, -9.8599190734493511,
+                                   -.64299548876434953, -.01950941131426023, .76562143667668203};
+  Kernel::DistanceToIn(taper, Vector3D<Precision>(taperRay[0], taperRay[1], taperRay[2]),
+                       Vector3D<Precision>(taperRay[3], taperRay[4], taperRay[5]), kInfLength, entry);
+  VECGEOM_ASSERT(entry == 0.);
+  const ConeStruct<Precision> full(1., 6., 4., 9., 12., 0., kTwoPi);
+  // A rounded tangent derivative can be slightly negative without resolving a material chord.
+  volatile Precision tangentRay[] = {-3.3989726697255231, 5.7753878249329338, -6.389183337434833, 0.,
+                                     -.14353921553091836, -.98964462995803137};
+  const Vector3D<Precision> tangentPoint(tangentRay[0], tangentRay[1], tangentRay[2]);
+  const Vector3D<Precision> tangentDirection(tangentRay[3], tangentRay[4], tangentRay[5]);
+  Precision tangentExit;
+  Kernel::DistanceToIn(full, tangentPoint, tangentDirection, kInfLength, entry);
+  Kernel::DistanceToOut(full, tangentPoint, tangentDirection, kInfLength, tangentExit);
+  VECGEOM_ASSERT(entry == kInfLength && tangentExit >= 0. && tangentExit < kTolerance);
+  const Vector3D<Precision> bandPoint(.45441534784397747, -2.38366606063332, -.5872500503878797);
+  const Vector3D<Precision> bandDirection(-1.8581861824835767e-10, .12623320507779701, -.99200059371745697);
+  Precision exit;
+  Kernel::DistanceToIn(full, bandPoint, bandDirection, kInfLength, entry);
+  Kernel::DistanceToOut(full, bandPoint, bandDirection, kInfLength, exit);
+  VECGEOM_ASSERT(entry == 0. && exit > kTolerance);
+  // A small bore still resolves a shallow outward crossing; the normal is not unit length.
+  const ConeStruct<Precision> smallBore(.4, 1.1, .4, 1.1, .6, 0., kTwoPi);
+  const Vector3D<Precision> borePoint(.4 - .99 * kTolerance, 0., 0.);
+  const Vector3D<Precision> boreDirection(-1.e-9, 0., 1.);
+  Kernel::DistanceToOut(smallBore, borePoint, boreDirection, kInfLength, exit);
+  Kernel::DistanceToIn(smallBore, borePoint, boreDirection, kInfLength, entry);
+  VECGEOM_ASSERT(exit == 0. && entry > kTolerance);
+
+  // A strictly outside ray must retain its real entry even with a tiny inward projection.
+  const ConeStruct<Precision> cylinder(0., 76., 0., 76., 2518., 0., kTwoPi);
+  const Vector3D<Precision> outsidePoint(76. + 1.25 * kTolerance, 0., 1171.9);
+  const Vector3D<Precision> shallowDirection(-1.e-12, 0., -1.);
+  Kernel::DistanceToIn(cylinder, outsidePoint, shallowDirection, kInfLength, entry);
+  VECGEOM_ASSERT(entry > 1000. && entry < 1500.);
+  Inside_t state;
+  Kernel::Inside(cylinder, outsidePoint + entry * shallowDirection, state);
+  VECGEOM_ASSERT(state == EInside::kSurface);
+  // This near ruling reaches cap material while still inside the inner-wall band.
+  const ConeStruct<Precision> steep(57., 57.2, 51.5, 51.7, .2, 0., kTwoPi);
+  const Vector3D<Precision> rulingPoint(-.28715912971981528, -51.585545789344934, .19372036160396533);
+  const Vector3D<Precision> rulingDirection(4.0377520944104379e-12, .9973658989866282, .072534567887284906);
+  Kernel::DistanceToOut(steep, rulingPoint, rulingDirection, kInfLength, exit);
+  VECGEOM_ASSERT(exit > .08 && exit < .1);
+  Kernel::Inside(steep, rulingPoint + exit * rulingDirection, state);
+  VECGEOM_ASSERT(state == EInside::kSurface);
+  // Both directions at this rounded outer ruling must retain a positive band exit under FMA.
+  const ConeStruct<Precision> rounded(57., 57.200000000000003, 51.5, 51.700000000000003, .19999999999999929, 0.,
+                                      kTwoPi);
+  volatile Precision roundedRay[] = {35.024418135261733,      -41.761543078726639, -.0039608514583164833,
+                                     -9.3222479741968258e-11, .99845102801166996,  .055637619129864105,
+                                     -9.3222479741968258e-11, -.99845102778936135, -.055637623119327378};
+  const Vector3D<Precision> roundedPoint(roundedRay[0], roundedRay[1], roundedRay[2]);
+  for (int i : {3, 6}) {
+    const Vector3D<Precision> direction(roundedRay[i], roundedRay[i + 1], roundedRay[i + 2]);
+    Kernel::DistanceToIn(rounded, roundedPoint, direction, kInfLength, entry);
+    Kernel::DistanceToOut(rounded, roundedPoint, direction, kInfLength, exit);
+    VECGEOM_ASSERT(entry > kTolerance || exit > kTolerance);
+  }
+  const ConeStruct<Precision> closing(10., 10., 10., 20., 10., 0., kTwoPi);
+  const Vector3D<Precision> closingPoint(2.136169601757282, -9.769174961711359, -10. + 1.25 * kTolerance);
+  const Vector3D<Precision> closingDirection(0., -1., 0.);
+  Kernel::DistanceToIn(closing, closingPoint, closingDirection, kInfLength, entry);
+  Kernel::DistanceToOut(closing, closingPoint, closingDirection, kInfLength, exit);
+  VECGEOM_ASSERT(exit >= 0. && exit < kInfLength && (entry > kTolerance || exit > kTolerance));
+  {
+    // Entering the cap while leaving through the bore reaches no material.
+    const ConeStruct<Precision> capBore(.4, 2., .4, 2., 10., 0., kTwoPi);
+    Kernel::DistanceToIn(capBore, Vector3D<Precision>(.4, 0., 10.), Vector3D<Precision>(-1.e-16, 0., -1.), kInfLength,
+                         entry);
+    VECGEOM_ASSERT(entry == kInfLength);
+  }
+}
+
 // Starts inside the full kTolerance band of a z cap, moving inward, enter at zero distance; outside starts keep
 // their plane distance.
 void TestCapBandEntry()
@@ -1639,6 +1747,13 @@ void TestCapBandSideEntry()
             const Precision expected = .5 * scale / -direction.x();
             Precision distance;
             K::DistanceToIn(cone, point, direction, kInfLength, distance);
+            const Precision cap     = (Abs(point.z()) - cone.fDz) / Abs(direction.z());
+            const Precision farSide = (point.x() + cone.fRmax2) / -direction.x();
+            // No material exists if the whole radial chord precedes the finite slab.
+            if (cap >= farSide) {
+              VECGEOM_ASSERT(distance == kInfLength);
+              continue;
+            }
             VECGEOM_ASSERT(std::abs(distance - expected) < 8. * kTolerance);
             Inside_t state;
             K::Inside(cone, point + distance * direction, state);
@@ -1651,6 +1766,34 @@ void TestBandExitContinuation()
 {
   using K   = ConeImplementation<ConeTypes::UniversalCone>;
   using Vec = Vector3D<Precision>;
+  // A rounded inner tangent that misses the bore enters before a later phi crossing.
+  for (Precision span : {kTwoPi, kTwoPi - 1.e-4}) {
+    const ConeStruct<Precision> cone(1., 6., 4., 9., 12., .2, span);
+    const Vec point(.80844246920372187, .78912104703081587, -10.962155113951656);
+    const Vec direction(.70412059296277818, -.69897642022131135, .12508458953982537);
+    Precision entry, exit;
+    K::DistanceToIn(cone, point, direction, kInfLength, entry);
+    K::DistanceToOut(cone, point, direction, kInfLength, exit);
+    VECGEOM_ASSERT(entry == 0. && exit > .1 && exit < kInfLength);
+    Inside_t state;
+    K::Inside(cone, point + .1 * direction, state);
+    VECGEOM_ASSERT(state == EInside::kInside);
+  }
+  // Leaving the phi face at the inner rim must not gain a zero entry.
+  {
+    const ConeStruct<Precision> cone(1., 6., 4., 9., 12., .2, kTwoPi - 1.e-4);
+    const Precision cosine = Cos(.2), sine = Sin(.2);
+    const Vec point((2.5 + .75 * kTolerance) * cosine, (2.5 + .75 * kTolerance) * sine, 0.);
+    const Vec direction = Vec(sine - 1.e-12 * cosine, -cosine - 1.e-12 * sine, 0.).Unit();
+    Precision entry, exit;
+    K::DistanceToIn(cone, point, direction, kInfLength, entry);
+    K::DistanceToOut(cone, point, direction, kInfLength, exit);
+    VECGEOM_ASSERT(exit == 0. && entry > kTolerance && entry < kInfLength);
+    const ConeStruct<Precision> full(1., 6., 4., 9., 12., 0., kTwoPi);
+    const evolution::Wedge wedge(kTwoPi - 1.e-4, .2);
+    K::DistanceToIn(full, point, direction, kInfLength, entry, &wedge);
+    VECGEOM_ASSERT(entry > kTolerance && entry < kInfLength);
+  }
   for (Precision span : {kTwoPi, .05}) {
     const ConeStruct<Precision> cone(2., 5., 3., 7., 5., 0., span);
     for (Precision offset : {.25, .75, .99}) {
@@ -1743,18 +1886,40 @@ void TestBandExitContinuation()
 
 int main(int argc, char *argv[])
 {
+  {
+    // Finite rim correction belongs to standalone cones as well as composite sections.
+    using K = ConeImplementation<ConeTypes::UniversalCone>;
+    using V = Vector3D<Precision>;
+    const ConeStruct<Precision> steep(0., 50., 0., 20., .0005, 0., kTwoPi);
+    const V point = V(-9.1968942932699864, -49.115892522787675, 40.000001016471856) - V(0., 0., 40.0005);
+    const V direction(6.135001731969583e-14, -.99999999946293583, -3.2773895733873494e-5);
+    Precision distance;
+    K::DistanceToOut(steep, point, direction, kInfLength, distance);
+    VECGEOM_ASSERT(Abs(distance - .031000922882466191) < kTolerance);
+    Inside_t state;
+    K::Inside(steep, point + distance * direction, state);
+    VECGEOM_ASSERT(state == EInside::kSurface);
+    const ConeStruct<Precision> bore(57., 57.2, 51.5, 51.7, .2, 0., kTwoPi);
+    const V horizontalPoint = V(37.563674562402895, 35.501719548511367, 93.100000000249992) - V(0., 0., 92.9);
+    const V horizontal(0., -1., 0.);
+    K::DistanceToOut(bore, horizontalPoint, horizontal, kInfLength, distance);
+    K::Inside(bore, horizontalPoint + distance * horizontal, state);
+    VECGEOM_ASSERT(state == EInside::kSurface);
+  }
   TestFiniteConeExtent();
   TestCapRadialExitMinimum();
   TestCapBandInnerCrossing();
   TestBandExitContinuation();
   TestCapBandSideEntry();
 #if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
-  if (__builtin_cpu_supports("fma"))
+  if (__builtin_cpu_supports("fma")) {
     TestPhiPlaneProjectionConsistency();
-  else
+    TestFmaBandStarts();
+  } else
     std::cout << "FMA phi-plane regression skipped: CPU has no FMA\n";
 #else
   TestPhiPlaneProjectionConsistency();
+  TestFmaBandStarts();
 #endif
   TestCapBandEntry();
   TestCons<vecgeom::SimpleCone>();

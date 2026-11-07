@@ -898,6 +898,7 @@ struct GenericPolyconeImplementation {
       }
     }
 
+    const int startIndex = index;
     if (index >= 0 && index < polycone.GetNSections()) {
       GenericPolyconeSection const &sec = polycone.GetSection(index);
       const auto localPoint             = p - Vector3D<Precision>(0, 0, sec.fShift);
@@ -929,7 +930,11 @@ struct GenericPolyconeImplementation {
                 << " -- calling Cone::DistToIn()...\n";
 #endif
 
-      CoaxialConesImplementation::template DistanceToIn<Real_v>(*sec.fCoaxialCones, localPoint, v, stepMax, distance);
+      // An adjacent section shares ownership of its incoming plane band.
+      const bool allowPreCapBand =
+          index != startIndex && Abs(localPoint.z()) < Real_v(sec.fCoaxialCones->fDz + kTolerance);
+      CoaxialConesImplementation::template DistanceToIn<Real_v>(*sec.fCoaxialCones, localPoint, v, stepMax, distance,
+                                                                allowPreCapBand);
 
       // A start already in the cap band can enter a side before the rounded plane crossing.
       if (distance > Real_v(kTolerance) && distance < Real_v(kInfLength) &&

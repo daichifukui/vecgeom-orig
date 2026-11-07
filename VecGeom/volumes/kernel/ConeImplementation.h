@@ -232,7 +232,7 @@ struct ConeImplementation {
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInImpl(
       UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-      Real_v const & /*stepMax*/, Real_v &distance, evolution::Wedge const *externalWedge)
+      Real_v const & /*stepMax*/, Real_v &distance, evolution::Wedge const *externalWedge, bool allowPreCapBand = false)
   {
     using namespace ConeUtilities;
     using namespace ConeTypes;
@@ -254,13 +254,19 @@ struct ConeImplementation {
     Real_v outerRad              = GetRadiusOfConeAtPoint<Real_v, false>(cone, point.z());
     Real_v rsq                   = point.Perp2();
     bool outsideOuterAndGoingOut = (rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance)) &&
-                                   (dir.Dot(GetNormal<Real_v, false>(cone, point)) >= -kHalfTolerance);
+                                   (dir.Dot(GetNormal<Real_v, false>(cone, point)) >=
+                                    ((rsq > MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance) ||
+                                      rsq < outerRad * outerRad - Real_v(8. * kEpsilon) * rsq)
+                                         ? zero
+                                         : Real_v(-kHalfTolerance)));
     if (outsideOuterAndGoingOut) {
       // Near a closing cap the outer band can overlap the inner hole. A point
       // below the nominal outer wall may still enter through the inner side.
       if (!checkRminTreatment<coneTypeT>(cone) || rsq >= outerRad * outerRad) return;
       const Real_v innerRad = GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
       if (rsq >= innerRad * innerRad) return;
+      // A departing convex outer band cannot reach resolved material, even through the bore side.
+      if (dir.Dot(GetNormal<Real_v, false>(cone, point)) >= zero) return;
     }
 
     // Only a point in the cap footprint owns an outward cap-surface start.
@@ -336,6 +342,11 @@ struct ConeImplementation {
         isHittingBottomPlane = isHittingBottomPlane && (r2 >= cone.fSqRmin1 - kTolerance) &&
                                (r2 >= MakeMinusTolerantSquare<true>(Real_v(cone.fRmin1), cone.fInnerTolerance));
         okz &= (isHittingTopPlane || isHittingBottomPlane);
+        const Real_v inner = isHittingTopPlane ? Real_v(cone.fRmin2) : Real_v(cone.fRmin1);
+        // A cap/bore band contact leaving material belongs to the bore, not the incoming cap.
+        if (okz && r2 <= MakePlusTolerantSquare<true>(inner, cone.fInnerTolerance) &&
+            inner * (dir.z() * cone.fInnerSlope) > hitx * dir.x() + hity * dir.y())
+          okz = false;
       }
 
       if constexpr (NeedsPhiTreatment<coneTypeT>::value != kNo) {
@@ -360,7 +371,7 @@ struct ConeImplementation {
     bool ok_outerCone = !inInnerHole &&
                         ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
                             template DetectIntersectionAndCalculateDistanceToConicalSurface<true, false>(
-                                cone, point, dir, dist_rOuter, externalWedge);
+                                cone, point, dir, dist_rOuter, externalWedge, allowPreCapBand);
     if (ok_outerCone && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, dist_rOuter)) {
       ok_outerCone = false;
     }
@@ -373,7 +384,7 @@ struct ConeImplementation {
     if (checkRminTreatment<coneTypeT>(cone)) {
       bool ok_innerCone = ConeHelpers<Real_v, coneTypeT, UnplacedStruct_t>::
           template DetectIntersectionAndCalculateDistanceToConicalSurface<true, true>(cone, point, dir, dist_rInner,
-                                                                                      externalWedge);
+                                                                                      externalWedge, allowPreCapBand);
       if (ok_innerCone && RejectDegenerateClosingRingDistanceToInCandidate(cone, point, dir, dist_rInner)) {
         ok_innerCone = false;
       }
@@ -452,13 +463,11 @@ struct ConeImplementation {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(UnplacedStruct_t const &cone,
-                                                                        Vector3D<Real_v> const &point,
-                                                                        Vector3D<Real_v> const &dir,
-                                                                        Real_v const &stepMax, Real_v &distance,
-                                                                        evolution::Wedge const *externalWedge)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(
+      UnplacedStruct_t const &cone, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v const &stepMax,
+      Real_v &distance, evolution::Wedge const *externalWedge, bool allowPreCapBand = false)
   {
-    DistanceToInImpl(cone, point, dir, stepMax, distance, externalWedge);
+    DistanceToInImpl(cone, point, dir, stepMax, distance, externalWedge, allowPreCapBand);
   }
 
   template <typename Real_v>
@@ -508,6 +517,7 @@ struct ConeImplementation {
     }
 
     const bool onOuterSurface = rsq > MakeMinusTolerantSquare<true>(outerRad, cone.fOuterTolerance);
+    bool rimStart             = onOuterSurface || distz > kTolerance * Abs(direction.z());
     if (onOuterSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq)) return hitZSurface;
     if (checkRminTreatment<coneTypeT>(cone)) {
       Real_v innerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, true>(cone, point.z());
@@ -515,6 +525,7 @@ struct ConeImplementation {
 
       // Reject finite-rim extensions of the inner surface band.
       bool onInnerSurface = rsq < MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+      rimStart |= onInnerSurface;
       if (onInnerSurface && IsBeyondFiniteRadialBounds(cone, Abs(point.z()), rsq)) return hitZSurface;
     }
 
@@ -528,65 +539,18 @@ struct ConeImplementation {
       }
     }
 
-    bool isGoingUp   = direction.z() > zero;
-    bool isGoingDown = direction.z() < zero;
-    bool enteringThroughTopZEdge(false);
-    bool enteringThroughBottomZEdge(false);
-    // Cap-edge entry is relevant only in the existing z-surface band. Both caps
-    // use the same conical-side test, so keep it off the ordinary interior path.
-    if (Abs(distz) < kTolerance && !onDegenerateClosingRing) {
-      const bool leavingTopZ    = isGoingUp && point.z() > zero;
-      const bool leavingBottomZ = isGoingDown && point.z() < zero;
-      if (leavingTopZ || leavingBottomZ) {
-        bool onOuterConeBoundary =
-            Abs(SafeDistanceToConicalSurface<Real_v, false>(cone, point)) <= cone.fOuterTolerance;
-        bool enteringThroughZEdge =
-            onOuterConeBoundary && (direction.Dot(GetNormal<Real_v, false>(cone, point)) < -kHalfTolerance);
-        if (checkRminTreatment<coneTypeT>(cone)) {
-          bool onInnerConeBoundary =
-              Abs(SafeDistanceToConicalSurface<Real_v, true>(cone, point)) <= cone.fInnerTolerance;
-          enteringThroughZEdge |=
-              onInnerConeBoundary && (direction.Dot(GetNormal<Real_v, true>(cone, point)) < -kHalfTolerance);
-        }
-        if (!enteringThroughZEdge) {
-          const Real_v capDistance = Max(-distz / NonZeroAbs(direction.z()), zero);
-          // A larger cap candidate must compete with radial/phi exits. A small
-          // shortcut is safe away from phi edges; near an edge it could leave the band.
-          if (capDistance == zero || (capDistance < kTolerance && completelyInsidePhi)) {
-            distance = capDistance;
-            if constexpr (RecordHitInfo) SetZExitHit(hit_info, leavingTopZ);
-            if constexpr (RecordZHit) hitZSurface = true;
-            return hitZSurface;
-          }
-        }
-        enteringThroughTopZEdge    = enteringThroughZEdge && leavingTopZ;
-        enteringThroughBottomZEdge = enteringThroughZEdge && leavingBottomZ;
-      }
-    }
-
-    // Check the z-plane candidate first; it can terminate the query before the
-    // conical and phi-boundary work.
+    // The cap always competes, including a rim start entering through a conical side.
     distance = Real_v(kInfLength);
-
-    Precision fDz  = cone.fDz;
-    Real_v dirZInv = Real_v(1.) / NonZero(direction.z());
-    if (isGoingUp && !enteringThroughTopZEdge) {
-      distance = (fDz - point.z()) * dirZInv;
-      if constexpr (RecordHitInfo) hitSurface = ExitSurface::kZMax;
+    if (direction.z() != zero) {
+      const bool upward = direction.z() > zero;
+      distance          = Max(((upward ? cone.fDz : -cone.fDz) - point.z()) / direction.z(), zero);
+      if constexpr (RecordHitInfo) hitSurface = upward ? ExitSurface::kZMax : ExitSurface::kZMin;
       if constexpr (RecordZHit) hitZSurface = true;
-    }
-    if (isGoingDown && !enteringThroughBottomZEdge) {
-      distance = (-fDz - point.z()) * dirZInv;
-      if constexpr (RecordHitInfo) hitSurface = ExitSurface::kZMin;
-      if constexpr (RecordZHit) hitZSurface = true;
-    }
-    // A cap-edge start entering through the cone side still leaves through the
-    // cap, as no material lies beyond it: keep the cap as a candidate, clamped
-    // for tolerance-band starts past the plane.
-    if (enteringThroughTopZEdge || enteringThroughBottomZEdge) {
-      distance = Max(-distz / NonZeroAbs(direction.z()), zero);
-      if constexpr (RecordHitInfo) hitSurface = enteringThroughTopZEdge ? ExitSurface::kZMax : ExitSurface::kZMin;
-      if constexpr (RecordZHit) hitZSurface = true;
+      // Larger cap candidates still compete with radial/phi exits.
+      if (distance < kTolerance && (completelyInsidePhi || distance == zero)) {
+        if constexpr (RecordHitInfo) SetZExitHit(hit_info, upward);
+        return hitZSurface;
+      }
     }
 
     Real_v dist_rOuter(kInfLength);
@@ -618,8 +582,8 @@ struct ConeImplementation {
         bool isOnEndPhi          = ConeUtilities::IsOnEndPhi<Real_v>(cone, point);
         Vector3D<Real_v> normal1 = cone.fPhiWedge.GetNormal1();
         Vector3D<Real_v> normal2 = cone.fPhiWedge.GetNormal2();
-        bool leavingPhiSurface =
-            (isOnStartPhi && direction.Dot(-normal1) > zero) || (isOnEndPhi && direction.Dot(-normal2) > zero);
+        bool leavingPhiSurface   = (isOnStartPhi && direction.x() * normal1.x() < -direction.y() * normal1.y()) ||
+                                   (isOnEndPhi && direction.x() * normal2.x() < -direction.y() * normal2.y());
         if (leavingPhiSurface) {
           distance = zero;
           if constexpr (RecordHitInfo) {
@@ -657,6 +621,22 @@ struct ConeImplementation {
       }
     }
     if (distance < zero && Abs(distance) < kTolerance) distance = zero;
+    // A steep wall's normal-distance band cannot extend past the finite radial rim.
+    if (rimStart && Abs(point.z() + distance * direction.z()) >= cone.fDz - kTolerance &&
+        (cone.fInnerSlope != 0. || cone.fOuterSlope != 0.) && distance >= zero && distance < kInfLength) {
+      const Vector3D<Real_v> hit = point + distance * direction;
+      if (ConeUtilities::IsBeyondFiniteRadialBounds(cone, Abs(hit.z()), hit.Perp2())) {
+        const Real_v clipped = ConeUtilities::ClipFiniteExit(cone, point, direction, distance);
+        if (clipped < distance) {
+          if constexpr (RecordHitInfo)
+            hitSurface = hit.Perp2() > Max(cone.fRmax1, cone.fRmax2) * Max(cone.fRmax1, cone.fRmax2)
+                             ? ExitSurface::kOuter
+                             : ExitSurface::kInner;
+          if constexpr (RecordZHit) hitZSurface = false;
+        }
+        distance = clipped;
+      }
+    }
     if constexpr (RecordHitInfo) {
       if (hitSurface != ExitSurface::kNone) SetExitHit(cone, point, direction, distance, hitSurface, hit_info);
     }
