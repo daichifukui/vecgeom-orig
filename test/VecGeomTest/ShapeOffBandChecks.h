@@ -403,8 +403,13 @@ void EvaluateShapeOffBandSeed(ImplT const *volume, const Vec_t &surface_point, P
   const Vec_t u    = normal.Cross(t).Unit();
   const std::array<Vec_t, 4> tangents{t, -t, u, -u};
 
+  // From the surface point itself, as from each offset: both normals and every tilted tangent.
+  EvaluateShapeOffBandRay(volume, surface_point, normal, allowance, out.rays_checked, out.failures, &out.landings);
+  EvaluateShapeOffBandRay(volume, surface_point, -normal, allowance, out.rays_checked, out.failures, &out.landings);
   for (auto const &tangent : tangents)
-    EvaluateShapeOffBandRay(volume, surface_point, tangent, allowance, out.rays_checked, out.failures, &out.landings);
+    for (Precision tilt : ShapeOffBandTilts())
+      EvaluateShapeOffBandRay(volume, surface_point, (tangent + tilt * normal).Unit(), allowance, out.rays_checked,
+                              out.failures, &out.landings);
   for (Precision offset : ShapeOffBandOffsets(volume)) {
     for (Precision sign : {-1., 1.}) {
       const Vec_t start = surface_point + sign * offset * normal;

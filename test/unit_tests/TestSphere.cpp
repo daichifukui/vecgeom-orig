@@ -1514,8 +1514,77 @@ void TestPhiBandRadialGraze()
   VECGEOM_ASSERT(hollow.DistanceToIn(q, w) == 0. && hollow.DistanceToOut(q, w) > 0.);
 }
 
+// A ray through the axis band takes its direction's phi there: it leaves a narrow wedge, enters a wide one.
+void TestPhiAxisPassage()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  SimpleSphere narrow("narrow", 5., 20., 0.4, 0.01, 0., kPi);
+  const Vec_t p(10.09175947265264, 4.2667274699027171, 13.73966442413869),
+      v(-0.9210609940028851, -0.38941834230865052, 4.227932187381618e-31);
+  const Precision d = narrow.DistanceToOut(p, v);
+  VECGEOM_ASSERT(std::abs(d - 10.95666795) < 1e-7 && narrow.Inside(p + d * v) == kSurface);
+  SimpleSphere wide("wide", 5., 20., 0.2, kTwoPi - 1.e-4, 0., kPi);
+  const Vec_t q(15.148622134373232, 3.0692006525151618, 8.0876660954906985),
+      w(-0.98008643987415367, -0.1985713231431141, -2.026059284818302e-31);
+  const Precision e = wide.DistanceToIn(q, w);
+  VECGEOM_ASSERT(std::abs(e - 15.45641437) < 1e-7 && wide.Inside(q + e * w) == kSurface);
+  VECGEOM_ASSERT(wide.Inside(Vec_t(0., 0., 8.)) == kSurface);
+  // From the axis band itself, moving into the wedge, it enters now.
+  const Vec_t a(-0.5 * kTolerance, 0., 8.), out(-1., 0., 0.);
+  VECGEOM_ASSERT(wide.Inside(a) == kSurface && wide.DistanceToIn(a, out) == 0. && wide.DistanceToOut(a, out) > 10.);
+  // Passing near the axis with a direction inside the wedge is no exit.
+  SimpleSphere quarter("quarter", 5., 20., 0., kHalfPi, 0., kPi), half("half", 5., 20., 0., kPi, 0., kPi),
+      rotated("rotated", 5., 20., .4, kPi, 0., kPi);
+  VECGEOM_ASSERT(quarter.DistanceToOut(Vec_t(-0.5 * kTolerance, 0.25 * kTolerance, 8.), Vec_t(1., 1., 0.).Unit()) >
+                 18.);
+  VECGEOM_ASSERT(half.DistanceToOut(Vec_t(10., -0.5 * kTolerance, 8.), Vec_t(-1., 1e-10, 0.).Unit()) > 28.);
+  VECGEOM_ASSERT(rotated.DistanceToOut(Vec_t(-8.1714827702448041, -3.4548475012203816, -9.1859389608001045),
+                                       Vec_t(0.92106099400249586, 0.3894183423095714, -4.2279321873916153e-31)) > 26.);
+  // A direction along a phi face is neither an axis exit nor an axis entry: no zero pair.
+  SimpleSphere gap("gap", 5., 20., 0., kTwoPi - 1.e-4, 0., kPi);
+  for (const Vec_t &v : {Vec_t(1., 0., 0.), Vec_t(1., 1e-12, 0.).Unit()})
+    VECGEOM_ASSERT(!(gap.DistanceToIn(Vec_t(0., 0., 8.), v) == 0. && gap.DistanceToOut(Vec_t(0., 0., 8.), v) == 0.));
+}
+
+// An inner graze that does not get deeper than the band enters at once, and does not exit.
+void TestInnerGrazeEntry()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  SimpleSphere wide("wide", 5., 20., 0.2, kTwoPi - 1.e-4, 0., kPi);
+  const Vec_t p(4.2164785673765159, -2.2029791790322784, -1.5388928577405125),
+      v = Vec_t(-4.2164785673765164e-10, 0.57266472869115359, -0.8197896733388923).Unit();
+  VECGEOM_ASSERT(wide.DistanceToIn(p, v) == 0. && wide.DistanceToOut(p, v) > 5.);
+  // At the inner-radius and phi-face edge, a 1e-12 tilt off the face still enters, so it must not exit at once.
+  SimpleSphere quarter("quarter", 5., 20., 0., kHalfPi, 0., kPi);
+  const Vec_t q(5., 0., 0.), w = Vec_t(0., -1e-12, 1.).Unit();
+  VECGEOM_ASSERT(quarter.DistanceToIn(q, w) == 0. && quarter.DistanceToOut(q, w) > 19.);
+}
+
+// A phi band start leaves now only if its ray leaves the band before any other exit.
+void TestPhiBandLeaves()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  // Tilted 1e-12 out of the face, the ray is 2 kTolerance out after 1 m: it leaves now.
+  SimpleSphere half("half", 749.79103088378906, 945.42304992675781, 0., kPi, 0., 35. * kDegToRad);
+  VECGEOM_ASSERT(half.DistanceToOut(Vec_t(-511.38247675376999, -9.8993737370867034e-10, 767.88956725522257),
+                                    Vec_t(1., -1.0001224646799147e-12, 1.0001224646799147e-42).Unit()) == 0.);
+  // Tilted 1e-11 out over 8.33 mm the ray stays in the band: it continues to the outer sphere.
+  SimpleSphere quarter("quarter", 5., 20., 0., kHalfPi, 0., kPi);
+  VECGEOM_ASSERT(quarter.DistanceToOut(Vec_t(10., 0., 8.), Vec_t(1., -1e-11, 0.).Unit()) > 8.3);
+  // 1e-5 mm from the axis the face ends before the ray leaves its band: it crosses into the wedge.
+  SimpleSphere wide("wide", 5., 20., 0.2, kTwoPi - 1e-4, 0., kPi);
+  VECGEOM_ASSERT(wide.DistanceToOut(Vec_t(9.7898066346857604e-6, 1.9834728628431719e-6, -9.1859389608001045),
+                                    Vec_t(-0.9800665778410429, -0.19866933079604171, 2.0271003550967297e-31)) > 17.);
+}
+
 int main(int argc, char *argv[])
 {
+  TestPhiBandLeaves();
+  TestInnerGrazeEntry();
+  TestPhiAxisPassage();
   TestPhiBandRadialGraze();
   TestOuterGrazeFiniteExit();
   TestSphereThetaToleranceBand();

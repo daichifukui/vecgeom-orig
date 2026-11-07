@@ -41,21 +41,30 @@ struct SphereImplementation {
   /// Boundary selected by the existing DistanceToOut minimization.
   enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd, kThetaStart, kThetaEnd };
 
-  /// @brief Compute one phi-plane exit, retaining the wedge's surface and motion tolerances.
+  /// @brief Compute one phi-plane exit, retaining the wedge's surface tolerance.
   /// @return Forward distance, zero for an outward surface start, or `kInfLength` for no exit.
+  /// A band start leaves now only if its ray leaves the band before `limit`, the exit found so far, and the axis.
   template <typename Real_v, bool Start>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v PhiDistanceToOut(UnplacedStruct_t const &sphere,
                                                                               Vector3D<Real_v> const &point,
-                                                                              Vector3D<Real_v> const &direction)
+                                                                              Vector3D<Real_v> const &direction,
+                                                                              Real_v limit = InfinityLength<Real_v>())
   {
     Vector3D<Precision> const normal = Start ? sphere.fPhiWedge.GetNormal1() : sphere.fPhiWedge.GetNormal2();
     const Real_v motion              = direction.x() * normal.x() + direction.y() * normal.y();
-    if (motion >= Real_v(-1.e-12)) return Real_v(kInfLength);
+    // A direction cosine is a sign, down to the rounding of the normal (cos(pi/2) ~ 6e-17).
+    if (motion >= Real_v(-4. * kEpsilon)) return Real_v(kInfLength);
 
     const Real_v projection         = point.x() * normal.x() + point.y() * normal.y();
     Vector3D<Precision> const along = Start ? sphere.fPhiWedge.GetAlong1() : sphere.fPhiWedge.GetAlong2();
-    if (Abs(projection) < Real_v(kTolerance) && point.x() * along.x() + point.y() * along.y() >= Real_v(0.))
-      return Real_v(0.);
+    const Real_v onFace             = point.x() * along.x() + point.y() * along.y();
+    if (Abs(projection) < Real_v(kTolerance) && onFace >= Real_v(0.)) {
+      // The face ends at the axis: leaving the band must also come before reaching it.
+      const Real_v gap    = Real_v(kTolerance) + projection;
+      const Real_v toAxis = -(direction.x() * along.x() + direction.y() * along.y());
+      return gap < -motion * limit && (toAxis <= Real_v(0.) || gap * toAxis < -motion * onFace) ? Real_v(0.)
+                                                                                                : Real_v(kInfLength);
+    }
 
     Real_v distance = -projection / motion;
     if (distance > Real_v(-kTolerance) && distance < Real_v(0.)) distance = Real_v(0.);
@@ -67,10 +76,11 @@ struct SphereImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiDistancesToOut(UnplacedStruct_t const &sphere,
                                                                              Vector3D<Real_v> const &point,
                                                                              Vector3D<Real_v> const &direction,
-                                                                             Real_v &startDistance, Real_v &endDistance)
+                                                                             Real_v &startDistance, Real_v &endDistance,
+                                                                             Real_v limit = InfinityLength<Real_v>())
   {
-    startDistance = PhiDistanceToOut<Real_v, true>(sphere, point, direction);
-    endDistance   = PhiDistanceToOut<Real_v, false>(sphere, point, direction);
+    startDistance = PhiDistanceToOut<Real_v, true>(sphere, point, direction, limit);
+    endDistance   = PhiDistanceToOut<Real_v, false>(sphere, point, direction, limit);
   }
 
   /// Return the boundary responsible for an immediate surface exit.
@@ -253,10 +263,11 @@ struct SphereImplementation {
       bool completelyinsidephi  = false;
       sphere.fPhiWedge.GenericKernelForContainsAndInside<Real_v, ForInside>(localPoint, completelyinsidephi,
                                                                             completelyoutsidephi);
-      // On the axis phi has no meaning: all phi planes meet there.
-      completelyoutside |= completelyoutsidephi && localPoint.Perp2() >= Real_v(kTolerance * kTolerance);
+      // On the axis phi has no meaning: all phi planes meet there, so it is on their surface.
+      const bool offAxis = localPoint.Perp2() >= Real_v(kTolerance * kTolerance);
+      completelyoutside |= completelyoutsidephi && offAxis;
 
-      if (ForInside) completelyinside &= completelyinsidephi;
+      if (ForInside) completelyinside &= completelyinsidephi && offAxis;
     }
     // Phi Check for GenericKernel Over
 
@@ -369,9 +380,10 @@ struct SphereImplementation {
         sd2 = -pDotV3d + Sqrt(d2);
         if (FarSection && pDotV3d > Real_v(0.)) sd2 = -c / (pDotV3d + Sqrt(d2));
       }
-      const bool innerTangentContinuation = (c <= Real_v(2. * kTolerance) * sphere.fRmin) &&
-                                            (c >= -Real_v(2. * kTolerance) * sphere.fRmin) &&
-                                            (pDotV3d >= -kToleranceDist<Real_v>);
+      // In the inner band, the complement of DistanceToOut's hole exit: the line does not get deeper than the band.
+      const bool innerTangentContinuation =
+          (c <= Real_v(2. * kTolerance) * sphere.fRmin) && (c >= -Real_v(2. * kTolerance) * sphere.fRmin) &&
+          !(pDotV3d < -kToleranceDist<Real_v> && d2 > SphereUtilities::RadialBand<Real_v>(sphere.fRmin));
 
       if (sphere.fFullSphere) {
         // Exact tangents on a concave inner sphere enter material at second
@@ -635,8 +647,20 @@ struct SphereImplementation {
       if (sphere.fDPhi <= kPi) {
         Real_v distPhi1;
         Real_v distPhi2;
-        PhiDistancesToOut(sphere, point, direction, distPhi1, distPhi2);
+        PhiDistancesToOut(sphere, point, direction, distPhi1, distPhi2, distance);
         distPhiMin = Min(distPhi1, distPhi2);
+        // Past the axis a ray has its direction's phi: through the axis band, or from it, it leaves there if that phi
+        // is outside the wedge, before a plane crossing on the far half-planes.
+        const Real_v cross = point.x() * direction.y() - point.y() * direction.x();
+        if (Abs(cross) < Real_v(kTolerance)) {
+          const Real_v toAxis = point.x() * direction.x() + point.y() * direction.y();
+          const Real_v vv     = direction.Perp2();
+          const bool ahead    = toAxis < Real_v(0.);
+          if (cross * cross < Real_v(kTolerance * kTolerance) * vv &&
+              (ahead || point.Perp2() < Real_v(kTolerance * kTolerance)) &&
+              sphere.fPhiWedge.Inside<Real_v>(direction) == EInside::kOutside)
+            distPhiMin = Min(distPhiMin, ahead ? -toAxis / vv : Real_v(0.));
+        }
         if constexpr (RecordHitInfo) {
           if (distPhiMin < distance) {
             distance   = distPhiMin;
@@ -716,7 +740,7 @@ struct SphereImplementation {
   {
     Real_v distPhi1(kInfLength);
     Real_v distPhi2(kInfLength);
-    PhiDistancesToOut(sphere, localPoint, localDir, distPhi1, distPhi2);
+    PhiDistancesToOut(sphere, localPoint, localDir, distPhi1, distPhi2, distance);
 
     const Real_v nearest  = Min(distPhi1, distPhi2);
     const Real_v farthest = Max(distPhi1, distPhi2);
@@ -816,6 +840,27 @@ struct SphereImplementation {
         }
       } else {
         distance = Min(dist, distance);
+      }
+    }
+
+    // Past the axis a ray has its direction's phi: where it is nearest the axis, at or ahead of the start, inside
+    // the axis band, it enters if that phi is inside.
+    const Real_v cross = localPoint.x() * localDir.y() - localPoint.y() * localDir.x();
+    if (DistToIn && !done && Abs(cross) < Real_v(kTolerance)) {
+      const Real_v toAxis = localPoint.x() * localDir.x() + localPoint.y() * localDir.y();
+      const Real_v vv     = localDir.Perp2();
+      const bool ahead    = toAxis < Real_v(0.);
+      if (cross * cross < Real_v(kTolerance * kTolerance) * vv &&
+          (ahead ? -toAxis < distance * vv
+                 : localPoint.Perp2() < Real_v(kTolerance * kTolerance) && distance > Real_v(0.))) {
+        const Real_v axis            = ahead ? -toAxis / vv : Real_v(0.);
+        const Vector3D<Real_v> tmpPt = localPoint + axis * localDir;
+        if (sphere.fPhiWedge.Inside<Real_v>(localDir) == EInside::kInside &&
+            SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
+            sphere.fThetaCone.Contains<Real_v>(tmpPt)) {
+          distance = axis;
+          if constexpr (RecordHitInfo) *hitSurface = ExitSurface::kPhiStart;
+        }
       }
     }
   }
