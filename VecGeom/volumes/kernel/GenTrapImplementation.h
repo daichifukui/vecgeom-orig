@@ -231,13 +231,14 @@ struct GenTrapImplementation {
    * \param in Inside state of the point (true if the ray starts inside)
    * \param lmin Minimum distance limit used to early-reject intersections
    * \param lmax Maximum distance limit used to early-reject intersections
-   * \param assumeInsideStart True when the caller guarantees an inside/surface exit start
    * \return Distance to surface (\c +inf if no accepted hit lies in the window)
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToSurf(
-      UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int i, bool in,
-      Real_v lmin = Real_v(0), Real_v lmax = InfinityLength<Real_v>(), bool assumeInsideStart = false);
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToSurf(UnplacedStruct_t const &unplaced,
+                                                                            Vector3D<Real_v> const &point,
+                                                                            Vector3D<Real_v> const &dir, int i, bool in,
+                                                                            Real_v lmin = Real_v(0),
+                                                                            Real_v lmax = InfinityLength<Real_v>());
 
   /**
    * \brief Face function of lateral face \p i if the point lies beyond its kTolerance band (> 0 outside,
@@ -437,9 +438,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_VInterval(Real_v ptZ, 
 
 //______________________________________________________________________________
 template <typename Real_v>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::DistanceToSurf(
-    UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int i, bool in,
-    Real_v lmin, Real_v lmax, bool assumeInsideStart)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v
+GenTrapImplementation::DistanceToSurf(UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+                                      Vector3D<Real_v> const &dir, int i, bool in, Real_v lmin, Real_v lmax)
 {
   // Return a large sentinel for "no hit"
   Real_v big = InfinityLength<Real_v>();
@@ -467,8 +468,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
     //  - facing_ok : direction crosses the plane in the correct sense
     // An exit must face outward: an inward near-parallel ray can have a large
     // backward root even from strictly inside, which must not be clamped to zero.
-    const bool facing_ok = in ? dn > Real_v(0.) : dn < -kToleranceDist<Real_v>;
-    const bool side_ok   = (in && safety < Real_v(kTolerance)) || (!in && safety > Real_v(-kTolerance));
+    const bool facing_ok = in ? dn > Real_v(0.) : dn < Real_v(0.);
+    // Past the plane no entry lies ahead: a band start entering at once is decided by `SurfaceStartEnters`.
+    const bool side_ok = (in && safety < Real_v(kTolerance)) || (!in && safety >= Real_v(0.));
     if (!facing_ok || !side_ok) return big;
 
     // Clamp tolerated backward crossings before the window check, so a surface
@@ -477,9 +479,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
     // window culls before UV work
     if ((snext < lmin - kToleranceDist<Real_v>) || (snext >= lmax)) return big;
 
-    // From strictly inside, the minimum over all faces and caps selects the
-    // finite patch; an individual plane candidate need not recover its bounds.
-    if (assumeInsideStart && safety < Real_v(-kTolerance)) return snext;
+    // From the interior the minimum over all faces and caps selects the finite patch, as G4GenericTrap.
+    if (in && safety < Real_v(-kTolerance)) return snext;
 
     // Validate the hit point lies within the finite bilinear bounds of the face
     return InSurfLimits<Real_v>(unplaced, point + snext * dir, i) ? snext : big;
@@ -561,66 +562,41 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
     const Real_v band            = Real_v(kTolerance) * Sqrt(gradCSq(point));
 #endif
 
-    // The start lies within the kTolerance band of the face when its first-order
-    // distance c / |grad c| does: |c| <= band. A root behind the window start is
-    // a crossing within the band when its normal offset, root * b / |grad c|, is.
-    // Only a start within the band can take such a crossing, which for a
-    // shallow ray lies up to kTolerance / |n.d| back along the ray.
-    const bool startInBand = Abs(c) <= band;
-    auto bandBehind        = [&](Real_v root) {
-      return startInBand && root > -InfinityLength<Real_v>() && Abs((lmin - root) * b) <= band;
+    // A chord between two roots whose depth stays within the band is a graze: over the chord |c| peaks at
+    // delta / |a|, compared with kTolerance |grad c| at its middle (|grad c| <= 1 for the scaled terms).
+    const Real_v halfB = Real_v(0.5) * b;
+    const Real_v delta = halfB * halfB - a * c;
+    auto grazes        = [&]() {
+      if (a == Real_v(0.) || delta < Real_v(0.)) return false;
+      const Real_v depth = delta / Abs(a);
+      return (!kGradCBounded || depth <= Real_v(kTolerance)) &&
+             depth * depth <= Real_v(kTolerance * kTolerance) * gradCSq(point - (halfB / a) * dir);
     };
-    // A start within the band leaving the face with a real normal component
-    // exits at once, also when the quadratic has no usable root: the start can
-    // round just outside a surface curving away from the ray.
-    auto leavesFromBand = [&]() { return in && startInBand && b > band && InSurfLimits<Real_v>(unplaced, point, i); };
-    if (assumeInsideStart) {
-      // For regular interior starts the first forward zero is this face's exit
-      // candidate. Starts in the tolerated surface band additionally select an
-      // outward crossing, so an inward ray skips its root at zero.
-      const bool regularInterior = c < -band;
-      if (a == Real_v(0.)) {
-        if (b == Real_v(0.)) return big;
-        const Real_v root = -c / b;
-        if (!regularInterior && b <= Real_v(0.)) return big;
-        if ((root < lmin && !bandBehind(root)) || root >= lmax) return big;
-        const Real_v candidate = Max(root, Real_v(0.));
-        return regularInterior || InSurfLimits(unplaced, point + candidate * dir, i) ? candidate : big;
-      }
 
-      const Real_v halfB = Real_v(0.5) * b;
-      const Real_v delta = halfB * halfB - a * c;
-      if (delta < Real_v(0.)) return leavesFromBand() ? Real_v(0.) : big;
-      // An outside chord (a < 0) whose depth delta / |a| stays within the band
-      // is a graze, not an exit (see the general path below).
-      if (a < Real_v(0.) && delta > Real_v(0.)) {
-        const Real_v depth = delta / -a;
-        if (VECGEOM_UNLIKELY(!kGradCBounded || depth <= Real_v(kTolerance)) &&
-            depth * depth <= Real_v(kTolerance * kTolerance) * gradCSq(point - (halfB / a) * dir))
-          return big;
+    if (in) {
+      // The first outward crossing over the faces needs no patch bounds from the interior, as G4GenericTrap. With
+      // a > 0 the ray is inside between the roots, with a < 0 outside. Intermediate sections need not be convex, so a
+      // band start must be on the patch: it can lie on the extension of the face, in material.
+      auto exitAt = [&](Real_v t) {
+        return Abs(c) > band || InSurfLimits<Real_v>(unplaced, point + t * dir, i) ? t : big;
+      };
+      if (delta < Real_v(0.)) return a > Real_v(0.) ? exitAt(Real_v(0.)) : big;
+      // Outside, a graze is no exit. A band start inside one has not entered.
+      if (grazes()) {
+        if (a < Real_v(0.)) return big;
+        if (Abs(c) <= band) return exitAt(Real_v(0.));
       }
-      const Real_v q = -halfB - CopySign(Sqrt(delta), halfB);
-      if (regularInterior && delta > Real_v(0.) && lmin == Real_v(0.)) {
-        // Negative q gives the first forward root c/q; otherwise q/a is
-        // the only possible forward root. Keep repeated roots and shifted
-        // windows on the general path below.
-        const bool smallRoot = q < Real_v(0.);
-        const Real_v root    = (smallRoot ? c : q) / (smallRoot ? NonZero(q) : a);
-        return root >= Real_v(0.) && root < lmax ? root : big;
-      }
-      // The common interior crossing returned above; a remaining double root only touches the face.
-      if (regularInterior && delta == Real_v(0.)) return big;
-      const Real_v r1       = q / a;
-      const Real_v r2       = c / NonZero(q);
-      Real_v root           = InfinityLength<Real_v>();
-      const bool r1InWindow = r1 >= lmin || (bandBehind(r1) && b > Real_v(0.));
-      const bool r2InWindow = r2 >= lmin || (bandBehind(r2) && b > Real_v(0.));
-      if (r1InWindow && (regularInterior || Real_v(2.) * a * r1 + b > Real_v(0.))) root = r1;
-      if (r2InWindow && (regularInterior || Real_v(2.) * a * r2 + b > Real_v(0.))) root = Min(root, r2);
-      if (root >= lmax) return big;
-      const Real_v candidate = Max(root, Real_v(0.));
-      return regularInterior || InSurfLimits(unplaced, point + candidate * dir, i) ? candidate : big;
+      if (a == Real_v(0.)) return b > Real_v(0.) ? exitAt(Max(-c / b, Real_v(0.))) : big;
+      const Real_v q  = -halfB - CopySign(Sqrt(delta), halfB);
+      const Real_v r1 = q / a;
+      const Real_v r2 = c / NonZero(q);
+      if (a > Real_v(0.)) return exitAt(Max(Max(r1, r2), Real_v(0.)));
+      const Real_v first = Min(r1, r2);
+      return first >= Real_v(0.) ? exitAt(first) : (b > Real_v(0.) ? exitAt(Real_v(0.)) : big);
     }
+
+    // The start lies within the kTolerance band of the face when its first-order distance c / |grad c| does.
+    const bool startInBand = Abs(c) <= band;
 
     auto acceptExteriorRoot = [&](Real_v root, Real_v derivative) {
       if (derivative >= Real_v(0.) || root < lmin - kToleranceDist<Real_v> || root >= lmax) return big;
@@ -633,7 +609,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
                  : big;
     };
 
-    if (!in && a == Real_v(0.)) {
+    if (a == Real_v(0.)) {
       if (b >= Real_v(0.)) return big;
       return acceptExteriorRoot(-c / b, b);
     }
@@ -651,6 +627,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       return false;
     };
 
+    // A graze crosses neither in nor out: an inside chord is no entry, and a start in this face's band grazing out
+    // enters at once.
+    if (grazes()) {
+      if (a > Real_v(0.)) return big;
+      if (startInBand && InSurfLimits<Real_v>(unplaced, point, i) && !leavesPlanarLateral()) return Real_v(0.);
+    }
+
     // The solver counts roots using the tighter generic tolerance but preserves
     // both. Recover a discarded root within the twisted-surface band only for
     // a non-grazing crossing of this finite face in the requested sense.
@@ -661,73 +644,17 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Dista
       const auto grad         = unplaced.fSurf[i].EvaluateGradient(point);
       const Real_v projection = dir.Dot(grad);
       const bool nonGrazing   = projection * projection > kToleranceSquared * grad.Mag2();
-      if (nonGrazing && (in ^ (projection < Real_v(0.)))) {
-        // An edge start entering within the band must not leave a planar
-        // lateral, which supports the whole solid.
-        if (!in && leavesPlanarLateral()) return big;
-        return Real_v(0.);
-      }
-    }
-
-    // A chord between two roots whose depth stays within the band is a graze:
-    // over the chord |c| peaks at |a| ((t2 - t1) / 2)^2, compared with
-    // kTolerance |grad c| at its middle (|grad c| <= 1 for the scaled terms).
-    // With c < 0 inside, the chord is inside the solid for a > 0 and outside
-    // for a < 0. A graze crosses neither in nor out: an inside chord is no
-    // entry, an outside one no exit, and a start in this face's band grazing
-    // out enters at once.
-    if (nroots == 2 && a != Real_v(0.)) {
-      const Real_v half  = Real_v(0.5) * (dist[1] - dist[0]);
-      const Real_v depth = Abs(a) * half * half;
-      if (VECGEOM_UNLIKELY(!kGradCBounded || depth <= Real_v(kTolerance)) &&
-          depth * depth <= Real_v(kTolerance * kTolerance) * gradCSq(point + (dist[0] + half) * dir)) {
-        if (in) {
-          if (a < Real_v(0.)) return big;
-        } else if (a > Real_v(0.)) {
-          return big;
-        } else if (startInBand && InSurfLimits<Real_v>(unplaced, point, i) && !leavesPlanarLateral()) {
-          return Real_v(0.);
-        }
-      }
+      // An edge start entering within the band must not leave a planar lateral, which supports the whole solid.
+      if (nonGrazing && projection < Real_v(0.)) return leavesPlanarLateral() ? big : Real_v(0.);
     }
 
     // The inward crossing is the smaller root for an upward-opening
     // parabola and the larger root for a downward-opening one. Selecting it
     // directly avoids testing both roots and computing a three-component
     // implicit gradient for regular exterior entries.
-    if (!in) {
-      if (nroots == 0) return big;
-      const Real_v root = a > Real_v(0.) ? dist[0] : dist[1];
-      return acceptExteriorRoot(root, Real_v(2.) * a * root + b);
-    }
-
-    for (auto k = 2 - nroots; k < 2; ++k) {
-      const Real_v troot = dist[k];
-
-      // step window culls before UV/normal work
-      if ((troot < lmin - kToleranceDist<Real_v>) || (troot >= lmax)) continue;
-
-      // If the point is inside and not starting from a boundary, this is a minimization problem
-      // Inside: the minimum positive root beyond the band is the exit when it is
-      // crossed outward; near the surface a grazing ray can meet an inward one.
-      if (in && troot > Real_v(kTolerance) && Real_v(2.) * a * troot + b >= Real_v(0.)) return troot;
-
-      // Allow roundoff at finite-patch edges, not a geometric tolerance in
-      // dimensionless UV: the latter can admit remote hits on long faces.
-      constexpr Real_v uvTolerance = Real_v(8.) * kEpsilonT<Real_v>;
-      auto hit                     = point + troot * dir;
-      auto uv                      = XYZtoUV(unplaced, hit, i);
-      auto u                       = uv[0];
-      auto v                       = uv[1];
-      bool in_patch =
-          (u > -uvTolerance) && (u < Real_v(1.) + uvTolerance) && (v > -uvTolerance) && (v < Real_v(1.) + uvTolerance);
-      if (!in_patch) continue;
-      // Crossing sense from the quadratic's slope, as for exterior roots, so
-      // a tangent root cannot be both an entry and an exit.
-      bool crosses_ok = in ^ (Real_v(2.) * a * troot + b < Real_v(0.));
-      if (crosses_ok) return troot;
-    }
-    if (leavesFromBand()) return Real_v(0.);
+    if (nroots == 0) return big;
+    const Real_v root = a > Real_v(0.) ? dist[0] : dist[1];
+    return acceptExteriorRoot(root, Real_v(2.) * a * root + b);
   }
   return big;
 }
@@ -953,9 +880,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool GenTrap_Entry(GenTrapStruct<Re
       auto const &pl    = unplaced.fSurf[s.plface[k]];
       const Real_v dist = pl.EvaluatePlanar(p);
       const Real_v cosa = pl.DotPlaneNormal(v);
-      // moving away: no entry; crossing this flat: the general path does not enter through the face
-      if (dist > Real_v(0.) && cosa >= -kToleranceDist<Real_v>) {
-        if (cosa < Real_v(0.)) return false;
+      // moving away: no entry; any tilt toward the plane can reach it
+      if (dist > Real_v(0.) && cosa >= Real_v(0.)) {
         distance = inf;
         return true;
       }
@@ -1129,9 +1055,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
       const Real_v planeDist  = unplaced.fSurf[i].EvaluatePlanar(point);
       const bool outside      = planeDist > -kTolerance;
       if (outside) {
-        if (projection > -kTolerance) return;
+        // A direction cosine, not a length: any tilt can reach the plane.
+        if (projection >= Real_v(0.)) return;
         entry = Max(entry, -planeDist / projection);
-      } else if (projection > kTolerance) {
+      } else if (projection > Real_v(0.)) {
         limit = Min(limit, -planeDist / projection);
       }
     }
@@ -1202,7 +1129,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
 
   if (canhitz) {
     // Distance to the relevant Z plane (as in Box algorithm)
-    Real_v next = zsafety / Abs(direction.z());
+    Real_v next = Max(zsafety, Real_v(0.)) / Abs(direction.z());
 
     // Check containment on the Z plane polygon (top if dir.z>0, bottom otherwise)
     auto const vertices = (direction.z() > 0) ? &unplaced.fVertices[0] : &unplaced.fVertices[4];
@@ -1300,11 +1227,24 @@ VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE bool GenTrapImplementation::Surfa
     if (unplaced.IsDegenerated(i)) continue;
     if (FaceBeyondBand(unplaced, point, i) < Real_v(0.)) continue;
     const bool twisted = unplaced.IsTwisted(i);
-    // In the band of face i: the direction must have a real inward component
-    // along the outward normal, so that grazing rays keep their continuation.
+    // In the band of face i: the direction must have a real inward component along the outward normal, so that
+    // grazing rays keep their continuation. On a twisted face the ray's own parabola decides, as a tangent ray can
+    // curve in and an inward one curve out: it must get below the band, and not leave it outward first.
     const Vector3D<Real_v> normal =
         twisted ? unplaced.fSurf[i].EvaluateGradient(point) : unplaced.fSurf[i].GetPlaneNormal();
-    if (normal.Dot(dir) >= -Real_v(kTolerance) * normal.Mag()) return false;
+    Real_v qa(0.), qb(0.), qc(0.);
+    if (twisted) unplaced.fSurf[i].RayQuadratic(point, dir, qa, qb, qc);
+    if (qa < Real_v(0.)) {
+      const Real_v delta = Real_v(0.25) * qb * qb - qa * qc;
+      if (qb > Real_v(0.) && delta > Real_v(0.) && delta * delta > kToleranceSquared * qa * qa * normal.Mag2())
+        return false;
+      continue;
+    }
+    // On the material side of the plane any inward tilt enters: the cutoff is for grazing rays outside it.
+    const Real_v side = twisted ? qc : unplaced.fSurf[i].EvaluatePlanar(point);
+    if (normal.Dot(dir) >= (side < Real_v(0.) ? Real_v(0.) : -Real_v(kTolerance) * normal.Mag())) return false;
+    // Exit and entry must not both be zero: the exit decides if a dip stays within the band.
+    if (qa > Real_v(0.) && DistanceToSurf(unplaced, point, dir, i, true) == Real_v(0.)) return false;
   }
   return true;
 }
@@ -1387,24 +1327,17 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   // the minimum positive distance to any exiting surface (Z slabs + laterals).
   // Z slabs are attempted first as they are cheaper; lateral faces use the
   // same DistanceToSurf() with in=true and a shrinking lmax=distance.
-  bool assumeInsideStart = true;
 #ifndef VECGEOM_NO_WRONGSIDE_CONV
   distance = Real_v(-1.); // default if already outside
-  bool completelyoutside;
-  // Enforce the public wrong-side convention when requested. The classification
-  // also identifies strict interior starts for the direct exit-root path.
-  GenericKernelForContainsAndInside<Real_v, true>(unplaced, point, assumeInsideStart, completelyoutside);
+  bool completelyinside, completelyoutside;
+  GenericKernelForContainsAndInside<Real_v, true>(unplaced, point, completelyinside, completelyoutside);
   if (completelyoutside) return;
 #endif
 
-  // Candidate intersection with the Z planes (skip if nearly parallel)
-  Real_v sign  = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
-  Real_v limit = Real_v(1.); // <- This is a first implementation, we should use the real limit
-  bool skipZ   = Abs(direction.z()) * limit < kToleranceDist<Real_v>;
-  // An accepted start just beyond the outgoing cap has already exited.
-  // Clamp its backward cap root before using it as the lateral search limit.
-  distance =
-      skipZ ? InfinityLength<Real_v>() : Max((sign * unplaced.fDz - point.z()) / NonZero(direction.z()), Real_v(0.));
+  // Candidate intersection with the Z planes. An accepted start just beyond the outgoing cap has already exited.
+  Real_v sign = (direction.z() < 0) ? Real_v(-1.) : Real_v(1.);
+  bool skipZ  = direction.z() == Real_v(0.);
+  distance    = skipZ ? InfinityLength<Real_v>() : Max((sign * unplaced.fDz - point.z()) / direction.z(), Real_v(0.));
   ExitSurface surface = skipZ ? ExitSurface::kNone : (sign < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax);
 
   // Fall back to lateral surfaces and keep the minimum positive distance
@@ -1413,15 +1346,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && !unplaced.IsTwisted(i)) {
       if constexpr (RecordHitInfo) {
-        const Real_v candidate =
-            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart);
+        const Real_v candidate = DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance);
         if (candidate < distance) {
           distance = candidate;
           surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
         }
       } else {
-        distance =
-            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart));
+        distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
       }
     }
   }
@@ -1430,15 +1361,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void GenTrapImplementation::Distanc
   for (auto i = 0; i < 4; ++i) {
     if (!unplaced.IsDegenerated(i) && unplaced.IsTwisted(i)) {
       if constexpr (RecordHitInfo) {
-        const Real_v candidate =
-            DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart);
+        const Real_v candidate = DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance);
         if (candidate < distance) {
           distance = candidate;
           surface  = static_cast<ExitSurface>(static_cast<int>(ExitSurface::kLateral0) + i);
         }
       } else {
-        distance =
-            Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance, assumeInsideStart));
+        distance = Min(distance, DistanceToSurf(unplaced, point, direction, i, true, Real_v(0), distance));
       }
     }
   }
