@@ -176,6 +176,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsCompletelyInside(UnplacedStr
       square + unplaced.fRadialOffsetMin > Real_v(kTolerance * (2. * unplaced.fRmin + kTolerance));
   bool outsidePhiRange = false, insidePhiRange = false;
   unplaced.fPhiWedge.GenericKernelForContainsAndInside<Real_v, true>(localPoint, insidePhiRange, outsidePhiRange);
+  // As Inside: a point in the axis band is on the phi surface.
+  insidePhiRange &= unplaced.fFullPhiSphere || localPoint.Perp2() >= Real_v(kTolerance * kTolerance);
   bool insideThetaRange = unplaced.fThetaCone.IsCompletelyInside<Real_v>(localPoint);
   bool completelyinside = insideRadiusRange && insidePhiRange && insideThetaRange;
   return completelyinside;

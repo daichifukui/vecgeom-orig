@@ -270,7 +270,7 @@ public:
   /// @param stepMax Unused by this implementation.
   /// @param[out] distance Exit distance, `0`, `-1`, or `kInfLength`.
   /// @param[out] hitInfo Optional exit-normal destination and supporting-plane result.
-  template <typename Real_v, bool RecordHitInfo>
+  template <typename Real_v, bool RecordHitInfo, bool BandAware = true>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
       UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
       Real_v const & /* stepMax */, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
@@ -282,11 +282,24 @@ public:
 
     HypeUtilities::ExitSurface hitSurface = HypeUtilities::ExitSurface::kNone;
     bool cond;
+    int outerSide = 2, innerSide = 2;
     if constexpr (RecordHitInfo) {
       hitSurface = HypeUtilities::SelectSurfaceExit<Real_v, hypeTypeT>(hype, point, direction);
       cond       = hitSurface != HypeUtilities::ExitSurface::kNone;
+    } else if constexpr (BandAware) {
+      // A wall band start: decide each wall's band side once, for the zero exit and for the roots.
+      const Real_v rho2 = point.Perp2();
+      if (HypeUtilities::InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2))
+        outerSide = HypeUtilities::HyperbolicBandSide<Real_v, false>(hype, point, direction);
+      if (checkInnerSurfaceTreatment<hypeTypeT>(hype) &&
+          HypeUtilities::InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2))
+        innerSide = HypeUtilities::HyperbolicBandSide<Real_v, true>(hype, point, direction);
+      cond =
+          Abs(point.z()) <= hype.fDz + kTolerance &&
+          (HypeUtilities::CapExitNow<Real_v, hypeTypeT>(hype, point, direction) || outerSide == 1 || innerSide == -1);
     } else {
-      cond = HypeUtilities::IsPointOnSurfaceAndMovingOutside<Real_v, hypeTypeT>(hype, point, direction);
+      // Not in a wall band: only a cap can give a zero exit.
+      cond = HypeUtilities::CapExitNow<Real_v, hypeTypeT>(hype, point, direction);
     }
     if (cond) {
       distance = Real_v(0.);
@@ -307,14 +320,16 @@ public:
     // Clearly outside starts were rejected; a backward cap is a zero surface exit.
     if (zDist < Real_v(0.)) zDist = Real_v(0.);
 
-    HypeHelpers<Real_v, false, false>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction, dist);
+    HypeHelpers<Real_v, false, false, BandAware>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction,
+                                                                                              dist, outerSide);
     if (dist < Real_v(0.)) dist = InfinityLength<Real_v>();
     distance = Min(zDist, dist);
     if constexpr (RecordHitInfo)
       hitSurface = zDist <= dist ? HypeUtilities::ExitSurface::kZ : HypeUtilities::ExitSurface::kOuter;
 
     if (checkInnerSurfaceTreatment<hypeTypeT>(hype)) {
-      HypeHelpers<Real_v, false, true>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction, dist);
+      HypeHelpers<Real_v, false, true, BandAware>::GetPointOfIntersectionWithHyperbolicSurface(hype, point, direction,
+                                                                                               dist, innerSide);
       if (dist < Real_v(0.)) dist = InfinityLength<Real_v>();
       if constexpr (RecordHitInfo) {
         if (dist < distance) hitSurface = HypeUtilities::ExitSurface::kInner;
@@ -335,6 +350,15 @@ public:
   /// @param[out] hitInfo Optional normal storage and supporting-plane result.
   /// @details Only caps and cylindrical outer walls set `leftBehind`. Every finite exit supplies a requested normal;
   /// wrong-side starts leave caller-owned normal storage untouched.
+  /// Starts in a hyperbolic wall band: the band-aware root selection, kept out of the ordinary exit path.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutFromWallBand(
+      UnplacedStruct_t const &hype, Vector3D<Real_v> const &point, Vector3D<Real_v> const &direction,
+      Real_v const &stepMax, Real_v &distance)
+  {
+    DistanceToOutImpl<Real_v, false, true>(hype, point, direction, stepMax, distance, nullptr);
+  }
+
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(UnplacedStruct_t const &hype,
                                                                          Vector3D<Real_v> const &point,
@@ -344,8 +368,10 @@ public:
   {
     if (hitInfo)
       DistanceToOutImpl<Real_v, true>(hype, point, direction, stepMax, distance, hitInfo);
+    else if (VECGEOM_UNLIKELY((HypeUtilities::InWallBand<Real_v, hypeTypeT>(hype, point))))
+      DistanceToOutFromWallBand(hype, point, direction, stepMax, distance);
     else
-      DistanceToOutImpl<Real_v, false>(hype, point, direction, stepMax, distance, nullptr);
+      DistanceToOutImpl<Real_v, false, false>(hype, point, direction, stepMax, distance, nullptr);
   }
 
   /// @brief Compute safety from an exterior point to the Hype.

@@ -699,8 +699,54 @@ bool TestHype()
   return true;
 }
 
+// A band start exits or enters by the band edge its ray reaches first, so exit and entry are never both zero.
+void TestHypeBandSide()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  SimpleHype hype("hype", 5., 20., kPi / 6., kPi / 3., 50.);
+  // Outer start curving back into material within the band, then out: exit now.
+  const Vec_t p(-81.517346265884399, 25.831711018341412, -48.001232749333994),
+      v = Vec_t(0., 0.9842891566553944, -0.17656402830308507).Unit();
+  VECGEOM_ASSERT(hype.DistanceToOut(p, v) == 0. && hype.DistanceToIn(p, v) > 0.);
+  // Outer start leaving with a 4.5e-13 tilt: exit now, not at the cap 82 mm away.
+  const Vec_t q(25.644083013051095, 21.460358839998108, -15.472190053143102),
+      w = Vec_t(-4.4826668739025405e-13, 0.90768145819955393, -0.41965982705130561).Unit();
+  VECGEOM_ASSERT(hype.DistanceToOut(q, w) == 0.);
+  // Inner tangent curving into material: entry now, exit far away.
+  const Vec_t r(25.728623198837305, -4.5828733256842007, -44.428530685090116),
+      u = Vec_t(0., 0.95530452292309642, 0.29562352491416405).Unit();
+  VECGEOM_ASSERT(hype.DistanceToIn(r, u) == 0. && hype.DistanceToOut(r, u) > 50.);
+  // At a rim, cap and wall share the decision: no zero entry through the wall below the cap, nor through the cap
+  // where the wall leads out first.
+  SimpleHype cylinder("cylinder", 5., 20., 0., 0., 50.);
+  const Vec_t rim(20. + 0.25 * kTolerance, 0., -50.);
+  VECGEOM_ASSERT(!(cylinder.DistanceToIn(rim, Vec_t(-1e-6, 0., -1.).Unit()) == 0.));
+  VECGEOM_ASSERT(cylinder.DistanceToIn(rim, Vec_t(-1e-6, 0., 1.).Unit()) == 0.);
+  const Vec_t inner(29.297326385696017, 0., -50.000000000500002),
+      in = Vec_t(-0.49446817643338836, 0., 0.8691957331318646).Unit();
+  VECGEOM_ASSERT(hype.DistanceToOut(inner, in) == 0. && !(hype.DistanceToIn(inner, in) < kTolerance));
+  // A ray along an outer ruling stays in the band up to the cap: the caps decide.
+  const Vec_t ruling(88.881944173155858, 0., -50.),
+      along = Vec_t(-0.84381592569502795, 0.19487094073848871, 0.49999999999913991).Unit();
+  VECGEOM_ASSERT(hype.DistanceToOut(ruling, along) > 100.);
+  // Near a ruling but concave: the residual peaks outside the band before the cap, so the wall exit stays.
+  const Vec_t waist(20., 0., 0.),
+      concave = Vec_t(9.9999996971806873e-9, 0.86602540320708832, 0.50000000099999997).Unit();
+  VECGEOM_ASSERT(hype.DistanceToOut(waist, concave) == 0.);
+  // Near a generator of a zero-radius inner cone: the later root, not the touching one, and no zero pair after it.
+  SimpleHype apex("apex", 0., 20., kPi / 6., kPi / 3., 50.);
+  const Vec_t start(-1.0835282525605152, 11.673746200371411, -20.306431283569953),
+      dir              = Vec_t(8.003830688634128e-10, 0.50160926004894346, -0.86509430135283605).Unit();
+  const Precision exit = apex.DistanceToOut(start, dir);
+  VECGEOM_ASSERT(exit > 1.);
+  VECGEOM_ASSERT(
+      !(apex.DistanceToIn(start + exit * dir, dir) == 0. && apex.DistanceToOut(start + exit * dir, dir) == 0.));
+}
+
 int main(int argc, char *argv[])
 {
+  TestHypeBandSide();
   TestHypeToleranceBand<vecgeom::SimpleHype>();
   VECGEOM_ASSERT(TestHype<vecgeom::SimpleHype>());
   std::cout << "VecGeomHype passed\n";

@@ -45,6 +45,22 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool InSurfaceBand(Real_v rho2, Rea
   return residual * residual < 4. * tol2 * (rho2 + t2 * zTerm);
 }
 
+/// @brief True if the point lies in the band of a hyperbolic wall; the residual bound comes first.
+template <typename Real_v, typename hypeType>
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool InWallBand(UnplacedStruct_t const &hype,
+                                                             Vector3D<Real_v> const &point)
+{
+  const Real_v rho2 = point.Perp2(), z2 = point.z() * point.z();
+  if (Abs(rho2 - hype.fTOut2 * z2 - hype.fRmax2) <
+          Real_v(4. * kTolerance) * (hype.fEndOuterRadius + hype.fTOut2 * hype.fDz) &&
+      InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2))
+    return true;
+  return ::vecgeom::HypeTypes::checkInnerSurfaceTreatment<hypeType>(hype) &&
+         Abs(rho2 - hype.fTIn2 * z2 - hype.fRmin2) <
+             Real_v(4. * kTolerance) * (hype.fEndOuterRadius + hype.fTIn2 * hype.fDz) &&
+         InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2);
+}
+
 /// @brief Test whether a point is clearly outside all Hype bounds.
 /// @tparam Real_v Floating-point scalar type.
 /// @tparam hypeType Hype specialization controlling inner-surface treatment.
@@ -108,6 +124,47 @@ VECCORE_ATT_HOST_DEVICE Real_v RadiusHypeSq(UnplacedStruct_t const &hype, Real_v
     return (hype.fRmax2 + hype.fTOut2 * z * z);
 }
 
+/// @brief Which edge of a surface band a ray from inside the band reaches first: +1 the side where the residual
+/// grows, -1 the other, 0 neither. Along the ray the residual is exactly `c + 2 b t + a t^2`; `band2` is the square
+/// of the band half-width in residual units.
+template <typename Real_v>
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE int BandSide(Real_v c, Real_v b, Real_v a, Real_v band2)
+{
+  // s is the first-order direction (b), or the second-order one (a) when b vanishes; the ray keeps it unless the
+  // curvature turns it back first without leaving the band: b^2 - a c <= |a| band.
+  // Branch-free: from a band start the signs are unpredictable.
+  const Real_v lead  = b != Real_v(0.) ? b : a;
+  const int s        = int(lead > Real_v(0.)) - int(lead < Real_v(0.));
+  const Real_v reach = b * b - a * c;
+  const bool keep    = (s * a >= Real_v(0.)) | ((reach > Real_v(0.)) & (reach * reach > a * a * band2));
+  return keep ? s : -s;
+}
+
+/// @brief Band side reached first from a start in the outer (`Inner` false) or inner hyperbolic surface band.
+template <typename Real_v, bool Inner>
+VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE int HyperbolicBandSide(UnplacedStruct_t const &hype,
+                                                                      Vector3D<Real_v> const &point,
+                                                                      Vector3D<Real_v> const &direction)
+{
+  const Precision t2 = Inner ? hype.fTIn2 : hype.fTOut2;
+  const Real_v c     = point.Perp2() - t2 * point.z() * point.z() - (Inner ? hype.fRmin2 : hype.fRmax2);
+  const Real_v b     = point.x() * direction.x() + point.y() * direction.y() - t2 * point.z() * direction.z();
+  const Real_v a     = direction.Perp2() - t2 * direction.z() * direction.z();
+  const Real_v band2 = Real_v(4. * kTolerance * kTolerance) * point.Perp2();
+  // A ray that leaves the slab through a cap before leaving this band (a ruling) is the caps' to decide. Only a
+  // residual change below 2 band over the slab, |2b| dz |vz| + |a| dz^2 < 2 band vz^2, needs the exact check.
+  const Real_v vz = direction.z(), dz = CopySign(Real_v(hype.fDz), vz) - point.z();
+  const Real_v change = Abs(Real_v(2.) * b) * Abs(dz * vz) + Abs(a) * dz * dz;
+  if (vz != Real_v(0.) && change * change < Real_v(4.) * band2 * vz * vz * vz * vz) {
+    const Real_v cap    = dz / vz;
+    const Real_v end    = c + cap * (Real_v(2.) * b + cap * a);
+    const Real_v vertex = a != Real_v(0.) ? -b / a : Real_v(-1.);
+    const Real_v top    = vertex > Real_v(0.) && vertex < cap ? c - b * b / a : c;
+    if (end * end < band2 && top * top < band2) return 0;
+  }
+  return BandSide<Real_v>(c, b, a, band2);
+}
+
 /// @brief Test whether an outer-surface point moves into material.
 /// @tparam Real_v Floating-point scalar type.
 /// @param hype Hype runtime data.
@@ -119,22 +176,7 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingInsideOuterSurface(UnplacedStruct_t co
                                                              Vector3D<Real_v> const &point,
                                                              Vector3D<Real_v> const &direction)
 {
-  Real_v pz = point.z();
-  Real_v vz = direction.z();
-  if (pz < Real_v(0.)) {
-    vz = -vz;
-    pz = -pz;
-  }
-  Real_v motion = point.x() * direction.x() + point.y() * direction.y() - pz * hype.fTOut2 * vz;
-  // Resolve normal motion above dot-product roundoff, independent of solid size.
-  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTOut2 * Abs(point.z()));
-  if (motion < -motionTol) return true;
-  if (motion > motionTol) return false;
-
-  // If first-order motion is unresolved, the hyperboloid quadratic term
-  // decides whether a sub-grazing ray continues into material.
-  Real_v curvature = direction.Perp2() - hype.fTOut2 * vz * vz;
-  return curvature < Real_v(0.);
+  return HyperbolicBandSide<Real_v, false>(hype, point, direction) < 0;
 }
 
 /// @brief Test whether an inner-surface point moves into material.
@@ -148,23 +190,7 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingInsideInnerSurface(UnplacedStruct_t co
                                                              Vector3D<Real_v> const &point,
                                                              Vector3D<Real_v> const &direction)
 {
-  Real_v pz = point.z();
-  Real_v vz = direction.z();
-
-  if (pz < Real_v(0.)) {
-    vz = -vz;
-    pz = -pz;
-  }
-
-  Real_v motion = point.x() * direction.x() + point.y() * direction.y() - pz * hype.fTIn2 * vz;
-  // Resolve normal motion above dot-product roundoff, independent of solid size.
-  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTIn2 * Abs(point.z()));
-  if (motion > motionTol) return true;
-  if (motion < -motionTol) return false;
-
-  // Inner-surface material is toward increasing implicit radius.
-  Real_v curvature = direction.Perp2() - hype.fTIn2 * vz * vz;
-  return curvature > Real_v(0.);
+  return HyperbolicBandSide<Real_v, true>(hype, point, direction) > 0;
 }
 
 /// @brief Test whether a boundary point has an entering direction.
@@ -192,7 +218,15 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingInsid
                  InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) &&
                 (!checkInnerSurfaceTreatment<hypeType>(hype) || rho2 > RadiusHypeSq<Real_v, true>(hype, point.z()) ||
                  InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2));
-  if (zSurf) return point.z() * direction.z() < Real_v(0.);
+  if (zSurf) {
+    // At a rim the cap enters only if the wall band does not lead out first.
+    if (!(point.z() * direction.z() < Real_v(0.))) return false;
+    if (InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2) &&
+        HyperbolicBandSide<Real_v, false>(hype, point, direction) > 0)
+      return false;
+    return !(checkInnerSurfaceTreatment<hypeType>(hype) && InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2) &&
+             HyperbolicBandSide<Real_v, true>(hype, point, direction) < 0);
+  }
 
   bool outerHypeSurf = InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2);
   if (outerHypeSurf) return IsPointMovingInsideOuterSurface<Real_v>(hype, point, direction);
@@ -202,6 +236,21 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingInsid
     if (innerHypeSurf) return IsPointMovingInsideInnerSurface<Real_v>(hype, point, direction);
   }
   return false;
+}
+
+/// @brief At a cap rim, true if the wall band leads the ray out first: no cap entry there.
+template <typename Real_v, typename hypeType>
+VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE bool RimLeadsOut(UnplacedStruct_t const &hype,
+                                                                Vector3D<Real_v> const &hit,
+                                                                Vector3D<Real_v> const &direction)
+{
+  const Real_v r2 = hit.Perp2();
+  if (InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmax2, hype.fTOut2) &&
+      HyperbolicBandSide<Real_v, false>(hype, hit, direction) > 0)
+    return true;
+  return ::vecgeom::HypeTypes::checkInnerSurfaceTreatment<hypeType>(hype) &&
+         InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmin2, hype.fTIn2) &&
+         HyperbolicBandSide<Real_v, true>(hype, hit, direction) < 0;
 }
 
 /// @brief Intersect a ray with the selected z cap and validate the cap annulus.
@@ -226,11 +275,21 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool GetPointOfIntersectionWithZPla
   }
   zDist = (Sign(ForDistToIn ? point.z() : direction.z()) * hype.fDz - point.z()) / NonZero(direction.z());
 
-  auto r2 = (point + zDist * direction).Perp2();
+  const Vector3D<Real_v> hit = point + zDist * direction;
+  auto r2                    = hit.Perp2();
   // Accept rim rounding within the same physical band as classification.
   const bool withinOuter = r2 < hype.fEndOuterRadius2 || InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmax2, hype.fTOut2);
-  if (!checkInnerSurfaceTreatment<hypeType>(hype)) return withinOuter;
-  return withinOuter && (r2 > hype.fEndInnerRadius2 || InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmin2, hype.fTIn2));
+  const bool withinInner = !checkInnerSurfaceTreatment<hypeType>(hype) || r2 > hype.fEndInnerRadius2 ||
+                           InSurfaceBand(r2, Real_v(hype.fDz), hype.fRmin2, hype.fTIn2);
+  const bool within      = withinOuter && withinInner;
+  if constexpr (ForDistToIn) {
+    // An entry at a rim also needs the wall band not to lead out first.
+    const Real_v rim = Real_v(4. * kTolerance) * hype.fEndOuterRadius;
+    if (VECGEOM_UNLIKELY(Abs(r2 - hype.fEndOuterRadius2) < rim ||
+                         (checkInnerSurfaceTreatment<hypeType>(hype) && Abs(r2 - hype.fEndInnerRadius2) < rim)))
+      return within && !RimLeadsOut<Real_v, hypeType>(hype, hit, direction);
+  }
+  return within;
 }
 
 /// @brief Test whether an outer-surface point moves out of material.
@@ -244,13 +303,7 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideOuterSurface(UnplacedStruct_t c
                                                               Vector3D<Real_v> const &point,
                                                               Vector3D<Real_v> const &direction)
 {
-  Real_v motion = point.x() * direction.x() + point.y() * direction.y() - point.z() * hype.fTOut2 * direction.z();
-  // Resolve normal motion above dot-product roundoff, independent of solid size.
-  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTOut2 * Abs(point.z()));
-  const Real_v curvature = direction.Perp2() - hype.fTOut2 * direction.z() * direction.z();
-  const Real_v residual  = point.Perp2() - (hype.fRmax2 + hype.fTOut2 * point.z() * point.z());
-  return motion > motionTol ||
-         (curvature > 0. && (Abs(motion) <= motionTol || motion * motion <= curvature * residual));
+  return HyperbolicBandSide<Real_v, false>(hype, point, direction) > 0;
 }
 
 /// @brief Test whether an inner-surface point moves out of material.
@@ -266,19 +319,10 @@ VECCORE_ATT_HOST_DEVICE bool IsPointMovingOutsideInnerSurface(UnplacedStruct_t c
                                                               Vector3D<Real_v> const &point,
                                                               Vector3D<Real_v> const &direction)
 {
-
-  Real_v motion = point.x() * direction.x() + point.y() * direction.y() - point.z() * hype.fTIn2 * direction.z();
-  // Resolve normal motion above dot-product roundoff, independent of solid size.
-  const Real_v motionTol = 64. * kEpsilonT<Real_v> * (Abs(point.x()) + Abs(point.y()) + hype.fTIn2 * Abs(point.z()));
-  const Real_v residual  = point.Perp2() - (hype.fRmin2 + hype.fTIn2 * point.z() * point.z());
-  const Real_v a         = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
-  if (motion < -motionTol) return true;
-  if (a < 0. && (Abs(motion) <= motionTol || motion * motion <= a * residual)) return true;
-  if (hype.fRmin != 0. || point.Mag2() != Real_v(0.)) return false;
-
-  // Material is outside the inner cone; negative curvature enters its hole.
-  Real_v curvature = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
-  return curvature < Real_v(0.);
+  const int side = HyperbolicBandSide<Real_v, true>(hype, point, direction);
+  if (side != 0 || hype.fRmin != 0. || point.Mag2() != Real_v(0.)) return side < 0;
+  // At the zero-radius apex the gradient vanishes: material is outside the inner cone.
+  return direction.Perp2() - hype.fTIn2 * direction.z() * direction.z() < Real_v(0.);
 }
 
 /// @brief Test whether a point on the outer surface has an exiting direction.
@@ -320,6 +364,21 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnInnerSurfaceAndMoving
   return false;
 }
 
+/// @brief True for a start on a cap, within its annulus band, moving out of the slab.
+template <typename Real_v, typename hypeType>
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool CapExitNow(UnplacedStruct_t const &hype,
+                                                             Vector3D<Real_v> const &point,
+                                                             Vector3D<Real_v> const &direction)
+{
+  using namespace ::vecgeom::HypeTypes;
+  const Real_v rho2 = point.x() * point.x() + point.y() * point.y();
+  return Abs(Abs(point.z()) - hype.fDz) < kTolerance && point.z() * direction.z() > Real_v(0.) &&
+         (rho2 < RadiusHypeSq<Real_v, false>(hype, point.z()) ||
+          InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) &&
+         (!checkInnerSurfaceTreatment<hypeType>(hype) || rho2 > RadiusHypeSq<Real_v, true>(hype, point.z()) ||
+          InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2));
+}
+
 /// @brief Test whether a boundary point has an exiting direction.
 /// @details Checks z caps first, then outer and optional inner hyperbolic
 /// surfaces. Direction tests use local surface derivatives.
@@ -336,20 +395,11 @@ VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool IsPointOnSurfaceAndMovingOutsi
 {
   using namespace ::vecgeom::HypeTypes;
   if (Abs(point.z()) > hype.fDz + kTolerance) return false;
+  if (CapExitNow<Real_v, hypeType>(hype, point, direction)) return true;
   Real_v rho2 = point.x() * point.x() + point.y() * point.y();
 
-  Real_v absZ = Abs(point.z());
-  bool zSurf  = Abs(absZ - hype.fDz) < kTolerance &&
-                (rho2 < RadiusHypeSq<Real_v, false>(hype, point.z()) ||
-                 InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2)) &&
-                (!checkInnerSurfaceTreatment<hypeType>(hype) || rho2 > RadiusHypeSq<Real_v, true>(hype, point.z()) ||
-                 InSurfaceBand(rho2, point.z(), hype.fRmin2, hype.fTIn2));
-
-  bool out = zSurf && (point.z() * direction.z() > Real_v(0.));
-  if (out) return true;
-
   bool outerHypeSurf = InSurfaceBand(rho2, point.z(), hype.fRmax2, hype.fTOut2);
-  out                = outerHypeSurf && HypeUtilities::IsPointMovingOutsideOuterSurface<Real_v>(hype, point, direction);
+  bool out           = outerHypeSurf && HypeUtilities::IsPointMovingOutsideOuterSurface<Real_v>(hype, point, direction);
   if (out) return true;
 
   if (checkInnerSurfaceTreatment<hypeType>(hype)) {
@@ -445,10 +495,9 @@ VECCORE_ATT_HOST_DEVICE Real_v ApproxDistInside(Real_v pr, Real_v pz, Precision 
 /// @details The helper solves the quadratic for the selected hyperbolic surface,
 /// chooses the root matching the entry/exit convention, converts negative roots
 /// to infinity, and accepts only roots whose propagated z coordinate remains
-/// within the Hype z extent. For exits, a current zero root is ignored when the
-/// ray is tangential to the selected hyperbolic surface and curvature keeps it
-/// in material.
-template <class Real_v, bool ForDistToIn, bool ForInnerSurface>
+/// within the Hype z extent. From a start in the surface band, the band edge the
+/// ray reaches first decides, as in the zero exit and entry tests.
+template <class Real_v, bool ForDistToIn, bool ForInnerSurface, bool BandAware = true>
 class HypeHelpers {
 
   // Keep the uncommon near-generator solve out of the ordinary root path.
@@ -470,6 +519,40 @@ class HypeHelpers {
     return offset + c / (-b + (ForDistToIn ? -root : root));
   }
 
+  /// From a start in a hyperbolic surface band: the crossing where the residual rises (`rise`) or falls through 0.
+  /// It is now if the ray first leaves the band on that side; otherwise only the later root, if the ray turns back.
+  VECCORE_ATT_HOST_DEVICE VECCORE_FORCE_NOINLINE static bool BandStartCrossing(HypeStruct<Precision> const &hype,
+                                                                               Vector3D<Real_v> const &point,
+                                                                               Vector3D<Real_v> const &direction,
+                                                                               Real_v c, Real_v b, Real_v a, bool rise,
+                                                                               Real_v &dist, int side = 2)
+  {
+    // The caller may already know the band side of this start (2: not known).
+    if (side == 2) side = HypeUtilities::HyperbolicBandSide<Real_v, ForInnerSurface>(hype, point, direction);
+    if (side == 0) return false;
+    if (side == (rise ? 1 : -1)) {
+      dist = Real_v(0.);
+    } else {
+      if (rise ? !(a > Real_v(0.)) : !(a < Real_v(0.))) return false;
+      // The later root, without cancellation; near a generator of a zero-radius cone, from the apex plane.
+      Real_v cc = c, bb = b, start = Real_v(0.);
+      if (ForInnerSurface && hype.fRmin == 0. && Abs(a) < Real_v(.01) * direction.Perp2() &&
+          direction.z() != Real_v(0.)) {
+        start           = -point.z() / direction.z();
+        const Real_v qx = point.x() + start * direction.x();
+        const Real_v qy = point.y() + start * direction.y();
+        bb              = qx * direction.x() + qy * direction.y();
+        cc              = qx * qx + qy * qy;
+      }
+      const Real_v q = -(bb + CopySign(Sqrt(Max(bb * bb - a * cc, Real_v(0.))), bb));
+      dist           = start + (q != Real_v(0.) ? Max(q / a, cc / q) : Real_v(0.));
+    }
+    const Real_v z = point.z() + dist * direction.z();
+    // An entry in the cap band must move into the slab, as the cap-first entry.
+    if (ForDistToIn && Abs(z) > hype.fDz - kTolerance && z * direction.z() >= Real_v(0.)) return false;
+    return Abs(z) <= hype.fDz;
+  }
+
 public:
   HypeHelpers() {}
   ~HypeHelpers() {}
@@ -483,33 +566,33 @@ public:
   VECCORE_ATT_HOST_DEVICE
   static bool GetPointOfIntersectionWithHyperbolicSurface(HypeStruct<Precision> const &hype,
                                                           Vector3D<Real_v> const &point,
-                                                          Vector3D<Real_v> const &direction, Real_v &dist)
+                                                          Vector3D<Real_v> const &direction, Real_v &dist, int side = 2)
   {
     if (ForInnerSurface) {
       Real_v a = direction.Perp2() - hype.fTIn2 * direction.z() * direction.z();
       Real_v b = (direction.x() * point.x() + direction.y() * point.y() - hype.fTIn2 * direction.z() * point.z());
       Real_v c = point.Perp2() - hype.fTIn2 * point.z() * point.z() - hype.fRmin2;
+      // A start in this band: the band edge it reaches first decides; leaving the other way, only a later crossing.
+      // |c| first: the band is at most 2 kTolerance (R_end + t2 dz) in residual units. Tested after the ordinary
+      // root so that its computation stays straight-line code.
+      const bool bandStart =
+          BandAware &&
+          VECGEOM_UNLIKELY(Abs(c) < Real_v(4. * kTolerance) * (hype.fEndOuterRadius + hype.fTIn2 * hype.fDz)) &&
+          HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmin2, hype.fTIn2);
       // Recenter zero-radius inner cones at the apex plane near a generator.
       if (hype.fRmin == 0. && Abs(a) < Real_v(.01) * direction.Perp2()) {
+        if (bandStart) return BandStartCrossing(hype, point, direction, c, b, a, ForDistToIn, dist, side);
         dist = InnerConeRoot(hype, point, direction);
         if (dist < 0.) dist = InfinityLength<Real_v>();
         return Abs(point.z() + dist * direction.z()) <= hype.fDz;
       }
       Real_v disc = b * b - a * c;
-      if (!(disc > Real_v(0.))) {
-        // Rounding can remove a shallow inner-wall crossing from a surface
-        // start. Its forward minimum still lies in the same physical band.
-        if (ForDistToIn && a > 0. && b < 0. &&
-            HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmin2, hype.fTIn2)) {
-          dist = -b / a;
-          return Abs(point.z() + dist * direction.z()) < hype.fDz;
-        }
-        return false;
-      }
-      Real_v sqrtDisc = Sqrt(disc);
+      if (!(disc > Real_v(0.)) && !bandStart) return false;
+      Real_v sqrtDisc = Sqrt(Max(disc, Real_v(0.)));
 
       // At a=0, the c/denominator form already gives the linear crossing.
       // The other root has the wrong derivative sign and must not divide by a.
+      if (bandStart) return BandStartCrossing(hype, point, direction, c, b, a, ForDistToIn, dist, side);
       if (ForDistToIn) {
         if (b < Real_v(0.)) {
           if (VECGEOM_UNLIKELY(a == Real_v(0.))) return false;
@@ -526,30 +609,23 @@ public:
         }
       }
 
-      if (!ForDistToIn && Abs(b) <= kToleranceDist<Real_v> && dist <= kToleranceDist<Real_v> && a > Real_v(0.) &&
-          HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmin2, hype.fTIn2)) {
-        // Tangential inner-surface starts can remain in material to second
-        // order; ignore the current zero root and let another boundary exit.
-        dist = InfinityLength<Real_v>();
-      }
-
     } else {
       Real_v a    = direction.Perp2() - hype.fTOut2 * direction.z() * direction.z();
       Real_v b    = (direction.x() * point.x() + direction.y() * point.y() - hype.fTOut2 * direction.z() * point.z());
       Real_v c    = point.Perp2() - hype.fTOut2 * point.z() * point.z() - hype.fRmax2;
       Real_v disc = b * b - a * c;
-      if (!(disc > Real_v(0.))) {
-        // Symmetric tolerated contact on a concave outer-wall section.
-        if (ForDistToIn && a < 0. && b > 0. &&
-            HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmax2, hype.fTOut2)) {
-          dist = -b / a;
-          return Abs(point.z() + dist * direction.z()) < hype.fDz;
-        }
-        return false;
-      }
-      Real_v sqrtDisc = Sqrt(disc);
+      // A start in this band: the band edge it reaches first decides; leaving the other way, only a later crossing.
+      // |c| first: the band is at most 2 kTolerance (R_end + t2 dz) in residual units. Tested after the ordinary
+      // root so that its computation stays straight-line code.
+      const bool bandStart =
+          BandAware &&
+          VECGEOM_UNLIKELY(Abs(c) < Real_v(4. * kTolerance) * (hype.fEndOuterRadius + hype.fTOut2 * hype.fDz)) &&
+          HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmax2, hype.fTOut2);
+      if (!(disc > Real_v(0.)) && !bandStart) return false;
+      Real_v sqrtDisc = Sqrt(Max(disc, Real_v(0.)));
 
       // As for the inner surface, only the direct quotient needs an a=0 guard.
+      if (bandStart) return BandStartCrossing(hype, point, direction, c, b, a, !ForDistToIn, dist, side);
       if (ForDistToIn) {
         if (b >= Real_v(0.)) {
           if (VECGEOM_UNLIKELY(a == Real_v(0.))) return false;
@@ -564,13 +640,6 @@ public:
         } else {
           dist = c / (-b - sqrtDisc);
         }
-      }
-
-      if (!ForDistToIn && Abs(b) <= kToleranceDist<Real_v> && dist <= kToleranceDist<Real_v> && a < Real_v(0.) &&
-          HypeUtilities::InSurfaceBand(point.Perp2(), point.z(), hype.fRmax2, hype.fTOut2)) {
-        // Same rule for the outer surface, where material is toward decreasing
-        // implicit radius.
-        dist = InfinityLength<Real_v>();
       }
     }
 
