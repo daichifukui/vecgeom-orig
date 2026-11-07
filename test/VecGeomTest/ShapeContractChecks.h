@@ -2236,7 +2236,12 @@ bool EvaluateSurfacePointSample(
       shallow_inward_distance_to_out > vecgeom::kTolerance && shallow_inward_distance_to_out < kInfLength &&
       volume->Inside(point + Precision(0.5) * shallow_inward_distance_to_out * shallow_inward_direction) ==
           vecgeom::EnumInside::kInside;
-  if (shallow_inward_enters) {
+  // A curved face can turn the ray back: an entry before the first exit is right when the path to it is outside.
+  const auto before_entry         = point + Precision(0.5) * shallow_inward_distance_to_in * shallow_inward_direction;
+  const bool outside_before_entry = shallow_inward_distance_to_in < shallow_inward_distance_to_out &&
+                                    volume->Inside(before_entry) == vecgeom::EnumInside::kOutside &&
+                                    volume->SafetyToIn(before_entry) > vecgeom::kTolerance;
+  if (shallow_inward_enters && !outside_before_entry) {
     const bool shallow_inward_ok =
         shallow_inward_distance_to_in < kInfLength &&
         vecCore::math::Abs(shallow_inward_distance_to_in * shallow_inward_projection) <= solid_tolerance;

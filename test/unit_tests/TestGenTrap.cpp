@@ -676,6 +676,89 @@ bool TestGenTrap()
   return true;
 }
 
+// The ray's own parabola decides on a twisted face, not the normal at the start.
+void TestTwistedBandStarts()
+{
+  using namespace vecgeom;
+  using Vec                 = Vector3D<Precision>;
+  const Precision twistX[8] = {-3., -2.5, 3., 2.5, -2., -2., 2., 2.};
+  const Precision twistY[8] = {-2.5, 3., 2.5, -3., -2., 2., 2., -2.};
+  SimpleGenTrap twisted("twisted", twistX, twistY, 5.);
+
+  // Tilted inward, but the face curves away below the band: an exit at once and no entry.
+  const Vec graze(-1.5543326359837599, -2.088928494444688, 3.4426574425659826);
+  const Vec grazeDir(-0.99983147574179643, 0.018326721496808002, -0.0010730308291370966);
+  assert(twisted.Inside(graze) == EInside::kSurface);
+  assert(twisted.DistanceToOut(graze, grazeDir) < kTolerance);
+  assert(twisted.DistanceToIn(graze, grazeDir) > kTolerance);
+
+  // A shallow ray from the cap band leaves through that cap, not through a lateral face far away.
+  const Vec capStart(-1.18791132506324, -2.0788145383257048, -4.99999999975);
+  const Vec capDir(0., 1., -5.0000000000000003e-10);
+  const Precision capExit = twisted.DistanceToOut(capStart, capDir);
+  assert(twisted.Inside(capStart + capExit * capDir) == EInside::kSurface);
+  assert(capExit < 1.);
+
+  // A concave section at mid height: this band start is on the extension of face 0, in material.
+  const Precision concaveX[8] = {5., 2., 0., -3., -4., 1., 4., 5.}, concaveY[8] = {1., -3., -5., -2., -3., 1., 0., -3.};
+  SimpleGenTrap concave("concave_section", concaveX, concaveY, 5.);
+  assert(ApproxEqual<Precision>(concave.DistanceToOut(Vec(13. / 8., -9. / 4., -5. / 2.), Vec(1., 0., 0.)), 1. / 56.));
+
+  // A cap band start beyond a lateral face, moving away with a tiny z: the cap root behind it is no entry.
+  const Precision emecX[8] = {0.896627857949204, -0.948748880854048, -1.63491584809173, 1.46457499108,
+                              -5.65714565287452, -7.50463942638245,  -23.6312418315791, -20.52483214};
+  const Precision emecY[8] = {613.710713143274, 613.710713143274, 2000.80727630046, 2000.80727630046,
+                              616.052,          616.052,          2008.46,          2008.46};
+  SimpleGenTrap emec("emec_cap_band", emecX, emecY, 7.083333333333333);
+  assert(emec.DistanceToIn(Vec(-0.0217006650278937, 2000.80727631046, -7.08333333333329), Vec(0., 1., 1.e-16)) >= 0.);
+
+  // A sliding ray reaches the edge of a planar and a twisted face, leaving the twisted one: exit 0 and no entry.
+  const Precision heavyX[8] = {-3., -3., 3., 3., -2., -2., -1.8, 3.}, heavyY[8] = {-3., 3., 3., -3., -2., 0., 5., -3.};
+  SimpleGenTrap heavy("edge_arrival", heavyX, heavyY, 5.);
+  const Vec slide(-2.1299127489790322, -0.93658577892216477, 3.700872512722146);
+  const Vec slideDir(9.9503719020998931e-10, -1., -9.9503719020998924e-11);
+  const Vec arrival = slide + heavy.DistanceToOut(slide, slideDir) * slideDir;
+  assert(heavy.Inside(arrival) == EInside::kSurface);
+  assert(heavy.DistanceToOut(arrival, slideDir) < kTolerance);
+  assert(heavy.DistanceToIn(arrival, slideDir) > kTolerance);
+
+  // A dip at the edge of the band: exit and entry take the same decision, so they are not both zero.
+  const Precision mixedX[8] = {-3., -3., 3., 3., -3., -3., 3., 2.}, mixedY[8] = {-3., 3., 3., -3., -3., 3., 3., -2.};
+  SimpleGenTrap mixed("band_edge_dip", mixedX, mixedY, 5.);
+  const Vec dip(2.9963358291649791, 2.1106883910731229, -4.7538004332437067);
+  const Vec dipDir(0.014941582442326384, 4.1197378002451381e-09, -0.99988836832624428);
+  assert(mixed.DistanceToOut(dip, dipDir) > kTolerance || mixed.DistanceToIn(dip, dipDir) > kTolerance);
+
+  // A corner start past two planar faces, moving into both, one very shallowly: the ray is in material at once.
+  const Vec corner(-3. + .5 * kTolerance, 3. - .5 * kTolerance, 0.);
+  assert(mixed.Inside(corner) == EInside::kSurface);
+  assert(mixed.DistanceToIn(corner, Vec(.1, -.5 * kTolerance, 1.).Unit()) == 0.);
+
+  // Tangent at the start, on a face curving away: the ray is in material at once.
+  const Precision x[8] = {-3.,
+                          -3.,
+                          3.,
+                          3.,
+                          -3. * std::cos(.9) + 5. * std::sin(.9),
+                          -3. * std::cos(.9) - 5. * std::sin(.9),
+                          3. * std::cos(.9) - 5. * std::sin(.9),
+                          3. * std::cos(.9) + 5. * std::sin(.9)};
+  const Precision y[8] = {-5.,
+                          5.,
+                          5.,
+                          -5.,
+                          -3. * std::sin(.9) - 5. * std::cos(.9),
+                          -3. * std::sin(.9) + 5. * std::cos(.9),
+                          3. * std::sin(.9) + 5. * std::cos(.9),
+                          3. * std::sin(.9) - 5. * std::cos(.9)};
+  SimpleGenTrap rotated("rotated", x, y, 7.);
+  const Vec tangent(0.27433675387549428, 3.7139865163763766, 5.5497359954943484);
+  const Vec tangentDir(0., 0.10175130267515199, -0.99480986746408473);
+  assert(rotated.Inside(tangent) == EInside::kSurface);
+  assert(rotated.DistanceToIn(tangent, tangentDir) == 0.);
+  assert(rotated.DistanceToOut(tangent, tangentDir) > 1.);
+}
+
 int main(int argc, char *argv[])
 {
   using namespace vecgeom;
@@ -806,11 +889,12 @@ int main(int argc, char *argv[])
     auto const &entry = absorber.GetUnplacedVolume()->GetStruct();
     Precision distance;
     // Outside the planar outer face beyond the band, crossing it at cos = -5e-10 along the face centre line:
-    // the general path does not enter through a face crossed this flat.
+    // as Geant4, any tilt toward the plane enters, here 10 mm ahead.
     const Vector3D<Precision> along = Vector3D<Precision>(-1.5786, 0., 1.).Unit();
     const Vector3D<Precision> flat  = Vector3D<Precision>(along.x(), -5.e-10, along.z()).Unit();
     const Vector3D<Precision> above(15.78, 2033.8526711998 + 5.e-9, -10.);
-    entryCheck(!GenTrap_Entry<Precision>(entry, above, flat, kInfLength, distance), "grazing planar entry decided");
+    entryCheck(GenTrap_Entry<Precision>(entry, above, flat, kInfLength, distance) && Abs(distance - 10.) < 1.e-3,
+               "grazing planar entry");
     // Starts far from the solid, where the quadratics lose precision against kTolerance
     entryCheck(!GenTrap_Entry<Precision>(entry, Vector3D<Precision>(0., 20000., 0.), Vector3D<Precision>(0., -1., 0.),
                                          kInfLength, distance),
@@ -864,12 +948,13 @@ int main(int argc, char *argv[])
     const Vector3D<Precision> start(2., -0.6, -0.8), direction(0., 0.6, 0.8);
     auto const &data = touch.GetUnplacedVolume()->GetStruct();
     const Precision faceExit =
-        GenTrapImplementation::DistanceToSurf<Precision>(data, start, direction, 2, true, 0., kInfLength, true);
+        GenTrapImplementation::DistanceToSurf<Precision>(data, start, direction, 2, true, 0., kInfLength);
     VECGEOM_ASSERT(faceExit == kInfLength);
     VECGEOM_ASSERT(Abs(touch.DistanceToOut(start, direction) - 3.5) < kTolerance);
   }
 
   TestGenTrap();
+  TestTwistedBandStarts();
   std::cout << "VecGeom GenTrap passed\n";
   return 0;
 }
