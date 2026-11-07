@@ -152,13 +152,12 @@ template <typename ImplT>
 Inside_t ShapeOffBandFirstSide(ImplT const *volume, const Vec_t &point, const Vec_t &direction, Precision &witness)
 {
   auto side = [&](Precision t, bool refining = false) {
-    const Vec_t q      = point + t * direction;
-    const auto state   = volume->Inside(q);
-    Precision roundoff = 0.;
-    if (state == vecgeom::EnumInside::kOutside || refining) {
-      const Precision scale = std::max({point.Abs().Max(), q.Abs().Max(), std::abs(t)});
-      roundoff              = 8 * std::numeric_limits<Precision>::epsilon() * scale;
-    }
+    const Vec_t q         = point + t * direction;
+    const auto state      = volume->Inside(q);
+    const Precision scale = std::max({point.Abs().Max(), q.Abs().Max(), std::abs(t)});
+    // Inside witnesses get about one ulp of the coordinates: at large radius the band edge is below it.
+    const Precision ulps     = state == vecgeom::EnumInside::kOutside || refining ? 8 : 2;
+    const Precision roundoff = ulps * std::numeric_limits<Precision>::epsilon() * scale;
     return ShapeOffBandSideSafety(volume, q, state) > kTolerance + roundoff ? state : vecgeom::EnumInside::kSurface;
   };
   Vec_t lo, hi;

@@ -253,7 +253,8 @@ struct SphereImplementation {
       bool completelyinsidephi  = false;
       sphere.fPhiWedge.GenericKernelForContainsAndInside<Real_v, ForInside>(localPoint, completelyinsidephi,
                                                                             completelyoutsidephi);
-      completelyoutside |= completelyoutsidephi;
+      // On the axis phi has no meaning: all phi planes meet there.
+      completelyoutside |= completelyoutsidephi && localPoint.Perp2() >= Real_v(kTolerance * kTolerance);
 
       if (ForInside) completelyinside &= completelyinsidephi;
     }
@@ -514,18 +515,22 @@ struct SphereImplementation {
       return;
     }
 
-    // A surface-band line with a resolved radial miss has no material continuation.
-    // Angular containment is needed only in the radial surface band.
+    // A surface-band line with a resolved radial miss has no material continuation. The start is not outside the
+    // angular band, so an outer graze leaves wherever the start is in angle; an inner one only from inside the angular
+    // range, since entry can still be zero on that band segment.
     // Use the same empirical 8-epsilon radius margin as entry, not a discriminant error bound.
     const bool outerSurfaceExit =
         c >= -SphereUtilities::RadialBand<Real_v>(sphere.fRmax) &&
         (pDotV3d > Real_v(-kToleranceDist<Real_v>) ||
          (c > Real_v(8. * kEpsilon) * (FarSection ? Abs(radialSquare) : rad2) && pDotV3d * pDotV3d < c));
+    // As G4Tubs: the inner sphere is an exit only if the line gets deeper than the band, past its closest approach.
     const bool innerSurfaceExit =
         sphere.fRmin && radialSquare + sphere.fRadialOffsetMin <= SphereUtilities::RadialBand<Real_v>(sphere.fRmin) &&
-        pDotV3d < Real_v(-kToleranceDist<Real_v>);
-    if ((outerSurfaceExit || innerSurfaceExit) && (sphere.fFullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(point)) &&
-        (sphere.fFullThetaSphere || sphere.fThetaCone.Contains<Real_v>(point))) {
+        pDotV3d < Real_v(-kToleranceDist<Real_v>) &&
+        pDotV3d * pDotV3d - (radialSquare + sphere.fRadialOffsetMin) >
+            SphereUtilities::RadialBand<Real_v>(sphere.fRmin);
+    if (outerSurfaceExit || (innerSurfaceExit && (sphere.fFullPhiSphere || sphere.fPhiWedge.Contains<Real_v>(point)) &&
+                             (sphere.fFullThetaSphere || sphere.fThetaCone.Contains<Real_v>(point)))) {
       distance = Real_v(0.);
       if constexpr (RecordHitInfo)
         SetExitHit(sphere, point, direction, distance, outerSurfaceExit ? ExitSurface::kOuter : ExitSurface::kInner,
@@ -534,7 +539,9 @@ struct SphereImplementation {
     }
 
     // Exit roots, the farther outer and the nearer inner one; a far section avoids their cancellation.
+    // Moving inwards from the outer band, the line meets the outer sphere: a negative discriminant is rounding of c.
     d2 = pDotV3d * pDotV3d - c;
+    if (d2 < Real_v(0.) && pDotV3d < Real_v(0.)) d2 = Real_v(0.);
     if (d2 >= Real_v(0.)) {
       sd1 = -pDotV3d + Sqrt(d2);
       if (FarSection && pDotV3d > Real_v(0.)) sd1 = -c / (pDotV3d + Sqrt(d2));
@@ -543,7 +550,7 @@ struct SphereImplementation {
     if (sphere.fRmin) {
       c  = radialSquare + sphere.fRadialOffsetMin;
       d2 = (pDotV3d * pDotV3d - c);
-      if (d2 >= Real_v(0.) && pDotV3d < -kToleranceDist<Real_v>) {
+      if (d2 > SphereUtilities::RadialBand<Real_v>(sphere.fRmin) && pDotV3d < -kToleranceDist<Real_v>) {
         sd2 = -pDotV3d - Sqrt(d2);
         if (FarSection) sd2 = c / (-pDotV3d + Sqrt(d2));
       }

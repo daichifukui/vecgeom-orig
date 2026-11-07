@@ -1477,8 +1477,47 @@ void TestPhiAxisGrazeNoEntry()
                           1.) < kTolerance);
 }
 
+// On the outer surface, moving slightly inward: rounding of r^2 - R^2 must not lose the outer root.
+void TestOuterGrazeFiniteExit()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  SimpleSphere full("full", 0., 20., 0., kTwoPi, 0., kPi);
+  const Vec_t p(7.7956982821957794, -11.585636853497693, 14.317824799593195);
+  for (const Vec_t &v : {Vec_t(-3.8978491410978889e-10, 0.77737716949060431, 0.62903476561695382),
+                         Vec_t(-3.89784914109789e-10, -0.77737716833204085, -0.6290347670487364)}) {
+    const Precision d = full.DistanceToOut(p, v);
+    VECGEOM_ASSERT(d >= 0. && d < kTolerance * 100);
+    VECGEOM_ASSERT(full.Inside(p + d * v) == kSurface);
+  }
+  // Moving outwards, a missed outer root stays missed: no backward exit (far section, phi band start).
+  SimpleSphere far("far", 2654100., 2654106., -.0047492828268044 * kDegToRad, .00949856565364371 * kDegToRad,
+                   89.996006284901 * kDegToRad, .00798743019799986 * kDegToRad);
+  const Precision e = far.DistanceToOut(Vec_t(2654105.986755556, -220.00049775832133, 148.00033497994215),
+                                        Vec_t(8.2890622341621312e-05, .99999999656457239, 5.5762782262630864e-21));
+  // Tangent at R = 2.65e6 mm, the ray leaves the radial band after about 0.07 mm: it exits now.
+  VECGEOM_ASSERT(e == 0.);
+}
+
+// A radial graze in the phi band (just beyond the phi plane) leaves through the outer surface now.
+void TestPhiBandRadialGraze()
+{
+  using namespace vecgeom;
+  using Vec_t = Vector3D<Precision>;
+  SimpleSphere phi("phi", 0., 20., 0., kHalfPi, 0., kPi);
+  const Vec_t p(20.000000000000011, -2.5e-10, 0.);
+  VECGEOM_ASSERT(phi.Inside(p) == kSurface);
+  VECGEOM_ASSERT(phi.DistanceToOut(p, Vec_t(1e-8, 1., 0.).Unit()) == 0.);
+  // At the inner radius the zero entry owns the band segment: the exit stays positive.
+  SimpleSphere hollow("hollow", 5., 20., 0., kHalfPi, 0., kPi);
+  const Vec_t q(5.00000000025, -2.5e-10, 0.), w = Vec_t(-.01, 1., 0.).Unit();
+  VECGEOM_ASSERT(hollow.DistanceToIn(q, w) == 0. && hollow.DistanceToOut(q, w) > 0.);
+}
+
 int main(int argc, char *argv[])
 {
+  TestPhiBandRadialGraze();
+  TestOuterGrazeFiniteExit();
   TestSphereThetaToleranceBand();
   TestFarPatchMirrorPrecision();
   TestPhiAxisGrazeNoEntry();
