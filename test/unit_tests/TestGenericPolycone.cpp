@@ -715,8 +715,50 @@ void TestSharedPlaneSurfaces()
               Vec(3.2443106701808625e-17, -5.1931149459545998e-17, -1.));
 }
 
+// Preserve initial material and reject cap contacts with no physical continuation.
+void TestBandEntries()
+{
+  using namespace vecgeom;
+  using Vec           = Vector3D<Precision>;
+  using K             = GenericPolyconeImplementation;
+  const Precision r[] = {5., 20., 20., 30., 30., 5.}, z[] = {-20., -20., 0., 0., 20., 20.};
+  UnplacedGenericPolycone wide(.2, 3.5, 6, r, z);
+  const Vec p(-4.2817750100711134, 13.228275322797662, -20.000000031999999), v(0., -1., 2.e-9);
+  Precision entry, exit;
+  for (const auto &point : {p, p + 7.9999997737445475 * v}) {
+    K::DistanceToIn(wide.GetStruct(), point, v, kInfLength, entry);
+    VECGEOM_ASSERT(entry == kInfLength);
+  }
+  const Vec step(-4.4534395161681353, 25.818286752276094, .25 * kTolerance), flat(0., -1., 0.);
+  K::DistanceToIn(wide.GetStruct(), step, flat, kInfLength, entry);
+  K::DistanceToOut(wide.GetStruct(), step, flat, kInfLength, exit);
+  const Precision firstWall = step.y() - Sqrt(20. * 20. - step.x() * step.x());
+  VECGEOM_ASSERT((entry == 0. || Abs(entry - firstWall) < kTolerance) && exit > 23. && exit < 24.);
+
+  const Precision missR[] = {2., 3., 3., 1., 2.}, missZ[] = {-1., -1., 1., 1., 0.};
+  UnplacedGenericPolycone miss(0., kTwoPi, 5, missR, missZ);
+  for (Precision pz : {-.25 * kTolerance, .5}) {
+    K::DistanceToIn(miss.GetStruct(), Vec(1. - .25 * kTolerance, 0., pz), Vec(0., 0., 1.), kInfLength, entry);
+    VECGEOM_ASSERT(entry == kInfLength);
+  }
+  const Precision zr[] = {10., 20., 40., 15., 45., 18., 50., 10.};
+  const Precision zz[] = {-140., -120., -60., -20., 10., 40., 80., 140.};
+  UnplacedGenericPolycone zigzag(0., kTwoPi, 8, zr, zz);
+  for (Precision sign : {-1., 1.}) {
+    const Vec point(2.136169601757282, -9.769174961711359, sign * (140. - 1.25 * kTolerance));
+    K::DistanceToIn(zigzag.GetStruct(), point, flat, kInfLength, entry);
+    K::DistanceToOut(zigzag.GetStruct(), point, flat, kInfLength, exit);
+    VECGEOM_ASSERT(exit >= 0. && exit < kInfLength && (entry > kTolerance || exit > kTolerance));
+  }
+  const Vec seam(9.9465945975393417, -1.0321123544465374, 80.);
+  const Vec boreDirection(-9.9465945975393422e-17, 1.0321123544465374e-17, -1.);
+  K::DistanceToIn(zigzag.GetStruct(), seam, boreDirection, kInfLength, entry);
+  VECGEOM_ASSERT(entry == kInfLength);
+}
+
 int main(int argc, char *argv[])
 {
+  TestBandEntries();
   TestSharedPlaneSurfaces();
   TestGrazingStepExit();
   TestJoinFirstCrossing();

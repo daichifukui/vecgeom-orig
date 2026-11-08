@@ -845,6 +845,44 @@ struct GenericPolyconeImplementation {
     }
   }
 
+private:
+  // Keep the rare surface convention repair out of ordinary section entry queries.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool IsInwardSurfaceEntry(
+      UnplacedStruct_t const &polycone, int index, Vector3D<Real_v> const &p,
+      Vector3D<Precision> const &localPointPrecision, Vector3D<Real_v> const &v, Real_v distance)
+  {
+    const auto &sec = polycone.GetSection(index);
+    Vector3D<Precision> normal;
+    const bool onSectionZBoundary = Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
+                                    Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
+    const bool strictSurfaceEntry = TryGetStrictSectionSurfaceNormal(sec, localPointPrecision, normal);
+    bool surfaceEntry             = strictSurfaceEntry;
+    if (!surfaceEntry && !onSectionZBoundary) {
+      surfaceEntry = sec.fCoaxialCones->Normal(localPointPrecision, normal);
+    }
+    const Real_v normalApproach = -v.Dot(normal);
+    Precision remaining         = kInfLength;
+    return surfaceEntry &&
+           // Shallow inward rays from an exact section surface can make
+           // the cone kernel report the next crossing instead of the zero
+           // entry. Generic coaxial sections can have degenerate
+           // endpoints where the strict per-cone ownership test misses
+           // the boundary; in that case a valid section normal is still
+           // enough to identify the surface. Require a meaningful inward
+           // normal displacement to avoid collapsing true grazing rays to
+           // zero for both DistanceToIn/Out. Section end planes often
+           // include reduced-contour slivers at vertices. Do not use a
+           // fallback normal there to turn a tiny positive hit into a
+           // zero-distance entry.
+           (!onSectionZBoundary ||
+            IsExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(p.x(), p.y(), p.z()),
+                                      localPointPrecision)) &&
+           normalApproach > Real_v(0.) && distance * normalApproach > Real_v(kTolerance) &&
+           TravelsIntoSection(sec, localPointPrecision, Vector3D<Precision>(v.x(), v.y(), v.z()), remaining);
+  }
+
+public:
   /// @brief Compute distance from an outside point to the generic polycone.
   /// @details The ray is tested against section coaxial-cone helpers in the
   /// direction of increasing or decreasing z. Surface-start convention repair
@@ -895,6 +933,16 @@ struct GenericPolyconeImplementation {
           distance = toCap;
           return;
         }
+        if (polycone.fDPhi < kTwoPi && sec.fCoaxialCones->fConeStructVector.size() > 0) {
+          const auto &wedge = sec.fCoaxialCones->fConeStructVector[0]->fPhiWedge;
+          const auto n1 = wedge.GetNormal1(), n2 = wedge.GetNormal2();
+          const bool leaves1 =
+              capPoint.x() * n1.x() + capPoint.y() * n1.y() < Real_v(0.) && v.x() * n1.x() <= -v.y() * n1.y();
+          const bool leaves2 =
+              capPoint.x() * n2.x() + capPoint.y() * n2.y() < Real_v(0.) && v.x() * n2.x() <= -v.y() * n2.y();
+          // Every section shares this wedge; an exterior cap ray leaving it has no future material.
+          if (polycone.fDPhi <= kPi ? leaves1 || leaves2 : leaves1 && leaves2) return;
+        }
       }
     }
 
@@ -912,6 +960,13 @@ struct GenericPolyconeImplementation {
           // polycone; DistanceToIn must report the wrong-side convention.
           distance = Real_v(-1.);
           return;
+        }
+        if (v.z() == Real_v(0.)) {
+          const int neighbor = localPoint.z() < Real_v(0.) ? index - 1 : index + 1;
+          Precision lateralSafety;
+          if (neighbor >= 0 && neighbor < polycone.GetNSections() &&
+              ComputeSectionSafetyToOutIgnoringZ(sec, localPointPrecision, lateralSafety) && lateralSafety > kTolerance)
+            index = neighbor;
         }
       }
     }
@@ -981,36 +1036,7 @@ struct GenericPolyconeImplementation {
         if (Abs(localPoint.z()) < Real_v(sec.fCoaxialCones->fDz + kTolerance)) {
           Vector3D<Precision> localPointPrecision(localPoint.x(), localPoint.y(), localPoint.z());
           if (IsNearSectionSurface(sec, localPointPrecision)) {
-            Vector3D<Precision> normal;
-            const bool onSectionZBoundary = Abs(localPointPrecision.z() - sec.fCoaxialCones->fDz) < kTolerance ||
-                                            Abs(localPointPrecision.z() + sec.fCoaxialCones->fDz) < kTolerance;
-            const bool strictSurfaceEntry = TryGetStrictSectionSurfaceNormal(sec, localPointPrecision, normal);
-            bool surfaceEntry             = strictSurfaceEntry;
-            if (!surfaceEntry && !onSectionZBoundary) {
-              surfaceEntry = sec.fCoaxialCones->Normal(localPointPrecision, normal);
-            }
-            const Real_v normalApproach = -v.Dot(normal);
-            Precision remaining         = kInfLength;
-            if (surfaceEntry &&
-                // Shallow inward rays from an exact section surface can make
-                // the cone kernel report the next crossing instead of the zero
-                // entry. Generic coaxial sections can have degenerate
-                // endpoints where the strict per-cone ownership test misses
-                // the boundary; in that case a valid section normal is still
-                // enough to identify the surface. Require a meaningful inward
-                // normal displacement to avoid collapsing true grazing rays to
-                // zero for both DistanceToIn/Out. Section end planes often
-                // include reduced-contour slivers at vertices. Do not use a
-                // fallback normal there to turn a tiny positive hit into a
-                // zero-distance entry.
-                (!onSectionZBoundary || strictSurfaceEntry) &&
-                (!onSectionZBoundary ||
-                 IsExposedSectionZBoundary(polycone, index, sec, Vector3D<Precision>(p.x(), p.y(), p.z()),
-                                           localPointPrecision)) &&
-                normalApproach > Real_v(0.) && distance * normalApproach > Real_v(kTolerance) &&
-                TravelsIntoSection(sec, localPointPrecision, Vector3D<Precision>(v.x(), v.y(), v.z()), remaining)) {
-              distance = Real_v(0.);
-            }
+            if (IsInwardSurfaceEntry(polycone, index, p, localPointPrecision, v, distance)) distance = Real_v(0.);
           }
         }
       }
