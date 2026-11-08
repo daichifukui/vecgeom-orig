@@ -133,8 +133,20 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CircleTrajectoryIntersection(R
 
   if (insectorCheck) {
     Real_v hitz = pos.z() + dist * dir.z();
-    ok &= (Abs(hitz) <= tube.fZ);
+    ok &= (Abs(hitz) <= tube.fZ + kTolerance);
     if (!ok) return;
+    if (Abs(hitz) > tube.fZ) {
+      if (hitz * dir.z() >= Real_v(0.)) {
+        ok = false;
+        return;
+      }
+      const Real_v cap           = (CopySign(Real_v(tube.fZ), hitz) - pos.z()) / NonZero(dir.z());
+      const Vector3D<Real_v> end = pos + cap * dir;
+      if (end.Perp2() > tube.fRmax2 && end.x() * dir.x() + end.y() * dir.y() >= Real_v(0.)) {
+        ok = false;
+        return;
+      }
+    }
 
     if (checkPhiTreatment<TubeType>(tube)) {
       bool insector = false;
@@ -236,13 +248,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PhiPlaneSafety(UnplacedStruct_
  * @param dir Direction of the trajectory.
  * @param[out] dist Intersection distance along the trajectory.
  * @param[out] ok Validity flag for the computed intersection.
+ * @param limit Exit found so far; an outgoing band start must leave its band before this distance and the axis.
  * @return None. The result is written to @p dist and @p ok.
  */
 template <typename Real_v, typename UnplacedStruct_t, typename TubeType, bool PositiveDirectionOfPhiVector,
           bool insectorCheck>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PhiPlaneTrajectoryIntersection(
     Precision alongX, Precision alongY, Precision normX, Precision normY, UnplacedStruct_t const &tube,
-    Vector3D<Real_v> const &pos, Vector3D<Real_v> const &dir, Real_v &dist, bool &ok)
+    Vector3D<Real_v> const &pos, Vector3D<Real_v> const &dir, Real_v &dist, bool &ok, Real_v limit = Real_v(kInfLength))
 {
 
   dist = kInfLength;
@@ -251,23 +264,52 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PhiPlaneTrajectoryIntersection
   // this depends whether we use it for DistanceToIn or DistanceToOut
   // Note: wedge normals point towards the wedge inside, by convention!
   Real_v dirDotNorm = dir.x() * normX + dir.y() * normY;
-  if (insectorCheck)
-    ok = (dirDotNorm > Real_v(0.)); // DistToIn  -- require tracks entering volume
-  else
-    ok = (dirDotNorm < Real_v(0.)); // DistToOut -- require tracks leaving volume
+  // Compare products before subtraction: contraction must not turn a tangent into a crossing.
+  ok = insectorCheck ? dir.x() * normX > -dir.y() * normY : dir.x() * normX < -dir.y() * normY;
+  if (!ok) return;
+
+  if constexpr (!insectorCheck) {
+    // Preserve the rounded-product nominal plane when contraction leaves a residual.
+    const Real_v projection = alongY * pos.x() == alongX * pos.y() ? Real_v(0.) : pos.x() * normX + pos.y() * normY;
+    const Real_v onFace     = pos.x() * alongX + pos.y() * alongY;
+    if (Abs(projection) < Real_v(kHalfTolerance) && onFace >= Real_v(0.)) {
+      // As for Sphere, the band must end before the selected exit and the face's axis endpoint.
+      const Real_v gap    = Real_v(kHalfTolerance) + projection;
+      const Real_v toAxis = -(dir.x() * alongX + dir.y() * alongY);
+      ok                  = gap < -dirDotNorm * limit;
+      if (ok) {
+        if (toAxis <= Real_v(0.) || gap * toAxis < -dirDotNorm * onFace) {
+          dist = Real_v(0.);
+        } else {
+          // Retain an axis-band exit only when the direction's phi is outside.
+          ok = !tube.fPhiWedge.template Contains<Real_v>(dir);
+          if (ok && tube.fDphi > kPi) {
+            // A wide wedge leaves material only after both face bands end before the limit.
+            auto const &w     = tube.fPhiWedge;
+            const Real_v gap1 = Real_v(kHalfTolerance) + pos.x() * w.GetNormal1().x() + pos.y() * w.GetNormal1().y();
+            const Real_v gap2 = Real_v(kHalfTolerance) + pos.x() * w.GetNormal2().x() + pos.y() * w.GetNormal2().y();
+            ok                = gap1 < -(dir.x() * w.GetNormal1().x() + dir.y() * w.GetNormal1().y()) * limit &&
+                                gap2 < -(dir.x() * w.GetNormal2().x() + dir.y() * w.GetNormal2().y()) * limit;
+          }
+          if (ok) dist = onFace / toAxis;
+        }
+      }
+      return;
+    }
+  }
 
   Real_v dirDotXY = (dir.y() * alongX - dir.x() * alongY);
-  dist            = (alongY * pos.x() - alongX * pos.y()) / NonZero(dirDotXY);
+  Real_v posDotXY = alongY * pos.x() - alongX * pos.y();
+  dist            = posDotXY / NonZero(dirDotXY);
   // A.G to check validity, we have to compare with tolerance the safety rather than the distance to plane
   ok &= (dist * Abs(dirDotNorm)) > -kHalfTolerance;
   if (ok && dist < Real_v(0.)) dist = Real_v(0.);
-
   if (insectorCheck) {
     Real_v hitx = pos.x() + dist * dir.x();
     Real_v hity = pos.y() + dist * dir.y();
     Real_v hitz = pos.z() + dist * dir.z();
     Real_v r2   = hitx * hitx + hity * hity;
-    ok &= Abs(hitz) <= tube.fTolOz && (r2 >= tube.fTolOrmin2) && (r2 <= tube.fTolOrmax2);
+    ok &= Abs(hitz) <= tube.fTolOz && (tube.fRmin == 0. || r2 >= tube.fTolOrmin2) && (r2 <= tube.fTolOrmax2);
 
     // GL: tested with this if(PosDirPhiVec) around if(insector), so
     // if(insector){} requires PosDirPhiVec==true to run
@@ -550,16 +592,70 @@ struct TubeImplementation {
                                                                         Vector3D<Real_v> const &dir,
                                                                         Real_v const &stepMax, Real_v &distance)
   {
-    Vector3D<Real_v> point = pointt;
-    const Real_v ptDist    = point.Mag();
-    Real_v distToMove(0.);
-    const Precision order = 100.;
-    if (ptDist > order * tube.fMaxVal) {
-      distToMove = ptDist - Real_v(order * tube.fMaxVal);
-      point += distToMove * dir;
+    // Ordinary starts use the original point; only distant starts need a norm and a pre-step.
+    const Real_v ptDist2      = pointt.Mag2();
+    const Precision moveLimit = 100. * tube.fMaxVal;
+    if (ptDist2 <= Real_v(moveLimit * moveLimit)) {
+      DistanceToInKernel<Real_v>(tube, pointt, dir, stepMax, distance);
+      return;
     }
+    DistanceToInFar(tube, pointt, dir, stepMax, ptDist2, Real_v(moveLimit), distance);
+  }
+
+private:
+  // Keep the distant-start kernel copy out of the ordinary entry caller.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static void DistanceToInFar(UnplacedStruct_t const &tube,
+                                                                             Vector3D<Real_v> const &pointt,
+                                                                             Vector3D<Real_v> const &dir,
+                                                                             Real_v const &stepMax, Real_v ptDist2,
+                                                                             Real_v moveLimit, Real_v &distance)
+  {
+    const Real_v distToMove      = Sqrt(ptDist2) - moveLimit;
+    const Vector3D<Real_v> point = pointt + distToMove * dir;
     DistanceToInKernel<Real_v>(tube, point, dir, stepMax, distance);
     distance += distToMove;
+  }
+
+  // Sufficient bounds excluding a zero exit; uncertain starts use the selector.
+  // Keep the bound independent of point*dir products so their reuse cannot
+  // inhibit contraction of the entry dot product at a bore threshold.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool ExcludesZeroExit(UnplacedStruct_t const &tube,
+                                                                            Vector3D<Real_v> const &point,
+                                                                            Vector3D<Real_v> const &dir, Real_v rsq,
+                                                                            Real_v rdotn)
+  {
+    using namespace TubeTypes;
+    if (Abs(point.z()) >= tube.fZ && point.z() * dir.z() > Real_v(0.)) return false;
+    const Real_v margin = Real_v(16.) * kEpsilonT<Real_v>;
+    // Unit directions bound the absolute product sum by |x| + |y|.
+    const Real_v dotError = margin * (Abs(point.x()) + Abs(point.y()));
+    const bool outer      = rsq < (Real_v(1.) - margin) * Min(Real_v(tube.fRmax2), Real_v(tube.fTolIrmax2)) ||
+                            (rdotn < -dotError && rsq - tube.fRmax2 < Real_v(2.) * kEpsilonT<Real_v> * tube.fRmax2);
+    const bool inner      = !checkRminTreatment<tubeTypeT>(tube) || rdotn > dotError ||
+                            rsq > (Real_v(1.) + margin) * Max(Real_v(tube.fRmin2), Real_v(tube.fTolIrmin2));
+    if (!(outer && inner)) return false;
+    if (checkPhiTreatment<tubeTypeT>(tube)) {
+      const Real_v phi1      = -point.x() * tube.fAlongPhi1y + point.y() * tube.fAlongPhi1x;
+      const Real_v phi2      = -tube.fAlongPhi2x * point.y() + tube.fAlongPhi2y * point.x();
+      const Real_v phiMargin = Real_v(2. * kTolerance) + margin * Max(Abs(point.x()), Abs(point.y()));
+      return (Abs(phi1) > phiMargin) & (Abs(phi2) > phiMargin);
+    }
+    return true;
+  }
+
+public:
+  /// @brief Admit a near-zero entry exactly when the shared exit decision is nonzero.
+  template <typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool OwnsZeroEntry(UnplacedStruct_t const &tube,
+                                                                         Vector3D<Real_v> const &point,
+                                                                         Vector3D<Real_v> const &dir)
+  {
+    return (TubeTypes::checkPhiTreatment<tubeTypeT>(tube)
+                ? ExitCandidates<Real_v, false>(tube, point, dir, Real_v(kInfLength), nullptr)
+                : ExitCandidates<Real_v, false, true, false, false>(tube, point, dir, Real_v(kInfLength), nullptr)) !=
+           Real_v(0.);
   }
 
   /**
@@ -635,8 +731,7 @@ struct TubeImplementation {
 
     if (hasZPlanes) {
       const bool enteringZPlane = point.z() * dir.z() < Real_v(0.);
-      const bool zSurfaceEntry  = distz <= Real_v(0.) && Abs(distz) <= kHalfTolerance && enteringZPlane &&
-                                  Abs(dir.z()) * tube.fZ > kToleranceDist<Real_v>;
+      const bool zSurfaceEntry  = distz <= Real_v(0.) && Abs(distz) <= kHalfTolerance && enteringZPlane;
       distz                     = zSurfaceEntry ? Real_v(0.) : distz / NonZeroAbs(dir.z());
       // std::cerr << "Dist : " << distz << std::endl;
 
@@ -660,8 +755,16 @@ struct TubeImplementation {
         // Vector3D<Real_v>(hitx, hity, 0.0) );
       }
       if (okz) {
-        distance = distz;
-        done     = true;
+        // Beyond the cap band, no side crossing can precede this accepted cap.
+        if (Abs(point.z()) - tube.fZ >= kToleranceDist<Real_v>) {
+          distance = distz;
+          return;
+        }
+        if (distz > kToleranceDist<Real_v> || ExcludesZeroExit(tube, point, dir, rsq, rdotn) ||
+            OwnsZeroEntry(tube, point, dir)) {
+          distance = distz;
+          done     = true;
+        }
       }
     }
 
@@ -682,7 +785,8 @@ struct TubeImplementation {
       distance = kInfLength;
       return;
     }
-    if (done) return;
+    // A grazing cap-band entry must still compete with a nearer side or phi crossing.
+    if (done && distance <= kToleranceDist<Real_v>) return;
 
     bool isOnSurfaceAndMovingInside = isOnOuterSurface && movingInsideOuter;
     if (checkRminTreatment<tubeTypeT>(tube)) {
@@ -695,17 +799,16 @@ struct TubeImplementation {
     }
 
     if (!checkPhiTreatment<tubeTypeT>(tube)) {
-      if (isOnSurfaceAndMovingInside) {
+      if (isOnSurfaceAndMovingInside &&
+          (ExcludesZeroExit(tube, point, dir, rsq, rdotn) || OwnsZeroEntry(tube, point, dir))) {
         distance = Real_v(0.);
         return;
       }
     } else {
       bool insector = false;
       PointInCyclicalSector<Real_v, tubeTypeT, UnplacedStruct_t, false>(tube, point.x(), point.y(), insector);
-      // As G4Tubs, no zero entry through an outgoing phi face.
       if (insector && isOnSurfaceAndMovingInside &&
-          !tube.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) &&
-          !tube.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir)) {
+          (ExcludesZeroExit(tube, point, dir, rsq, rdotn) || OwnsZeroEntry(tube, point, dir))) {
         distance = Real_v(0.);
         return;
       }
@@ -728,7 +831,7 @@ struct TubeImplementation {
     bool ok_rmax     = false;
     CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, true>(b, crmax, tube, point, dir,
                                                                                    dist_rmax, ok_rmax);
-    if (ok_rmax && dist_rmax < distance) {
+    if (ok_rmax && dist_rmax < distance && (dist_rmax > kToleranceDist<Real_v> || OwnsZeroEntry(tube, point, dir))) {
       distance = dist_rmax;
       return;
     }
@@ -752,7 +855,8 @@ struct TubeImplementation {
       Real_v crmin = invnsq * (rsq - tube.fRmin2);
       CircleTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, true>(b, crmin, tube, point, dir,
                                                                                     dist_rmin, ok_rmin);
-      if (ok_rmin && dist_rmin < distance) distance = dist_rmin;
+      if (ok_rmin && dist_rmin < distance && (dist_rmin > kToleranceDist<Real_v> || OwnsZeroEntry(tube, point, dir)))
+        distance = dist_rmin;
       // done |= ok_rmin; // can't be done here, it's wrong in case
       // phi-treatment is needed!
     }
@@ -768,7 +872,8 @@ struct TubeImplementation {
       PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, SectorType<tubeTypeT>::value != kOnePi, true>(
           tube.fAlongPhi1x, tube.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), tube, point, dir, dist_phi,
           ok_phi);
-      if (ok_phi && dist_phi < distance) distance = dist_phi;
+      if (ok_phi && dist_phi < distance && (dist_phi > kToleranceDist<Real_v> || OwnsZeroEntry(tube, point, dir)))
+        distance = dist_phi;
 
       /*
        * If the tube is pi degrees, there's just one phi plane,
@@ -779,7 +884,8 @@ struct TubeImplementation {
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, true>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
             ok_phi);
-        if (ok_phi && dist_phi < distance) distance = dist_phi;
+        if (ok_phi && dist_phi < distance && (dist_phi > kToleranceDist<Real_v> || OwnsZeroEntry(tube, point, dir)))
+          distance = dist_phi;
       }
     }
   } // end of DistanceToIn()
@@ -795,18 +901,17 @@ struct TubeImplementation {
    * @param point Starting point of the trajectory.
    * @param dir Direction of the trajectory.
    * @param stepMax Maximum step requested by the caller.
-   * @param[out] distance Computed distance to the first valid exit, or `-1`
-   * when the point is not inside the tube.
    * @param hit_info Optional exit-normal output.
    * @param hit_surface Optional winning-boundary output for composed solids that
    * defer normal construction until the tube candidate wins.
-   * @return None. The result is written to @p distance.
+   * @return Exit distance, or `-1` for a rejected outside start.
    */
   /// @tparam HasZPlanes False only for an infinite tube bounded by its caller's cut planes, passed in @p stepMax.
-  template <typename Real_v, bool RecordHitInfo, bool HasZPlanes = true>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+  /// @tparam HasPhi False only after the caller establishes that phi treatment is inactive.
+  template <typename Real_v, bool RecordHitInfo, bool HasZPlanes = true, bool CapBand = false, bool HasPhi = true>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static Real_v ExitCandidates(
       UnplacedStruct_t const &tube, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v const &stepMax,
-      Real_v &distance, SurfaceHitView<Real_v> *hit_info, ExitSurface *hit_surface = nullptr)
+      SurfaceHitView<Real_v> *hit_info, ExitSurface *hit_surface = nullptr)
   {
     (void)stepMax;
     using namespace ::vecgeom::TubeTypes;
@@ -817,17 +922,17 @@ struct TubeImplementation {
       if (hit_surface) *hit_surface = ExitSurface::kNone;
     }
     [[maybe_unused]] ExitSurface hitSurface = ExitSurface::kNone;
-    distance                                = Real_v(-1.);
+    Real_v distance                         = Real_v(-1.);
 
     //=== First we check all dimensions of the tube, whether points are outside
     //--> return -1
 
     // For points outside z-range, return -1
-    if constexpr (HasZPlanes) {
+    if constexpr (HasZPlanes && !CapBand) {
       const Real_v distz = tube.fZ - Abs(point.z()); // avoid a division for now
       // Inside classifies points within the full Cartesian tolerance as surface.
       // Preserve their inward continuation instead of returning the wrong-side sentinel.
-      if (distz < -Real_v(kTolerance)) return; // distance is already set to -1
+      if (distz < -Real_v(kTolerance)) return distance; // distance is already set to -1
     }
 
     Real_v rsq   = point.x() * point.x() + point.y() * point.y();
@@ -836,19 +941,26 @@ struct TubeImplementation {
     Real_v crmin = rsq;
 
     // if outside of Rmax, return -1
-    if (crmax > Real_v(2.0 * kTolerance * tube.fRmax)) return;
+    if constexpr (!CapBand) {
+      if (crmax > Real_v(2.0 * kTolerance * tube.fRmax)) return distance;
+    }
 
     if (checkRminTreatment<tubeTypeT>(tube)) {
       // if point is within inner-hole of a hollow tube, it is outside of the
       // tube --> return -1
       crmin -= tube.fRmin2; // avoid a division for now
-      if (crmin < Real_v(-2.0 * kTolerance * tube.fRmin)) return;
+      if constexpr (!CapBand) {
+        if (crmin < Real_v(-2.0 * kTolerance * tube.fRmin)) return distance;
+      }
     }
 
-    if (checkPhiTreatment<tubeTypeT>(tube)) {
-      bool insector = false;
-      PointInCyclicalSector<Real_v, tubeTypeT, UnplacedStruct_t, false>(tube, point.x(), point.y(), insector);
-      if (!insector) return;
+    // The cap-band specialization is reached only after this same start was validated.
+    if constexpr (!CapBand) {
+      if (HasPhi && checkPhiTreatment<tubeTypeT>(tube)) {
+        bool insector = false;
+        PointInCyclicalSector<Real_v, tubeTypeT, UnplacedStruct_t, false>(tube, point.x(), point.y(), insector);
+        if (!insector) return distance;
+      }
     }
 
     // OK, since we're here, then distance must be non-negative, and the
@@ -856,15 +968,25 @@ struct TubeImplementation {
     distance = Real_v(kInfLength);
 
     // CutTube supplies its own end planes; its embedded infinite tube has only radial/phi sides.
-    if constexpr (HasZPlanes) {
+    if constexpr (HasZPlanes && !CapBand) {
       const Real_v invdirz = Real_v(1.) / NonZero(dir.z());
       const Real_v distz   = (dir.z() < 0) ? (-tube.fZ - point.z()) * invdirz : (tube.fZ - point.z()) * invdirz;
-      if (Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) {
+      if (!CapBand && Abs(invdirz) < InvdirNearParallel(tube.fRmax) && distz < distance) {
         // Clamp only an accepted cap candidate; do not amplify an outward surface-band excess.
         distance = Max(Real_v(0.), distz);
         if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
+      } else if constexpr (!CapBand) {
+        // The near-parallel cutoff cannot suppress a cap whose far band edge is reached first.
+        if (Abs(point.z()) > tube.fZ - kTolerance && point.z() * dir.z() > Real_v(0.)) {
+          if constexpr (RecordHitInfo)
+            distance =
+                ExitCandidates<Real_v, true, true, true, HasPhi>(tube, point, dir, stepMax, hit_info, hit_surface);
+          else
+            distance = DistanceToOutFromCapBand<Real_v, HasPhi>(tube, point, dir, stepMax);
+          return distance;
+        }
       }
-    } else {
+    } else if constexpr (!HasZPlanes) {
       distance = stepMax;
     }
 
@@ -955,17 +1077,31 @@ struct TubeImplementation {
      * check it
      */
 
-    if (checkPhiTreatment<tubeTypeT>(tube)) {
+    if (HasPhi && checkPhiTreatment<tubeTypeT>(tube)) {
       Real_v dist_phi(kInfLength);
       bool ok_phi = false;
 
       auto const &w = tube.fPhiWedge;
-      if (SectorType<tubeTypeT>::value == kSmallerThanPi) {
+      if (rsq < Real_v(kHalfTolerance * kHalfTolerance)) {
+        // Leave the axis band only if the outgoing face bands end before the selected exit.
+        const Real_v gap1    = Real_v(kHalfTolerance) + point.x() * w.GetNormal1().x() + point.y() * w.GetNormal1().y();
+        const Real_v gap2    = Real_v(kHalfTolerance) + point.x() * w.GetNormal2().x() + point.y() * w.GetNormal2().y();
+        const Real_v motion1 = dir.x() * w.GetNormal1().x() + dir.y() * w.GetNormal1().y();
+        const Real_v motion2 = dir.x() * w.GetNormal2().x() + dir.y() * w.GetNormal2().y();
+        const bool leaves1 = dir.x() * w.GetNormal1().x() < -dir.y() * w.GetNormal1().y() && gap1 < -motion1 * distance;
+        const bool leaves2 = dir.x() * w.GetNormal2().x() < -dir.y() * w.GetNormal2().y() && gap2 < -motion2 * distance;
+        if (tube.fDphi > kPi ? leaves1 && leaves2 : leaves1 || leaves2) {
+          if constexpr (RecordHitInfo) {
+            if (distance > Real_v(0.)) hitSurface = leaves1 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+          }
+          distance = Real_v(0.);
+        }
+      } else if (SectorType<tubeTypeT>::value == kSmallerThanPi) {
 
         Precision normal1X = w.GetNormal1().x();
         Precision normal1Y = w.GetNormal1().y();
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(
-            tube.fAlongPhi1x, tube.fAlongPhi1y, normal1X, normal1Y, tube, point, dir, dist_phi, ok_phi);
+            tube.fAlongPhi1x, tube.fAlongPhi1y, normal1X, normal1Y, tube, point, dir, dist_phi, ok_phi, distance);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
           if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiStart;
@@ -973,7 +1109,7 @@ struct TubeImplementation {
 
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
-            ok_phi);
+            ok_phi, distance);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
           if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
@@ -981,7 +1117,7 @@ struct TubeImplementation {
       } else if (SectorType<tubeTypeT>::value == kOnePi) {
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, false, false>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
-            ok_phi);
+            ok_phi, distance);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
           if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
@@ -991,7 +1127,7 @@ struct TubeImplementation {
         // need to check that point falls on positive direction of phi-vectors
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, false>(
             tube.fAlongPhi1x, tube.fAlongPhi1y, w.GetNormal1().x(), w.GetNormal1().y(), tube, point, dir, dist_phi,
-            ok_phi);
+            ok_phi, distance);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
           if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiStart;
@@ -999,18 +1135,51 @@ struct TubeImplementation {
 
         PhiPlaneTrajectoryIntersection<Real_v, UnplacedStruct_t, tubeTypeT, true, false>(
             tube.fAlongPhi2x, tube.fAlongPhi2y, w.GetNormal2().x(), w.GetNormal2().y(), tube, point, dir, dist_phi,
-            ok_phi);
+            ok_phi, distance);
         if (ok_phi && dist_phi < distance) {
           distance = dist_phi;
           if constexpr (RecordHitInfo) hitSurface = ExitSurface::kPhiEnd;
         }
       }
     }
+    // A cap-band start exits through the cap only if it leaves that band before the selected side.
+    if constexpr (HasZPlanes && CapBand) {
+      if (Abs(point.z() + distance * dir.z()) > tube.fZ + kTolerance) {
+        // Form the cap root only when this final band decision selects it.
+        const Real_v invdirz = Real_v(1.) / NonZero(dir.z());
+        const Real_v distz   = (dir.z() < 0) ? (-tube.fZ - point.z()) * invdirz : (tube.fZ - point.z()) * invdirz;
+        distance             = Max(Real_v(0.), distz);
+        if constexpr (RecordHitInfo) hitSurface = dir.z() < Real_v(0.) ? ExitSurface::kZMin : ExitSurface::kZMax;
+      }
+    }
     if constexpr (RecordHitInfo) {
       if (hit_surface) *hit_surface = hitSurface;
       if (hit_info && hitSurface != ExitSurface::kNone) SetExitHit(tube, point, dir, distance, hitSurface, hit_info);
     }
-    return;
+    return distance;
+  }
+
+  /// @brief Select the full exit distance using the same boundary decisions as zero-entry ownership.
+  template <typename Real_v, bool RecordHitInfo, bool HasZPlanes = true, bool CapBand = false>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(
+      UnplacedStruct_t const &tube, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, Real_v const &stepMax,
+      Real_v &distance, SurfaceHitView<Real_v> *hit_info, ExitSurface *hit_surface = nullptr)
+  {
+    if (TubeTypes::checkPhiTreatment<tubeTypeT>(tube))
+      distance =
+          ExitCandidates<Real_v, RecordHitInfo, HasZPlanes, CapBand>(tube, point, dir, stepMax, hit_info, hit_surface);
+    else
+      distance = ExitCandidates<Real_v, RecordHitInfo, HasZPlanes, CapBand, false>(tube, point, dir, stepMax, hit_info,
+                                                                                   hit_surface);
+  }
+
+  template <typename Real_v, bool HasPhi = true>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToOutFromCapBand(UnplacedStruct_t const &tube,
+                                                                                        Vector3D<Real_v> const &point,
+                                                                                        Vector3D<Real_v> const &dir,
+                                                                                        Real_v const &stepMax)
+  {
+    return ExitCandidates<Real_v, false, true, true, HasPhi>(tube, point, dir, stepMax, nullptr);
   }
 
   /**

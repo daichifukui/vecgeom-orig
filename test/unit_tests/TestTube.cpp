@@ -18,6 +18,23 @@ using namespace vecgeom;
 
 bool testvecgeom = true;
 
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
+__attribute__((target("fma"), noinline))
+#endif
+void CheckTubePhiTangent(TubeStruct<Precision> const &tube, Vector3D<Precision> const &point,
+                         Vector3D<Precision> const &tangent)
+{
+  const auto normal = tube.fPhiWedge.GetNormal1();
+  for (Precision sign : {-1., 1.}) {
+    Precision distance;
+    bool valid;
+    TubeUtilities::PhiPlaneTrajectoryIntersection<Precision, TubeStruct<Precision>, TubeTypes::UniversalTube, false,
+                                                  false>(tube.fAlongPhi1x, tube.fAlongPhi1y, normal.x(), normal.y(),
+                                                         tube, point, sign * tangent, distance, valid);
+    VECGEOM_ASSERT(!valid);
+  }
+}
+
 const char *OutputInside(vecgeom::Inside_t side)
 {
   using vecgeom::EnumInside;
@@ -729,6 +746,153 @@ bool TestTubs()
 
 int main(int argc, char *argv[])
 {
+  // A departing phi band must not cycle through an unproductive cap entry.
+  {
+    SimpleTube tube("cap_phi_progress", .2, 2., 1., .2, 3.5);
+    const Vector3D<Precision> point(1.1119702358555614, .2254075259948678, .99999999955137919);
+    const Vector3D<Precision> direction(.98819809276870085, -.15318136129536777, -3.6901170170689758e-17);
+    const Precision entry = tube.DistanceToIn(point, direction);
+    const Precision exit  = tube.DistanceToOut(point, direction);
+    const auto next       = point + exit * direction;
+    VECGEOM_ASSERT(tube.Inside(point) == EInside::kSurface);
+    VECGEOM_ASSERT(exit >= 0.);
+    VECGEOM_ASSERT(entry != 0. || next.x() != point.x() || next.y() != point.y() || next.z() != point.z());
+  }
+  // Preserve the nominal phi-plane decision when the radius amplifies roundoff.
+  {
+    const TubeStruct<Precision> tube(2.e7, 2.e8, 1., .092959235745869853, 3.5);
+    const Vector3D<Precision> point(99568240.077080488, 9282541.0288812127, .99999999974999998);
+    const Vector3D<Precision> direction(.092825410288812124, -.99568240077080483, -1.e-17);
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, point, direction, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, point, direction, kInfLength, exit);
+    const auto next = point + exit * direction;
+    VECGEOM_ASSERT(entry != 0. || next.x() != point.x() || next.y() != point.y() || next.z() != point.z());
+  }
+  // A bore departure beyond the far cap cannot erase this positive cap entry.
+  {
+    const TubeStruct<Precision> tube(.2, 3., 1., 0., kTwoPi);
+    const Vector3D<Precision> p(.2 + .25 * kTolerance, 0., 1. + .25 * kTolerance);
+    const auto v = Vector3D<Precision>(-1.e-12, 0., -1.).Unit();
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, p, v, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, p, v, kInfLength, exit);
+    VECGEOM_ASSERT(entry >= 0. && entry < kTolerance && exit > 1.);
+  }
+  // The departing bore owns a phi/cap seam at its accepted band edge.
+  {
+    const TubeStruct<Precision> tube(.2, 2., 1., 0., 3.5);
+    const Vector3D<Precision> p(.2 + kTolerance, 0., 1. + .25 * kTolerance), v(-.8, .6, -5.e-10);
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, p, v, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, p, v, kInfLength, exit);
+    VECGEOM_ASSERT(entry > kTolerance && exit == 0.);
+  }
+  // Behind the axis, an outgoing phi band still owns a shallow cap start.
+  {
+    const TubeStruct<Precision> tube(0., 3., 1., 0., kPi / 2.);
+    const Vector3D<Precision> p(-.25 * kTolerance, 0., 1. - .25 * kTolerance);
+    const auto v = Vector3D<Precision>(1., -1., -1.e-12).Unit();
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, p, v, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, p, v, kInfLength, exit);
+    VECGEOM_ASSERT(entry > kTolerance && exit == 0.);
+  }
+  // A cylindrical root can round to zero at large radius; ownership must use that decision too.
+  {
+    const TubeStruct<Precision> tube(1.e7, 3.e7, 1., 0., kTwoPi);
+    const Vector3D<Precision> point(29763441.039434332, 3759997.0069291275, 1.);
+    const Vector3D<Precision> direction(.99211470131447788, .12533323356430426, -1.e-12);
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, point, direction, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, point, direction, kInfLength, exit);
+    VECGEOM_ASSERT(entry != 0. || exit != 0.);
+  }
+  // Incoming phi motion cannot re-enter through an outgoing cap band.
+  {
+    const TubeStruct<Precision> tube(0., 3., 1., 0., kPi / 2.);
+    const Vector3D<Precision> point(1., 0., 1. + .25 * kTolerance), direction(0., 1., 3.e-10);
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, point, direction, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, point, direction, kInfLength, exit);
+    VECGEOM_ASSERT(entry > kTolerance && exit == 0.);
+  }
+  // An incoming cap/phi band must preserve the departing bore's finite gap.
+  {
+    const TubeStruct<Precision> tube(.2, 2., 1., 0., 3.5);
+    const Vector3D<Precision> point(.2 - .25 * kTolerance, 0., 1. + .25 * kTolerance);
+    const Vector3D<Precision> direction(-.8, .6, -5.e-10);
+    Precision entry, exit;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(tube, point, direction, kInfLength, entry);
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(tube, point, direction, kInfLength, exit);
+    VECGEOM_ASSERT(entry > kTolerance && entry < kInfLength && exit == 0.);
+  }
+  // A fused dot product must not invent a crossing along an ATLAS disk's phi face.
+  volatile Precision startPhi = 357.13546875 * kDegToRad, span = 1.71460495517244 * kDegToRad;
+  const TubeStruct<Precision> phiDisk(832.271, 859.029, .26, Precision(startPhi), Precision(span));
+  const auto phiNormal = phiDisk.fPhiWedge.GetNormal1();
+  const Vector3D<Precision> phiPoint(850. * phiDisk.fAlongPhi1x, 850. * phiDisk.fAlongPhi1y, 0.);
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__i386__)) && !defined(__CUDACC__)
+  if (__builtin_cpu_supports("fma"))
+#endif
+    CheckTubePhiTangent(phiDisk, phiPoint, Vector3D<Precision>(-phiNormal.y(), phiNormal.x(), 0.));
+
+  // A side entry within the cap band precedes the nominal cap and remains a real union boundary.
+  SimpleTube capRim("cap_rim", 0., 70., 110., 0., kTwoPi);
+  const Vector3D<Precision> capPoint(19.642578105416892, 67.590507680869571, 110.00000000025);
+  const Vector3D<Precision> capDirection(0., -1., -5.e-10);
+  const Precision sideEntry = capPoint.y() - Sqrt(70. * 70. - capPoint.x() * capPoint.x());
+  const Precision capEntry  = capRim.DistanceToIn(capPoint, capDirection);
+  VECGEOM_ASSERT(Abs(capEntry - sideEntry) < kTolerance);
+  VECGEOM_ASSERT(capRim.Inside(capPoint + capEntry * capDirection) == EInside::kSurface);
+  TubeStruct<Precision> capData(0., 70., 110., 0., kTwoPi);
+  for (Precision offset : {.25, .75, .99}) {
+    auto point = capPoint;
+    point.z()  = 110. + offset * kTolerance;
+    Precision entry;
+    TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(capData, point, capDirection, kInfLength, entry);
+    VECGEOM_ASSERT(Abs(entry - sideEntry) < kTolerance);
+  }
+
+  // A shallow incoming cap-band start enters before the far bore crossing, even in a thin disk.
+  SimpleTube disk("shallow_cap_entry", 2., 20., .001, 0., kTwoPi);
+  const Vector3D<Precision> diskPoint(19.91731868531086, .18295866481874648, .00099999974999999994);
+  const Vector3D<Precision> diskDirection(-1., 0., -1.e-8);
+  VECGEOM_ASSERT(disk.Inside(diskPoint) == EInside::kSurface);
+  VECGEOM_ASSERT(disk.DistanceToIn(diskPoint, diskDirection) == 0.);
+  VECGEOM_ASSERT(disk.Inside(diskPoint + diskDirection) == EInside::kInside);
+  VECGEOM_ASSERT(disk.DistanceToOut(diskPoint, diskDirection) > 17.);
+  TubeStruct<Precision> diskData(2., 20., .001, 0., kTwoPi);
+  Precision diskEntry;
+  TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(diskData, diskPoint, diskDirection, kInfLength, diskEntry);
+  VECGEOM_ASSERT(diskEntry == 0.);
+  // An arbitrarily shallow outgoing cap projection still leaves its band before the cylinder.
+  SimpleTube shortCylinder("shallow_cap_exit", 0., 1.5, 15., 0., kTwoPi);
+  const Vector3D<Precision> capExcess(-.59516081238000662, .17030565022667107, 15.000000000989999);
+  VECGEOM_ASSERT(shortCylinder.Inside(capExcess) == EInside::kSurface);
+  VECGEOM_ASSERT(shortCylinder.DistanceToOut(capExcess, Vector3D<Precision>(1., 0., 5.e-10)) == 0.);
+  VECGEOM_ASSERT(shortCylinder.DistanceToIn(capExcess, Vector3D<Precision>(1., 0., 5.e-10)) >= kInfLength);
+  TubeStruct<Precision> shortData(0., 1.5, 15., 0., kTwoPi);
+  Precision capExit;
+  TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(shortData, capExcess, Vector3D<Precision>(1., 0., 5.e-10),
+                                                              kInfLength, capExit);
+  VECGEOM_ASSERT(capExit == 0.);
+  // Push-free cap landings leaving a phi face or the bore must not re-enter through the cap.
+  TubeStruct<Precision> seamSector(.5, 4., 10., kPi / 9., 1.3 * kPi);
+  const Vector3D<Precision> phiSeam(1.9012489316300847, .69199801904376879, 9.9999999999972076);
+  Precision seamEntry;
+  TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(seamSector, phiSeam, Vector3D<Precision>(0., -1., -1.e-12),
+                                                             kInfLength, seamEntry);
+  Precision seamExit;
+  TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(
+      seamSector, phiSeam, Vector3D<Precision>(0., -1., -1.e-12), kInfLength, seamExit);
+  // A rounded positive root on a departing phi plane cannot admit zero entry.
+  VECGEOM_ASSERT(seamEntry >= kInfLength);
+  const Vector3D<Precision> boreSeam(1.2596955397664846, 1.5534372041033482, .00099999999999903768);
+  TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(diskData, boreSeam, Vector3D<Precision>(-1., 0., -1.e-16),
+                                                             kInfLength, seamEntry);
+  VECGEOM_ASSERT(Abs(seamEntry - 2.5193910795329684) < kTolerance);
+
   // Tube entry decisions use the band of Inside: no entry going out, none through a phi face.
   SimpleTube entryBand("entry_band", 3., 5., 10., 0., kTwoPi);
   VECGEOM_ASSERT(entryBand.DistanceToIn(Vector3D<Precision>(5. - 0.75 * kTolerance, 0., 0.),
@@ -808,6 +972,78 @@ int main(int argc, char *argv[])
   VECGEOM_ASSERT(foldTube.Inside(borePoint) == kSurface);
   VECGEOM_ASSERT(foldTube.DistanceToOut(borePoint, intoBore) == 0.);
   VECGEOM_ASSERT(foldTube.DistanceToOut(borePoint, -intoBore) > kTolerance);
+
+  // A shallow departure from a wide wedge stays in its phi band through the axis.
+  for (Precision start : {0., .2, 1.7, 5.9}) {
+    for (Precision span : {3.5, 4.5, 6.2}) {
+      for (int face : {0, 1}) {
+        const Precision phi = start + (face ? span : 0.);
+        const Vector3D<Precision> along(Cos(phi), Sin(phi), 0.);
+        const Vector3D<Precision> inward =
+            face ? Vector3D<Precision>(along.y(), -along.x(), 0.) : Vector3D<Precision>(-along.y(), along.x(), 0.);
+        Vector3D<Precision> point     = along + 5.e-11 * inward;
+        point.z()                     = 1. - .25 * kTolerance;
+        Vector3D<Precision> direction = -along - 1.e-10 * inward;
+        direction.z()                 = -1.e-8;
+        direction                     = direction.Unit();
+        SimpleTube wide("phi_band_axis_continuation", 0., 3., 1., start, span);
+        VECGEOM_ASSERT(wide.Inside(point) == kSurface);
+        VECGEOM_ASSERT(wide.Inside(point + 1.1 * direction) == kInside);
+        VECGEOM_ASSERT(wide.DistanceToIn(point, direction) == 0.);
+        VECGEOM_ASSERT(Abs(wide.DistanceToOut(point, direction) - 4.) < kTolerance);
+        TubeStruct<Precision> data(0., 3., 1., start, span);
+        Precision entry, exit, hitExit;
+        TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(data, point, direction, kInfLength, entry);
+        TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(data, point, direction, kInfLength, exit);
+        SurfaceHitView<Precision> hit;
+        TubeImplementation<TubeTypes::UniversalTube>::DistanceToOut(data, point, direction, kInfLength, hitExit, &hit);
+        VECGEOM_ASSERT(entry == 0. && Abs(exit - 4.) < kTolerance && hitExit == exit);
+      }
+    }
+  }
+  // A unit direction in the wedge's spatial band can still leave the phi band along a long chord.
+  SimpleTube axisDirectionTube("axis_direction_phi_exit", 0., 10., 1., 0., 3.5);
+  const Vector3D<Precision> axisOrigin(0., 0., 0.), axisOutward(1., -8.e-10, 0.);
+  VECGEOM_ASSERT(axisDirectionTube.Inside(axisOrigin) == kSurface);
+  VECGEOM_ASSERT(axisDirectionTube.Inside(axisOrigin + 5. * axisOutward) == kOutside);
+  VECGEOM_ASSERT(axisDirectionTube.SafetyToIn(axisOrigin + 5. * axisOutward) > 2. * kTolerance);
+  VECGEOM_ASSERT(axisDirectionTube.DistanceToOut(axisOrigin, axisOutward) == 0.);
+  SurfaceHitView<Precision> axisHit;
+  VECGEOM_ASSERT(axisDirectionTube.DistanceToOut(axisOrigin, axisOutward, kInfLength, &axisHit) == 0.);
+  VECGEOM_ASSERT(axisDirectionTube.DistanceToIn(axisOrigin, axisOutward) == kInfLength);
+  VECGEOM_ASSERT(axisDirectionTube.DistanceToOut(axisOrigin, Vector3D<Precision>(1., 8.e-10, 0.)) == 10.);
+  VECGEOM_ASSERT(axisDirectionTube.DistanceToOut(axisOrigin, Vector3D<Precision>(.6, -8.e-12, .8)) == 1.25);
+
+  SimpleTube noBore("phi_entry_without_bore", 0., 3., 1., 0., 3.5);
+  const Vector3D<Precision> nearAxis(.25, -2.5e-11, 0.), pastAxis(-1., -1.e-10, -1.e-8);
+  // The later incoming phi intersection lies within kTolerance of the axis; rmin=0 has no bore.
+  VECGEOM_ASSERT(Abs(noBore.DistanceToIn(nearAxis, pastAxis) - .25) < kTolerance);
+  const Vector3D<Precision> axisBand(.9 * kTolerance, .05 * kTolerance, 0.);
+  VECGEOM_ASSERT(noBore.DistanceToOut(axisBand, Vector3D<Precision>(-1., -.1, 0.).Unit()) > 2.9);
+  VECGEOM_ASSERT(noBore.DistanceToOut(axisBand, Vector3D<Precision>(0., -1., 0.)) == 0.);
+  const Vector3D<Precision> wideAxisPoint(-kTolerance, -.25 * kTolerance, 0.);
+  const Vector3D<Precision> wideAxisDirection(.99518472667219693, -.098017140329560506, 0.);
+  const Precision wideAxisExit = noBore.DistanceToOut(wideAxisPoint, wideAxisDirection);
+  VECGEOM_ASSERT(wideAxisExit > 0. && wideAxisExit < 2. * kTolerance);
+  VECGEOM_ASSERT(noBore.Inside(wideAxisPoint + wideAxisExit * wideAxisDirection) == kSurface);
+  SimpleTube capBeforePhi("cap_before_phi_band_end", 0., 3., 1., 0., 1.);
+  VECGEOM_ASSERT(capBeforePhi.DistanceToOut(Vector3D<Precision>(1., .25 * kTolerance, 0.),
+                                            Vector3D<Precision>(0., -1.e-10, 1.)) == 1.);
+  // Narrow and half-plane wedges leave through the axis band when the direction's phi is outside.
+  SimpleTube narrowAxis("narrow_axis_exit", 0., 3., 1., 0., kPi / 4.);
+  VECGEOM_ASSERT(Abs(narrowAxis.DistanceToOut(Vector3D<Precision>(.622, .25 * kTolerance, 0.),
+                                              Vector3D<Precision>(-1., -1.e-9, 0.)) -
+                     .622) < kTolerance);
+  SimpleTube halfPlaneAxis("half_plane_axis_exit", 0., 3., 1., 0., kPi);
+  VECGEOM_ASSERT(Abs(halfPlaneAxis.DistanceToOut(Vector3D<Precision>(-.699, .25 * kTolerance, 0.),
+                                                 Vector3D<Precision>(1., -1.e-9, 0.)) -
+                     .699) < kTolerance);
+  SimpleTube shallowAxis("shallow_half_plane_axis_exit", 0., 175., 4., 0., kPi);
+  const Vector3D<Precision> shallowAxisPoint(134., -.25 * kTolerance, 0.);
+  VECGEOM_ASSERT(Abs(shallowAxis.DistanceToOut(shallowAxisPoint, Vector3D<Precision>(-1., -1.e-12, 0.)) - 134.) <
+                 kTolerance);
+  VECGEOM_ASSERT(Abs(shallowAxis.DistanceToOut(shallowAxisPoint, Vector3D<Precision>(-1., -1.e-14, 0.)) - 309.) <
+                 kTolerance);
 
   TestTubs<vecgeom::SimpleTube>();
   std::cout << "VecGeom tube passed\n";
