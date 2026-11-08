@@ -967,34 +967,21 @@ struct PolyconeImplementation {
         distance = -1;
         return;
       }
-      bool leavingPhi = false;
-      if (Abs(polycone.fPhiWedge.SafetyToOut(point)) < Real_v(kTolerance)) {
-        if constexpr (RecordHitInfo) {
-          const bool leavingPhiStart =
-              polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir);
-          const bool leavingPhiEnd =
-              polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
-          leavingPhi = leavingPhiStart || leavingPhiEnd;
-          if (leavingPhi) phiStartHit = leavingPhiStart;
-        } else {
-          leavingPhi = polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
-                       polycone.fPhiWedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
-        }
-      }
-      if (leavingPhi) {
-        phiDistance = Real_v(0.);
-      } else {
-        Real_v phiDistance1(kInfLength), phiDistance2(kInfLength);
-        polycone.fPhiWedge.DistanceToOut(point, dir, phiDistance1, phiDistance2);
-        if (phiDistance1 < kInfLength &&
-            !polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, true>(point + phiDistance1 * dir))
-          phiDistance1 = kInfLength;
-        if (phiDistance2 < kInfLength &&
-            !polycone.fPhiWedge.template IsOnSurfaceGeneric<Real_v, false>(point + phiDistance2 * dir))
-          phiDistance2 = kInfLength;
-        phiDistance = Min(phiDistance1, phiDistance2);
-        if constexpr (RecordHitInfo) phiStartHit = phiDistance1 <= phiDistance2;
-      }
+      // Use the shared phi solve without a cutoff on shallow boundary motion.
+      auto const &w    = polycone.fPhiWedge;
+      auto const &cone = polycone.GetSection(index).fSolid;
+      Real_v phiDistance1(kInfLength), phiDistance2(kInfLength);
+      bool ok1 = false, ok2 = false;
+      ConeUtilities::PhiPlaneTrajectoryIntersection<Real_v, ConeTypes::UniversalCone, true, false>(
+          w.GetAlong1().x(), w.GetAlong1().y(), w.GetNormal1().x(), w.GetNormal1().y(), cone, point, dir, phiDistance1,
+          ok1);
+      ConeUtilities::PhiPlaneTrajectoryIntersection<Real_v, ConeTypes::UniversalCone, true, false>(
+          w.GetAlong2().x(), w.GetAlong2().y(), w.GetNormal2().x(), w.GetNormal2().y(), cone, point, dir, phiDistance2,
+          ok2);
+      if (!ok1) phiDistance1 = kInfLength;
+      if (!ok2) phiDistance2 = kInfLength;
+      phiDistance = Min(phiDistance1, phiDistance2);
+      if constexpr (RecordHitInfo) phiStartHit = phiDistance1 <= phiDistance2;
     }
 
     Precision totalDistance = 0.;

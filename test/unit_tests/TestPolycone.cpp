@@ -1050,7 +1050,42 @@ void TestBandStartSharedPlane()
     vecgeom::GenericUnplacedPolycone solid(0., vecgeom::kTwoPi, 4, z, in, out);
     const Vec p(43.227488029870933, 62.509073571901268, 17131.903928146327);
     const Vec v(-5.6878273722578881e-13, -8.224878101430678e-13, -1.);
-    VECGEOM_ASSERT(solid.DistanceToIn(p, v) > 1.);
+    const Precision entry = solid.DistanceToIn(p, v);
+    VECGEOM_ASSERT(entry > 1. && entry < kInfLength && solid.Inside(p + entry * v) == EInside::kSurface);
+  }
+  {
+    // This wall contact is above the cap; the ray leaves the outer wall before reaching the slab.
+    const Precision z[] = {1990., 1730.}, inner[] = {1305., 1050.}, outer[] = {1315., 1060.};
+    GenericUnplacedPolycone solid(-7. * kDegToRad, 194. * kDegToRad, 2, z, inner, outer);
+    const Vec v(1., 0., -1.e-12);
+    for (Vec p : {Vec(-171.37903034604608, 1302.6179660867313, 1990.0000000012501),
+                  Vec(78.812651498738632, 1302.6179660867313, 1990.000000001)})
+      VECGEOM_ASSERT(solid.DistanceToIn(p, v) == kInfLength);
+  }
+  {
+    // Shallow phi motion leaves the band before the distant cap.
+    const Precision z[] = {-90., -30.}, inner[] = {6., 2.}, outer[] = {65., 65.};
+    GenericUnplacedPolycone solid(.2, 3.5, 2, z, inner, outer);
+    const Vec p(-36.890452500658341, -23.046685838329303, -59.271917129142999);
+    const Vec v(5.2983614090849342e-13, -8.4810003171040801e-13, 1.);
+    VECGEOM_ASSERT(solid.DistanceToOut(p, v) == 0. && solid.DistanceToIn(p, v) > kTolerance);
+  }
+  {
+    // A steep conical band ends at the finite circle, before its extrapolated cap or side root.
+    const Precision z[]     = {-100., -5., -4.999, 40., 40.001, 100.};
+    const Precision inner[] = {0., 0., 0., 0., 0., 0.}, outer[] = {30., 30., 50., 50., 20., 20.};
+    GenericUnplacedPolycone solid(0., kTwoPi, 6, z, inner, outer);
+    const Vec p(-9.1968942932699864, -49.115892522787675, 40.000001016471856);
+    const Vec v(6.135001731969583e-14, -.99999999946293583, -3.2773895733873494e-5);
+    const Precision exit = solid.DistanceToOut(p, v);
+    VECGEOM_ASSERT(exit > 0. && exit < kInfLength && solid.Inside(p + exit * v) == EInside::kSurface);
+    const Precision capZ[] = {92.7, 93.1}, capInner[] = {57., 51.5}, capOuter[] = {57.2, 51.7};
+    GenericUnplacedPolycone cap(0., kTwoPi, 2, capZ, capInner, capOuter);
+    const Vec capPoint(37.563674562402895, 35.501719548511367, 93.100000000249992);
+    const Vec capDirection(0., -1., 0.);
+    const Precision capExit = cap.DistanceToOut(capPoint, capDirection);
+    VECGEOM_ASSERT(capExit > 0. && capExit < kInfLength &&
+                   cap.Inside(capPoint + capExit * capDirection) == EInside::kSurface);
   }
 }
 
