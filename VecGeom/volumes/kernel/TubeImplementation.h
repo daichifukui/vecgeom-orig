@@ -640,7 +640,7 @@ private:
       const Real_v phi1      = -point.x() * tube.fAlongPhi1y + point.y() * tube.fAlongPhi1x;
       const Real_v phi2      = -tube.fAlongPhi2x * point.y() + tube.fAlongPhi2y * point.x();
       const Real_v phiMargin = Real_v(2. * kTolerance) + margin * Max(Abs(point.x()), Abs(point.y()));
-      return (Abs(phi1) > phiMargin) & (Abs(phi2) > phiMargin);
+      return (Abs(phi1) > phiMargin) && (Abs(phi2) > phiMargin);
     }
     return true;
   }
