@@ -571,11 +571,9 @@ struct PolyconeImplementation {
 
   /// @brief Return whether a band start reaches @p hit inside the end of its own section.
   template <typename Real_v>
-  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool StartFollowsMaterial(UnplacedStruct_t const &polycone,
-                                                                                  int startIndex, bool upperEnd,
-                                                                                  Vector3D<Real_v> const &point,
-                                                                                  Vector3D<Real_v> const &hit,
-                                                                                  evolution::Wedge const *wedge)
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool StartFollowsMaterial(
+      UnplacedStruct_t const &polycone, int startIndex, bool upperEnd, Vector3D<Real_v> const &point,
+      Vector3D<Real_v> const &hit, Vector3D<Real_v> const &dir, evolution::Wedge const *wedge)
   {
     auto const &cone  = polycone.GetSection(startIndex).fSolid;
     const Real_v rmin = Real_v((upperEnd ? cone.fRmin2 : cone.fRmin1) + kTolerance);
@@ -588,8 +586,19 @@ struct PolyconeImplementation {
     const Real_v rsq      = point.Perp2();
     const Real_v outerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, false>(cone, localZ);
     const Real_v innerRad = ConeUtilities::GetRadiusOfConeAtPoint<Real_v, true>(cone, localZ);
-    return rsq < MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance) &&
-           rsq > MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+    if (!(rsq < MakePlusTolerantSquare<true>(outerRad, cone.fOuterTolerance) &&
+          rsq > MakeMinusTolerantSquare<true>(innerRad, cone.fInnerTolerance)))
+      return false;
+    // A start that its section lets exit at zero through the bore does not follow material: same resolved chord and
+    // band decision as the section's inner exit.
+    if (!ConeTypes::checkRminTreatment<polyconeTypeT>(cone) ||
+        rsq >= MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance))
+      return true;
+    const Vector3D<Real_v> local(point.x(), point.y(), localZ);
+    const Real_v dirT = dir.z() * Real_v(cone.fInnerSlope);
+    const Real_v a = dir.Perp2() - dirT * dirT, b = point.x() * dir.x() + point.y() * dir.y() - innerRad * dirT;
+    return b * b - a * (rsq - innerRad * innerRad) <= Real_v(8. * kEpsilon) * Abs(a) * rsq ||
+           ConeUtilities::BandSide<true>(cone, local, dir) >= 0;
   }
 
   template <typename Real_v>
@@ -688,7 +697,7 @@ struct PolyconeImplementation {
       if (distance < kInfLength && index - increment >= 0 && index - increment < polycone.GetNSections() &&
           Abs(p.z() + distance * v.z() - Real_v(polycone.GetZAtPlane(increment > 0 ? index : index + 1))) <
               Real_v(kTolerance) &&
-          StartFollowsMaterial(polycone, index - increment, increment > 0, p, p + distance * v, wedge))
+          StartFollowsMaterial(polycone, index - increment, increment > 0, p, p + distance * v, v, wedge))
         distance = Real_v(0.);
       return;
     }

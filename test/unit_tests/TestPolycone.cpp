@@ -1054,8 +1054,33 @@ void TestBandStartSharedPlane()
   }
 }
 
+// A start leaving its section through the bore band exits at zero; a later section's entry must not also be zero.
+// A start whose ray misses the bore follows material across the shared plane and enters at zero.
+void TestBoreBandFollowsMaterial()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  {
+    const Precision z[] = {48.7, 49.1, 50.7}, inner[] = {57., 51.5, 51.5}, outer[] = {57.2, 51.7, 51.7};
+    GenericUnplacedPolycone solid(0., kTwoPi, 3, z, inner, outer);
+    volatile Precision ray[] = {-.28715912971981528,    -51.585545789344934, 49.093720361603971,
+                                4.0377520944104379e-12, .9973658989866282,   .072534567887284906};
+    const Vec point(ray[0], ray[1], ray[2]), direction(ray[3], ray[4], ray[5]);
+    VECGEOM_ASSERT(solid.DistanceToIn(point, direction) > kTolerance ||
+                   solid.DistanceToOut(point, direction) > kTolerance);
+  }
+  {
+    const Precision z[] = {-1., 1., 2.}, inner[] = {19.999, .001, .001}, outer[] = {30., 30., 30.};
+    GenericUnplacedPolycone solid(0., kTwoPi, 3, z, inner, outer);
+    const Precision delta = 5.e-9, m = 9.999, e = std::sqrt(delta / 10.);
+    const Vec point(10. + delta, 0., 0.), direction = Vec(-1., e, 1. / m).Unit();
+    VECGEOM_ASSERT(solid.DistanceToIn(point, direction) <= kTolerance);
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestBoreBandFollowsMaterial();
   TestBandStartSharedPlane();
   TestGrazingStepExit();
   TestStepFaceBandEntry();

@@ -1741,8 +1741,42 @@ void TestBandExitContinuation()
   }
 }
 
+// A band start moves to the side its ray resolves to: the first derivative decides, unless it is within rounding
+// or the ray turns back inside the band; then the curvature does.
+void TestBandSideDecision()
+{
+  using K   = ConeImplementation<ConeTypes::UniversalCone>;
+  using Vec = Vector3D<Precision>;
+  Precision entry, exit;
+  // Near-ruling rays on a thin wall enter at once and cross it.
+  const ConeStruct<Precision> wall(11.7885268, 11.8645263, 18.2913196, 18.3673191, 2., 95. * kDegToRad,
+                                   170. * kDegToRad);
+  volatile Precision w[] = {-14.884458859951039, -4.6045055568787276,  81.832452791513035,
+                            .86571834099926703,  -.089523306015442408, -.49246048748863303,
+                            .86571834099976774,  -.089523306015287601, -.49246048748778143};
+  const Vec wallPoint(w[0], w[1], w[2] - 81.5);
+  for (const Vec wallDirection : {Vec(w[3], w[4], w[5]), Vec(w[6], w[7], w[8])}) {
+    K::DistanceToIn(wall, wallPoint, wallDirection, kInfLength, entry);
+    K::DistanceToOut(wall, wallPoint, wallDirection, kInfLength, exit);
+    VECGEOM_ASSERT(entry == 0. && exit > 4.);
+  }
+  // A ray touching a convex outer surface turns out inside the band: no entry.
+  const ConeStruct<Precision> taper(394.54, 425.513, 340.367, 371.34, 32.2805, 0., kTwoPi);
+  volatile Precision t[] = {185.15042619538977,      -363.48071798298088, -11.314208065324493,
+                            -3.4769929430144373e-13, -.68556170236762648, -.72801452749708373};
+  K::DistanceToIn(taper, Vec(t[0], t[1], t[2]), Vec(t[3], t[4], t[5]), kInfLength, entry);
+  VECGEOM_ASSERT(entry == kInfLength);
+  // A bore-band start dipping just past the band before reaching material does not enter at zero.
+  const ConeStruct<Precision> bore(1., 6., 4., 9., 12., 0., kTwoPi);
+  volatile Precision d[] = {.0016542266096407606,    1.5077895879561554,  -7.9376760288287338,
+                            -5.4432378796217839e-13, -.12403480858551512, -.99227786746412661};
+  K::DistanceToIn(bore, Vec(d[0], d[1], d[2]), Vec(d[3], d[4], d[5]), kInfLength, entry);
+  VECGEOM_ASSERT(entry > kTolerance);
+}
+
 int main(int argc, char *argv[])
 {
+  TestBandSideDecision();
   TestFiniteConeExtent();
   TestCapRadialExitMinimum();
   TestCapBandInnerCrossing();
