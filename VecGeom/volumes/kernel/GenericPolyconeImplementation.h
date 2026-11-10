@@ -916,6 +916,7 @@ struct GenericPolyconeImplementation {
     }
 
     bool triedNeighbor = false;
+    Real_v sharedFirst = kInfLength;
     do {
       // now we have to find a section
       GenericPolyconeSection const &sec = polycone.GetSection(index);
@@ -1014,11 +1015,13 @@ struct GenericPolyconeImplementation {
       std::cerr << "Polycone::DistToIn() (spot 3):" << " distToIn() = " << distance << "\n";
 #endif
 
-      if (distance < kInfLength) break;
       if (!increment) {
-        // A horizontal start in a shared-plane band can still enter the neighboring section.
-        if (triedNeighbor) break;
-        triedNeighbor   = true;
+        // A horizontal start in a shared-plane band enters by the first crossing of either section.
+        if (triedNeighbor) {
+          distance = distance < Real_v(0.) && sharedFirst < kInfLength ? sharedFirst : Min(distance, sharedFirst);
+          break;
+        }
+        if (distance < Real_v(0.)) break;
         const Real_v dz = Real_v(sec.fCoaxialCones->fDz);
         if (index + 1 < polycone.GetNSections() && Abs(localPoint.z() - dz) < Real_v(kTolerance))
           ++index;
@@ -1026,8 +1029,11 @@ struct GenericPolyconeImplementation {
           --index;
         else
           break;
+        triedNeighbor = true;
+        sharedFirst   = distance;
         continue;
       }
+      if (distance < kInfLength) break;
       index += increment;
     } while (index >= 0 && index < polycone.GetNSections());
     // Material crossing a shared plane is no entry: the band start already follows it.

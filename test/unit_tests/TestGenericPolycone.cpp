@@ -715,8 +715,22 @@ void TestSharedPlaneSurfaces()
               Vec(3.2443106701808625e-17, -5.1931149459545998e-17, -1.));
 }
 
+// A horizontal ray in a shared-plane band enters by the first crossing of either section.
+void TestSharedPlaneHorizontalEntry()
+{
+  using namespace vecgeom;
+  using Vec           = Vector3D<Precision>;
+  const Precision r[] = {5., 20., 20., 30., 30., 5.};
+  const Precision z[] = {-20., -20., 0., 0., 20., 20.};
+  UnplacedGenericPolycone solid(.2, 3.5, 6, r, z);
+  const Vec point(-4.4534395161681353, 25.818286752276094, 2.5e-10), direction(0., -1., 0.);
+  const Precision entry = solid.DistanceToIn(point, direction);
+  VECGEOM_ASSERT(entry >= 0. && entry <= point.y() - std::sqrt(400. - point.x() * point.x()) + kTolerance);
+}
+
 int main(int argc, char *argv[])
 {
+  TestSharedPlaneHorizontalEntry();
   TestSharedPlaneSurfaces();
   TestGrazingStepExit();
   TestJoinFirstCrossing();

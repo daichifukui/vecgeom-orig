@@ -177,6 +177,33 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsBeyondFiniteRadialBou
   return radiusSquared > outer * outer || radiusSquared < inner * inner;
 }
 
+/// @brief Side a band start moves to: +1 into material, -1 out of it, 0 along the surface.
+/// @details With F = rho^2 - r^2 = c + 2bt + at^2 along the ray, b decides unless the ray turns back (a*b < 0)
+/// within the band and the cone's z range, or b is within its rounding bound: then the curvature a decides.
+template <bool Inner, typename ConeStructT>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static int BandSide(ConeStructT const &cone,
+                                                                 Vector3D<Precision> const &point,
+                                                                 Vector3D<Precision> const &direction)
+{
+  const Precision r    = GetRadiusOfConeAtPoint<Precision, Inner>(cone, point.z());
+  const Precision dirT = direction.z() * (Inner ? cone.fInnerSlope : cone.fOuterSlope);
+  const Precision px = point.x() * direction.x(), py = point.y() * direction.y(), rt = r * dirT;
+  const Precision b = px + py - rt;
+  const Precision a = direction.Perp2() - dirT * dirT;
+  // F shifted by the band edge on b's side, 2 tol r(z(t)), never reaches zero: the ray turns inside the band.
+  bool turns = a * b < 0.;
+  if (turns) {
+    const Precision tol = (b > 0. ? 2. : -2.) * (Inner ? cone.fInnerTolerance : cone.fOuterTolerance);
+    const Precision bh = b - 0.5 * tol * dirT, ch = point.Perp2() - r * r - tol * r;
+    // It must also come back to its starting depth, at t = -2b/a, before leaving the cone's z range.
+    turns = ch * a >= bh * bh && Abs(point.z() - 2. * b / a * direction.z()) <= cone.fDz;
+  }
+  const Precision side = !turns && Abs(b) > 4. * kEpsilon * (Abs(px) + Abs(py) + Abs(rt)) ? b : a;
+  // Material lies at rho > r for the inner surface, rho < r for the outer one.
+  const Precision into = Inner ? side : -side;
+  return (into > 0.) - (into < 0.);
+}
+
 /// @brief Intersect a trajectory with one cone phi plane.
 /// @details Points on the phi plane lie on `s * (alongX, alongY)`. Points on
 /// the trajectory lie on `(x, y) + t * (vx, vy)`, which gives
@@ -722,6 +749,55 @@ public:
   ConeHelpers() {}
   ~ConeHelpers() {}
 
+  /// @brief Decide an entry from a start in this conical surface's band.
+  /// @return +1 to enter at zero, -1 when this surface gives no entry, 0 to continue with the roots.
+  template <bool ForInnerSurface>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static int BandStartEntry(ConeStructT const &cone,
+                                                                           Vector3D<Precision> const &point,
+                                                                           Vector3D<Precision> const &direction,
+                                                                           evolution::Wedge const *externalWedge)
+  {
+    using namespace ConeUtilities;
+    using namespace ConeTypes;
+    const int side = BandSide<ForInnerSurface>(cone, point, direction);
+    if (side == 0 && !ForInnerSurface) return -1;
+    if constexpr (!ForInnerSurface) {
+      // A ray leaving a convex outer surface never comes back through it.
+      const Precision dirT = direction.z() * cone.fOuterSlope;
+      if (side < 0 && direction.Perp2() >= dirT * dirT) return -1;
+    }
+
+    bool isMovingInside = side > 0;
+
+    if constexpr (!ForInnerSurface) {
+      // As G4Cons: where the wall is thinner than the band, a zero entry needs the point beyond the inner band.
+      if (isMovingInside && checkRminTreatment<coneTypeT>(cone)) {
+        const Precision innerRad = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
+        isMovingInside           = point.Perp2() > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
+      }
+      if (isMovingInside) {
+        const Precision radius = GetRadiusOfConeAtPoint<Precision, false>(cone, point.z());
+        const Precision dirT   = direction.z() * cone.fOuterSlope;
+        const Precision a      = direction.Perp2() - dirT * dirT;
+        const Precision b      = point.x() * direction.x() + point.y() * direction.y() - radius * dirT;
+        const Precision c      = point.Perp2() - radius * radius;
+        if (a > 0. && c > 8. * kEpsilon * point.Perp2() && b * b < a * c) return -1;
+      }
+    }
+    if (externalWedge) {
+      if (isMovingInside && externalWedge->ContainsWithBoundary(point)) return 1;
+      if constexpr (!ForInnerSurface) return -1;
+    } else if constexpr (NeedsPhiTreatment<coneTypeT>::value == kNo) {
+      if (isMovingInside) return 1;
+    } else {
+      bool insector(false);
+      ConeUtilities::PointInCyclicalSector<Precision, coneTypeT, false, true>(cone, point.x(), point.y(), insector,
+                                                                              kTolerance);
+      if (insector && isMovingInside) return 1;
+    }
+    return 0;
+  }
+
   /// @brief Find a valid scalar conical-surface intersection for DistanceToIn/Out.
   /// @details Surface starts may return zero distance when the direction crosses
   /// the selected conical side and the phi-sector check accepts the point. Other
@@ -755,59 +831,12 @@ public:
 
     // Inside rejects starts beyond the z band; their entry is still ahead.
     if (ForDistToIn && onConicalSurface && Abs(point.z()) < cone.fDz + kTolerance) {
-      Precision normalDot;
-      if constexpr (ForInnerSurface) {
-        // At a rounded tangency either sign can be noise, so the normal decides below the bore-exit threshold.
-        const Precision radius = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
-        normalDot              = radius * (direction.z() * cone.fInnerSlope) - pDotV2D;
-        if (normalDot > 0. && normalDot < kHalfTolerance)
-          normalDot = direction.Dot(ConeUtilities::GetNormal<Precision, true>(cone, point));
-      } else {
-        normalDot = direction.Dot(ConeUtilities::GetNormal<Precision, false>(cone, point));
+      const int start = BandStartEntry<ForInnerSurface>(cone, point, direction, externalWedge);
+      if (start > 0) {
+        distance = 0.;
+        return true;
       }
-      if (Abs(normalDot) == 0. && !(ForDistToIn && ForInnerSurface)) return false;
-
-      if (ForDistToIn) {
-        // GetNormal() is not normalized, so use only the geometric sign here:
-        // fixed positive dot-product tolerances would be scale-dependent.
-        bool isMovingInside = normalDot <= 0.;
-
-        if constexpr (!ForInnerSurface) {
-          // As G4Cons: where the wall is thinner than the band, a zero entry needs the point beyond the inner band.
-          if (isMovingInside && checkRminTreatment<coneTypeT>(cone)) {
-            const Precision innerRad = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
-            isMovingInside           = point.Perp2() > MakePlusTolerantSquare<true>(innerRad, cone.fInnerTolerance);
-          }
-          if (isMovingInside) {
-            const Precision radius = GetRadiusOfConeAtPoint<Precision, false>(cone, point.z());
-            const Precision dirT   = direction.z() * cone.fOuterSlope;
-            const Precision a      = direction.Perp2() - dirT * dirT;
-            const Precision b      = point.x() * direction.x() + point.y() * direction.y() - radius * dirT;
-            const Precision c      = point.Perp2() - radius * radius;
-            if (a > 0. && c > 8. * kEpsilon * point.Perp2() && b * b < a * c) return false;
-          }
-        }
-        if (externalWedge) {
-          if (isMovingInside && externalWedge->ContainsWithBoundary(point)) {
-            distance = 0.;
-            return true;
-          }
-          if constexpr (!ForInnerSurface) return false;
-        } else if constexpr (NeedsPhiTreatment<coneTypeT>::value == kNo) {
-          if (isMovingInside) {
-            distance = 0.;
-            return true;
-          }
-        } else {
-          bool insector(false);
-          ConeUtilities::PointInCyclicalSector<Precision, coneTypeT, false, true>(cone, point.x(), point.y(), insector,
-                                                                                  kTolerance);
-          if (insector && isMovingInside) {
-            distance = 0.;
-            return true;
-          }
-        }
-      }
+      if (start < 0) return false;
     }
 
     bool ok(false);
@@ -856,9 +885,8 @@ public:
       if (!ForDistToIn && onConicalSurface) {
         // A chord within squared-radius roundoff does not resolve a bore crossing.
         if (b2 - ac <= 8. * kEpsilon * Abs(a) * point.Perp2()) return false;
-        // Use entry's derivative so a band start cannot enter and exit at zero.
-        const Precision radius = GetRadiusOfConeAtPoint<Precision, true>(cone, point.z());
-        if (radius * (direction.z() * cone.fInnerSlope) - pDotV2D < kHalfTolerance) return false;
+        // Entry's decision, so a band start cannot enter and exit at zero.
+        if (BandSide<true>(cone, point, direction) >= 0) return false;
         distance = 0.;
       } else {
         Precision delta = Sqrt(b2 - ac);
