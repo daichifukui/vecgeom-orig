@@ -618,8 +618,11 @@ struct ConeImplementation {
         bool isOnEndPhi          = ConeUtilities::IsOnEndPhi<Real_v>(cone, point);
         Vector3D<Real_v> normal1 = cone.fPhiWedge.GetNormal1();
         Vector3D<Real_v> normal2 = cone.fPhiWedge.GetNormal2();
-        bool leavingPhiSurface =
-            (isOnStartPhi && direction.Dot(-normal1) > zero) || (isOnEndPhi && direction.Dot(-normal2) > zero);
+        // The same projection and rounding bound as the entry, so a ray along a phi face neither leaves nor enters.
+        bool leavingPhiSurface = (isOnStartPhi && -(direction.x() * normal1.x() + direction.y() * normal1.y()) >
+                                                      PhiMotionBound(direction, normal1.x(), normal1.y())) ||
+                                 (isOnEndPhi && -(direction.x() * normal2.x() + direction.y() * normal2.y()) >
+                                                    PhiMotionBound(direction, normal2.x(), normal2.y()));
         if (leavingPhiSurface) {
           distance = zero;
           if constexpr (RecordHitInfo) {

@@ -204,6 +204,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static int BandSide(ConeStructT con
   return (into > 0.) - (into < 0.);
 }
 
+/// @brief Rounding bound of a direction's projection on a phi-face normal: below it the ray runs along the face.
+template <typename Real_v>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v PhiMotionBound(Vector3D<Real_v> const &dir,
+                                                                          Precision normal_x, Precision normal_y)
+{
+  return Real_v(4. * kEpsilon) * (Abs(dir.x() * normal_x) + Abs(dir.y() * normal_y));
+}
+
 /// @brief Intersect a trajectory with one cone phi plane.
 /// @details Points on the phi plane lie on `s * (alongX, alongY)`. Points on
 /// the trajectory lie on `(x, y) + t * (vx, vy)`, which gives
@@ -239,7 +247,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PhiPlaneTrajectoryInter
   // Wedge normals point towards the wedge interior, so the admissible side
   // depends on whether the caller is searching for an entering or exiting hit.
   const Real_v normalDot = (dir.x() * normal_x) + (dir.y() * normal_y);
-  ok                     = (insectorCheck ? normalDot : -normalDot) > zero;
+  ok                     = (insectorCheck ? normalDot : -normalDot) > PhiMotionBound(dir, normal_x, normal_y);
   if (!ok) return;
 
   // Apply the tolerance to the plane distance, not along the ray: for shallow
