@@ -1120,6 +1120,45 @@ void TestShellPlaneOutsidePhiWedge()
     assert(step.Inside(Vec(15., 0., offset * vecgeom::kTolerance)) == vecgeom::EInside::kOutside);
 }
 
+// A ray just past a cap that passes over the hole before coming back down was never in material: no exit beyond it.
+void TestCapBandOverHole()
+{
+  using namespace vecgeom;
+  using Vec     = Vector3D<Precision>;
+  Precision z[] = {4017., 4332.}, inner[] = {2281.19004836548, 2699.20916717591}, outer[] = {2754.5, 2754.5};
+  SimplePolyhedron solid("cap-band-hole", 350. * kDegToRad, kTwoPi, 18, 2, z, inner, outer);
+  const Vec point(-473.8373099777624, 2702.7743198467915, 4332.0000000009904), direction(1., 0., -1.e-12);
+  // The ray is over the hole from about 258 to 690.
+  assert(solid.DistanceToOut(point, direction) < 258.);
+  // At the cap rim the outer face owns the start: it does not exit at zero when it enters at zero.
+  Precision zr[] = {-1., 1.}, innerr[] = {5., 5.}, outerr[] = {10., 10.};
+  SimplePolyhedron rim("cap-outer-rim", -kPi / 4., kTwoPi, 4, 2, zr, innerr, outerr);
+  const Vec rimPoint(10. - .5 * kTolerance, 0., 1. + .5 * kTolerance);
+  const Vec rimDirection = Vec(-1., 0., -kTolerance / 36.).Unit();
+  assert(rim.DistanceToIn(rimPoint, rimDirection) > kTolerance ||
+         rim.DistanceToOut(rimPoint, rimDirection) > kTolerance);
+  // Nor at the cap rim of a sloping outer face, whose band is measured along its normal.
+  Precision outers[] = {6., 10.};
+  SimplePolyhedron slope("sloping-cap-outer-rim", -kPi / 4., kTwoPi, 4, 2, zr, innerr, outers);
+  const Vec slopePoint(10. - 1.5 * kTolerance, 0., 1. + .1 * kTolerance);
+  const Vec slopeDirection = Vec(-1., 0., -kTolerance / 180.).Unit();
+  assert(slope.DistanceToIn(slopePoint, slopeDirection) > kTolerance ||
+         slope.DistanceToOut(slopePoint, slopeDirection) > kTolerance);
+  // Nor at a cap rim on a phi face.
+  SimplePolyhedron cut("cap-phi-rim", 0., 1.5 * kPi, 3, 2, zr, innerr, outerr);
+  const Vec phiPoint(10., .5 * kTolerance, 1. + .5 * kTolerance);
+  const Vec phiDirection = Vec(-1., .1, -kTolerance / 36.).Unit();
+  assert(cut.DistanceToIn(phiPoint, phiDirection) > kTolerance ||
+         cut.DistanceToOut(phiPoint, phiDirection) > kTolerance);
+  // Nor when the owning face belongs to the segment below a thin final segment.
+  Precision zt[] = {-1., 1. - .5 * kTolerance, 1.}, innert[] = {5., 5., 4.9}, outert[] = {10., 12., 12.};
+  SimplePolyhedron thin("thin-last-segment", -kPi / 4., kTwoPi, 4, 3, zt, innert, outert);
+  const Vec thinPoint(12. - .1 * kTolerance, 0., 1. + .8 * kTolerance);
+  const Vec thinDirection = Vec(-1., 0., -kTolerance / 22.5).Unit();
+  assert(thin.DistanceToIn(thinPoint, thinDirection) > kTolerance ||
+         thin.DistanceToOut(thinPoint, thinDirection) > kTolerance);
+}
+
 int main(int argc, char *argv[])
 {
   TestReentrantStepExit();
@@ -1128,6 +1167,7 @@ int main(int argc, char *argv[])
   TestInnerEdgeExit();
   TestSurfaceBandExits();
   TestEndcapNextToHole();
+  TestCapBandOverHole();
   TestBandEntryAtStepsAndCaps();
   TestThinSegmentPlanes();
   TestSafetyRZOutline();
