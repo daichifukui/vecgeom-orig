@@ -360,8 +360,33 @@ bool TestParaboloid()
   return true;
 }
 
+template <class Paraboloid_t, class Vec_t = vecgeom::Vector3D<vecgeom::Precision>>
+void TestParaboloidBandOwnership()
+{
+  using namespace vecgeom;
+  Paraboloid_t solid("band-ownership", 6., 10., 10.);
+  // Smooth-side grazing start: the inward projection turns within the band,
+  // and the nominal paraboloid quadratic has no real roots.
+  const Vec_t point(-5.4537221699175724, -5.8275575267563609, -1.3426524280515555);
+  const Vec_t direction(3.3498532998479495e-10, -.26475980975451541, .96431439019582876);
+  VECGEOM_ASSERT(solid.Inside(point) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.DistanceToOut(point, direction) == 0.);
+  VECGEOM_ASSERT(solid.DistanceToIn(point, direction) == kInfLength);
+  // At either rim, entering the cap cannot override leaving the side.
+  for (Precision sign : {-1., 1.}) {
+    const Vec_t rim(sign < 0. ? 6. : 10., 0., sign * 10.);
+    const Vec_t outward = Vec_t(1., 0., -sign).Unit();
+    VECGEOM_ASSERT(solid.DistanceToOut(rim, outward) == 0.);
+    VECGEOM_ASSERT(solid.DistanceToIn(rim, outward) == kInfLength);
+    const Vec_t inward = Vec_t(-1., 0., -sign).Unit();
+    VECGEOM_ASSERT(solid.DistanceToIn(rim, inward) == 0.);
+    VECGEOM_ASSERT(solid.DistanceToOut(rim, inward) > kTolerance);
+  }
+}
+
 int main(int argc, char *argv[])
 {
+  TestParaboloidBandOwnership<vecgeom::SimpleParaboloid>();
   TestParaboloidToleranceBand<vecgeom::SimpleParaboloid>();
   VECGEOM_ASSERT(TestParaboloidOuterTolerance<vecgeom::SimpleParaboloid>());
   VECGEOM_ASSERT(TestParaboloidApexNormal<vecgeom::SimpleParaboloid>());

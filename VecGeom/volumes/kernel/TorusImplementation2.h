@@ -341,53 +341,9 @@ struct TorusImplementation2 {
     bool skipZeroOuterBoundary = false;
     bool skipZeroInnerBoundary = false;
     if (surfaceStart) {
-      bool outerRadialEntry = IsOnRadialSurfaceAndMoving<Real_v, false, false>(torus, point, dir);
-      bool innerRadialEntry = hasrmin && IsOnRadialSurfaceAndMoving<Real_v, true, false>(torus, point, dir);
-      bool radialExit;
-      bool phiExit;
-      if constexpr (RecordHitInfo) {
-        bool const outerRadialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
-                                     IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir);
-        bool const innerRadialExit =
-            hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
-                        IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, dir));
-        radialExit = outerRadialExit || innerRadialExit;
-        if (outerRadialExit)
-          hitSurface = ExitSurface::kOuter;
-        else if (innerRadialExit)
-          hitSurface = ExitSurface::kInner;
-
-        auto const &wedge       = torus.fPhiWedge;
-        bool const inRadialDisk = hasphi && state.inRadialCrossSection;
-        bool const phiStartExit =
-            inRadialDisk && wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir);
-        bool const phiEndExit =
-            inRadialDisk && wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir);
-        phiExit = phiStartExit || phiEndExit;
-        if (!radialExit && phiStartExit)
-          hitSurface = ExitSurface::kPhiStart;
-        else if (!radialExit && phiEndExit)
-          hitSurface = ExitSurface::kPhiEnd;
-      } else {
-        radialExit = IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, dir) ||
-                     IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, dir) ||
-                     (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, dir) ||
-                                  IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, dir)));
-        auto const &wedge = torus.fPhiWedge;
-        phiExit           = hasphi && state.inRadialCrossSection &&
-                            (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, dir) ||
-                             wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, dir));
-      }
-      skipZeroOuterBoundary =
-          outerRadialEntry || IsOnRadialSurfaceAndMovingTangentially<Real_v, false, true>(torus, point, dir);
-      skipZeroInnerBoundary =
-          hasrmin &&
-          (innerRadialEntry || IsOnRadialSurfaceAndMovingTangentially<Real_v, true, true>(torus, point, dir));
-      if (radialExit || phiExit) {
-        distance = Real_v(0.);
-        if constexpr (RecordHitInfo) SetExitHit(torus, point, dir, distance, hitSurface, hitInfo);
-        return;
-      }
+      distance = BandDistance(torus, point, dir, true, hitSurface);
+      if constexpr (RecordHitInfo) SetExitHit(torus, point, dir, distance, hitSurface, hitInfo);
+      return;
     }
 
     Vector3D<Real_v> scaledPoint = point / rtor;
@@ -762,10 +718,9 @@ struct TorusImplementation2 {
   /// boundary.
   /// @return Accepted scaled distance, or `kInfLength` when no crossing applies.
   template <typename Real_v, bool ForRmin>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v ToBoundary(UnplacedStruct_t const &torus,
-                                                                        Vector3D<Real_v> const &pt,
-                                                                        Vector3D<Real_v> const &dir, Real_v radius,
-                                                                        bool out, bool skipZero = false)
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static Real_v ToBoundary(
+      UnplacedStruct_t const &torus, Vector3D<Real_v> const &pt, Vector3D<Real_v> const &dir, Real_v radius, bool out,
+      bool skipZero = false, bool band = false, Real_v phiOffset = Real_v(0.))
   {
     // to be taken from ROOT
     // Returns distance to the surface or the torus from a point, along
@@ -791,13 +746,6 @@ struct TorusImplementation2 {
 
     Real_v x[4] = {vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength, vecgeom::kInfLength};
     int nsol    = 0;
-
-    // Surface starts admit a zero-distance factor within the physical band.
-    // Keep the original polynomial for refining seeds that do not land in it.
-    if (skipZero && out && Abs(startResidual) <= Real_v(2.) * distanceTol * radius) {
-      nsol = SolveCubic(a, b, c, x);
-      if (nsol) Sort4(x);
-    }
 
     // The circle reduction is exact only when z is constant along the ray.
     if (!nsol && dir[2] == Real_v(0.) && Abs(pt[2]) < radius) {
@@ -836,7 +784,9 @@ struct TorusImplementation2 {
     bool inner = Abs(radius - torus.rmin() / torus.rtor()) < vecgeom::kTolerance;
     for (int i = 0; i < nsol; i++) {
       if (x[i] < Real_v(-100.)) continue;
-      if (skipZero && Abs(x[i]) <= distanceTol) continue;
+      if (band ? x[i] <= (phiOffset == Real_v(0.) ? distanceTol : -distanceTol)
+               : (skipZero && Abs(x[i]) <= distanceTol))
+        continue;
 
       Vector3D<Real_v> r0   = pt + x[i] * dir;
       Vector3D<Real_v> norm = r0;
@@ -851,9 +801,9 @@ struct TorusImplementation2 {
       // norm has length radius and the quartic gradient ~8 radius on the
       // surface: scale both grazing thresholds so they apply to n.d.
       ndotd = norm.Dot(dir);
-      if (inner ^ out) {
+      if (!band && (inner ^ out)) {
         if (ndotd <= dirTol * radius) continue; // discard this grazing solution
-      } else {
+      } else if (!band) {
         if (ndotd >= -dirTol * radius) continue; // discard this grazing solution
       }
 
@@ -861,12 +811,18 @@ struct TorusImplementation2 {
       Real_v preRefinedS = s;
       // A shallow surface seed already in the physical band must not be
       // displaced by polishing a numerically unresolved nearby crossing.
-      if (!(skipZero && out && Abs(norm.Mag2() - radius * radius) <= Real_v(2.) * distanceTol * radius)) {
+      if (band || !(skipZero && out && Abs(norm.Mag2() - radius * radius) <= Real_v(2.) * distanceTol * radius)) {
         // refine solution with Newton iterations
         Real_v eps   = vecgeom::kInfLength;
         Real_v delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
         Real_v deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
-        Real_v eps0  = vecgeom::kInfLength;
+        if (band) {
+          Vector3D<Real_v> q = pt + s * dir;
+          Real_v rho         = Sqrt(q.x() * q.x() + q.y() * q.y());
+          delta              = (rho - Real_v(1.)) * (rho - Real_v(1.)) + q.z() * q.z() - radius * radius;
+          deriv = Real_v(2.) * ((rho - Real_v(1.)) * (q.x() * dir.x() + q.y() * dir.y()) / rho + q.z() * dir.z());
+        }
+        Real_v eps0 = vecgeom::kInfLength;
         if (deriv != Real_v(0.)) eps0 = -delta / deriv;
         Real_v newtonTol = Min(Real_v(vecgeom::kTolerance), Real_v(vecgeom::kTolerance) / torus.rtor());
         int ntry         = 0;
@@ -876,6 +832,12 @@ struct TorusImplementation2 {
           if (Abs(s + eps0) < newtonTol) break;
           delta = s * s * s * s + a * s * s * s + b * s * s + c * s + d;
           deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
+          if (band) {
+            Vector3D<Real_v> q = pt + s * dir;
+            Real_v rho         = Sqrt(q.x() * q.x() + q.y() * q.y());
+            delta              = (rho - Real_v(1.)) * (rho - Real_v(1.)) + q.z() * q.z() - radius * radius;
+            deriv = Real_v(2.) * ((rho - Real_v(1.)) * (q.x() * dir.x() + q.y() * dir.y()) / rho + q.z() * dir.z());
+          }
           if (delta == Real_v(0.) || deriv == Real_v(0.)) break;
           eps = -delta / deriv;
           if (Abs(eps) >= Abs(eps0)) break;
@@ -886,7 +848,7 @@ struct TorusImplementation2 {
         }
       }
       // discard this solution
-      if (s < -distanceTol) continue;
+      if (band ? s <= (phiOffset == Real_v(0.) ? distanceTol : -distanceTol) : s < -distanceTol) continue;
       if (skipZero && Abs(s) <= distanceTol) {
         // For tangential exits, Newton can collapse the second root back onto
         // the skipped surface root. Keep the pre-refined positive root when it
@@ -897,9 +859,9 @@ struct TorusImplementation2 {
           continue;
       }
       Real_v deriv = 4. * s * s * s + 3. * a * s * s + 2. * b * s + c;
-      if (inner ^ out) {
+      if (!band && (inner ^ out)) {
         if (deriv <= Real_v(8.) * dirTol * radius) continue;
-      } else {
+      } else if (!band) {
         if (deriv >= -Real_v(8.) * dirTol * radius) continue;
       }
       Vector3D<Real_v> boundaryPoint = pt + s * dir;
@@ -908,11 +870,112 @@ struct TorusImplementation2 {
                                        boundaryPoint[2] * boundaryPoint[2] - radius * radius;
       // Every accepted root must land in the physical surface band.
       if (Abs(radialResidual) > Real_v(2.) * distanceTol * radius) continue;
-      if (torus.dphi() < vecgeom::kTwoPi && !torus.fPhiWedge.ContainsWithBoundary<Real_v>(boundaryPoint * torus.rtor()))
+      if (torus.dphi() < vecgeom::kTwoPi && !(band && phiOffset > Real_v(0.)) &&
+          (phiOffset < Real_v(0.) ? !torus.fPhiWedge.ContainsWithoutBoundary<Real_v>(boundaryPoint * torus.rtor())
+                                  : !torus.fPhiWedge.ContainsWithBoundary<Real_v>(boundaryPoint * torus.rtor())))
         continue;
+      if (band) {
+        Real_v motion =
+            (boundaryRxy - Real_v(1.)) * (boundaryPoint.x() * dir.x() + boundaryPoint.y() * dir.y()) / boundaryRxy +
+            boundaryPoint.z() * dir.z();
+        if (motion == Real_v(0.)) continue;
+        if (((motion > Real_v(0.)) != ForRmin) != out) continue;
+      }
       return Max(Real_v(0.), s);
     }
     return vecgeom::kInfLength;
+  }
+
+  // The first resolved side owns the initial band; nominal roots supply the endpoint.
+  template <typename Real_v>
+  VECCORE_ATT_HOST_DEVICE static Real_v BandDistance(UnplacedStruct_t const &torus, Vector3D<Real_v> const &point,
+                                                     Vector3D<Real_v> const &dir, bool out, ExitSurface &surface)
+  {
+    Vector3D<Real_v> scaled = point / torus.rtor();
+    Real_v crossings[3]     = {Real_v(kInfLength), Real_v(kInfLength), Real_v(kInfLength)};
+    bool resolved = false, outsideFirst = false;
+    Real_v rho = Sqrt(point.x() * point.x() + point.y() * point.y()), dr = rho - torus.rtor();
+    Real_v q      = dr * dr + point.z() * point.z();
+    Real_v radius = Abs(q - torus.rmax2()) <= Real_v(2.) * kTolerance * torus.rmax() ? torus.rmax() : torus.rmin();
+    Real_v motion = dr * (point.x() * dir.x() + point.y() * dir.y()) / rho + point.z() * dir.z();
+    Real_v width  = Real_v(4.) * radius * kTolerance;
+    // |q''| <= 2*(1+2*R/rho) within rho/2; certify a monotone band crossing.
+    if (radius > Real_v(0.) && Abs(q - radius * radius) <= Real_v(2.) * radius * kTolerance &&
+        motion * motion > (Real_v(1.) + Real_v(2.) * torus.rtor() / rho) * width &&
+        Abs(motion) * rho > Real_v(2.) * width) {
+      Real_v span = width / Abs(motion);
+      resolved    = torus.rmin() == 0. || span < torus.rmax() - torus.rmin() - Real_v(2.) * kTolerance;
+      if (torus.dphi() < kTwoPi) {
+        Real_v a = torus.fPhiWedge.GetNormal1().Dot(point), b = torus.fPhiWedge.GetNormal2().Dot(point);
+        resolved &= torus.dphi() <= kPi ? Min(a, b) > span + kTolerance : Max(a, b) > span + kTolerance;
+      }
+      outsideFirst = (motion > Real_v(0.)) == (radius == torus.rmax());
+    } else if (torus.dphi() < kTwoPi) {
+      // A phi-face start whose ray leaves the face band before reaching any other band: the plane decides.
+      auto const &wedge = torus.fPhiWedge;
+      Real_v a = wedge.GetNormal1().Dot(point), b = wedge.GetNormal2().Dot(point);
+      Real_v m     = Abs(a) <= Abs(b) ? wedge.GetNormal1().Dot(dir) : wedge.GetNormal2().Dot(dir);
+      Real_v tube  = Sqrt(q);
+      Real_v clear = Min(Max(Abs(a), Abs(b)), Min(tube - torus.rmin(), torus.rmax() - tube)) - kTolerance;
+      resolved     = Abs(m) * clear > Real_v(2.) * kTolerance;
+      outsideFirst = m < Real_v(0.);
+    }
+    // A resolved crossing that answers zero needs no root.
+    const int stages = resolved ? (out == outsideFirst ? 0 : 1) : 3;
+    for (int stage = 0; stage < stages; ++stage) {
+      Real_v shift = stage == 0 ? Real_v(0.) : (stage == 1 ? -Real_v(kTolerance) : Real_v(kTolerance));
+      bool leaving = stage == 0 ? out : stage == 2;
+      Real_v outer = torus.rmax() + shift,
+             inner = torus.rmin() > 0. ? Max(Real_v(0.), Real_v(torus.rmin()) - shift) : Real_v(0.);
+      if (outer <= inner) continue;
+      Real_v distance =
+          ToBoundary<Real_v, false>(torus, scaled, dir, outer / torus.rtor(), leaving, false, true, shift);
+      ExitSurface face = ExitSurface::kOuter;
+      if (inner > Real_v(0.)) {
+        Real_v d = ToBoundary<Real_v, true>(torus, scaled, dir, inner / torus.rtor(), leaving, false, true, shift);
+        if (d < distance) {
+          distance = d;
+          face     = ExitSurface::kInner;
+        }
+      }
+      if (distance < kInfLength) distance *= torus.rtor();
+      if (torus.dphi() < kTwoPi) {
+        auto const &wedge = torus.fPhiWedge;
+        for (int i = 0; i < 2; ++i) {
+          auto normal   = i == 0 ? wedge.GetNormal1() : wedge.GetNormal2();
+          auto along    = i == 0 ? wedge.GetAlong1() : wedge.GetAlong2();
+          Real_v motion = normal.x() * dir.x() + normal.y() * dir.y();
+          if (leaving ? motion >= Real_v(0.) : motion <= Real_v(0.)) continue;
+          Real_v d = (-shift - normal.x() * point.x() - normal.y() * point.y()) / motion;
+          if (d <= (stage == 0 ? Real_v(kTolerance) : -Real_v(kTolerance)) || d >= distance) continue;
+          Vector3D<Real_v> hit = point + d * dir;
+          Real_v rho           = Sqrt(hit.x() * hit.x() + hit.y() * hit.y());
+          Real_v q             = (rho - torus.rtor()) * (rho - torus.rtor()) + hit.z() * hit.z();
+          if (hit.x() * along.x() + hit.y() * along.y() < Real_v(0.) ||
+              (stage != 2 && (q < inner * inner || q > outer * outer)))
+            continue;
+          distance = Max(Real_v(0.), d);
+          face     = i == 0 ? ExitSurface::kPhiStart : ExitSurface::kPhiEnd;
+        }
+      }
+      crossings[stage] = distance;
+      if (stage == 0) surface = face;
+    }
+    if (!resolved) outsideFirst = crossings[2] <= crossings[1];
+    if (out ? !outsideFirst : outsideFirst) return crossings[0] < kInfLength || !out ? crossings[0] : Real_v(0.);
+    if (!out) return Real_v(0.);
+    q       = DistSqrToTorusR(scaled);
+    surface = torus.rmin() > 0. && Abs(q - torus.rmin2() / torus.rtor2()) < Abs(q - torus.rmax2() / torus.rtor2())
+                  ? ExitSurface::kInner
+                  : ExitSurface::kOuter;
+    if (torus.dphi() < kTwoPi) {
+      auto const &wedge = torus.fPhiWedge;
+      if (Abs(wedge.GetNormal1().Dot(point)) <= kTolerance && wedge.GetAlong1().Dot(point) >= Real_v(0.))
+        surface = ExitSurface::kPhiStart;
+      else if (Abs(wedge.GetNormal2().Dot(point)) <= kTolerance && wedge.GetAlong2().Dot(point) >= Real_v(0.))
+        surface = ExitSurface::kPhiEnd;
+    }
+    return Real_v(0.);
   }
 
   /// @brief Compute safety from an interior point to the torus boundary.
@@ -1039,29 +1102,9 @@ struct TorusImplementation2 {
         done     = true;
         distance = Real_v(-1.);
       } else if (state.surface) {
-        bool radialEntry = IsOnRadialSurfaceAndMoving<Real_v, false, false>(torus, point, direction) ||
-                           (hasrmin && IsOnRadialSurfaceAndMoving<Real_v, true, false>(torus, point, direction));
-        bool radialTangentEntry =
-            IsOnRadialSurfaceAndMovingTangentially<Real_v, false, true>(torus, point, direction) ||
-            (hasrmin && IsOnRadialSurfaceAndMovingTangentially<Real_v, true, true>(torus, point, direction));
-        bool radialExit =
-            IsOnRadialSurfaceAndMoving<Real_v, false, true>(torus, point, direction) ||
-            IsOnRadialSurfaceAndMovingTangentially<Real_v, false, false>(torus, point, direction) ||
-            (hasrmin && (IsOnRadialSurfaceAndMoving<Real_v, true, true>(torus, point, direction) ||
-                         IsOnRadialSurfaceAndMovingTangentially<Real_v, true, false>(torus, point, direction)));
-        auto const &wedge       = torus.fPhiWedge;
-        bool inRadialDisk       = hasphi && state.inRadialCrossSection;
-        bool phiEntry           = hasphi && inRadialDisk &&
-                                  (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, false>(point, direction) ||
-                                   wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, false>(point, direction));
-        bool phiExit            = hasphi && inRadialDisk &&
-                                  (wedge.template IsPointOnSurfaceAndMovingOut<Real_v, true, true>(point, direction) ||
-                                   wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(point, direction));
-        skipZeroSurfaceBoundary = radialExit || phiExit;
-        if ((radialEntry || radialTangentEntry || phiEntry) && !skipZeroSurfaceBoundary) {
-          distance = Real_v(0.);
-          return;
-        }
+        ExitSurface surface;
+        distance = BandDistance(torus, point, direction, false, surface);
+        return;
       } else if (state.outside) {
         if (IsOnAnySurfaceAndMoving<Real_v, false>(torus, point, direction, hasrmin, hasphi)) {
           skipZeroSurfaceBoundary = true;
@@ -1090,7 +1133,10 @@ struct TorusImplementation2 {
           wedge.template IsPointOnSurfaceAndMovingOut<Real_v, false, true>(localPoint, localDirection);
       // checking distance to phi wedges
       // NOTE: if the tube told me its hitting surface, this would be unnecessary
-      wedge.DistanceToIn<Real_v>(localPoint, localDirection, d1, d2);
+      // Preserve shallow phi roots before propagation to the bounding tube.
+      wedge.DistanceToIn<Real_v>(point, localDirection, d1, d2);
+      if (d1 < kInfLength) d1 = (d1 - tubeDistance) / rtor;
+      if (d2 < kInfLength) d2 = (d2 - tubeDistance) / rtor;
 
       // check phi intersections if bounding tube intersection is due to phi in which case we are done
       // A phi face owns only the radial half-plane along its edge direction.
