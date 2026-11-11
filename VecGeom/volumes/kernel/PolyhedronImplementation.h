@@ -258,6 +258,40 @@ struct PolyhedronImplementation {
                                                                          Real_v const &stepMax, Real_v &distance,
                                                                          SurfaceHitView<Real_v> *hitInfo = nullptr);
 
+  /// @brief Whether a start past a cap owns a zero exit: the ray passes over the hole of that cap's ring before coming
+  ///        back through the cap plane, and no face enters it at zero.
+  /// @details Over the hole the ray is outside, so it had no material to leave. The zero entry is the one
+  ///          `DistanceToIn` decides: the cap crossing and the same segment entry queries.
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool CapOwnsBandStart(UnplacedStruct_t const &unplaced,
+                                                                              Vector3D<Precision> const &point,
+                                                                              Vector3D<Precision> const &direction,
+                                                                              Precision back)
+  {
+    if (back < kTolerance) return false;
+    const int last       = unplaced.fZPlanes.size() - 1;
+    const bool top       = point.z() - unplaced.fZPlanes[last] > unplaced.fZPlanes[0] - point.z();
+    const Precision hole = (top ? unplaced.fRMin[last] : unplaced.fRMin[0]) - kTolerance;
+    if (!(hole > 0.)) return false;
+    // The hole is where every side's mid-phi projection is below its radius.
+    Precision enter = 0., leave = back;
+    for (int i = 0; i < unplaced.fSideCount; ++i) {
+      const PhiMidTrig trig = unplaced.fPhiMid[i];
+      const Precision a     = point.x() * trig.cosMid + point.y() * trig.sinMid - hole;
+      const Precision b     = direction.x() * trig.cosMid + direction.y() * trig.sinMid;
+      if (b == 0.) {
+        if (a >= 0.) return false;
+      } else if (b > 0.) {
+        leave = Min(leave, -a / b);
+      } else {
+        enter = Max(enter, -a / b);
+      }
+    }
+    if (!(enter < leave)) return false;
+    for (int k = 0; k < last; ++k)
+      if (DistanceToInZSegment<Precision>(unplaced, k, point, direction) < kTolerance) return false;
+    return true;
+  }
+
   /// @brief Compile-time-selected `DistanceToOut` implementation.
   template <typename Real_v, bool RecordHitInfo>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(UnplacedStruct_t const &unplaced,
@@ -1338,7 +1372,8 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   const Precision pastCap = Max(unplaced.fZPlanes[0] - localPoint[2], localPoint[2] - unplaced.fZPlanes[zMax]);
   if (pastCap > kPastPlane) {
     Precision back = InfinityLength<Precision>();
-    if (!DistanceToEndcaps<false>(unplaced, goingRight, localPoint, localDirection, back)) {
+    if (!DistanceToEndcaps<false>(unplaced, goingRight, localPoint, localDirection, back) ||
+        CapOwnsBandStart(unplaced, localPoint, localDirection, back)) {
       distance = Real_v(0.);
       if constexpr (RecordHitInfo) {
         ExitHit capHit;
