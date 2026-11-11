@@ -54,6 +54,31 @@ private:
     return residual * residual < Real_v(kTolerance * kTolerance) * (4. * rho2 + paraboloid.fK1 * paraboloid.fK1);
   }
 
+  // F(t) = value + 2*b*t + a*t*t. A turn confined to the band belongs to the exterior.
+  template <typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static int BandSide(UnplacedStruct_t const &paraboloid,
+                                                                     Vector3D<Real_v> const &p,
+                                                                     Vector3D<Real_v> const &v, Real_v rho2,
+                                                                     Real_v value)
+  {
+    int side = -1;
+    if (InSideBand(paraboloid, rho2, value)) {
+      const Real_v px = p.x() * v.x(), py = p.y() * v.y(), vz = Real_v(0.5 * paraboloid.fK1) * v.z();
+      const Real_v b = px + py - vz, a = v.Perp2();
+      const Real_v round = 4. * kEpsilon * (Abs(px) + Abs(py) + Abs(vz));
+      const Real_v depth = b * b - a * value;
+      const bool turns = b < 0. && (depth <= 0. || depth * depth <= a * a * kTolerance * kTolerance *
+                                                                        (4. * rho2 + paraboloid.fK1 * paraboloid.fK1));
+      const Real_v motion = Abs(b) > round && !turns ? b : a;
+      side                = (motion > 0.) - (motion < 0.);
+    }
+    if (Abs(Abs(p.z()) - paraboloid.fDz) < kTolerance) {
+      const Real_v motion = p.z() * v.z();
+      side                = Max(side, (motion > 0.) - (motion < 0.));
+    }
+    return side;
+  }
+
 public:
   /// @brief Store the supporting normal for a selected paraboloid exit.
   /// @tparam Real_v Scalar floating-point type used by the distance kernel.
@@ -219,19 +244,11 @@ public:
     if (done) return;
 
     const bool onSide = InSideBand(paraboloid, rho2, diff);
-    bool isOnZPlaneAndMovingInside =
-        Abs(absZ - paraboloid.fDz) < kTolerance && (diff < 0. || onSide) && p.z() * direction.z() < 0.;
-    if (!done && isOnZPlaneAndMovingInside) distance = offset;
-    done |= isOnZPlaneAndMovingInside;
-    if (done) return;
-
-    Vector3D<Real_v> normal(p.x(), p.y(), Real_v(-paraboloid.fK1 * Real_v(0.5)));
-    Real_v normalDotDirection                = direction.Dot(normal);
-    bool isOnParabolicSurfaceAndMovingInside = absZ < paraboloid.fDz + kTolerance && onSide &&
-                                               normalDotDirection < -Real_v(0.5 * kTolerance) * direction.Perp2();
-    if (!done && isOnParabolicSurfaceAndMovingInside) distance = offset;
-    done |= isOnParabolicSurfaceAndMovingInside;
-    if (done) return;
+    const bool onCap  = Abs(absZ - paraboloid.fDz) < kTolerance && (diff < 0. || onSide);
+    if ((onSide && absZ < paraboloid.fDz + kTolerance) || onCap) {
+      distance = BandSide(paraboloid, p, direction, rho2, diff) < 0 ? offset : InfinityLength<Real_v>();
+      return;
+    }
 
     distance = InfinityLength<Real_v>();
 
@@ -324,27 +341,11 @@ public:
     done |= outsideParabolicSurfaceOuterTolerance;
     if (done) return;
 
-    // On Z Plane and moving outside;
-    bool isOnZPlaneAndMovingOutside =
-        Abs(Abs(point.z()) - paraboloid.fDz) < kTolerance && point.z() * direction.z() > 0.;
-    if (!done && isOnZPlaneAndMovingOutside) distance = Real_v(0.);
-    done |= isOnZPlaneAndMovingOutside;
-    if (done) {
-      if (hitInfo) SetExitHit(paraboloid, point, direction, distance, true, hitInfo);
-      return;
-    }
-
-    // On Parabolic Surface and moving outside
-    Vector3D<Real_v> normal(point.x(), point.y(), Real_v(-paraboloid.fK1 * Real_v(0.5)));
-    bool isOnParabolicSurfaceAndMovingInside =
-        InSideBand(paraboloid, rho2, value) && direction.Dot(normal) > Real_v(0.);
-    if (!done && isOnParabolicSurfaceAndMovingInside) distance = Real_v(0.);
-    done |= isOnParabolicSurfaceAndMovingInside;
-    if (done) {
-      if (hitInfo) {
-        if (hitInfo->WantsNormal()) hitInfo->SetNormal(normal.Normalized());
-        hitInfo->SetLeftBehind(true);
-      }
+    const bool onSide = InSideBand(paraboloid, rho2, value);
+    const bool onCap  = Abs(Abs(point.z()) - paraboloid.fDz) < kTolerance;
+    if ((onSide || onCap) && BandSide(paraboloid, point, direction, rho2, value) > 0) {
+      distance = Real_v(0.);
+      if (hitInfo) SetExitHit(paraboloid, point, direction, distance, onCap && point.z() * direction.z() > 0., hitInfo);
       return;
     }
 

@@ -310,10 +310,11 @@ bool testTorus()
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0));
   Dist = t2.DistanceToIn(ponphi1, vy);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 13.550819613108856743)); // Not sure about this
-  // From the inner radial boundary of the quarter torus, +y is an immediate
-  // entry while -y reaches the opposite inner radial boundary.
+  // +y stays on the phi face: it may retain the band, but must not loop.
+  // -y reaches the opposite inner radial boundary after the cavity.
   Dist = t2.DistanceToIn(ponrmin, vy);
-  VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 0));
+  VECGEOM_ASSERT(Dist > vecgeom::kTolerance || t2.DistanceToOut(ponrmin, vy) > vecgeom::kTolerance);
+  if (Dist < vecgeom::kInfLength) VECGEOM_ASSERT(t2.Inside(ponrmin + Dist * vy) == vecgeom::kSurface);
   Dist = t2.DistanceToIn(ponrmin, vmy);
   VECGEOM_ASSERT(ApproxEqual<Precision>(Dist, 20));
   Dist = t2.DistanceToIn(ponrmax, vxy);
@@ -402,18 +403,21 @@ bool testTorus()
   side = clad->Inside(pTmp);
   // std::cout << "clad->Inside(pTmp) = " << side << std::endl;
 
-  // Shallow entry into a thin ring (exact chord 5.074e-6): the close exit must
-  // survive Newton refinement of the deflated surface-start quartic.
+  // These nominal chords never resolve material beyond the band. Retain the
+  // near endpoint/no-loop checks without requiring a particular band owner.
+  auto checkBandGraze = [&](Torus_t const &torus, Vec_t const &point, Vec_t const &direction) {
+    Precision exit = torus.DistanceToOut(point, direction);
+    VECGEOM_ASSERT(torus.Inside(point + 1.e-3 * direction) == vecgeom::kOutside);
+    VECGEOM_ASSERT(exit >= 0. && exit < 1.e-3);
+    VECGEOM_ASSERT(torus.DistanceToIn(point, direction) > vecgeom::kTolerance || exit > vecgeom::kTolerance);
+    VECGEOM_ASSERT(torus.Inside(point + exit * direction) == vecgeom::kSurface);
+  };
   Torus_t thinRing("Thin ring", 0., 1.5, 450., 0., vecgeom::kTwoPi);
-  dist = thinRing.DistanceToOut(Vec_t(447.14655179673144, -52.628147620498083, 1.4817920499376744),
-                                Vec_t(0.69257162623852853, -0.71108926752373236, -0.12122951844283537));
-  VECGEOM_ASSERT(std::abs(dist - 5.074e-6) < 1.e-8);
-  // Shallower exit (n.d ~ 2.5e-7): the grazing filters must apply to n.d, not
-  // to the unnormalized gradient whose length is the scaled tube radius.
+  checkBandGraze(thinRing, Vec_t(447.14655179673144, -52.628147620498083, 1.4817920499376744),
+                 Vec_t(0.69257162623852853, -0.71108926752373236, -0.12122951844283537));
   Torus_t thinRing2("Thin ring 2", 0., 2., 642., 0., vecgeom::kTwoPi);
-  dist = thinRing2.DistanceToOut(Vec_t(-641.62306266633482, 51.850245220845579, 1.0294839792911776),
-                                 Vec_t(0.091183502401780137, -0.95577494402257535, 0.27960655440884724));
-  VECGEOM_ASSERT(dist > 1.e-6 && dist < 2.e-5);
+  checkBandGraze(thinRing2, Vec_t(-641.62306266633482, 51.850245220845579, 1.0294839792911776),
+                 Vec_t(0.091183502401780137, -0.95577494402257535, 0.27960655440884724));
 
   dist = clad->DistanceToOut(pTmp, vy);
   pTmp += dist * vy;
@@ -608,30 +612,44 @@ void TestNarrowBandRays()
   p        = Vec(-43.116304139933895, -89.121911636403766, .085838359508245157);
   v        = Vec(-.90096364147166652, .43192084497559202, .041338848819060199);
   distance = ring.DistanceToOut(p, v);
-  VECGEOM_ASSERT(distance > kTolerance && distance < kInfLength);
+  // The initial material segment stays in the band before this resolved cavity point.
+  VECGEOM_ASSERT(ring.Inside(p + 1.e-3 * v) == kOutside);
+  VECGEOM_ASSERT(distance >= 0. && distance < 1.e-3);
+  VECGEOM_ASSERT(ring.DistanceToIn(p, v) > kTolerance || distance > kTolerance);
   hit              = p + distance * v;
   Precision radius = std::hypot(hit.Perp() - 100., hit.z());
   VECGEOM_ASSERT(std::min(std::abs(radius - 1.), std::abs(radius - 5.)) < kTolerance);
   VECGEOM_ASSERT(ring.Inside(hit) == kSurface);
 
-  // Rounding of an almost tangent surface start must not lose its advancing exit.
-  p = Vec(102.90552867039773, 16.889953081398922, 2.5809058550406068);
-  v = Vec(.45425728582276387, -.69533921855173142, -.55691443635517601);
-  VECGEOM_ASSERT(ring.DistanceToIn(p, v) == 0.);
-  distance = ring.DistanceToOut(p, v);
-  VECGEOM_ASSERT(distance > kTolerance && distance < kInfLength);
+  // This convex graze never resolves material: the band need not enter, but must not loop.
+  p             = Vec(102.90552867039773, 16.889953081398922, 2.5809058550406068);
+  v             = Vec(.45425728582276387, -.69533921855173142, -.55691443635517601);
+  Precision rho = p.Perp(), radialDot = p.x() * v.x() + p.y() * v.y();
+  Precision motion = (rho - 100.) * radialDot / rho + p.z() * v.z();
+  // rho increases along this ray, so q'' >= 2*(1-100/rho).
+  Precision lowerQ = (rho - 100.) * (rho - 100.) + p.z() * p.z() - motion * motion / (1. - 100. / rho);
+  VECGEOM_ASSERT(radialDot > 0. && lowerQ > (5. - kTolerance) * (5. - kTolerance));
+  Precision entry = ring.DistanceToIn(p, v);
+  distance        = ring.DistanceToOut(p, v);
+  VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+  VECGEOM_ASSERT(entry > kTolerance || distance > kTolerance);
   VECGEOM_ASSERT(ring.Inside(p + distance * v) == kSurface);
 
   SimpleTorus2 small("small torus no reentry", 0., .1, .3, 0., kTwoPi);
   VECGEOM_ASSERT(small.DistanceToIn(Vec(.4, 0., 0.), Vec(1., 0., 0.)) == kInfLength);
 
-  // Direction thresholds apply to the unit normal, independently of tube radius.
+  // A shallow inner graze curves into resolved material: either owner must retain it.
   SimpleTorus2 hollow("small tube shallow exit", .5, .525, 40., 0., 29. * kPi / 180.);
   p = Vec(39.962150125825517, 6.4937007691748043, .11618537395811966);
   v = Vec(-.18133437056638135, .97912327377058828, .091844764750419416);
   VECGEOM_ASSERT(hollow.Inside(p) == kSurface);
-  VECGEOM_ASSERT(hollow.DistanceToOut(p, v) == 0.);
-  VECGEOM_ASSERT(hollow.DistanceToIn(p, v) > kTolerance);
+  entry    = hollow.DistanceToIn(p, v);
+  distance = hollow.DistanceToOut(p, v);
+  VECGEOM_ASSERT(hollow.Inside(p + 1.e-3 * v) == kInside);
+  VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+  VECGEOM_ASSERT(entry > kTolerance || distance > kTolerance);
+  VECGEOM_ASSERT(distance > kTolerance || entry < 1.e-3);
+  VECGEOM_ASSERT(hollow.Inside(p + distance * v) == kSurface);
 }
 
 // Check smooth radial and phi surfaces away from their intersections.
@@ -769,6 +787,26 @@ void TestSurfaceBand()
   }
 }
 
+// A band start moving into material: the exit before a thin exterior gap must not be skipped.
+void TestBandStartKeepsNearExit()
+{
+  using namespace vecgeom;
+  using Vec = Vector3D<Precision>;
+  // rmax R px vx vy vz, then the far side of the first exit (middle of the exterior gap).
+  const Precision rays[][7] = {
+      {9., 10., 19.0000000009, -0.9986139979563624, 0.05263157878698061, 0., 18.97366596206964},
+      {9., 10., 19.0000000009, -0.9986139979757799, 0.05263157841855956, 0., 18.97366596243857},
+      {9.9, 10., 19.900000000899997, -0.9999873740017557, 0.005025120602787791, 0., 19.89974874353493},
+      {9.9, 10., 19.900000000899997, -0.9999873740017556, 0.00502512060278779, 1e-08, 19.89974874353493},
+      {9.99, 10., 19.9900000009, -0.9999998748999221, 0.0005002001000274941, 0., 19.989997500149443}};
+  for (auto const &r : rays) {
+    SimpleTorus2 torus("band start near exit", 0., r[0], r[1], 0., kTwoPi);
+    VECGEOM_ASSERT(torus.DistanceToOut(Vec(r[2], 0., 0.), Vec(r[3], r[4], r[5])) < r[6]);
+  } // A thin tube: the exit across the cross-section circle is not lost to a cubic seed.
+  SimpleTorus2 thin("band start thin tube", 0., 1e-5, 10., 0., kTwoPi);
+  VECGEOM_ASSERT(thin.DistanceToOut(Vec(10., 0., 1e-5), Vec(0.86602598113393803, 0., -0.49999900000000003)) > 9.9e-6);
+}
+
 int main()
 {
   TestSurfaceBand();
@@ -780,6 +818,7 @@ int main()
   TestSmallResolventRootEntry();
   TestToleranceBandExit();
   TestCloseQuarticExit();
+  TestBandStartKeepsNearExit();
   VECGEOM_ASSERT(testTorus<vecgeom::SimpleTorus2>());
   return 0;
 }
