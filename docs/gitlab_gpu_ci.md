@@ -90,6 +90,10 @@ job diagnostics. CUDA jobs source the existing CUDA 12.4 EL9 setup and detect
 their own GPU architecture. GPU tests run serially; independent jobs may run
 concurrently subject to shared runner capacity.
 
+Debug jobs give curated LHC solid tests 900 seconds each instead of the
+300-second default. Their unoptimized nested Boolean checks can exceed five
+minutes on shared runners. Samples, assertions and test selection are unchanged.
+
 The matrix follows the selected Jenkins nightly combinations and the repository
 dashboard script's default options. Actual Jenkins extra options, exclusions
 and MR/nightly triggering policy still need a matching comparison before

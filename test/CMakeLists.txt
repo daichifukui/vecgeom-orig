@@ -340,6 +340,8 @@ set(VECGEOM_SHAPE_CONTRACT_CTEST_TIER "medium" CACHE STRING
 set_property(CACHE VECGEOM_SHAPE_CONTRACT_CTEST_TIER PROPERTY STRINGS fast medium slow)
 cmake_dependent_option(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS
   "Register ShapeContractTest cases for the curated LHC solid collection" ON "VECGEOM_GDML" OFF)
+set(VECGEOM_SHAPE_CONTRACT_LHC_TIMEOUT 300 CACHE STRING
+  "Timeout in seconds for curated LHC solid tests (increase for unoptimized builds)")
 option(VECGEOM_SHAPE_CONTRACT_OFFBAND
   "Register the opt-in ShapeContractTest off-band family (built-in and LHC solids)" OFF)
 option(VECGEOM_SHAPE_CONTRACT_SAFETY_USEFULNESS
@@ -662,10 +664,10 @@ if(VECGEOM_SHAPE_CONTRACT_LHC_SOLIDS)
     set(_test ShapeContractTest:${VECGEOM_SHAPE_CONTRACT_CTEST_TIER}:lhc_solids:${_case})
     add_test(NAME ${_test} COMMAND ShapeContractTest -gdml ${SHAPE_CONTRACT_LHC_GDML}
       -tier ${VECGEOM_SHAPE_CONTRACT_CTEST_TIER} -test_family all -case_name ${_case})
-    # Heaviest registered case: ~13 s fast, ~41 s medium, ~12 s slow; the
-    # timeout turns a kernel hang into a failure.
+    # Optimized builds take ~13 s fast, ~41 s medium, ~12 s slow for the
+    # heaviest case. Allow slower Debug runners to retain the same coverage.
     set_tests_properties(${_test} PROPERTIES LABELS "${VECGEOM_SHAPE_CONTRACT_CTEST_TIER};lhc_solids"
-      TIMEOUT 300)
+      TIMEOUT ${VECGEOM_SHAPE_CONTRACT_LHC_TIMEOUT})
   endforeach()
 endif()
 

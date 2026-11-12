@@ -86,6 +86,9 @@ case "$OPTION" in
   GDML) options+=(-DVECGEOM_GDML=ON) ;;
   *) echo "Unsupported matrix option: $OPTION" >&2; exit 1 ;;
 esac
+if [[ "$BUILD_TYPE" == Debug ]]; then
+  options+=(-DVECGEOM_SHAPE_CONTRACT_LHC_TIMEOUT=900)
+fi
 if [[ "$ENABLE_CUDA" == ON ]]; then
   "$CUDACXX" --version
   architectures=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | tr -d '. ' | sort -u | paste -sd ';')
