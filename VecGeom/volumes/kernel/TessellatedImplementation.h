@@ -412,9 +412,8 @@ struct TessellatedImplementation {
   }
 
   /// @brief Compute entry distance without wrong-side classification.
-  /// @details The BVH traversal rejects facets whose normal faces away from an
-  /// incoming ray. Surface starts can be recorded as a zero-entry fallback, but
-  /// an ordinary positive intersection within tolerance wins when present.
+  /// @details Ordinary hits use incoming facets. Band starts follow the
+  /// finite face to the first adjoining normal, shared with exit.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local start point.
@@ -429,10 +428,8 @@ struct TessellatedImplementation {
                                                                               Real_v const &stepMax, Real_v &distance,
                                                                               bool allow_surface_zero = false)
   {
-    distance                        = InfinityLength<Real_v>();
-    bool found_surface_entry        = false;
-    const auto intersectionError    = RayIntersectionError(tessellated, point);
-    Real_v surface_entry_projection = Real_v(0.);
+    distance                     = InfinityLength<Real_v>();
+    const auto intersectionError = RayIntersectionError(tessellated, point);
 
     // NOTE: a quick intersection check against the outer bounding box is already done as part of the BVH
     // intersection and does not need to be done in addition here
@@ -440,37 +437,24 @@ struct TessellatedImplementation {
       const auto &facet = tessellated.fFacets[primID];
       // we are checking a triangle. Rule out early by a simple normal check
       const auto sp = facet.fNormal.Dot(direction);
-      if (allow_surface_zero && sp < -kToleranceDist<Real_v>) {
-        const auto plane_dist = (point - facet.fVertices[0]).Dot(facet.fNormal);
-        if (Abs(plane_dist) < kToleranceDist<Real_v> &&
-            facet.template SafetySq<Real_v>(point) < kToleranceDistSquared<Real_v>) {
-          // Keep this as a fallback only: a positive ordinary intersection,
-          // when found within normal tolerance, must win over the surface-zero
-          // convention.
-          found_surface_entry      = true;
-          surface_entry_projection = Max(surface_entry_projection, -sp);
-        }
+      Real_v offset;
+      if (allow_surface_zero && IsIncidentFacet(facet, point, &offset)) {
+        if (!ForwardOnBand(tessellated, primID, point, direction, sp, offset)) return false;
+        distance = Real_v(0.);
+        bvhStep  = 0.f;
+        return true;
       }
-      const bool wrong_orientation = sp > 0.; // coming from outside the dot product must be negative
-      if (wrong_orientation) return false;
-      // Match the exit tangent convention at a surface start. The triangle
-      // determinant scales with facet area and can admit an unresolved normal
-      // crossing. Exclude its zero entry with the existing root cutoff, while
-      // keeping later crossings eligible and avoiding a second hit filter.
-      const Real_v entryMin =
-          allow_surface_zero && !(sp < -kToleranceDist<Real_v>) ? kToleranceDist<Real_v> : -Real_v(kTolerance);
-      const auto this_dist = facet.template Distance<true, 1>(point, direction, entryMin, intersectionError);
-      if (this_dist < distance) {
+      if (sp >= Real_v(0.)) return false;
+      const Real_v entryMin = -Real_v(kTolerance);
+      const auto this_dist  = facet.template Distance<true, 1>(point, direction, entryMin, intersectionError);
+      if (this_dist < distance &&
+          (!allow_surface_zero || AcceptEdge<false>(tessellated, primID, point + this_dist * direction, direction))) {
         // update stuff
         distance = Max(this_dist, Real_v(0.));
         bvhStep  = static_cast<float>(this_dist); // prune later boxes in BVH precision
       }
       return false;
     });
-    if (found_surface_entry &&
-        (distance == InfinityLength<Real_v>() || distance * surface_entry_projection > kToleranceDist<Real_v>)) {
-      distance = Real_v(0.);
-    }
   }
 
   /// @brief Compute distance from an outside or surface point to enter.
@@ -534,10 +518,82 @@ struct TessellatedImplementation {
   /// @return Whether the point is within the triangle's spatial tolerance.
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsIncidentFacet(TriangularTile<Precision> const &facet,
-                                                                           Vector3D<Real_v> const &hit)
+                                                                           Vector3D<Real_v> const &hit,
+                                                                           Real_v *offset = nullptr)
   {
-    return Abs((hit - facet.fVertices[0]).Dot(facet.fNormal)) < kToleranceDist<Real_v> &&
-           facet.template SafetySq<Real_v>(hit) < kToleranceDistSquared<Real_v>;
+    const auto depth = (hit - facet.fVertices[0]).Dot(facet.fNormal);
+    if (offset) *offset = depth;
+    return Abs(depth) < kToleranceDist<Real_v> && facet.template SafetySq<Real_v>(hit) < kToleranceDistSquared<Real_v>;
+  }
+
+  /// @brief Resolve an initial finite-face band through its first adjoining face.
+  template <bool InnerBand = true, typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool ForwardOnFacet(UnplacedStruct_t const &solid, int &index,
+                                                                            Vector3D<Real_v> const &p,
+                                                                            Vector3D<Real_v> const &d, Real_v dot,
+                                                                            Real_v offset)
+  {
+    auto limit = dot == Real_v(0.) ? InfinityLength<Real_v>() : (CopySign(Real_v(kTolerance), dot) - offset) / dot;
+    // Include reached edges without walking farther than entry's inner band.
+    if (!InnerBand && dot < Real_v(0.)) limit = Min(limit, Max(Real_v(0.), -offset / dot) + kToleranceDist<Real_v>);
+    int previous = -1;
+    for (size_t visited = 0; visited < solid.fNFacets; ++visited) {
+      const auto &f = solid.fFacets[index];
+      Real_v first  = limit;
+      int edgeIndex = -1;
+      VECGEOM_PRAGMA_UNROLL(3)
+      for (int e = 0; e < 3; ++e) {
+        if (Abs(f.fNeighbor[e]) - 1 == previous) continue;
+        const auto side  = (f.fVertices[(e + 1) % 3] - f.fVertices[e]).Cross(f.fNormal);
+        const auto slope = side.Dot(d);
+        if (slope <= Real_v(0.)) continue;
+        const auto numerator = -side.Dot(p - f.fVertices[e]);
+        // A strict product rejection also rejects the rounded quotient.
+        if (numerator > first * slope) continue;
+        const auto t = Max(Real_v(0.), numerator / slope);
+        if (t < first) {
+          first     = t;
+          edgeIndex = e;
+        }
+      }
+      if (edgeIndex < 0) return dot < Real_v(0.);
+      const int next = Abs(f.fNeighbor[edgeIndex]) - 1;
+      if (next < 0) return false;
+      previous = index;
+      index    = next;
+      if (!(f.fFlatEdges & (1 << edgeIndex))) return solid.fFacets[index].fNormal.Dot(d) < Real_v(0.);
+    }
+    return false;
+  }
+
+  /// @brief Shared band walk; InnerBand selects entry depth or exit plane crossing.
+  template <bool InnerBand = true, typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool ForwardOnBand(UnplacedStruct_t const &solid, int &index,
+                                                                         Vector3D<Real_v> const &p,
+                                                                         Vector3D<Real_v> const &d, Real_v dot,
+                                                                         Real_v offset)
+  {
+    if (dot >= Real_v(0.) && (solid.fFacets[index].fFlatEdges & (1 << 3))) return false;
+    return ForwardOnFacet<InnerBand>(solid, index, p, d, dot, offset);
+  }
+
+  /// @brief Qualify a finite-face edge using only its cached neighbour's direction.
+  template <bool Exit, typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool AcceptEdge(UnplacedStruct_t const &solid, int index,
+                                                                        Vector3D<Real_v> const &hit,
+                                                                        Vector3D<Real_v> const &direction)
+  {
+    const auto &facet = solid.fFacets[index];
+    for (int e = 0; e < 3; ++e) {
+      const int neighbor = facet.fNeighbor[e];
+      if (!neighbor || (neighbor < 0) != Exit) continue;
+      const auto edge = facet.fVertices[(e + 1) % 3] - facet.fVertices[e];
+      const auto side = edge.Cross(facet.fNormal).Dot(hit - facet.fVertices[e]);
+      if (side * side > kToleranceDistSquared<Real_v> * edge.Mag2()) continue;
+      const auto dot = solid.fFacets[Abs(neighbor) - 1].fNormal.Dot(direction);
+      if (Exit ? dot < Real_v(0.) : dot >= Real_v(0.)) return false;
+    }
+    return true;
   }
 
   /// @brief Compute a corner's angle for the local angle-weighted normal.
@@ -707,8 +763,8 @@ struct TessellatedImplementation {
   }
 
   /// @brief Compute exit distance without wrong-side classification.
-  /// @details The BVH traversal considers outward-facing facets and accepts
-  /// tolerated tangent/outward starts as zero exits on the current facet.
+  /// @details Ordinary hits use outgoing facets; initial band starts share
+  /// entry's finite-face and adjacent-normal decision.
   /// @tparam Real_v Floating-point scalar type.
   /// @param tessellated Runtime tessellated data.
   /// @param point Local start point.
@@ -725,48 +781,45 @@ struct TessellatedImplementation {
                                                                                Real_v const &stepMax, Real_v &distance,
                                                                                int *hitFacet = nullptr)
   {
-    distance                     = InfinityLength<Real_v>();
-    int nearestFacet             = -1;
-    int exteriorSurfaceFacet     = -1;
+    distance         = InfinityLength<Real_v>();
+    int nearestFacet = -1, normalFacet = -1;
     const auto intersectionError = RayIntersectionError(tessellated, point, true);
-    if constexpr (RecordFacet) *hitFacet = -1;
 
-    VisitRayBoxes<kCheckFacetBB>(*tessellated.fBVH, point, direction, stepMax, [&](int primID, float &bvhStep, float) {
-      const auto &facet = tessellated.fFacets[primID];
-      // we are checking a triangle. Rule out early by a simple normal check
-      const auto sp                = facet.fNormal.Dot(direction);
-      const bool wrong_orientation = sp < 0.; // coming from inside the dot product must be positive
-      const auto plane_dist        = (point - facet.fVertices[0]).Dot(facet.fNormal);
-      // Accept t=0 for tangent/outward surface starts on the current facet;
-      // genuinely inward starts must continue to the next exit surface.
-      if (AllowSurfaceZero && sp >= -kToleranceDist<Real_v> && Abs(plane_dist) < kToleranceDist<Real_v>) {
-        const auto safety_sq = facet.template SafetySq<Real_v>(point);
-        if (safety_sq < kToleranceDistSquared<Real_v>) {
-          distance     = Real_v(0.);
-          bvhStep      = 0.f;
-          nearestFacet = primID;
-          return true;
-        }
-      }
-      if (wrong_orientation) {
-        // A shallow inward ray from just outside can leave the finite face
-        // before reaching its plane. Retain a zero exit only if no later
-        // material exit is found by this same traversal.
-        if (plane_dist > Real_v(0.) && plane_dist < kToleranceDist<Real_v> &&
-            facet.template SafetySq<Real_v>(point) < kToleranceDistSquared<Real_v>)
-          exteriorSurfaceFacet = primID;
-        return false;
-      }
-      // the -kTolerance is to get 0 if we are on surface
-      const auto this_dist = facet.template Distance<true, -1>(point, direction, -kTolerance, intersectionError);
-      if (this_dist < distance) {
-        // update stuff
-        distance     = Max(this_dist, Real_v(0.));
-        bvhStep      = static_cast<float>(this_dist); // prune later boxes in BVH precision
-        nearestFacet = primID;
-      }
-      return false;
-    });
+    VisitRayBoxes<kCheckFacetBB, true>(
+        *tessellated.fBVH, point, direction, stepMax, [&](int primID, float &bvhStep, float) {
+          const auto &facet = tessellated.fFacets[primID];
+          // we are checking a triangle. Rule out early by a simple normal check
+          const auto sp                = facet.fNormal.Dot(direction);
+          const bool wrong_orientation = sp < 0.; // coming from inside the dot product must be positive
+          Real_v offset;
+          if (AllowSurfaceZero && IsIncidentFacet(facet, point, &offset)) {
+            const int incidentFacet = primID;
+            if (!ForwardOnBand<false>(tessellated, primID, point, direction, sp, offset)) {
+              distance     = Real_v(0.);
+              bvhStep      = 0.f;
+              nearestFacet = primID;
+              if constexpr (RecordFacet)
+                normalFacet = primID == incidentFacet
+                                  ? incidentFacet
+                                  : (tessellated.fFacets[primID].fNormal.Dot(direction) > Real_v(0.) &&
+                                             IsIncidentFacet(tessellated.fFacets[primID], point)
+                                         ? primID
+                                         : incidentFacet);
+              return true;
+            }
+            return false;
+          }
+          if (wrong_orientation) return false;
+          // the -kTolerance is to get 0 if we are on surface
+          const auto this_dist = facet.template Distance<true, -1>(point, direction, -kTolerance, intersectionError);
+          if (this_dist < distance) {
+            // update stuff
+            distance     = Max(this_dist, Real_v(0.));
+            bvhStep      = static_cast<float>(this_dist); // prune later boxes in BVH precision
+            nearestFacet = primID;
+          }
+          return false;
+        });
     if (nearestFacet >= 0 && !tessellated.FacetSupports(nearestFacet)) {
       const auto hit = point + distance * direction;
       if (IsNearFacetEdge(tessellated.fFacets[nearestFacet], hit)) {
@@ -778,11 +831,7 @@ struct TessellatedImplementation {
         }
       }
     }
-    if (exteriorSurfaceFacet >= 0 && nearestFacet < 0 && stepMax == InfinityLength<Real_v>()) {
-      distance     = Real_v(0.);
-      nearestFacet = exteriorSurfaceFacet;
-    }
-    if constexpr (RecordFacet) *hitFacet = nearestFacet;
+    if constexpr (RecordFacet) *hitFacet = distance == Real_v(0.) && normalFacet >= 0 ? normalFacet : nearestFacet;
     if (distance == InfinityLength<Real_v>() && stepMax < InfinityLength<Real_v>()) {
       distance = stepMax;
     }

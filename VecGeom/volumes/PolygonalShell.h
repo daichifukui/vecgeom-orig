@@ -23,22 +23,22 @@ class PolygonalShell : AlignedBase {
 private:
   // the polygon (with friend access)
   PlanarPolygon fPolygon;
-  Precision fLowerZ;         // lower z plane
-  Precision fUpperZ;         // upper z plane
+  Precision fLowerZ; // lower z plane
+  Precision fUpperZ; // upper z plane
+  Vector<Precision> fSideLength;
+  Vector<int> fReentrant;
   Vector<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
 
   /// @brief Clip an outward side-plane hit to its segment and forward material ownership.
-  /// @details The caller establishes plane membership. Unit side tangents test
-  /// segment bounds in length units, without repeating a cancellation-prone
-  /// plane test after propagation. At a concave vertex the inward half-spaces form a union.
-  /// Leaving this side is not an exit when the ray enters the adjoining side.
-  /// Convex vertices and the interior of a side retain their ordinary ownership.
+  /// @details The caller establishes plane membership. Cached folds qualify
+  /// endpoint hits using only the adjacent inward normal.
   /// @param side Side index with an outward-directed crossing.
   /// @param x,y Hit coordinates in the side's plane tolerance band.
   /// @param dir Local ray direction.
   /// @return Whether this finite side owns the exit.
-  template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE bool IsExitOnSide(size_t side, Real_v x, Real_v y, Vector3D<Real_v> const &dir) const
+  template <bool Exit = true, typename Real_v>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsExitOnSide(size_t side, Real_v x, Real_v y,
+                                                                 Vector3D<Real_v> const &dir) const
   {
     const size_t count = fPolygon.GetNVertices();
     const Real_v along =
@@ -50,11 +50,42 @@ private:
       if (Abs(end ? along : beyond) >= kToleranceDist<Real_v>) continue;
       const size_t vertex = end ? side : (side ? side - 1 : count - 1);
       const size_t next   = vertex + 1 == count ? 0 : vertex + 1;
-      if (fPolygon.fA[vertex] * fPolygon.fB[next] - fPolygon.fB[vertex] * fPolygon.fA[next] <= 0.) continue;
+      if (bool(fReentrant[vertex]) != Exit) continue;
       const size_t other = end ? next : vertex;
-      if (fPolygon.fA[other] * dir.x() + fPolygon.fB[other] * dir.y() > kToleranceDist<Real_v>) return false;
+      const auto dot     = fPolygon.fA[other] * dir.x() + fPolygon.fB[other] * dir.y();
+      if (Exit ? dot > Real_v(0.) : dot <= Real_v(0.)) return false;
     }
     return true;
+  }
+
+  /// @brief Shared side walk; InnerBand selects entry depth or exit plane crossing.
+  template <bool InnerBand = true, typename Real_v>
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE bool ForwardOnSide(size_t side, Vector3D<Real_v> const &p,
+                                                                    Vector3D<Real_v> const &d, Real_v dot,
+                                                                    Real_v offset) const
+  {
+    Real_v first  = dot == Real_v(0.) ? Real_v(kInfLength) : (CopySign(Real_v(kTolerance), dot) - offset) / dot;
+    bool material = dot > Real_v(0.);
+    // Include reached edges without walking farther than entry's inner band.
+    if (!InnerBand && material) first = Min(first, Max(Real_v(0.), -offset / dot) + kToleranceDist<Real_v>);
+    const auto along = (p.x() - fPolygon.fVertices.x()[side]) * fPolygon.fB[side] -
+                       (p.y() - fPolygon.fVertices.y()[side]) * fPolygon.fA[side];
+    const auto slope = fPolygon.fB[side] * d.x() - fPolygon.fA[side] * d.y();
+    if (slope != Real_v(0.)) {
+      const auto t     = Max(Real_v(0.), ((slope > Real_v(0.) ? fSideLength[side] : Real_v(0.)) - along) / slope);
+      const auto other = slope > Real_v(0.) ? (side ? side - 1 : fPolygon.GetNVertices() - 1)
+                                            : (side + 1 == fPolygon.GetNVertices() ? 0 : side + 1);
+      if (t < first) {
+        first    = t;
+        material = fPolygon.fA[other] * d.x() + fPolygon.fB[other] * d.y() > Real_v(0.);
+      }
+    }
+    if (material && d.z() != Real_v(0.)) {
+      const auto cap = d.z() > Real_v(0.) ? fUpperZ : fLowerZ;
+      const auto t   = Max(Real_v(0.), (cap - p.z()) / d.z());
+      if (t < first || Abs(cap - p.z()) <= kToleranceDist<Real_v>) material = false;
+    }
+    return material;
   }
 
   /// @brief Cache whether each side plane leaves the complete polygon behind.
@@ -63,6 +94,13 @@ private:
   {
     const size_t sideCount = fPolygon.GetNVertices();
     fSideSupports.resize(sideCount, 1);
+    fReentrant.resize(sideCount, 0);
+    fSideLength.resize(sideCount, Precision(0.));
+    for (size_t i = 0; i < sideCount; ++i) {
+      fSideLength[i]    = Sqrt(fPolygon.fLengthSqr[i]);
+      const size_t next = (i + 1) % sideCount;
+      fReentrant[i]     = fPolygon.fA[i] * fPolygon.fB[next] - fPolygon.fB[i] * fPolygon.fA[next] > 0.;
+    }
     if (fPolygon.IsConvex()) return;
 
     auto const &vertices = fPolygon.GetVertices();
@@ -215,30 +253,36 @@ public:
   /// entry distance.
   /// @param point Local start point.
   /// @param dir Unit local direction.
-  /// @return Side entry distance or `kInfLength` when no side is hit.
+  /// @param result Initial cap candidate, reduced together with side entries.
+  /// @param zeroEntry Whether the initial cap candidate needs zero-entry ownership.
+  /// @return Nearest entry distance or `kInfLength` when no face is hit.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE Real_v DistanceToInConcave(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToInConcave(Vector3D<Real_v> const &point,
+                                                                          Vector3D<Real_v> const &dir,
+                                                                          Real_v result  = Real_v(kInfLength),
+                                                                          bool zeroEntry = false) const
   {
-    Real_v result(kInfLength);
     const auto S = fPolygon.fVertices.size();
 
     for (size_t i = 0; i < S; ++i) { // side/rectangle index
-      // approaching from right side?
-      // under the assumption that surface normals points "inwards"
+      // Surface normals point inwards.
       const Real_v proj = fPolygon.fA[i] * dir.x() + fPolygon.fB[i] * dir.y();
-      // A negative inward projection is an exit, even at shallow incidence.
-      const bool sidecorrect = proj >= Real_v(0.);
-      if (!sidecorrect) continue;
+      if (proj <= Real_v(0.) && !zeroEntry) continue;
 
-      // the distance to the plane (specialized for fNormalsZ == 0)
       const Real_v pdist = fPolygon.fA[i] * point.x() + fPolygon.fB[i] * point.y() + fPolygon.fD[i];
 
-      const bool moving_away = pdist > kTolerance;
-      if (moving_away) continue;
+      if (pdist > kTolerance) continue;
 
-      const Real_v dist = -pdist / NonZero(proj);
+      if (pdist >= -kToleranceDist<Real_v> && point.z() >= fLowerZ - kTolerance && point.z() <= fUpperZ + kTolerance &&
+          IsExitOnSide(i, point.x(), point.y(), dir)) {
+        if (ForwardOnSide(i, point, dir, proj, pdist)) return Real_v(0.);
+        if (zeroEntry) result = Real_v(kInfLength);
+        zeroEntry = false;
+        continue;
+      }
+      if (proj <= Real_v(0.)) continue;
+      const Real_v dist = Max(Real_v(0.), -pdist / proj);
 
-      // propagate to plane (first just z)
       const Real_v zInters(point.z() + dist * dir.z());
       const Real_v tolerance = kToleranceDist<Real_v>;
       const bool zRangeOk    = (zInters <= fUpperZ + tolerance) && (zInters >= fLowerZ - tolerance);
@@ -247,10 +291,12 @@ public:
         const Real_v xInters(point.x() + dist * dir.x());
         const Real_v yInters(point.y() + dist * dir.y());
 
-        // we could already check if intersection within the known extent
-        const bool intersects = fPolygon.OnSegment<Real_v, Precision, bool>(i, xInters, yInters);
+        const bool intersects = IsExitOnSide<false>(i, xInters, yInters, dir);
 
-        if (intersects) result = Min(Max(dist, Real_v(0.)), result);
+        if (intersects) {
+          if (dist == Real_v(0.)) return Real_v(0.);
+          result = Min(dist, result);
+        }
       }
     }
     return result;
@@ -342,12 +388,16 @@ public:
   /// @param point Local start point.
   /// @param dir Unit local direction.
   /// @param[out] hitSide Optional selected side-surface index.
+  /// @param[out] startSide Optional initial finite-side band for wrong-side qualification.
   /// @return Side exit distance or `kInfLength` when no side is hit.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutConcave(Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir,
-                                                      int *hitSide = nullptr) const
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v DistanceToOutConcave(Vector3D<Real_v> const &point,
+                                                                           Vector3D<Real_v> const &dir,
+                                                                           int *hitSide   = nullptr,
+                                                                           int *startSide = nullptr) const
   {
     if (hitSide) *hitSide = -1;
+    if (startSide) *startSide = -1;
     Real_v result(kInfLength);
     const auto S = fPolygon.fVertices.size();
 
@@ -359,14 +409,21 @@ public:
       // the distance to the plane (specialized for fNormalsZ == 0)
       const Real_v pdist = fPolygon.fA[i] * point.x() + fPolygon.fB[i] * point.y() + fPolygon.fD[i];
 
-      // Tolerated side-surface starts moving out are immediate exits.
-      const bool surfaceExit = (Abs(pdist) <= kToleranceDist<Real_v>) && (proj < Real_v(0.)) &&
-                               (point.z() <= fUpperZ + kToleranceDist<Real_v>) &&
-                               (point.z() >= fLowerZ - kToleranceDist<Real_v>) &&
-                               IsExitOnSide(i, point.x(), point.y(), dir);
-      if (surfaceExit) {
-        if (hitSide) *hitSide = static_cast<int>(i);
-        return Real_v(0.);
+      if (Abs(pdist) <= kToleranceDist<Real_v> && point.z() >= fLowerZ - kTolerance &&
+          point.z() <= fUpperZ + kTolerance && IsExitOnSide(i, point.x(), point.y(), dir)) {
+        if (startSide) *startSide = static_cast<int>(i);
+        bool exiting = false;
+        if (proj <= Real_v(0.)) {
+          const auto slope = fPolygon.fB[i] * dir.x() - fPolygon.fA[i] * dir.y();
+          const auto other = slope > Real_v(0.) ? (i ? i - 1 : S - 1) : (i + 1 == S ? 0 : i + 1);
+          // Neither the approached side nor a cap can turn these outward directions into material.
+          exiting = slope == Real_v(0.) || fPolygon.fA[other] * dir.x() + fPolygon.fB[other] * dir.y() <= Real_v(0.);
+        }
+        if (exiting || !ForwardOnSide<false>(i, point, dir, proj, pdist)) {
+          if (hitSide) *hitSide = int(i);
+          return Real_v(0.);
+        }
+        continue;
       }
 
       const bool sidecorrect = proj < Real_v(0.);

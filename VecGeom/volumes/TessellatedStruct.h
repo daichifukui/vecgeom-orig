@@ -13,6 +13,7 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/volumes/Tile.h"
 #include <vector>
+#include <map>
 
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/base/IndexedBVH.h"
@@ -542,6 +543,51 @@ public:
           maxZ   = facet.fVertices[k][2];
         }
       }
+    }
+    std::map<std::pair<size_t, size_t>, std::pair<int, int>> edges;
+    for (size_t i = 0; i < fNFacets; ++i)
+      for (int e = 0; e < 3; ++e) {
+        const auto &f  = *tsl.fFacets[i];
+        const auto key = std::minmax(f.fIndices[e], f.fIndices[(e + 1) % 3]);
+        auto inserted  = edges.emplace(std::make_pair(key.first, key.second), std::make_pair(int(i), e));
+        if (inserted.second) continue;
+        const auto j = inserted.first->second.first, k = inserted.first->second.second;
+        const bool reentrant = (f.fVertices[(e + 2) % 3] - fFacets[j].fVertices[0]).Dot(fFacets[j].fNormal) > 0.;
+        const auto error =
+            8 * kEpsilonT<T> *
+            (f.fVertices[(e + 2) % 3].Abs() + fFacets[j].fVertices[0].Abs()).Dot(fFacets[j].fNormal.Abs());
+        if (Abs((f.fVertices[(e + 2) % 3] - fFacets[j].fVertices[0]).Dot(fFacets[j].fNormal)) <= error) {
+          fFacets[i].fFlatEdges |= 1 << e;
+          fFacets[j].fFlatEdges |= 1 << k;
+        }
+        fFacets[i].fNeighbor[e] = reentrant ? -j - 1 : j + 1;
+        fFacets[j].fNeighbor[k] = reentrant ? -int(i) - 1 : int(i) + 1;
+      }
+    // Flat-connected facets share the outward band-exit decision only when no
+    // fold is reentrant, including folds classified as flat by roundoff.
+    std::vector<unsigned char> visited(fNFacets, 0);
+    std::vector<int> patch;
+    for (size_t i = 0; i < fNFacets; ++i) {
+      if (visited[i]) continue;
+      patch.clear();
+      patch.push_back(i);
+      visited[i]  = 1;
+      bool convex = true;
+      for (size_t j = 0; j < patch.size(); ++j) {
+        const auto &facet = fFacets[patch[j]];
+        for (int e = 0; e < 3; ++e) {
+          const int neighbor = facet.fNeighbor[e];
+          if (neighbor < 0) convex = false;
+          if (!(facet.fFlatEdges & (1 << e))) continue;
+          const int next = Abs(neighbor) - 1;
+          if (next < 0 || visited[next]) continue;
+          visited[next] = 1;
+          patch.push_back(next);
+        }
+      }
+      if (convex)
+        for (int index : patch)
+          fFacets[index].fFlatEdges |= 1 << 3;
     }
     fExtremePoints[0] = (*(tsl.fFacets[minX_i])).fVertices[0];
     fExtremePoints[1] = (*(tsl.fFacets[maxX_i])).fVertices[0];

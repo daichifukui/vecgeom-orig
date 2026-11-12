@@ -125,7 +125,7 @@ void TestParityUncertaintyMargins()
                             certainMisses += !hit;
                           }
                           const auto distance = facet.Distance(origin, direction, rayEPS, Precision(error));
-                          if (parallel || parameter <= rayEPS) {
+                          if (localDir.z() == 0. || parameter <= rayEPS) {
                             VECGEOM_ASSERT(distance == kInfLength);
                           } else if (!ambiguous && inTriangle) {
                             // Check unambiguous individual triangles here.
@@ -967,6 +967,54 @@ void TestBoundedSupportCertification()
     VECGEOM_ASSERT(!runtime.FacetSupports(i)); // Unresolved is conservative, never a supporting-plane claim.
 }
 
+void TestFlatReentrantPatch()
+{
+  using Vec = Vector3D<Precision>;
+  UnplacedTessellated mesh;
+  const Precision z = 16384., h = std::ldexp(Precision(1), -36);
+  const Precision x[] = {-1., 0., 1., 1001.}, roof[] = {z, z, z + h, z + 501 * h};
+  auto top    = [&](int i, Precision y) { return Vec(x[i], y, roof[i]); };
+  auto bottom = [&](int i, Precision y) { return Vec(x[i], y, z - 2); };
+  auto quad   = [&](Vec a, Vec b, Vec c, Vec d) {
+    assert(mesh.AddTriangularFacet(a, b, c));
+    assert(mesh.AddTriangularFacet(a, c, d));
+  };
+  for (int i = 0; i < 3; ++i) {
+    quad(top(i, -1), top(i + 1, -1), top(i + 1, 1), top(i, 1));
+    quad(bottom(i, 1), bottom(i + 1, 1), bottom(i + 1, -1), bottom(i, -1));
+    quad(bottom(i, -1), bottom(i + 1, -1), top(i + 1, -1), top(i, -1));
+    quad(bottom(i + 1, 1), bottom(i, 1), top(i, 1), top(i + 1, 1));
+  }
+  quad(bottom(0, 1), bottom(0, -1), top(0, -1), top(0, 1));
+  quad(bottom(3, -1), bottom(3, 1), top(3, 1), top(3, -1));
+  mesh.Close();
+  assert(mesh.IsClosed() && mesh.GetStruct().fNFacets == 28);
+  const Vec point(-.75, 0., z);
+  assert(mesh.Inside(point) == kSurface);
+  // The shallow reentrant roof fold is numerically flat. Outward and tangent
+  // rays must share the walk's ownership instead of accepting both zero roots.
+  for (Precision slope : {h / 4, Precision(0)}) {
+    Vec direction(1., 0., slope);
+    direction.Normalize();
+    const Precision entry = mesh.DistanceToIn(point, direction), exit = mesh.DistanceToOut(point, direction);
+    assert(!(entry == 0. && exit == 0.));
+    assert(entry == 0. && exit > 0.);
+    assert(ApproxEqual(exit, Precision(1001.75)));
+  }
+}
+
+void TestExitOnReachedEdge()
+{
+  auto placed = test::MakeTessellatedIndentedTetrahedronTestSolid();
+  const Vector3D<Precision> point(0x1.18aa316afd752p-1, 0x1p+0, 0x1.18aa316afd752p-1);
+  const Vector3D<Precision> direction(-0x1.279a74590331dp-1, 0x1.279a74590331dp-1, 0x1.279a74590331dp-1);
+  // The inward face's plane limit is zero, but the outward neighbour at the
+  // reached edge still owns the exit. Entry retains its shared-edge decision.
+  assert(placed->Inside(point) == kSurface);
+  assert(placed->DistanceToIn(point, direction) == 0.);
+  assert(placed->DistanceToOut(point, direction) == 0.);
+}
+
 void TestFullSurfaceBand()
 {
   for (auto make : {test::MakeTessellatedOrbTestSolid, test::MakeTessellatedIndentedTetrahedronTestSolid}) {
@@ -982,6 +1030,8 @@ void TestFullSurfaceBand()
 
 int main(int argc, char *argv[])
 {
+  TestExitOnReachedEdge();
+  TestFlatReentrantPatch();
   TestFullSurfaceBand();
 
   TestTessellated<vecgeom::SimpleTessellated>();

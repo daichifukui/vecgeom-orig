@@ -124,26 +124,43 @@ struct SExtruImplementation {
     return unplaced.fPolygon.SafetySqr(point, unused) > kToleranceDistSquared<Real_v>;
   }
 
-  /// @brief Test strict wrong-side starts for concave `DistanceToOut`.
-  /// @details Points in the side tolerance band are classified as surface
-  /// starts, not wrong-side starts, even when the polygon winding test says
-  /// outside.
-  /// @param unplaced Runtime SExtru shell data.
-  /// @param point Local point.
-  /// @return True when @p point is unambiguously outside the concave SExtru.
+  /// @brief Resolve concave exits whose start fails the polygon winding test.
+  /// @details Reuse an initial side from the exit scan to certify the safety band;
+  /// unresolved starts retain the complete polygon safety check.
+  /// @param unplaced Runtime SExtru shell data, with the start already within its extent band.
+  /// @param point,dir Local start point and unit direction.
+  /// @param[out] hitSurface Selected side, or -1 for a strict outside start.
+  /// @return Side exit distance, or -1 for a strict outside start.
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOutsideConcave(UnplacedStruct_t const &unplaced,
-                                                                            Vector3D<Real_v> const &point)
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static Real_v DistanceToOutConcaveOutside(
+      UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point, Vector3D<Real_v> const &dir, int *hitSurface)
   {
-    const Real_v tolerance = kToleranceDist<Real_v>;
-    if (point.z() > unplaced.fUpperZ + tolerance || point.z() < unplaced.fLowerZ - tolerance) return true;
-    // Beyond the 2D extent tolerance the point cannot be on the side surface.
-    if (IsOutsideXYExtent(unplaced, point, tolerance)) return true;
-    if (unplaced.fPolygon.Contains(point)) return false;
-
+    int startSide;
+    const auto distance = unplaced.DistanceToOutConcave(point, dir, hitSurface, &startSide);
+    if (startSide >= 0) {
+      // A single edge within the existing safety band certifies the full minimum.
+      // Use SafetySqr's segment arithmetic, including its endpoint clipping.
+      const auto &polygon = unplaced.fPolygon;
+      const auto x = polygon.fVertices.x()[startSide], y = polygon.fVertices.y()[startSide];
+      const auto endX = polygon.fShiftedXJ[startSide], endY = polygon.fShiftedYJ[startSide];
+      const auto dx = endX - x, dy = endY - y;
+      auto dpx = point.x() - x, dpy = point.y() - y;
+      const auto u = (dpx * dx + dpy * dy) * polygon.fInvLengthSqr[startSide];
+      if (u > Real_v(1.)) {
+        dpx = point.x() - endX;
+        dpy = point.y() - endY;
+      } else if (u >= Real_v(0.)) {
+        dpx -= u * dx;
+        dpy -= u * dy;
+      }
+      if (dpx * dpx + dpy * dpy <= kToleranceDistSquared<Real_v>) return distance;
+    }
     int unused;
-    // Points within the side-surface tolerance band are surface starts, not wrong-side starts.
-    return unplaced.fPolygon.SafetySqr(point, unused) > kToleranceDistSquared<Real_v>;
+    if (unplaced.fPolygon.SafetySqr(point, unused) > kToleranceDistSquared<Real_v>) {
+      if (hitSurface) *hitSurface = -1;
+      return Real_v(-1.);
+    }
+    return distance;
   }
 
   /// @brief Test whether a local point is contained in or on the SExtru.
@@ -246,23 +263,20 @@ struct SExtruImplementation {
     // Surface starts on z caps can enter through the cap before hitting a side.
     const auto s = (dir.z() > Real_v(0.)) ? p.z() - polyshell.fLowerZ : polyshell.fUpperZ - p.z();
 
-    const auto canhit = (s < Real_v(kTolerance)) && (Abs(dir.z()) > kToleranceDist<Real_v>);
+    const auto canhit = (s < Real_v(kTolerance)) && (dir.z() != Real_v(0.));
     if (canhit) {
-      const auto dist    = -s / Abs(dir.z());
+      const auto dist    = Max(Real_v(0.), -s / Abs(dir.z()));
       const auto xInters = p.x() + dist * dir.x();
       const auto yInters = p.y() + dist * dir.y();
 
       const auto hits = polyshell.fPolygon.Contains(Vector3D<Real_v>(xInters, yInters, Real_v(0.)));
 
-      if (hits) {
-        distance = dist;
-        return;
-      }
+      if (hits) distance = dist;
+      if (hits && s < -kToleranceDist<Real_v>) return;
     }
 
-    // check collision with polyshell
-    distance = polyshell.DistanceToIn(p, dir);
-    return;
+    distance = distance == Real_v(0.) ? polyshell.DistanceToInConcave(p, dir, distance, true)
+                                      : polyshell.DistanceToInConcave(p, dir, distance);
   }
 
   /// @brief Publish the exit-surface normal and support flag selected by an exit-distance query.
@@ -306,32 +320,38 @@ struct SExtruImplementation {
       distance = polyshell.DistanceToOutConvex(p, dir, hitSurface);
       return;
     }
-    distance = Real_v(-1.);
-    if (IsOutsideConcave(polyshell, p)) return;
+    distance               = Real_v(-1.);
+    const Real_v tolerance = kToleranceDist<Real_v>;
+    if (p.z() > polyshell.fUpperZ + tolerance || p.z() < polyshell.fLowerZ - tolerance ||
+        IsOutsideXYExtent(polyshell, p, tolerance))
+      return;
+    const auto dshell = polyshell.fPolygon.Contains(p) ? polyshell.DistanceToOutConcave(p, dir, hitSurface)
+                                                       : DistanceToOutConcaveOutside(polyshell, p, dir, hitSurface);
+    if (dshell < Real_v(0.)) return;
 
     // Tolerated Z-surface starts moving out are immediate exits; avoid
     // converting a tiny off-surface displacement into a negative distance.
     // This also overrides a side hit: a shallow ray stays within the z
     // tolerance band up to a side that would otherwise be taken as the exit.
-    const auto dshell      = polyshell.DistanceToOut(p, dir, hitSurface);
     const auto exitsLowerZ = (Abs(p.z() - polyshell.fLowerZ) <= kToleranceDist<Real_v>) && (dir.z() < Real_v(0.));
     const auto exitsUpperZ = (Abs(p.z() - polyshell.fUpperZ) <= kToleranceDist<Real_v>) && (dir.z() > Real_v(0.));
+    if (hitSurface && (exitsLowerZ || exitsUpperZ))
+      *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (exitsUpperZ ? 1 : 0);
     if (dshell > Real_v(0.) && (exitsLowerZ || exitsUpperZ)) {
       distance = Real_v(0.);
-      if (hitSurface) *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (exitsUpperZ ? 1 : 0);
-      return;
-    }
-    if (dshell < Real_v(kInfLength)) {
-      distance = dshell;
       return;
     }
     if (dir.z() == Real_v(0.)) {
-      distance = Real_v(kInfLength);
+      distance = dshell;
       return;
     }
     const auto correctZ = (dir.z() > Real_v(0.)) ? Real_v(polyshell.fUpperZ) : Real_v(polyshell.fLowerZ);
     distance            = (correctZ - p.z()) / dir.z();
-    if (hitSurface) *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (dir.z() > Real_v(0.) ? 1 : 0);
+    if (distance < dshell) {
+      if (hitSurface)
+        *hitSurface = static_cast<int>(polyshell.fPolygon.GetNVertices()) + (dir.z() > Real_v(0.) ? 1 : 0);
+    } else
+      distance = dshell;
     return;
   }
 

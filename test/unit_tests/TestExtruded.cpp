@@ -741,8 +741,36 @@ void TestBandLanding()
   VECGEOM_ASSERT(entry >= 0. && entry < kInfLength && multilayer->Inside(q + entry * w) == kSurface);
 }
 
+// Plane roots behind a band start must not test a different finite face.
+void TestConcaveBandForwardStart()
+{
+  const XtruVertex2 vertices[] = {{-40., -678.8}, {-40., -127.7},  {-262.5, -127.7}, {-262.5, 0.},
+                                  {262.5, 0.},    {262.5, -127.7}, {40., -127.7},    {40., -678.8}};
+  const XtruSection sections[] = {{{0., 0., -910.}, 1.}, {{0., 0., 910.}, 1.}};
+  UnplacedExtruded solid(8, vertices, 2, sections);
+  const Vec_t ledge(-100., -127.7 + .25 * vecgeom::kTolerance, 0.), along(-1., 1.e-12, 0.);
+  VECGEOM_ASSERT(solid.Inside(ledge) == EInside::kSurface);
+  VECGEOM_ASSERT(std::abs(solid.DistanceToOut(ledge, along) - 162.5) <= vecgeom::kTolerance);
+  VECGEOM_ASSERT(solid.DistanceToIn(ledge, along) > vecgeom::kTolerance);
+
+  const Vec_t cap(-262.4, -100., 910. - .75 * vecgeom::kTolerance), inward(1., 0., -1.e-9);
+  VECGEOM_ASSERT(solid.Inside(cap) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.DistanceToIn(cap, inward) == 0.);
+  VECGEOM_ASSERT(solid.DistanceToOut(cap, inward) > vecgeom::kTolerance);
+
+  const Vec_t corner(-262.5 + .25 * vecgeom::kTolerance, -100., 910. - .25 * vecgeom::kTolerance);
+  const Vec_t outward(-1., 0., -1.e-9);
+  VECGEOM_ASSERT(solid.Inside(corner) == EInside::kSurface);
+  VECGEOM_ASSERT(solid.DistanceToOut(corner, outward) == 0.);
+  VECGEOM_ASSERT(solid.DistanceToIn(corner, outward) > vecgeom::kTolerance);
+  const Vec_t capOutward(1., 0., 1.e-9);
+  VECGEOM_ASSERT(solid.DistanceToOut(corner, capOutward) == 0.);
+  VECGEOM_ASSERT(solid.DistanceToIn(corner, capOutward) > vecgeom::kTolerance);
+}
+
 int main()
 {
+  TestConcaveBandForwardStart();
   TestFullSurfaceBand();
   TestBandLanding();
 
