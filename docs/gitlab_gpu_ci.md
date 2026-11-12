@@ -63,3 +63,34 @@ separate infrastructure step requiring its administrator; change the pilot's
 runner tag to the one assigned to that runner.
 
 Runner selection follows [GitLab runner tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags).
+
+## Jenkins-like LCG matrix
+
+Set `VECGEOM_LCG_CI=qualify` to run three Release configurations: GCC13/default
+CPU with the scalar backend, and GCC13 CUDA with AVX/Vc and GDML/scalar.
+Set `VECGEOM_LCG_CI=full` to run all 20 nightly configurations below.
+The existing GitLab CPU jobs remain enabled. The earlier standalone CUDA pilot
+is enabled separately by `VECGEOM_GPU_CI=1`.
+
+| Compiler | Runner | Option | Backends | Build types | Jobs |
+| --- | --- | --- | --- | --- | --- |
+| GCC13 | cvmfs | default | scalar, vc | Debug, Release | 4 |
+| GCC14 | cvmfs | AVX | scalar, vc | Debug, Release | 4 |
+| GCC16 | cvmfs | GDML | scalar, vc | Debug, Release | 4 |
+| Clang22 | cvmfs | default | scalar, vc | Debug, Release | 4 |
+| GCC13 | k8s-gpu | AVX | vc | Debug, Release | 2 |
+| GCC13 | k8s-gpu | GDML | scalar | Debug, Release | 2 |
+
+All matrix jobs use an EL9 container, probe their own allocation, source the
+LCG environment, build, install and run CTest with JUnit output. The default
+LCG view is `devgeantv/latest/x86_64+avx2+fma-el9-<compiler>-opt`. GCC14 uses
+the complete `LCG_110a/x86_64-el9-gcc14-opt` view because ROOT is absent from
+its development view. This stack difference is deliberate and is recorded in
+job diagnostics. CUDA jobs source the existing CUDA 12.4 EL9 setup and detect
+their own GPU architecture. GPU tests run serially; independent jobs may run
+concurrently subject to shared runner capacity.
+
+The matrix follows the selected Jenkins nightly combinations and the repository
+dashboard script's default options. Actual Jenkins extra options, exclusions
+and MR/nightly triggering policy still need a matching comparison before
+claiming full parity. No schedules are created by this opt-in configuration.

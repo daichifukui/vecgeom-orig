@@ -249,3 +249,82 @@ gpu_build_test:
       - build/CMakeFiles/CMakeConfigureLog.yaml
       - build/Testing/Temporary/
       - build/gpu-tests.xml
+
+# VECGEOM_LCG_CI=qualify runs one CPU and both CUDA Release configurations.
+# VECGEOM_LCG_CI=full expands the recovered 20-job Jenkins nightly matrix.
+.lcg_build:
+  stage: build
+  image: gitlab-registry.cern.ch/sft/docker/alma9
+  interruptible: true
+  timeout: 2 hours
+  variables:
+    CMAKE_BUILD_PARALLEL_LEVEL: "4"
+    CTEST_PARALLEL_LEVEL: "4"
+    LCG_RELEASE: devgeantv/latest
+    ENABLE_CUDA: "OFF"
+  before_script:
+    - *fetch_canonical_tags
+  script:
+    - bash scripts/ci/lcg-build.sh
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: build/lcg-tests.xml
+    paths:
+      - ci-logs/
+      - build/CMakeCache.txt
+      - build/CMakeFiles/CMakeConfigureLog.yaml
+      - build/CMakeFiles/CMake*.log
+      - build/Testing/Temporary/
+      - build/lcg-tests.xml
+
+lcg_cpu:
+  extends: .lcg_build
+  tags:
+    - cvmfs
+  rules:
+    - if: '$VECGEOM_LCG_CI == "full"'
+    - if: '$VECGEOM_LCG_CI == "qualify" && $COMPILER == "gcc13" && $BUILD_TYPE == "Release" && $BACKEND == "scalar"'
+  parallel:
+    matrix:
+      - COMPILER: gcc13
+        OPTION: default
+        BACKEND: [scalar, vc]
+        BUILD_TYPE: [Debug, Release]
+      - COMPILER: gcc14
+        LCG_RELEASE: LCG_110a
+        LCG_PLATFORM: x86_64-el9-gcc14-opt
+        OPTION: AVX
+        BACKEND: [scalar, vc]
+        BUILD_TYPE: [Debug, Release]
+      - COMPILER: gcc16
+        OPTION: GDML
+        BACKEND: [scalar, vc]
+        BUILD_TYPE: [Debug, Release]
+      - COMPILER: clang22
+        OPTION: default
+        BACKEND: [scalar, vc]
+        BUILD_TYPE: [Debug, Release]
+
+lcg_cuda:
+  extends: .lcg_build
+  tags:
+    - k8s-gpu
+  variables:
+    ENABLE_CUDA: "ON"
+    CTEST_PARALLEL_LEVEL: "1"
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+  rules:
+    - if: '$VECGEOM_LCG_CI == "full"'
+    - if: '$VECGEOM_LCG_CI == "qualify" && $BUILD_TYPE == "Release"'
+  parallel:
+    matrix:
+      - COMPILER: gcc13
+        OPTION: AVX
+        BACKEND: vc
+        BUILD_TYPE: [Debug, Release]
+      - COMPILER: gcc13
+        OPTION: GDML
+        BACKEND: scalar
+        BUILD_TYPE: [Debug, Release]
