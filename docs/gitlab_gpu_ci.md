@@ -94,3 +94,24 @@ The matrix follows the selected Jenkins nightly combinations and the repository
 dashboard script's default options. Actual Jenkins extra options, exclusions
 and MR/nightly triggering policy still need a matching comparison before
 claiming full parity. No schedules are created by this opt-in configuration.
+
+The five pre-existing ALICE-stack configurations are displayed as the `ALICE`
+matrix group. Their original configuration names appear in the matrix job
+names. ROOT/Vc versions, CMake settings, eight-way build/test parallelism and
+the E03 exclusion are preserved. Shared setup installs the union of their
+existing packages.
+
+LCG jobs record host CPU information, available cgroup quotas and CPU accounting,
+and UTC markers for configure, build, install and test phases. Host core counts
+alone do not establish the job's CPU allocation. These diagnostics support
+choosing build parallelism after observing the effective resource limits.
+
+MR comment commands and their deployment requirements are described in
+[CI comment bot](ci_comment_bot.md). The command handler is prepared separately
+from enabling its hosted webhook service.
+
+GPU load snapshots are taken at job startup and before CTest. They include
+visible GPU utilization, memory and compute processes, plus host load averages.
+A MIG allocation can hide activity in other slices; container namespaces do not
+provide a complete inventory of other host jobs. These snapshots establish
+visible activity rather than exclusive ownership of the physical host.

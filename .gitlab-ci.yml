@@ -2,6 +2,7 @@ image: registry.cern.ch/docker.io/ubuntu:jammy
 
 variables:
   GIT_DEPTH: "0"
+  VECGEOM_CI_CONTROL_VERSION: "1"
   VECGEOM_CANONICAL_REPO: "https://gitlab.cern.ch/VecGeom/VecGeom.git"
 
 .fetch_canonical_tags: &fetch_canonical_tags
@@ -22,6 +23,10 @@ stages:
 
 precommit_mr:
   stage: build
+  rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "all"'
+      when: never
+    - when: on_success
   before_script:
     - *use_ubuntu_mirror_fallback
     - apt-get update -y && apt-get upgrade -y
@@ -65,6 +70,10 @@ precommit_mr:
 # performing the static analysis code check using a custom docker image with the llvm installation we need
 code_checks:
   stage: build
+  rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "all"'
+      when: never
+    - when: on_success
   before_script:
     - *use_ubuntu_mirror_fallback
     - apt update -y && apt-get upgrade -y
@@ -76,103 +85,78 @@ code_checks:
     - make -j8
     - ctest -j8 -V
 
-# normal build against a recent ROOT; using the ALICE software stack
-# Solid model with navigation index
-NOSURF_NAVINDEX_ROOT:
-   tags:
-     - cvmfs
-   image: cern/alma9-base
-   stage: build
-   before_script:
-     - yum install -y environment-modules libX11 cmake
-     - yum install -y unzip autoconf automake make gcc git harfbuzz-icu
-     - *fetch_canonical_tags
-     - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
-     - export VC_PATH=/cvmfs/alice.cern.ch/el9-x86_64/Packages/Vc/1.4.1-13
-     - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
-   script:
-     - mkdir build && cd build
-     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVECGEOM_USE_SURF=OFF -DVECGEOM_NAV="index" -DVECGEOM_ROOT=ON -DVECGEOM_GDML=OFF
-       # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
-     - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
-
-# Solid model with navigation tuple
-NOSURF_NAVTUPLE_ROOT_GDML:
-   tags:
-     - cvmfs
-   image: cern/alma9-base
-   stage: build
-   before_script:
-     - dnf install -y epel-release
-     - yum install -y environment-modules libX11 cmake
-     - yum install -y unzip autoconf automake make gcc git harfbuzz-icu xerces-c-devel
-     - *fetch_canonical_tags
-     - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
-     - export VC_PATH=/cvmfs/alice.cern.ch/el9-x86_64/Packages/Vc/1.4.1-13
-     - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
-   script:
-     - mkdir build && cd build
-     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVECGEOM_USE_SURF=OFF -DVECGEOM_NAV="tuple" -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON
-       # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
-     - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
-
-# build for VECGEOM_GDML=ON (using the cvmfs ALICE software stack: TODO: convert to project/sft...)
-NOSURF_NAVINDEX_ROOT_GDML:
-   tags:
-     - cvmfs
-   image: cern/alma9-base
-   stage: build
-   before_script:
-     - dnf install -y epel-release
-     - yum install -y environment-modules libX11 cmake
-     - yum install -y unzip autoconf automake make gcc git harfbuzz-icu xerces-c-devel
-     - *fetch_canonical_tags
-     - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
-     - export VC_PATH=/cvmfs/alice.cern.ch/el9-x86_64/Packages/Vc/1.4.1-13
-     - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
-   script:
-     - mkdir build && cd build
-     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Vc -DVECGEOM_USE_SURF=OFF -DVECGEOM_NAV="index" -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON
-       # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
-     - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
-
-# build for USING_NAVINDEX=ON and VECGEOM_GDML=ON (using the cvmfs ALICE software stack: TODO: convert to project/sft...)
-SURF_NAVINDEX_ROOT_GDML_BENCH_COVERAGE:
-   tags:
-     - cvmfs
-   image: cern/alma9-base
-   stage: build
-   before_script:
-     - dnf install -y epel-release
-     - yum install -y environment-modules libX11 cmake
-     - yum install -y unzip autoconf automake make gcc git harfbuzz-icu xerces-c-devel
-     - *fetch_canonical_tags
-     - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
-     - export VC_PATH=/cvmfs/alice.cern.ch/el9-x86_64/Packages/Vc/1.4.1-13
-     - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
-   script:
-     - mkdir build && cd build
-     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Scalar -DVECGEOM_USE_SURF=ON -DVECGEOM_NAV="index" -DVECGEOM_ROOT=ON -DVECGEOM_GDML=ON -DVECGEOM_TEST_BENCHMARK=ON -DVECGEOM_TEST_COVERAGE=ON
-       # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
-     - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
-
-# build for VECGEOM_USE_SURF=ON  VECGEOM_USE_NAVTUPLE=ON  VECGEOM_NAVTUPLE_MAXDEPTH=4 and VECGEOM_GDML=ON
-SURF_NAVTUPLE4_GDML_BENCH_COVERAGE:
-   tags:
-     - cvmfs
-   image: cern/alma9-base
-   stage: build
-   before_script:
-     - dnf install -y epel-release
-     - yum install -y environment-modules libX11 cmake
-     - yum install -y unzip autoconf automake make gcc git harfbuzz-icu xerces-c-devel
-     - *fetch_canonical_tags
-     - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
-   script:
-     - mkdir build && cd build
-     - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Scalar -DVECGEOM_USE_SURF=ON -DVECGEOM_NAV="tuple" -DVECGEOM_NAVTUPLE_MAXDEPTH=4 -DVECGEOM_GDML=ON -DVECGEOM_TEST_BENCHMARK=ON -DVECGEOM_TEST_COVERAGE=ON
-       # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
-     - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
+# Existing ALICE software-stack coverage, grouped without changing configurations.
+ALICE:
+  stage: build
+  rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "ALICE" && $VECGEOM_CI_GROUP != "all"'
+      when: never
+    - if: '$VECGEOM_CI_ALICE_CONFIG && $VECGEOM_CI_ALICE_CONFIG != $ALICE_CONFIG'
+      when: never
+    - when: on_success
+  tags:
+    - cvmfs
+  image: cern/alma9-base
+  before_script:
+    - dnf install -y epel-release
+    - yum install -y environment-modules libX11 cmake
+    - yum install -y unzip autoconf automake make gcc git harfbuzz-icu xerces-c-devel
+    - *fetch_canonical_tags
+    - eval $(/cvmfs/alice.cern.ch/bin/alienv printenv ROOT::v6-28-02-1)
+    - export VC_PATH=/cvmfs/alice.cern.ch/el9-x86_64/Packages/Vc/1.4.1-13
+    - export CMAKE_PREFIX_PATH=${VC_PATH}:${CMAKE_PREFIX_PATH}
+  script:
+    - |
+      cmake -S . -B build \
+        -DVECGEOM_BUILTIN_VECCORE=ON \
+        -DVECGEOM_BACKEND="$ALICE_BACKEND" \
+        -DVECGEOM_USE_SURF="$ALICE_SURF" \
+        -DVECGEOM_NAV="$ALICE_NAV" \
+        -DVECGEOM_NAVTUPLE_MAXDEPTH=4 \
+        -DVECGEOM_ROOT=ON \
+        -DVECGEOM_GDML="$ALICE_GDML" \
+        -DVECGEOM_TEST_BENCHMARK="$ALICE_BENCHMARK" \
+        -DVECGEOM_TEST_COVERAGE="$ALICE_COVERAGE"
+    - cmake --build build --parallel 8
+    # Preserve the existing exclusion for the E03 geometry download.
+    - ctest --test-dir build --output-on-failure --parallel 8 -E E03
+  parallel:
+    matrix:
+      - ALICE_CONFIG: NOSURF_NAVINDEX_ROOT
+        ALICE_BACKEND: Vc
+        ALICE_SURF: "OFF"
+        ALICE_NAV: index
+        ALICE_GDML: "OFF"
+        ALICE_BENCHMARK: "OFF"
+        ALICE_COVERAGE: "OFF"
+      - ALICE_CONFIG: NOSURF_NAVTUPLE_ROOT_GDML
+        ALICE_BACKEND: Vc
+        ALICE_SURF: "OFF"
+        ALICE_NAV: tuple
+        ALICE_GDML: "ON"
+        ALICE_BENCHMARK: "OFF"
+        ALICE_COVERAGE: "OFF"
+      - ALICE_CONFIG: NOSURF_NAVINDEX_ROOT_GDML
+        ALICE_BACKEND: Vc
+        ALICE_SURF: "OFF"
+        ALICE_NAV: index
+        ALICE_GDML: "ON"
+        ALICE_BENCHMARK: "OFF"
+        ALICE_COVERAGE: "OFF"
+      - ALICE_CONFIG: SURF_NAVINDEX_ROOT_GDML_BENCH_COVERAGE
+        ALICE_BACKEND: Scalar
+        ALICE_SURF: "ON"
+        ALICE_NAV: index
+        ALICE_GDML: "ON"
+        ALICE_BENCHMARK: "ON"
+        ALICE_COVERAGE: "ON"
+      - ALICE_CONFIG: SURF_NAVTUPLE4_GDML_BENCH_COVERAGE
+        ALICE_BACKEND: Scalar
+        ALICE_SURF: "ON"
+        ALICE_NAV: tuple
+        ALICE_GDML: "ON"
+        ALICE_BENCHMARK: "ON"
+        ALICE_COVERAGE: "ON"
 
 # Opt-in trial on CERN's shared GPU runner. Keep Jenkins until coverage is qualified.
 gpu_build_test:
@@ -181,6 +165,8 @@ gpu_build_test:
   tags:
     - k8s-gpu
   rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "all"'
+      when: never
     - if: '$VECGEOM_GPU_CI == "1"'
   interruptible: true
   variables:
@@ -284,6 +270,16 @@ lcg_cpu:
   tags:
     - cvmfs
   rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "lcg_cpu" && $VECGEOM_CI_GROUP != "all"'
+      when: never
+    - if: '$VECGEOM_CI_COMPILER && $VECGEOM_CI_COMPILER != $COMPILER'
+      when: never
+    - if: '$VECGEOM_CI_BUILD_TYPE && $VECGEOM_CI_BUILD_TYPE != $BUILD_TYPE'
+      when: never
+    - if: '$VECGEOM_CI_BACKEND && $VECGEOM_CI_BACKEND != $BACKEND'
+      when: never
+    - if: '$VECGEOM_CI_OPTION && $VECGEOM_CI_OPTION != $OPTION'
+      when: never
     - if: '$VECGEOM_LCG_CI == "full"'
     - if: '$VECGEOM_LCG_CI == "qualify" && $COMPILER == "gcc13" && $BUILD_TYPE == "Release" && $BACKEND == "scalar"'
   parallel:
@@ -316,6 +312,16 @@ lcg_cuda:
     CTEST_PARALLEL_LEVEL: "1"
     NVIDIA_DRIVER_CAPABILITIES: compute,utility
   rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "lcg_cuda" && $VECGEOM_CI_GROUP != "all"'
+      when: never
+    - if: '$VECGEOM_CI_COMPILER && $VECGEOM_CI_COMPILER != $COMPILER'
+      when: never
+    - if: '$VECGEOM_CI_BUILD_TYPE && $VECGEOM_CI_BUILD_TYPE != $BUILD_TYPE'
+      when: never
+    - if: '$VECGEOM_CI_BACKEND && $VECGEOM_CI_BACKEND != $BACKEND'
+      when: never
+    - if: '$VECGEOM_CI_OPTION && $VECGEOM_CI_OPTION != $OPTION'
+      when: never
     - if: '$VECGEOM_LCG_CI == "full"'
     - if: '$VECGEOM_LCG_CI == "qualify" && $BUILD_TYPE == "Release"'
   parallel:
@@ -328,3 +334,13 @@ lcg_cuda:
         OPTION: GDML
         BACKEND: scalar
         BUILD_TYPE: [Debug, Release]
+
+ci_control_tests:
+  stage: build
+  image: registry.cern.ch/docker.io/python:3.12-slim
+  rules:
+    - if: '$VECGEOM_CI_GROUP && $VECGEOM_CI_GROUP != "all"'
+      when: never
+    - when: on_success
+  script:
+    - python3 -m unittest discover -s test/ci -v

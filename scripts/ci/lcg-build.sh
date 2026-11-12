@@ -9,6 +9,31 @@ printf 'Commit: %s\nRunner: %s %s\n' "$CI_COMMIT_SHA" "$CI_RUNNER_ID" "$CI_RUNNE
 uname -a
 if command -v lscpu >/dev/null; then lscpu; fi
 
+record_load()
+{
+  printf 'CI_LOAD %s %s\n' "$1" "$(date -u +%FT%TZ)"
+  printf 'Host load average: '
+  cat /proc/loadavg
+  if [[ "$ENABLE_CUDA" == ON ]]; then
+    nvidia-smi
+    nvidia-smi --query-gpu=index,name,uuid,utilization.gpu,memory.used,memory.total --format=csv
+    if ! nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory --format=csv; then
+      echo 'GPU compute-process accounting unavailable for this allocation.'
+    fi
+  fi
+}
+record_load start
+
+# lscpu describes the host; cgroup files describe the job's quota and throttling.
+for resource in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat \
+  /sys/fs/cgroup/cpuset.cpus.effective /sys/fs/cgroup/memory.max \
+  /sys/fs/cgroup/cpu/cpu.cfs_quota_us /sys/fs/cgroup/cpu/cpu.cfs_period_us; do
+  if [[ -r "$resource" ]]; then
+    printf '%s: ' "$resource"
+    cat "$resource"
+  fi
+done
+
 platform=${LCG_PLATFORM:-x86_64+avx2+fma-el9-${COMPILER}-opt}
 view=/cvmfs/sft.cern.ch/lcg/views/${LCG_RELEASE}/${platform}
 printf 'LCG view: %s\nBuild: %s / %s / %s / CUDA=%s\n' "$view" "$BUILD_TYPE" "$BACKEND" "$OPTION" "$ENABLE_CUDA"
@@ -73,9 +98,19 @@ if [[ "$ENABLE_CUDA" == ON ]]; then
   )
 fi
 
+printf 'CI_PHASE configure %s\n' "$(date -u +%FT%TZ)"
 cmake -S . -B build -G 'Unix Makefiles' "${options[@]}"
+printf 'CI_PHASE build %s\n' "$(date -u +%FT%TZ)"
 cmake --build build
+if [[ -r /sys/fs/cgroup/cpu.stat ]]; then
+  echo 'CPU accounting after build:'
+  cat /sys/fs/cgroup/cpu.stat
+fi
+printf 'CI_PHASE install %s\n' "$(date -u +%FT%TZ)"
 cmake --install build
 ctest --test-dir build --show-only=json-v1 > ci-logs/registered-tests.json
+record_load before-tests
+printf 'CI_PHASE test %s\n' "$(date -u +%FT%TZ)"
 ctest --test-dir build --output-on-failure --no-tests=error --timeout 900 \
   --parallel "$CTEST_PARALLEL_LEVEL" --output-junit "$CI_PROJECT_DIR/build/lcg-tests.xml"
+printf 'CI_PHASE done %s\n' "$(date -u +%FT%TZ)"
