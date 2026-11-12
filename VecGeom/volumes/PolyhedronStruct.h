@@ -84,6 +84,7 @@ struct PolyhedronStruct {
   bool fHasInnerRadii{false};       ///< Has any Z-segments with an inner radius != 0.
   bool fHasPhiCutout{false};        ///< Has a cutout angle along phi.
   bool fHasLargePhiCutout{false};   ///< Phi cutout is larger than pi.
+  bool fHasThinWall{false};         ///< Some z-segment wall is thin enough for its inner and outer bands to overlap.
   T fPhiStart{0.};                  ///< Phi start in radians (input to constructor)
   T fPhiDelta{0.};                  ///< Phi delta in radians (input to constructor)
   evolution::Wedge fPhiWedge;       ///< Phi wedge
@@ -518,6 +519,21 @@ struct PolyhedronStruct {
     }
   }
 
+  /// @brief Cache whether some z-segment wall is thin enough for its inner and outer bands to overlap: a plane tilted
+  ///        by a holds its band within kTolerance / cos(a) radially, and the thickness is linear in z.
+  VECCORE_ATT_HOST_DEVICE
+  void CacheThinWall(const int zPlaneCount)
+  {
+    fHasThinWall = false;
+    for (int i = 0; i + 1 < zPlaneCount; ++i) {
+      const Precision dz = fZPlanes[i + 1] - fZPlanes[i];
+      if (fSameZ[i] || !(dz > 0.) || !(Max(fRMin[i], fRMin[i + 1]) > 0.)) continue;
+      const Precision slope = Max(Abs(fRMin[i + 1] - fRMin[i]), Abs(fRMax[i + 1] - fRMax[i]));
+      const Precision thin  = Min(fRMax[i] - fRMin[i], fRMax[i + 1] - fRMin[i + 1]);
+      fHasThinWall |= thin * thin * dz * dz <= 4. * kTolerance * kTolerance * (dz * dz + slope * slope);
+    }
+  }
+
   // This method does the proper construction of planes and segments.
   // Used by multiple constructors.
   VECCORE_ATT_HOST_DEVICE
@@ -550,6 +566,7 @@ struct PolyhedronStruct {
       }
     }
     fContinuousInSlope = CheckContinuityInSlope(rMax, zPlanes, zPlaneCount);
+    CacheThinWall(zPlaneCount);
 
     // Initialize segments
     // sometimes there will be no quadrilaterals: for instance when
@@ -716,6 +733,7 @@ struct PolyhedronStruct {
       }
     }
     fContinuousInSlope = CheckContinuityInSlope(rMax, zPlanes, zPlaneCount);
+    CacheThinWall(zPlaneCount);
 
     // Initialize segments
     // sometimes there will be no quadrilaterals: for instance when

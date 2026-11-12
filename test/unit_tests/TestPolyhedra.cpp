@@ -1159,6 +1159,53 @@ void TestCapBandOverHole()
          thin.DistanceToOut(thinPoint, thinDirection) > kTolerance);
 }
 
+// A knife-edge top (rmin = rmax): a start leaving through the sloping inner face or the outer face at once is
+// not entered there, and a start entering the wedge is not exited by the cap: never exit 0 with entry 0.
+void TestKnifeEdgeTipOwner()
+{
+  using namespace vecgeom;
+  using Vec     = Vector3D<Precision>;
+  Precision z[] = {0., 3215.42718534803, 3319.77038336093}, inner[] = {1851.5, 1851.5, 1911.5},
+            outer[] = {1911.5, 1911.5, 1911.5};
+  SimplePolyhedron tip("knife-edge tip", 350.044306935597 * kDegToRad, 19.9113861288053 * kDegToRad, 1, 3, z, inner,
+                       outer);
+  const Precision rays[][6] = {
+      {1911.4999999997826, -85.631797148227491, 3319.7703833610544, -0.49848773975382432, 0., -0.8668967489356062},
+      {1911.4999999997849, 302.14668171384596, 3319.7703833610544, -0.49848773975382438, 0., -0.86689674893560642},
+      {1911.4999999993493, -85.631797148227491, 3319.7703833613036, -0.49848773932037599, 0., -0.86689674918485005},
+      {1911.5000000002506, 113.63799287464724, 3319.7703833609298, -6.123233995736766e-17, 0., -1.}};
+  for (auto const &r : rays) {
+    const Vec p(r[0], r[1], r[2]), v(r[3], r[4], r[5]);
+    assert(tip.DistanceToIn(p, v) > kTolerance || tip.DistanceToOut(p, v) > kTolerance);
+  }
+  // A ray entering a knife-edge top leaves where the material ends, with that face's normal.
+  Precision zk[] = {0., 10., 20.}, innerk[] = {4., 4., 8.}, outerk[] = {8., 8., 8.};
+  SimplePolyhedron knife("knife-edge exit", -.23, .347519, 6, 3, zk, innerk, outerk);
+  const Vec start(7.9182061365064751, -1.1410572151375482, 19.999999999180385);
+  const Vec ray(-.35480917184550176, .13310277344482013, -.92541563811922156);
+  Vec normal(11., 22., 33.);
+  SurfaceHitView<Precision> hit{&normal};
+  assert(std::abs(knife.DistanceToOut(start, ray, kInfLength, &hit) - 11.0823768717205) < 1.e-9);
+  assert((normal - Vec(-.99608120654800403, -.088443371497656881, 0.)).Mag() < 1.e-6 && !hit.fLeftBehind);
+  // Leaving through an internal z step does not leave the solid behind its plane.
+  Precision zs[] = {0., 10., 10., 20.}, inners[] = {4., 6., 2., 8.}, outers[] = {8., 8., 8., 8.};
+  SimplePolyhedron step("knife-edge step exit", -.23, .347519, 18, 4, zs, inners, outers);
+  const Vec stepStart(7.8682549753684494, -1.4458781538801926, 19.999999999654349);
+  const Vec stepRay(-.50551888143307055, .095719478902797375, -.85748961618974384);
+  normal = Vec(11., 22., 33.);
+  SurfaceHitView<Precision> stepHit{&normal};
+  assert(std::abs(step.DistanceToOut(stepStart, stepRay, kInfLength, &stepHit) - 11.661948798971306) < 1.e-9);
+  assert((normal - Vec(0., 0., -1.)).Mag() < 1.e-9 && !stepHit.fLeftBehind);
+  // A zero blade exit beyond every finite face still reports a unit normal.
+  SimplePolyhedron side("knife-edge band exit", -.23, kHalfPi, 1, 3, zk, innerk, outerk);
+  const Vec bandStart(11.015777769274271, -2.5792712468159213, 19.999999998358511);
+  const Vec bandRay(.018265218556192654, .078008696777725456, .99678534550731412);
+  normal = Vec(11., 22., 33.);
+  SurfaceHitView<Precision> bandHit{&normal};
+  assert(side.DistanceToOut(bandStart, bandRay, kInfLength, &bandHit) == 0.);
+  assert(std::abs(normal.Mag() - 1.) < 1.e-12);
+}
+
 int main(int argc, char *argv[])
 {
   TestReentrantStepExit();
@@ -1168,6 +1215,7 @@ int main(int argc, char *argv[])
   TestSurfaceBandExits();
   TestEndcapNextToHole();
   TestCapBandOverHole();
+  TestKnifeEdgeTipOwner();
   TestBandEntryAtStepsAndCaps();
   TestThinSegmentPlanes();
   TestSafetyRZOutline();
