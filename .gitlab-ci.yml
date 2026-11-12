@@ -218,7 +218,9 @@ gpu_build_test:
   before_script:
     - *use_ubuntu_mirror_fallback
     - apt-get update -y
-    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake g++ git ninja-build libxerces-c-dev
+    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates g++ git ninja-build libxerces-c-dev python3-pip
+    # CUDA RDC helpers require CMake >= 3.24; jammy supplies 3.22.
+    - python3 -m pip install --no-cache-dir cmake==3.31.10
     - *fetch_canonical_tags
   script:
     - |

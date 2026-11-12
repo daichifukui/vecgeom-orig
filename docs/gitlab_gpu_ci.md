@@ -15,7 +15,8 @@ run in the trial pipeline. GPU job failures fail the trial pipeline.
    successful probe establishes scheduling and GPU visibility, but does not yet
    prove a CUDA kernel can run.
 2. `gpu_build_test` installs build dependencies in a CUDA 12.4.1 development
-   image, configures VecGeom and builds the four selected device test targets.
+   image with pinned CMake 3.31.10 (the CUDA helpers require CMake 3.24 or
+   newer), configures VecGeom and builds the four selected device test targets.
    It derives CUDA architectures from its own assigned GPUs because it may run
    on a different machine from the probe. Tests run serially to avoid sharing
    GPU resources between test processes.
