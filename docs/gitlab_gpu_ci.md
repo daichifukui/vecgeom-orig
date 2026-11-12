@@ -1,25 +1,23 @@
 # GitLab GPU CI pilot
 
-The opt-in `gpu_probe` and `gpu_build_test` jobs test VecGeom on CERN's shared
-`k8s-gpu` runner. They supplement the existing GitLab CPU jobs and Jenkins CI
+The opt-in `gpu_build_test` job tests VecGeom on CERN's shared `k8s-gpu` runner.
+It supplements the existing GitLab CPU jobs and Jenkins CI
 while the migration is evaluated.
 
 ## Run the trial
 
 Once the pilot branch is available on GitLab, select **Build > Pipelines > New
 pipeline**, choose the branch, and add the variable `VECGEOM_GPU_CI` with value
-`1`. Without that variable the GPU jobs are absent. The current CPU jobs also
-run in the trial pipeline. GPU job failures fail the trial pipeline.
+`1`. Without that variable the GPU job is absent. The current CPU jobs also
+run in the trial pipeline. A GPU job failure fails the trial pipeline.
 
-1. `gpu_probe` records the commit, runner, GPU, driver and CUDA compiler. A
-   successful probe establishes scheduling and GPU visibility, but does not yet
-   prove a CUDA kernel can run.
-2. `gpu_build_test` installs build dependencies in a CUDA 12.4.1 development
-   image with pinned CMake 3.31.10 (the CUDA helpers require CMake 3.24 or
-   newer), configures VecGeom and builds the four selected device test targets.
-   It derives CUDA architectures from its own assigned GPUs because it may run
-   on a different machine from the probe. Tests run serially to avoid sharing
-   GPU resources between test processes.
+1. `gpu_build_test` first records the commit, runner, GPU, driver and CUDA
+   compiler. The probe, compilation and tests share the same job and allocation.
+2. It installs build dependencies in a CUDA 12.4.1 development image with pinned
+   CMake 3.31.10 (the CUDA helpers require CMake 3.24 or newer), derives CUDA
+   architectures from the assigned GPUs, configures VecGeom and builds the four
+   selected device test targets. Tests run serially to avoid sharing GPU
+   resources between test processes.
 3. Inspect the job logs and the pipeline's test report. Logs, CMake diagnostics
    and JUnit results are retained for one week, including after failures when
    those files were produced.

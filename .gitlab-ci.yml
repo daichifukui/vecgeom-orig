@@ -175,7 +175,7 @@ SURF_NAVTUPLE4_GDML_BENCH_COVERAGE:
      - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
 
 # Opt-in trial on CERN's shared GPU runner. Keep Jenkins until coverage is qualified.
-.gpu_pilot:
+gpu_build_test:
   stage: build
   image: registry.cern.ch/docker.io/nvidia/cuda:12.4.1-devel-ubuntu22.04
   tags:
@@ -186,12 +186,8 @@ SURF_NAVTUPLE4_GDML_BENCH_COVERAGE:
   variables:
     CMAKE_BUILD_PARALLEL_LEVEL: "4"
     CTEST_PARALLEL_LEVEL: "1"
-
-# Check scheduling, image access and GPU visibility before compiling VecGeom.
-gpu_probe:
-  extends: .gpu_pilot
-  timeout: 10 minutes
-  script:
+  timeout: 1 hour
+  before_script:
     - |
       set -euo pipefail
       mkdir -p ci-logs
@@ -202,20 +198,7 @@ gpu_probe:
         nvidia-smi
         nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv
         nvcc --version
-      } 2>&1 | tee ci-logs/gpu-probe.log
-  artifacts:
-    when: always
-    expire_in: 1 week
-    paths:
-      - ci-logs/
-
-gpu_build_test:
-  extends: .gpu_pilot
-  timeout: 1 hour
-  needs:
-    - job: gpu_probe
-      artifacts: false
-  before_script:
+      } 2>&1 | tee ci-logs/gpu-build-device.log
     - *use_ubuntu_mirror_fallback
     - apt-get update -y
     - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates g++ git ninja-build libxerces-c-dev python3-pip
@@ -224,15 +207,10 @@ gpu_build_test:
     - *fetch_canonical_tags
   script:
     - |
-      set -euo pipefail
-      mkdir -p ci-logs
-      # This job may land on a different GPU from the probe; detect it again here.
-      nvidia-smi 2>&1 | tee ci-logs/gpu-build-device.log
       CUDA_ARCHITECTURES=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | tr -d '. ' | sort -u | paste -sd ';')
       test -n "$CUDA_ARCHITECTURES"
       echo "CUDA architectures: $CUDA_ARCHITECTURES" | tee -a ci-logs/gpu-build-device.log
       cmake --version
-      nvcc --version
       cmake -S . -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX="$CI_PROJECT_DIR/install" \
