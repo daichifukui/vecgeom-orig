@@ -87,7 +87,7 @@ case "$OPTION" in
   *) echo "Unsupported matrix option: $OPTION" >&2; exit 1 ;;
 esac
 if [[ "$BUILD_TYPE" == Debug ]]; then
-  options+=(-DVECGEOM_SHAPE_CONTRACT_LHC_TIMEOUT=900)
+  options+=(-DVECGEOM_SHAPE_CONTRACT_LHC_TIMEOUT=1800)
 fi
 if [[ "$ENABLE_CUDA" == ON ]]; then
   "$CUDACXX" --version

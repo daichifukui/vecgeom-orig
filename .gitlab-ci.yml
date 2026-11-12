@@ -305,6 +305,7 @@ lcg_cpu:
 
 lcg_cuda:
   extends: .lcg_build
+  timeout: 3 hours
   tags:
     - k8s-gpu
   variables:
