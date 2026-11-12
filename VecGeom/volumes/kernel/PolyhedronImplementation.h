@@ -73,6 +73,204 @@ struct PolyhedronImplementation {
                                                                                   Vector3D<Real_v> const &point,
                                                                                   Vector3D<Real_v> const &direction);
 
+  /// @brief Material intervals of a ray in one z-segment, with every boundary moved inward by shift: the outer prism,
+  ///        the z slab and the phi wedge (convex up to a half turn, else a union of two half-spaces), minus the hole.
+  /// @return Number of intervals [lo[i], hi[i]] written, at most 4.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static int MaterialIntervals(
+      UnplacedStruct_t const &unplaced, int zIndex, Vector3D<Precision> const &point,
+      Vector3D<Precision> const &direction, Precision shift, Precision *lo, Precision *hi)
+  {
+    ZSegment const &segment = unplaced.fZSegments[zIndex];
+    const Precision inf     = InfinityLength<Precision>();
+    // Keep t where depth + t * along <= 0.
+    auto clip = [](Precision depth, Precision along, Precision &a, Precision &b) {
+      if (along > 0.)
+        b = Min(b, -depth / along);
+      else if (along < 0.)
+        a = Max(a, -depth / along);
+      else if (depth > 0.)
+        b = -InfinityLength<Precision>();
+    };
+    auto planes = [&](Quadrilaterals const &shell, Precision offset, Precision &a, Precision &b) {
+      for (int i = 0; i < shell.size(); ++i)
+        clip(point.Dot(shell.GetNormal(i)) + shell.GetDistance(i) + offset, direction.Dot(shell.GetNormal(i)), a, b);
+    };
+    Precision a = -inf, b = inf;
+    planes(segment.outer, shift, a, b);
+    clip(point.z() - unplaced.fZPlanes[zIndex + 1] + shift, direction.z(), a, b);
+    clip(unplaced.fZPlanes[zIndex] - point.z() + shift, -direction.z(), a, b);
+    // Wedge pieces: one convex piece, or one piece per half-space.
+    Precision wa[2] = {a, a}, wb[2] = {b, b};
+    int pieces = 1;
+    if (unplaced.fHasPhiCutout && segment.phi.size() == 2) {
+      if (unplaced.fPhiDelta <= kPi) {
+        planes(segment.phi, shift, wa[0], wb[0]);
+      } else {
+        pieces = 2;
+        for (int i = 0; i < 2; ++i)
+          clip(point.Dot(segment.phi.GetNormal(i)) + segment.phi.GetDistance(i) + shift,
+               direction.Dot(segment.phi.GetNormal(i)), wa[i], wb[i]);
+      }
+    }
+    Precision ha = inf, hb = -inf;
+    if (segment.hasInnerRadius()) {
+      ha = -inf, hb = inf;
+      planes(segment.inner, -shift, ha, hb);
+    }
+    int count = 0;
+    for (int w = 0; w < pieces; ++w) {
+      if (!(wa[w] < wb[w])) continue;
+      if (!(ha < hb) || hb <= wa[w] || ha >= wb[w]) {
+        lo[count] = wa[w], hi[count++] = wb[w];
+        continue;
+      }
+      if (wa[w] < ha) lo[count] = wa[w], hi[count++] = ha;
+      if (hb < wb[w]) lo[count] = hb, hi[count++] = wb[w];
+    }
+    return count;
+  }
+
+  /// @brief Band start in a blade, where the bands of the inner and the outer shell of one wall overlap.
+  /// @details Each shell is the intersection of its planes, so planes decide, not finite faces. The ray enters if it
+  ///          reaches material deeper than the band before it is beyond the band outside, both found by clipping the
+  ///          ray to every z-segment.
+  /// @param distance Output: for an entering ray where it leaves the material it entered, otherwise its next entry.
+  /// @return -1 not in a blade; 1 the ray enters material; 0 it does not: exit zero, no entry.
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static int BladeSide(UnplacedStruct_t const &unplaced, int zIndex,
+                                                                      Vector3D<Precision> const &point,
+                                                                      Vector3D<Precision> const &direction,
+                                                                      Precision &distance)
+  {
+    ZSegment const &segment = unplaced.fZSegments[zIndex];
+    // In a shell's band: within the band of one of its planes, beyond none of them by the band (inner normals point
+    // into material, outer ones out of it).
+    auto inBand = [&point](Quadrilaterals const &shell) {
+      bool near = false;
+      for (int i = 0; i < shell.size(); ++i) {
+        const Precision depth = point.Dot(shell.GetNormal(i)) + shell.GetDistance(i);
+        if (depth >= kTolerance) return false;
+        near |= depth > -kTolerance;
+      }
+      return near;
+    };
+    if (!inBand(segment.inner) || !inBand(segment.outer)) return -1;
+    // The wall may continue in other segments: clip the ray to all of them. Same-z rings have no volume.
+    const int segments = unplaced.fZSegments.size();
+    Precision lo[4], hi[4];
+    // First time in material deeper than the band.
+    Precision deep = InfinityLength<Precision>();
+    for (int k = 0; k < segments; ++k)
+      if (!unplaced.fSameZ[k])
+        for (int i = 0, n = MaterialIntervals(unplaced, k, point, direction, kTolerance, lo, hi); i < n; ++i)
+          if (hi[i] > 0. && lo[i] < hi[i]) deep = Min(deep, Max(lo[i], Precision(0.)));
+    // First time beyond the band outside: leave the union of the expanded intervals covering the start. A start not
+    // covered is beyond the band (past a cap): not in a blade.
+    Precision away = -InfinityLength<Precision>();
+    for (bool grown = true; grown && away <= deep;) {
+      grown = false;
+      for (int k = 0; k < segments; ++k)
+        if (!unplaced.fSameZ[k])
+          for (int i = 0, n = MaterialIntervals(unplaced, k, point, direction, -kTolerance, lo, hi); i < n; ++i)
+            if (lo[i] <= Max(away, Precision(0.)) && hi[i] > Max(away, Precision(0.))) away = hi[i], grown = true;
+    }
+    if (away < 0.) return -1;
+    // Entering, also with no gap between the band and the deep material: the exit is where the ray leaves the material
+    // it got deep into. Not entering: the next entry is the first material interval after the ray left the band.
+    const bool enters = deep < InfinityLength<Precision>() && deep <= away;
+    distance          = enters ? deep : InfinityLength<Precision>();
+    for (bool grown = enters; true;) {
+      grown = false;
+      for (int k = 0; k < segments; ++k)
+        if (!unplaced.fSameZ[k])
+          for (int i = 0, n = MaterialIntervals(unplaced, k, point, direction, 0., lo, hi); i < n; ++i) {
+            if (enters && lo[i] <= distance && hi[i] > distance) distance = hi[i], grown = true;
+            if (!enters && lo[i] >= away && lo[i] < hi[i]) distance = Min(distance, lo[i]);
+          }
+      if (!grown) break;
+    }
+    return int(enters);
+  }
+
+  /// @brief Whether z-segment zIndex has a wall thin enough for both bands to hold a point: a plane tilted by a holds
+  ///        its band within kTolerance / cos(a) radially, and the thickness is linear in z, so its ends decide.
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool ThinWall(UnplacedStruct_t const &unplaced, int zIndex)
+  {
+    const Precision dz    = unplaced.fZPlanes[zIndex + 1] - unplaced.fZPlanes[zIndex];
+    const Precision slope = Max(Abs(unplaced.fRMin[zIndex + 1] - unplaced.fRMin[zIndex]),
+                                Abs(unplaced.fRMax[zIndex + 1] - unplaced.fRMax[zIndex]));
+    const Precision thin =
+        Min(unplaced.fRMax[zIndex] - unplaced.fRMin[zIndex], unplaced.fRMax[zIndex + 1] - unplaced.fRMin[zIndex + 1]);
+    return thin * thin * dz * dz <= 4. * kTolerance * kTolerance * (dz * dz + slope * slope);
+  }
+
+  /// @brief Blade decision for a start in z-segment zIndex (see BladeSide), out of the hot paths.
+  /// @param distance Output, see BladeSide. @param segment Output: the blade's z-segment.
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static int Blade(UnplacedStruct_t const &unplaced, int zIndex,
+                                                                  Vector3D<Precision> const &point,
+                                                                  Vector3D<Precision> const &direction,
+                                                                  Precision &distance, int &segment)
+  {
+    const int zMax = unplaced.fZSegments.size();
+    zIndex         = zIndex < 0 ? 0 : (zIndex >= zMax ? zMax - 1 : zIndex);
+    segment        = BladeSegment(unplaced, zIndex, point, direction);
+    return segment < 0 ? -1 : BladeSide(unplaced, segment, point, direction, distance);
+  }
+
+  /// @brief Exit face at a point of the boundary: the incident plane the ray leaves through most steeply, among the
+  ///        faces of segment zIndex and its neighbours (an internal z step is a same-z ring's face), or a terminal cap.
+  /// @param segment Output: the z-segment owning the selected face.
+  VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static ExitHit BladeExitFace(UnplacedStruct_t const &unplaced,
+                                                                              int zIndex,
+                                                                              Vector3D<Precision> const &point,
+                                                                              Vector3D<Precision> const &direction,
+                                                                              int &segment)
+  {
+    const int zMax = unplaced.fZSegments.size();
+    ExitHit hit{ExitSurface::kNone, -1};
+    Precision best = -InfinityLength<Precision>();
+    segment        = -1;
+    // Only the first and last z planes are caps of the solid.
+    if (direction.z() < 0. && Abs(point.z() - unplaced.fZPlanes[0]) < kTolerance)
+      best = -direction.z(), hit = {ExitSurface::kZMin, -1};
+    if (direction.z() > 0. && Abs(point.z() - unplaced.fZPlanes[zMax]) < kTolerance)
+      best = direction.z(), hit = {ExitSurface::kZMax, -1};
+    // sign: +1 where the normal leaves the material (outer, phi), -1 for inner faces.
+    auto scan = [&](Quadrilaterals const &shell, Precision sign, ExitSurface surface, int k, bool bounded) {
+      for (int i = 0; i < shell.size(); ++i) {
+        const Precision along = sign * direction.Dot(shell.GetNormal(i));
+        if (Abs(point.Dot(shell.GetNormal(i)) + shell.GetDistance(i)) < kTolerance &&
+            (!bounded || shell.RayHitsQuadrilateral(i, point)) && along > best)
+          best = along, hit = {surface, i}, segment = k;
+      }
+    };
+    // Finite faces first: neighbours contribute their radial faces (a step is a same-z ring's face), only the owning
+    // segment its phi faces. A band start beyond every finite face falls back to the owning segment's planes.
+    for (int bounded = 1; bounded >= 0 && hit.surface == ExitSurface::kNone; --bounded)
+      for (int k = Max(zIndex - 1, 0); k <= Min(zIndex + 1, zMax - 1); ++k) {
+        if (!bounded && k != zIndex) continue;
+        ZSegment const &s = unplaced.fZSegments[k];
+        scan(s.outer, 1., ExitSurface::kOuter, k, bounded);
+        if (s.hasInnerRadius()) scan(s.inner, -1., ExitSurface::kInner, k, bounded);
+        if (unplaced.fHasPhiCutout && k == zIndex) scan(s.phi, 1., ExitSurface::kPhi, k, bounded);
+      }
+    return hit;
+  }
+
+  /// @brief Blade segment for a start: the one the ray moves into at a z plane.
+  VECCORE_ATT_HOST_DEVICE static int BladeSegment(UnplacedStruct_t const &unplaced, int zIndex,
+                                                  Vector3D<Precision> const &point,
+                                                  Vector3D<Precision> const &direction)
+  {
+    const int zMax = unplaced.fZSegments.size();
+    if (direction.z() >= 0. && zIndex + 1 < zMax && Abs(point.z() - unplaced.fZPlanes[zIndex + 1]) < kTolerance)
+      ++zIndex;
+    else if (direction.z() < 0. && zIndex > 0 && Abs(point.z() - unplaced.fZPlanes[zIndex]) < kTolerance)
+      --zIndex;
+    return unplaced.fSameZ[zIndex] || !unplaced.fZSegments[zIndex].hasInnerRadius() || !ThinWall(unplaced, zIndex)
+               ? -1
+               : zIndex;
+  }
+
   /// @brief Compute the first valid exit distance against one z-segment shell.
   /// @param unplaced Polyhedron storage.
   /// @param segmentIndex Z-segment index to test.
@@ -1324,6 +1522,14 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   // explicitly. The final tube comparison is only a sanity check against the
   // coarse bounding volume, not the geometry algorithm that finds the entry.
   DistanceToEndcaps<false>(unplaced, goingRight, localPoint, localDirection, result);
+  // A zero entry in a blade: the wall decides, as for the exit.
+  if (result < kTolerance && unplaced.fHasThinWall) {
+    Precision next = InfinityLength<Precision>();
+    int segment    = -1;
+    if (Blade(unplaced, FindZSegment<Precision>(unplaced, localPoint[2]), localPoint, localDirection, next, segment) ==
+        0)
+      result = next;
+  }
   result   = (result >= tubeDistance - boundsTolerance) ? result : vecgeom::InfinityLength<Precision>();
   distance = result;
 }
@@ -1368,9 +1574,25 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
       zIndex = beside;
   }
 
+  // In a blade the wall decides: a ray not entering its material is out, an entering one is not out past the cap.
+  Precision bladeExit = InfinityLength<Precision>();
+  int bladeSegment    = -1;
+  const int blade     = insideState == kSurface && unplaced.fHasThinWall
+                            ? Blade(unplaced, zIndex, localPoint, localDirection, bladeExit, bladeSegment)
+                            : -1;
+  if (blade == 0) {
+    distance = Real_v(0.);
+    if constexpr (RecordHitInfo) {
+      int segment       = -1;
+      const ExitHit hit = BladeExitFace(unplaced, bladeSegment, localPoint, localDirection, segment);
+      SetExitHit(unplaced, segment, hit, hitInfo);
+    }
+    return;
+  }
+
   // Past a cap in its band, with no way back through it, the ray is out.
   const Precision pastCap = Max(unplaced.fZPlanes[0] - localPoint[2], localPoint[2] - unplaced.fZPlanes[zMax]);
-  if (pastCap > kPastPlane) {
+  if (pastCap > kPastPlane && blade < 0) {
     Precision back = InfinityLength<Precision>();
     if (!DistanceToEndcaps<false>(unplaced, goingRight, localPoint, localDirection, back) ||
         CapOwnsBandStart(unplaced, localPoint, localDirection, back)) {
@@ -1431,6 +1653,17 @@ VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<innerRadiiT, phiCutoutT>::
   }
 
   if (result >= InfinityLength<Precision>()) result = 0.;
+  // An entering blade start does not leave at once: its zero face exits are band ones. Its exit face is the one at
+  // the clip exit.
+  if (blade == 1 && result < kTolerance) {
+    result = bladeExit;
+    if constexpr (RecordHitInfo) {
+      const Vector3D<Precision> exitPoint = localPoint + bladeExit * localDirection;
+      int segment                         = FindZSegment<Precision>(unplaced, exitPoint.z());
+      segment                             = segment < 0 ? 0 : (segment >= zMax ? zMax - 1 : segment);
+      finalHit                            = BladeExitFace(unplaced, segment, exitPoint, localDirection, finalSegment);
+    }
+  }
   distance = result;
   if constexpr (RecordHitInfo) {
     if (finalHit.surface != ExitSurface::kNone) SetExitHit(unplaced, finalSegment, finalHit, hitInfo);
