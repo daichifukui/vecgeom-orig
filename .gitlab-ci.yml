@@ -173,3 +173,99 @@ SURF_NAVTUPLE4_GDML_BENCH_COVERAGE:
      - cmake .. -DVECGEOM_BUILTIN_VECCORE=ON -DVECGEOM_BACKEND=Scalar -DVECGEOM_USE_SURF=ON -DVECGEOM_NAV="tuple" -DVECGEOM_NAVTUPLE_MAXDEPTH=4 -DVECGEOM_GDML=ON -DVECGEOM_TEST_BENCHMARK=ON -DVECGEOM_TEST_COVERAGE=ON
        # for the moment exclude the E03 test since downloading E03 root geometry has problems on the CI machine
      - make -j8 VERBOSE=ON && ctest --output-on-failure -j8 -E E03
+
+# Opt-in trial on CERN's shared GPU runner. Keep Jenkins until coverage is qualified.
+.gpu_pilot:
+  stage: build
+  image: registry.cern.ch/docker.io/nvidia/cuda:12.4.1-devel-ubuntu22.04
+  tags:
+    - k8s-gpu
+  rules:
+    - if: '$VECGEOM_GPU_CI == "1"'
+  interruptible: true
+  variables:
+    CMAKE_BUILD_PARALLEL_LEVEL: "4"
+    CTEST_PARALLEL_LEVEL: "1"
+
+# Check scheduling, image access and GPU visibility before compiling VecGeom.
+gpu_probe:
+  extends: .gpu_pilot
+  timeout: 10 minutes
+  script:
+    - |
+      set -euo pipefail
+      mkdir -p ci-logs
+      {
+        echo "Commit: ${CI_COMMIT_SHA}"
+        echo "Runner: ${CI_RUNNER_ID} ${CI_RUNNER_DESCRIPTION}"
+        uname -a
+        nvidia-smi
+        nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv
+        nvcc --version
+      } 2>&1 | tee ci-logs/gpu-probe.log
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - ci-logs/
+
+gpu_build_test:
+  extends: .gpu_pilot
+  timeout: 1 hour
+  needs:
+    - job: gpu_probe
+      artifacts: false
+  before_script:
+    - *use_ubuntu_mirror_fallback
+    - apt-get update -y
+    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake g++ git ninja-build libxerces-c-dev
+    - *fetch_canonical_tags
+  script:
+    - |
+      set -euo pipefail
+      mkdir -p ci-logs
+      # This job may land on a different GPU from the probe; detect it again here.
+      nvidia-smi 2>&1 | tee ci-logs/gpu-build-device.log
+      CUDA_ARCHITECTURES=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | tr -d '. ' | sort -u | paste -sd ';')
+      test -n "$CUDA_ARCHITECTURES"
+      echo "CUDA architectures: $CUDA_ARCHITECTURES" | tee -a ci-logs/gpu-build-device.log
+      cmake --version
+      nvcc --version
+      cmake -S . -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$CI_PROJECT_DIR/install" \
+        -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCHITECTURES" \
+        -DBUILD_TESTING=ON \
+        -DVECGEOM_ENABLE_CUDA=ON \
+        -DVECGEOM_BUILTIN_VECCORE=ON \
+        -DCMAKE_DISABLE_FIND_PACKAGE_GTest=ON \
+        -DVECGEOM_BACKEND=Scalar \
+        -DVECGEOM_ROOT=OFF \
+        -DVECGEOM_GEANT4=OFF \
+        -DVECGEOM_GDML=ON \
+        -DVECGEOM_USE_SURF=OFF \
+        -DVECGEOM_NAV=index \
+        -DVECGEOM_NO_SPECIALIZATION=ON \
+        -DVECGEOM_TEST_BENCHMARK=OFF \
+        2>&1 | tee ci-logs/configure.log
+    - |
+      cmake --build build --target \
+        IndexedBVHVolumeDeviceProbe BVHSplitDeviceInitProbe BVHDeviceInitProbe GeometryTest \
+        2>&1 | tee ci-logs/build.log
+    - |
+      ctest --test-dir build --output-on-failure --no-tests=error --timeout 300 \
+        --output-junit gpu-tests.xml \
+        -R '^(IndexedBVHVolumeDeviceProbe|BVHSplitDeviceInitProbe|BVHDeviceInitProbe|GeometryTest-Device-trackML)$' \
+        2>&1 | tee ci-logs/ctest.log
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: build/gpu-tests.xml
+    paths:
+      - ci-logs/
+      - build/CMakeCache.txt
+      - build/CMakeFiles/CMake*.log
+      - build/CMakeFiles/CMakeConfigureLog.yaml
+      - build/Testing/Temporary/
+      - build/gpu-tests.xml
