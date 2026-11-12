@@ -33,6 +33,8 @@ template <typename T>
 struct TriangularTile {
   Vector3D<T> fVertices[3];
   Vector3D<T> fNormal;
+  unsigned char fFlatEdges = 0;         ///< Bits 0-2: unresolved flat folds; bit 3: patch has no reentrant fold.
+  int fNeighbor[3]         = {0, 0, 0}; ///< Signed facet index + 1; negative at reentrant edges.
 
   Vector3D<T> CalculateNormal()
   {
@@ -176,12 +178,11 @@ struct TriangularTile {
     const auto p        = dir.Cross(e2);
     const T determinant = e1.Dot(p);
     const T det         = CrossingSign == 0 ? Abs(determinant) : T(CrossingSign) * determinant;
-    // Preserve the existing cutoff for shallow, nonparallel facet crossings.
-    if (det <= kToleranceDist<T>) {
+    // A nonparallel facet crossing remains eligible at every incidence.
+    if (det <= T(0.)) {
       // Near grazing, rounded normal and determinant signs can disagree.
       // Resolve that case instead of treating the orientation hint as exact.
-      if (CrossingSign != 0 && Abs(determinant) > kToleranceDist<T>)
-        return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
+      if (CrossingSign != 0 && determinant != T(0.)) return ProjectedDistance<TolerateSharedEdges>(origin, dir, rayEPS);
       return InfinityLength<T>();
     }
     const auto offset = origin - fVertices[0];
@@ -239,7 +240,7 @@ struct TriangularTile {
     }
     const T det         = edge[0] + edge[1] + edge[2];
     const T denominator = det * dir[z];
-    if (Abs(denominator) <= kToleranceDist<T>) return InfinityLength<T>();
+    if (denominator == T(0.)) return InfinityLength<T>();
     const T margin = TolerateSharedEdges ? T(16.) * kEpsilonT<T> * Abs(det) : T(0.);
     for (int i = 0; i < 3; ++i)
       if (det > T(0.) ? edge[i] < -margin : edge[i] > margin) return InfinityLength<T>();

@@ -636,6 +636,28 @@ void TestMultiUnionInternalContact()
   }
 }
 
+// An inward side-band handoff must continue through the receiving operand to its cap.
+void TestUnionInwardSideBand()
+{
+  Precision ax[] = {-15., 15., 5., 5., -15.};
+  Precision ay[] = {12., 12., 22., 82., 82.};
+  Precision bx[] = {-15., 5., 5., 93., 93., 73., 73., -15.};
+  Precision by[] = {82., 82., 0x1.15428f5c28f5cp+7, 243.5, 256.5, 256.5, 0x1.f58f5c28f5c29p+7, 0x1.23d1eb851eb85p+7};
+  UnplacedSExtruVolume shellA(5, ax, ay, -22.25, 22.25);
+  UnplacedSExtruVolume shellB(8, bx, by, 0x1.f020c49ba5e35p+2, 22.25);
+  LogicalVolume logicalA(&shellA), logicalB(&shellB);
+  std::unique_ptr<VPlacedVolume> a(logicalA.Place()), b(logicalB.Place());
+  UnplacedBooleanVolume<kUnion> united(kUnion, a.get(), b.get());
+  const Vec3D_t points[]     = {{0x1.18531dff9d739p+2, 0x1.47fffffdda3e8p+6, -0x1.520de998774a7p+3},
+                                {-0x1.25896a1cf00d2p+3, 0x1.47fffffdda3e8p+6, 0x1.7422080e581a6p+2}};
+  const Vec3D_t directions[] = {{0., 0x1.12e0be826d695p-30, 1.}, {0., 0x1.12e0be826d695p-29, 1.}};
+  for (int i = 0; i < 2; ++i) {
+    VECGEOM_ASSERT(united.Inside(points[i]) == kInside);
+    const auto cap = (22.25 - points[i].z()) / directions[i].z();
+    VECGEOM_ASSERT(std::abs(united.DistanceToOut(points[i], directions[i]) - cap) <= kTolerance);
+  }
+}
+
 // Two boxes sharing a face (ALICE FV0RODHOLE2): a ray leaving that face at a
 // shallow angle exits both operands at once instead of crawling along it.
 void TestUnionSharedFaceExit()
@@ -803,6 +825,7 @@ int TestBooleans()
   TestBooleanLeafScores();
   TestMultiUnionInternalContact();
   TestUnionSharedFaceExit();
+  TestUnionInwardSideBand();
   TestMultiUnionExitNormal();
   TestMultiUnionOffBandTranslation();
   TestBooleanExitNormal();
