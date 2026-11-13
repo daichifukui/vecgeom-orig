@@ -56,8 +56,8 @@ struct EllipticalConeImplementation {
     return residual * residual < tol * tol * (gx * gx + gy * gy + rho * rho);
   }
 
-  // Near a generator, solve at the apex plane and clip the lower nappe to
-  // the caps. Keep this exit correction separate to limit ordinary-query live
+  // Near a generator or a double apex root, solve at the apex plane and clip
+  // the lower nappe to the caps. Keep this correction separate to limit ordinary-query live
   // state; request the cap flag only when exit-normal information is needed.
   template <typename Real_v>
   VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static Real_v GeneratorExit(UnplacedStruct_t const &cone,
@@ -264,9 +264,11 @@ struct EllipticalConeImplementation {
     Real_v B0 = Br - pz0 * direction.z(); // B calculated with original v.z()
     Real_v C  = Cr - pz0 * pz0;
     Real_v D  = B * B - A * C;
-    // Shift near-generator roots to the apex plane to avoid cancellation.
+    // Shift near-generator and nearly coincident apex roots to avoid cancellation.
+    // For A < 0, the discriminant at the apex plane is B^2 + |A| C.
     Real_v rootOffset = Real_v(0.);
-    if (Abs(A) < Real_v(1.e-2) * Ar && direction.z() != Real_v(0.)) {
+    if ((Abs(A) < Real_v(1.e-2) * Ar || (A < Real_v(0.) && Abs(D) < Real_v(1.e-2) * B * B)) &&
+        direction.z() != Real_v(0.)) {
       rootOffset      = -pz0 / direction.z();
       const Real_v qx = px + rootOffset * vx, qy = py + rootOffset * vy;
       const Real_v vr = Sqrt(Ar);
@@ -412,6 +414,12 @@ struct EllipticalConeImplementation {
     Real_v B  = Br - Bz;
     Real_v C  = Cr - pz0 * pz0;
     Real_v D  = B * B - A * C;
+    if (A < Real_v(0.) && Abs(D) < Real_v(1.e-2) * B * B && vz != Real_v(0.)) {
+      bool hitZ = false;
+      distance  = GeneratorExit(ellipticalcone, point, direction, hitInfo ? &hitZ : nullptr);
+      if (hitInfo) SetExitHit(ellipticalcone, point, direction, distance, hitZ, hitInfo);
+      return;
+    }
     if (sfr <= Real_v(0.) && D < Real_v(0.)) D = Real_v(0.);
 
     // 2) Check if scratching (D < eps & A > 0) or no intersection (D < 0)
