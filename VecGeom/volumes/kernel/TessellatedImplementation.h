@@ -531,11 +531,13 @@ struct TessellatedImplementation {
   VECCORE_FORCE_NOINLINE VECCORE_ATT_HOST_DEVICE static bool ForwardOnFacet(UnplacedStruct_t const &solid, int &index,
                                                                             Vector3D<Real_v> const &p,
                                                                             Vector3D<Real_v> const &d, Real_v dot,
-                                                                            Real_v offset)
+                                                                            Real_v offset, Real_v *bandExit = nullptr)
   {
     auto limit = dot == Real_v(0.) ? InfinityLength<Real_v>() : (CopySign(Real_v(kTolerance), dot) - offset) / dot;
-    // Include reached edges without walking farther than entry's inner band.
-    if (!InnerBand && dot < Real_v(0.)) limit = Min(limit, Max(Real_v(0.), -offset / dot) + kToleranceDist<Real_v>);
+    // A numerical tangent cannot use a rounded offset/dot as its plane limit.
+    // Retain the finite-face walk and its fold distance for the exit query.
+    if (!InnerBand && dot < -Real_v(32.) * kEpsilonT<Real_v>)
+      limit = Min(limit, Max(Real_v(0.), -offset / dot) + kToleranceDist<Real_v>);
     int previous = -1;
     for (size_t visited = 0; visited < solid.fNFacets; ++visited) {
       const auto &f = solid.fFacets[index];
@@ -561,7 +563,10 @@ struct TessellatedImplementation {
       if (next < 0) return false;
       previous = index;
       index    = next;
-      if (!(f.fFlatEdges & (1 << edgeIndex))) return solid.fFacets[index].fNormal.Dot(d) < Real_v(0.);
+      if (!(f.fFlatEdges & (1 << edgeIndex))) {
+        if (bandExit && dot < Real_v(0.) && dot >= -Real_v(32.) * kEpsilonT<Real_v>) *bandExit = first;
+        return solid.fFacets[index].fNormal.Dot(d) < Real_v(0.);
+      }
     }
     return false;
   }
@@ -571,10 +576,10 @@ struct TessellatedImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool ForwardOnBand(UnplacedStruct_t const &solid, int &index,
                                                                          Vector3D<Real_v> const &p,
                                                                          Vector3D<Real_v> const &d, Real_v dot,
-                                                                         Real_v offset)
+                                                                         Real_v offset, Real_v *bandExit = nullptr)
   {
     if (dot >= Real_v(0.) && (solid.fFacets[index].fFlatEdges & (1 << 3))) return false;
-    return ForwardOnFacet<InnerBand>(solid, index, p, d, dot, offset);
+    return ForwardOnFacet<InnerBand>(solid, index, p, d, dot, offset, bandExit);
   }
 
   /// @brief Qualify a finite-face edge using only its cached neighbour's direction.
@@ -794,9 +799,10 @@ struct TessellatedImplementation {
           Real_v offset;
           if (AllowSurfaceZero && IsIncidentFacet(facet, point, &offset)) {
             const int incidentFacet = primID;
-            if (!ForwardOnBand<false>(tessellated, primID, point, direction, sp, offset)) {
-              distance     = Real_v(0.);
-              bvhStep      = 0.f;
+            Real_v bandExit         = 0.;
+            if (!ForwardOnBand<false>(tessellated, primID, point, direction, sp, offset, &bandExit)) {
+              distance     = bandExit;
+              bvhStep      = static_cast<float>(bandExit);
               nearestFacet = primID;
               if constexpr (RecordFacet)
                 normalFacet = primID == incidentFacet
