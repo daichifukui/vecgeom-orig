@@ -19,6 +19,56 @@
 
 using namespace vecgeom;
 
+template <class Vec_t>
+void CheckTangentExit(const SimpleEllipticalCone &cone, const Vec_t &point, const Vec_t &direction, Precision distance)
+{
+  VECGEOM_ASSERT(distance >= 0. && distance < kInfLength);
+  // Rounded surface points can be slightly inside: a tangent exit then travels
+  // O(sqrt(epsilon)). Check its boundary displacement rather than exact zero.
+  const long double x  = (point.x() + static_cast<long double>(distance) * direction.x()) / cone.GetSemiAxisX();
+  const long double y  = (point.y() + static_cast<long double>(distance) * direction.y()) / cone.GetSemiAxisY();
+  const long double z  = point.z() + static_cast<long double>(distance) * direction.z();
+  const long double px = static_cast<long double>(point.x()) / cone.GetSemiAxisX();
+  const long double py = static_cast<long double>(point.y()) / cone.GetSemiAxisY();
+  VECGEOM_ASSERT(std::abs(std::sqrt(x * x + y * y) - std::sqrt(px * px + py * py) + z - point.z()) < .01 * kTolerance);
+  VECGEOM_ASSERT(cone.Inside(point + distance * direction) == kSurface);
+}
+
+void TestApexRoots()
+{
+  using Vec = Vector3D<Precision>;
+  SimpleEllipticalCone cone("apex roots", 1.3, 1.2, 5., 5.);
+  for (bool exit : {false, true})
+    for (int axis : {0, 1})
+      for (Precision z :
+           (exit ? std::initializer_list<Precision>{-3., 0., 4.} : std::initializer_list<Precision>{20., 10000.}))
+        for (Precision tilt : {0., 1.e-4, .2, .6, -.6})
+          for (Precision miss : {0., 1.e-12, -1.e-12, 1.e-8, -1.e-8, 1.e-4, -1.e-4}) {
+            Vec point(0., 0., z), direction(0., 0., exit ? 1. : -1.);
+            point[axis]     = tilt * (z - 5.) + miss;
+            direction[axis] = tilt * direction.z();
+            direction.Normalize();
+            // In either principal plane the cone sides are straight lines.
+            // Evaluate their intersections independently of the quadratic solver.
+            const long double slope = axis == 0 ? cone.GetSemiAxisX() : cone.GetSemiAxisY();
+            const long double t1 =
+                (slope * (5.L - point.z()) - point[axis]) / (direction[axis] + slope * direction.z());
+            const long double t2 =
+                (-slope * (5.L - point.z()) - point[axis]) / (direction[axis] - slope * direction.z());
+            const Precision expected = exit ? std::min(t1, t2) : std::max(t1, t2);
+            const Precision distance =
+                exit ? cone.DistanceToOut(point, direction) : cone.DistanceToIn(point, direction);
+            VECGEOM_ASSERT(std::abs(distance - expected) < .01 * kTolerance);
+            if (exit) {
+              Vec normal;
+              SurfaceHitView<Precision> hit{&normal};
+              VECGEOM_ASSERT(std::abs(cone.DistanceToOut(point, direction, kInfLength, &hit) - expected) <
+                             .01 * kTolerance);
+              VECGEOM_ASSERT(hit.fLeftBehind && ApproxEqual(normal.Mag2(), Precision(1.)));
+            }
+          }
+}
+
 void TestOffBandExit()
 {
   using Vec = Vector3D<Precision>;
@@ -305,7 +355,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
       VECGEOM_ASSERT(dist < 0);
     } else {
       if (std::abs(p.y()) >= rho || p.z() >= h) {
-        VECGEOM_ASSERT(dist == 0);
+        CheckTangentExit(cone, p, vx, dist);
       } else {
         exp = a * std::sqrt(((h - p.z()) - p.y() / b) * ((h - p.z()) + p.y() / b));
         VECGEOM_ASSERT(std::abs(dist - exp) < kHalfTolerance);
@@ -318,7 +368,7 @@ void CheckDistanceToOut(const SimpleEllipticalCone &cone, double Z)
       VECGEOM_ASSERT(dist < 0);
     } else {
       if (std::abs(p.y()) >= rho || p.z() >= h) {
-        VECGEOM_ASSERT(dist == 0);
+        CheckTangentExit(cone, p, -vx, dist);
       } else {
         exp = a * std::sqrt(((h - Z) - p.y() / b) * ((h - Z) + p.y() / b));
         VECGEOM_ASSERT(std::abs(dist - exp) < kHalfTolerance);
@@ -1009,8 +1059,8 @@ bool TestEllipticalCone()
     VECGEOM_ASSERT(cone.DistanceToOut(p, -v) == 0);
     // touch
     v = normal.Cross(Vec_t(0, 0, 1)).Unit();
-    VECGEOM_ASSERT(cone.DistanceToOut(p, v) == 0);
-    VECGEOM_ASSERT(cone.DistanceToOut(p, -v) == 0);
+    CheckTangentExit(cone, p, v, cone.DistanceToOut(p, v));
+    CheckTangentExit(cone, p, -v, cone.DistanceToOut(p, -v));
   }
 
   // Check set of points at certain Z
@@ -1181,6 +1231,7 @@ void TestGeneratorLanding()
 
 int main()
 {
+  TestApexRoots();
   TestGeneratorLanding();
   TestSurfaceBand();
   TestOffBandExit();

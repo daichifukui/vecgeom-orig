@@ -79,6 +79,12 @@ bool TestEllipsoidOffBandExit()
 //
 // Estimate normal to the surface at given z and phi
 //
+// The estimate is accurate to about 2e-7. Compare vectors: a relative check fails on components near zero.
+bool NearEstimate(Vector3D<Precision> const &normal, Vector3D<Precision> const &estimate)
+{
+  return (normal - estimate).Mag() < 1.e-6;
+}
+
 Vector3D<Precision> EstimateNormal(Precision a, Precision b, Precision c, Precision z, Precision phi)
 {
   Precision delta = 0.001;
@@ -258,21 +264,24 @@ bool TestEllipsoid()
       VECGEOM_ASSERT(solid.Inside(p * 1.001) == vecgeom::kOutside);
     }
   }
+  // Probe 0.5 and 2 kTolerance from the surface: exactly kTolerance is the band edge, decided by rounding.
   VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., zbottom)) == vecgeom::kSurface);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., zbottom - kTolerance)) == vecgeom::kOutside);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., zbottom + kTolerance)) == vecgeom::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., zbottom - 2. * kTolerance)) == vecgeom::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., zbottom + 2. * kTolerance)) == vecgeom::kInside);
   VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., ztop)) == vecgeom::kSurface);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., ztop - kTolerance)) == vecgeom::kInside);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., ztop + kTolerance)) == vecgeom::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., ztop - 2. * kTolerance)) == vecgeom::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., ztop + 2. * kTolerance)) == vecgeom::kOutside);
   VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., 0.)) == vecgeom::kInside);
   VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., -c)) == vecgeom::kOutside);
   VECGEOM_ASSERT(solid.Inside(Vec_t(0., 0., +c)) == vecgeom::kOutside);
   VECGEOM_ASSERT(solid.Inside(Vec_t(-a, 0., 0.)) == vecgeom::kSurface);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(-a - kTolerance, 0., 0.)) == vecgeom::kOutside);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(-a + kTolerance, 0., 0.)) == vecgeom::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(-a - 0.5 * kTolerance, 0., 0.)) == vecgeom::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(-a - 2. * kTolerance, 0., 0.)) == vecgeom::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(-a + 2. * kTolerance, 0., 0.)) == vecgeom::kInside);
   VECGEOM_ASSERT(solid.Inside(Vec_t(0., b, 0.)) == vecgeom::kSurface);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(0., b - kTolerance, 0.)) == vecgeom::kInside);
-  VECGEOM_ASSERT(solid.Inside(Vec_t(0., b + kTolerance, 0.)) == vecgeom::kOutside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., b + 0.5 * kTolerance, 0.)) == vecgeom::kSurface);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., b - 2. * kTolerance, 0.)) == vecgeom::kInside);
+  VECGEOM_ASSERT(solid.Inside(Vec_t(0., b + 2. * kTolerance, 0.)) == vecgeom::kOutside);
 
   ///////////////////////////////////////////////////////////////////////////////
   //
@@ -300,7 +309,7 @@ bool TestEllipsoid()
       Precision pz  = z + eps;
       valid         = solid.Normal(Vec_t(px, py, pz), normal);
       VECGEOM_ASSERT(valid);
-      VECGEOM_ASSERT(ApproxEqual(normal, EstimateNormal(a, b, c, pz, phi)));
+      VECGEOM_ASSERT(NearEstimate(normal, EstimateNormal(a, b, c, pz, phi)));
     }
   }
 
@@ -314,7 +323,7 @@ bool TestEllipsoid()
     Precision pz  = zbottom + eps;
     valid         = solid.Normal(Vec_t(px, py, pz), normal);
     VECGEOM_ASSERT(valid);
-    VECGEOM_ASSERT(ApproxEqual(normal, (EstimateNormal(a, b, c, pz, phi) + Vec_t(0., 0., -1.)).Unit()));
+    VECGEOM_ASSERT(NearEstimate(normal, (EstimateNormal(a, b, c, pz, phi) + Vec_t(0., 0., -1.)).Unit()));
   }
 
   // Check normals at ztop edge
@@ -327,7 +336,7 @@ bool TestEllipsoid()
     Precision pz  = ztop + eps;
     valid         = solid.Normal(Vec_t(px, py, pz), normal);
     VECGEOM_ASSERT(valid);
-    VECGEOM_ASSERT(ApproxEqual(normal, (EstimateNormal(a, b, c, pz, phi) + Vec_t(0., 0., 1.)).Unit()));
+    VECGEOM_ASSERT(NearEstimate(normal, (EstimateNormal(a, b, c, pz, phi) + Vec_t(0., 0., 1.)).Unit()));
   }
 
   // Check normals on zbottom cut
@@ -379,10 +388,10 @@ bool TestEllipsoid()
       Precision pz  = z + eps;
       valid         = solid.Normal(Vec_t(px, py, pz) * 1.2, normal);
       VECGEOM_ASSERT(!valid);
-      VECGEOM_ASSERT(ApproxEqual(normal, EstimateNormal(a, b, c, pz, phi)));
+      VECGEOM_ASSERT(NearEstimate(normal, EstimateNormal(a, b, c, pz, phi)));
       valid = solid.Normal(Vec_t(px, py, pz) * 0.8, normal);
       VECGEOM_ASSERT(!valid);
-      VECGEOM_ASSERT(ApproxEqual(normal, EstimateNormal(a, b, c, pz, phi)));
+      VECGEOM_ASSERT(NearEstimate(normal, EstimateNormal(a, b, c, pz, phi)));
     }
   }
 

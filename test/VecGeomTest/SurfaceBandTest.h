@@ -49,7 +49,8 @@ void CheckSurfaceBand(Solid const &solid, Vector3D<Precision> const &face, Vecto
         VECGEOM_ASSERT(exit >= 0. && exit * tilt < kTolerance);
         normal = Vec(0., 0., 0.);
         SurfaceHitView<Precision> hit{&normal};
-        VECGEOM_ASSERT(solid.DistanceToOut(p, outward, kInfLength, &hit) == exit);
+        // The hit-recording instantiation may round differently (FMA contraction).
+        VECGEOM_ASSERT(std::abs(solid.DistanceToOut(p, outward, kInfLength, &hit) - exit) * tilt < 0.01 * kTolerance);
         VECGEOM_ASSERT(std::abs(normal.Mag2() - 1.) < 1.e-6 && normal.Dot(n) > 1. - 1.e-6);
       }
     }

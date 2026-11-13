@@ -174,14 +174,18 @@ bool TestHype()
     const Precision a  = direction.Perp2() - t2 * direction.z() * direction.z();
     const Precision b  = point.x() * direction.x() + point.y() * direction.y() - t2 * point.z() * direction.z();
     VECGEOM_ASSERT(grazing.Inside(point - (b / a) * direction) == vecgeom::EInside::kSurface);
-    // Recorded GPU results differ along the ray but satisfy the boundary tolerance.
-    const Precision gpuEntry = shape == 0 ? 37.765138251475342 : 125.03325194053173;
-    VECGEOM_ASSERT(std::abs(entry - gpuEntry) > vecgeom::kTolerance);
+    // Recorded results without and with FMA contraction (CPU and GPU) differ along the ray by more than kTolerance
+    // but satisfy the boundary tolerance. The live entry may equal either.
+    const Precision plainEntry = shape == 0 ? 37.765138254659071 : 125.03325222493623;
+    const Precision fmaEntry   = shape == 0 ? 37.765138251475342 : 125.03325194053173;
+    VECGEOM_ASSERT(std::abs(plainEntry - fmaEntry) > vecgeom::kTolerance);
+    VECGEOM_ASSERT(vecgeom::BenchmarkDistancesAgree(*grazing.GetUnplacedVolume(), point, direction, plainEntry,
+                                                    fmaEntry, vecgeom::kTolerance));
     auto agrees = [&](Precision other) {
       return vecgeom::BenchmarkDistancesAgree(*grazing.GetUnplacedVolume(), point, direction, entry, other,
                                               vecgeom::kTolerance);
     };
-    VECGEOM_ASSERT(agrees(gpuEntry));
+    VECGEOM_ASSERT(agrees(plainEntry) && agrees(fmaEntry));
     VECGEOM_ASSERT(!agrees(entry - 1.));          // An off-boundary hit still fails.
     VECGEOM_ASSERT(!agrees(-2. * b / a - entry)); // The opposite crossing is not equivalent.
     VECGEOM_ASSERT(!agrees(kInfLength));
@@ -215,8 +219,12 @@ bool TestHype()
   Vec_t linearNormal;
   vecgeom::SurfaceHitView<Precision> linearHit{&linearNormal}, linearFlag;
   auto const *linearSolid = innerApex.GetUnplacedVolume();
-  VECGEOM_ASSERT(linearSolid->DistanceToOut(linearPoint, linearDirection, kInfLength, &linearHit) == linearExit);
-  VECGEOM_ASSERT(linearSolid->DistanceToOut(linearPoint, linearDirection, kInfLength, &linearFlag) == linearExit);
+  // The hit-recording instantiations may round differently (FMA contraction).
+  auto sameExit = [&](vecgeom::SurfaceHitView<Precision> *hit) {
+    return std::abs(linearSolid->DistanceToOut(linearPoint, linearDirection, kInfLength, hit) - linearExit) <
+           0.01 * vecgeom::kTolerance;
+  };
+  VECGEOM_ASSERT(sameExit(&linearHit) && sameExit(&linearFlag));
   VECGEOM_ASSERT(ApproxEqual(linearNormal, linearDirection));
   VECGEOM_ASSERT(!linearHit.fLeftBehind && !linearFlag.fLeftBehind);
 

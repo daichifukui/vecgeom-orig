@@ -1472,6 +1472,21 @@ void TestPhiAxisGrazeNoEntry()
   SimpleSphere quarter("quarter", 0., 20., 0., kHalfPi, 0., kPi);
   VECGEOM_ASSERT(quarter.DistanceToIn(Vector3D<Precision>(-1., 1., 0.), Vector3D<Precision>(1., -1., 0.).Unit()) ==
                  kInfLength);
+  // In the axis band the ray's phi decides entry, including at the centre without rmin.
+  const Vector3D<Precision> outside = Vector3D<Precision>(1., -1., 0.).Unit(),
+                            inside  = Vector3D<Precision>(1., 1., 0.).Unit();
+  for (Precision z : {0., 8.}) {
+    for (Precision e : {0., 1.e-17, 1.e-15, 1.e-12, 5.e-10}) {
+      const Vector3D<Precision> p(-e, e, z);
+      VECGEOM_ASSERT(quarter.Inside(p) == kSurface);
+      VECGEOM_ASSERT(quarter.DistanceToIn(p, outside) == kInfLength);
+      const Precision exit = quarter.DistanceToOut(p, outside), entry = quarter.DistanceToIn(p, inside);
+      VECGEOM_ASSERT(exit >= 0. && exit < kTolerance);
+      VECGEOM_ASSERT(quarter.DistanceToIn(p + exit * outside, outside) == kInfLength);
+      VECGEOM_ASSERT(entry >= 0. && entry < kTolerance);
+      VECGEOM_ASSERT(quarter.DistanceToOut(p, inside) > 18.);
+    }
+  }
   // Control: an ordinary entry through the start phi plane.
   VECGEOM_ASSERT(std::abs(quarter.DistanceToIn(Vector3D<Precision>(5., -1., 0.), Vector3D<Precision>(0., 1., 0.)) -
                           1.) < kTolerance);

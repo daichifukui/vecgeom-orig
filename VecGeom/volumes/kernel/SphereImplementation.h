@@ -806,8 +806,9 @@ struct SphereImplementation {
       tempCond = ((dist == distPhi1) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(tmpPt)) ||
                  ((dist == distPhi2) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(tmpPt));
 
-      // Strictly within the radii: a phi-plane hit at the centre of a sphere without rmin is no entry.
-      containsCond1 = tempCond && SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
+      // The shared axis band belongs to the direction-based axis rule below, not either phi face.
+      containsCond1 = tempCond && (!DistToIn || tmpPt.Perp2() > Real_v(kTolerance * kTolerance)) &&
+                      SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
                       sphere.fThetaCone.Contains<Real_v>(tmpPt);
     }
 
@@ -829,7 +830,8 @@ struct SphereImplementation {
       tempCond               = ((dist == distPhi1) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, true>(tmpPt)) ||
                                ((dist == distPhi2) && sphere.fPhiWedge.IsOnSurfaceGeneric<Real_v, false>(tmpPt));
 
-      containsCond2 = tempCond && SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
+      containsCond2 = tempCond && (!DistToIn || tmpPt.Perp2() > Real_v(kTolerance * kTolerance)) &&
+                      SphereUtilities::StrictlyInRadialRange<Real_v, FarSection>(sphere, tmpPt) &&
                       sphere.fThetaCone.Contains<Real_v>(tmpPt);
     }
     if (!done && !containsCond1 && containsCond2) {

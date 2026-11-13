@@ -87,13 +87,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool InRadialRange(UnplacedStruct_t
   return square + unplaced.fRadialOffsetMin >= Real_v(0.) && square + unplaced.fRadialOffsetMax <= Real_v(0.);
 }
 
-/// Whether the point lies strictly between the inner and outer radius.
+/// Whether the point is strictly inside the outer radius and outside any inner radius.
 template <class Real_v, bool FarSection>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool StrictlyInRadialRange(UnplacedStruct_t const &unplaced,
                                                                         Vector3D<Real_v> const &point)
 {
   const Real_v square = RadialSquare<Real_v, FarSection>(unplaced, point);
-  return square + unplaced.fRadialOffsetMin > Real_v(0.) && square + unplaced.fRadialOffsetMax < Real_v(0.);
+  return (!unplaced.fRmin || square + unplaced.fRadialOffsetMin > Real_v(0.)) &&
+         square + unplaced.fRadialOffsetMax < Real_v(0.);
 }
 
 /// Half width of the radial surface band on the residual: |p| = R +- tol is |p|^2 - R^2 = +-2 R tol to first order.
@@ -263,7 +264,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOut(U
   bool tempInnerRad = false, tempStartPhi = false, tempEndPhi = false, tempStartTheta = false, tempEndTheta = false;
   if (unplaced.fRmin)
     tempInnerRad = IsPointOnRadialSurfaceAndMovingOut<Real_v, true, MovingOut, FarSection>(unplaced, point, dir);
-  if (unplaced.fDPhi < (kTwoPi - kHalfTolerance)) {
+  // Entry in the shared axis band is decided by the ray's phi, not either face alone.
+  if (unplaced.fDPhi < (kTwoPi - kHalfTolerance) && (MovingOut || point.Perp2() > Real_v(kTolerance * kTolerance))) {
     tempStartPhi = unplaced.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, true, MovingOut>(point, dir);
     tempEndPhi   = unplaced.fPhiWedge.IsPointOnSurfaceAndMovingOut<Real_v, false, MovingOut>(point, dir);
   }
