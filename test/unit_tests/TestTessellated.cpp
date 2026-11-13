@@ -5,6 +5,7 @@
 //.. ensure asserts are compiled in
 #undef NDEBUG
 #include "VecGeomTest/SurfaceBandTest.h"
+#include "VecGeomTest/TestCaseExtruded.h"
 #include "VecGeomTest/TestCaseTessellated.h"
 #include "VecGeom/base/FpeEnable.h"
 
@@ -1015,6 +1016,45 @@ void TestExitOnReachedEdge()
   assert(placed->DistanceToOut(point, direction) == 0.);
 }
 
+// Numerically tangent band starts must resolve the finite face even with a bounded search.
+void TestTangentBandExit()
+{
+  auto placed                          = test::MakeExtrudedMultiLayerTestSolid();
+  const Vector3D<Precision> rays[2][2] = {{{0x1.27f47ee7bbe9ap+1, 0x1.d46995d2ca71ap+1, 0x1.7fef5ed48794ap+1},
+                                           {-0x1.b099050a1b447p-1, -0x1.8ad3304ebe3ffp-2, -0x1.7ba3ae731964dp-2}},
+                                          {{0x1.125ffb64e56c1p+2, 0x1.7a40a11daa747p+1, 0x1.cd2ebc10cce37p+1},
+                                           {-0x1.9c5186e448e28p-2, -0x1.a8ac4f09cd4b9p-1, -0x1.8c75c6a06d773p-2}}};
+  const Precision folds[]              = {0x1.02da5546e93b8p+2, 0x1.5ba1513fe6f4cp+2};
+  int index                            = 0;
+  for (auto const &ray : rays) {
+    assert(placed->Inside(ray[0]) == kSurface);
+    for (Precision limit : {Precision(1.), Precision(10.), Precision(kInfLength)}) {
+      const auto exit = placed->DistanceToOut(ray[0], ray[1], limit);
+      assert(exit == 0. || Abs(exit - folds[index]) < kTolerance);
+      assert(placed->Inside(ray[0] + exit * ray[1]) != kOutside);
+    }
+    ++index;
+    Vector3D<Precision> normal;
+    assert(placed->Normal(ray[0], normal));
+    for (Precision slope : {Precision(1.e-9), Precision(2.e-9)}) {
+      const auto inward = (ray[1] - slope * normal).Unit();
+      assert(placed->DistanceToOut(ray[0], inward) > Precision(0.01));
+      assert(placed->DistanceToOut(ray[0], inward, Precision(0.01)) == Precision(0.01));
+    }
+  }
+  // A numerically tangent inward start on/below the plane still has a real exit.
+  const Vector3D<Precision> point(-0x1.0ecce1d8c4b38p+2, 0x1.81b2fe654ad6p+0, -0x1.bb33876312cep+0);
+  const Vector3D<Precision> direction(0x1.6a09e667f3bcep-1, -0x0p+0, 0x1.6a09e667f3bccp-1);
+  Vector3D<Precision> normal;
+  assert(placed->Normal(point, normal));
+  for (Precision depth : {Precision(0.), Precision(0.75 * kTolerance)}) {
+    const auto start = point - depth * normal;
+    const auto exit  = placed->DistanceToOut(start, direction);
+    assert(exit > Precision(1.) && exit < kInfLength);
+    assert(placed->DistanceToOut(start, direction, Precision(1.)) >= Precision(1.));
+  }
+}
+
 void TestFullSurfaceBand()
 {
   for (auto make : {test::MakeTessellatedOrbTestSolid, test::MakeTessellatedIndentedTetrahedronTestSolid}) {
@@ -1031,6 +1071,7 @@ void TestFullSurfaceBand()
 int main(int argc, char *argv[])
 {
   TestExitOnReachedEdge();
+  TestTangentBandExit();
   TestFlatReentrantPatch();
   TestFullSurfaceBand();
 
