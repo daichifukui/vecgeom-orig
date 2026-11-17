@@ -91,7 +91,10 @@ It adjusts CTest paths, loads the archived libraries, and verifies that the
 binaries are unchanged after testing. Consumer-only CI changes are permitted;
 compiled sources and test inputs must match. This is a focused artifact-handoff
 check, not full-suite qualification or validation of the eventual private node.
-The selected GPU model is recorded; an A100 may use the build's embedded PTX.
+The selected GPU model is recorded. The qualified T4 archive contains native
+`sm_75` code without PTX in the final device library, so use a compatible T4
+allocation for this artifact. An A100 allocation requires an appropriate build;
+the shared tag does not guarantee a particular GPU model.
 
 ### Full build and test matrix
 
