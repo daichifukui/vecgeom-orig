@@ -30,10 +30,9 @@ namespace vecgeom {
 
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, HypeImplementation, typename);
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename T>
 struct HypeStruct;
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <typename T>
 class SPlacedHype;

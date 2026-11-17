@@ -11,11 +11,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct GenericPolyconeSection;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, GenericPolyconeSection);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief One z section of a generic polycone.
 /// @details Generic polycones are decomposed into adjacent z intervals. Each
 /// section stores a shifted coaxial-cones helper that owns the radial contours
@@ -45,7 +40,7 @@ struct GenericPolyconeSection {
   /// Per-cone classification of outer faces that support the complete contour.
   Vector<int> fOuterFaceSupports;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(GenericPolyconeSection)
 } // namespace vecgeom
 
 #endif

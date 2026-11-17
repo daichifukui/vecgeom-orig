@@ -21,11 +21,6 @@
 
 namespace vecgeom {
 
-// VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, TessellatedStruct, typename);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v_1t(class, TessellatedStruct, size_t, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Compact explicit-index hierarchy shared by tessellated solids and the faceted extruded helper.
 using FacetBVH_t = IndexedBVH<float>;
 
@@ -639,7 +634,7 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TessellatedStruct)
 } // namespace vecgeom
 
 #endif

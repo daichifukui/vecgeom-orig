@@ -11,11 +11,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Plane;);
-VECGEOM_DEVICE_DECLARE_CONV(class, Plane);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// A plane defined by the distance to origin and a normal vector. The normal
 /// direction points to the outside halfspace.
 
@@ -163,7 +158,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Plane::SafetyToOut(Vector3D<Re
   distance = -DistPlane(point);
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Plane)
 
 } // namespace vecgeom
 

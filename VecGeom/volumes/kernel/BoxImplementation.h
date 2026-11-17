@@ -24,11 +24,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct BoxImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, BoxImplementation);
 
+template <typename T>
+struct BoxStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedBox;
-template <typename T>
-struct BoxStruct;
 class UnplacedBox;
 
 /// @brief Kernel implementation for axis-aligned boxes.

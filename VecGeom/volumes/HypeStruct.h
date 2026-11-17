@@ -12,8 +12,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // An Hype struct without member functions to encapsulate just the parameters
 template <typename T = double>
 struct HypeStruct {
@@ -149,6 +147,5 @@ struct HypeStruct {
     CalculateCached();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 #endif /* VOLUMES_HYPESTRUCT_H_ */

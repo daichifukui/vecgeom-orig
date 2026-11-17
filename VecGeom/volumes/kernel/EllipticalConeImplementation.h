@@ -23,11 +23,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipticalConeImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalConeImplementation);
 
+template <typename T>
+struct EllipticalConeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedEllipticalCone;
-template <typename T>
-struct EllipticalConeStruct;
 class UnplacedEllipticalCone;
 
 /// @brief Implements classification, distance, safety, and normal queries for an elliptical cone.

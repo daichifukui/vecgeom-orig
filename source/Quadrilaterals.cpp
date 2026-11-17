@@ -5,7 +5,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
@@ -165,6 +164,5 @@ std::ostream &operator<<(std::ostream &os, Quadrilaterals const &quads)
 }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // End namespace vecgeom

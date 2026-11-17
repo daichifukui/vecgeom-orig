@@ -22,11 +22,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct TetImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, TetImplementation);
 
+template <typename T>
+struct TetStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedTet;
-template <typename T>
-struct TetStruct;
 class UnplacedTet;
 
 /// @brief Kernel implementation for tetrahedra.

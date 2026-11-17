@@ -23,11 +23,6 @@ namespace vecgeom {
 /// A point on a plane has a random sign to rounding: only beyond this is it past the plane.
 constexpr Precision kPastPlane = 0.01 * kTolerance;
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Quadrilaterals;);
-VECGEOM_DEVICE_DECLARE_CONV(class, Quadrilaterals);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 class Quadrilaterals {
 
 private:
@@ -810,7 +805,7 @@ Precision Quadrilaterals::ScalarDistanceSquared(int i, Vector3D<Precision> const
 
 std::ostream &operator<<(std::ostream &os, Quadrilaterals const &quads);
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Quadrilaterals)
 
 } // namespace vecgeom
 

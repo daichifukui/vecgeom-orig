@@ -8,11 +8,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class CutPlanes;);
-VECGEOM_DEVICE_DECLARE_CONV(class, CutPlanes);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 class CutPlanes : public AlignedBase {
 
 private:
@@ -156,7 +151,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutPlanes::SafetyToOut(Vector3
   distance = Min(d0, d1);
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(CutPlanes)
 
 } // namespace vecgeom
 

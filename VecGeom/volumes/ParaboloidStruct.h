@@ -12,8 +12,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct encapsulating data members of the unplaced paraboloid
 template <typename T = double>
 struct ParaboloidStruct {
@@ -114,7 +112,6 @@ struct ParaboloidStruct {
   VECCORE_ATT_HOST_DEVICE
   void SetDz(const T dz) { SetRloAndRhiAndDz(fRlo, fRhi, dz); }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

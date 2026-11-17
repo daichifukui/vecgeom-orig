@@ -536,7 +536,7 @@ void UnplacedPolycone::CopyToGpu(std::vector<VUnplacedVolume const *> const &vol
                      Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
                      Precision const *rmax, size_t const buff_size, void const *buffer)
    */
-  ConstructManyOnGpu<cuda::SUnplacedPolycone<cuda::ConeTypes::UniversalCone>>(
+  ConstructManyOnGpu<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>(
       size, devicePointers.data(), reinterpret_cast<bool *>(continuityOverAll.data()),
       reinterpret_cast<bool *>(convexityPossible.data()), reinterpret_cast<bool *>(equalRmax.data()), startPhi.data(),
       deltaPhi.data(), nSections.data(), nZs.data(), zGPUPtrs.data(), rminGPUPtrs.data(), rmaxGPUPtrs.data(),
@@ -926,7 +926,7 @@ template void DevicePtr<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>::Cons
 // UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
 //                  Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
 //                  Precision const *rmax, size_t const buff_size, void const *buffer)
-template void vecgeom::cxx::ConstructManyOnGpu<SUnplacedPolycone<cuda::ConeTypes::UniversalCone>>(
+template void vecgeom::cxx::ConstructManyOnGpu<SUnplacedPolycone<ConeTypes::UniversalCone>>(
     std::size_t nElement, DevicePtr<cuda::VUnplacedVolume> const *gpu_ptrs, bool const *continuityOverAll_arr,
     bool const *convexityPossible_arr, bool const *equalRmax_arr, Precision const *startPhi_arr,
     Precision const *deltaPhi_arr, int const *nsections_arr, int const *nz_arr, Precision const *const *zGPUPtrs,

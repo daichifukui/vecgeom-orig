@@ -23,11 +23,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct ParaboloidImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, ParaboloidImplementation);
 
+template <typename T>
+struct ParaboloidStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedParaboloid;
-template <typename T>
-struct ParaboloidStruct;
 class UnplacedParaboloid;
 
 /// @brief Implements Paraboloid classification, distance, safety, and normal kernels.

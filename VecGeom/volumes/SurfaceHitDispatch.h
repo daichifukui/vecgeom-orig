@@ -13,8 +13,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace SurfaceHitDispatch {
 
 template <typename Impl, typename Struct, typename Real_t, typename = void>
@@ -30,7 +28,6 @@ struct HasDistanceToOutWithHit<
 
 } // namespace SurfaceHitDispatch
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SURFACEHITDISPATCH_H_

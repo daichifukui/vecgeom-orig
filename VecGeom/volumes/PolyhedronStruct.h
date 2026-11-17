@@ -25,16 +25,11 @@ enum struct EPhiCutout { kFalse = -1, kGeneric = 0, kTrue = 1, kLarge = 2 };
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ZSegment;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ZSegment);
-
 // Declare types shared by cxx and cuda.
 namespace Polyhedron {
 using ::EInnerRadii;
 using ::EPhiCutout;
 } // namespace Polyhedron
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Represents one segment along the Z-axis, containing one or more sets of
 /// quadrilaterals that represent the outer, inner and phi shells.
@@ -869,7 +864,7 @@ struct PolyhedronStruct {
     SetOuterFaceSupport();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(ZSegment)
 } // namespace vecgeom
 
 #endif

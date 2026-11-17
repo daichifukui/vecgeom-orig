@@ -21,11 +21,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct SphereImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, SphereImplementation);
 
+template <typename T>
+struct SphereStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedSphere;
-template <typename T>
-struct SphereStruct;
 class UnplacedSphere;
 
 /// @brief Implementation for full, hollow, and angular-cut spheres.

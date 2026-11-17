@@ -17,11 +17,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct CoaxialConesImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, CoaxialConesImplementation);
 
+template <typename T>
+struct CoaxialConesStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedCoaxialCones;
-template <typename T>
-struct CoaxialConesStruct;
 class UnplacedCoaxialCones;
 
 struct CoaxialConesImplementation {

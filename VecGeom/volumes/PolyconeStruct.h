@@ -17,8 +17,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // a plain and lightweight struct to encapsulate data members of a Polycone
 template <typename T = double>
 struct PolyconeStruct {
@@ -365,7 +363,7 @@ struct PolyconeStruct {
     for (unsigned int j = 1; j < numZPlanes; j++) {
 
       if (rInnerR[j] > rOuterR[j]) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
         std::cerr << "Cannot create Polycone with rInner > rOuter for the same Z" << "\n"
                   << "        rInner > rOuter for the same Z !\n"
                   << "        rMin[" << j << "] = " << rInner[j] << " -- rMax[" << j << "] = " << rOuter[j];
@@ -380,7 +378,7 @@ struct PolyconeStruct {
     for (unsigned int i = 0; i < numZPlanes; ++i) {
       if ((i < numZPlanes - 1) && (zPlaneR[i] == zPlaneR[i + 1])) {
         if ((rInnerR[i] > rOuterR[i + 1]) || (rInnerR[i + 1] > rOuterR[i])) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
           std::cerr << "Cannot create a Polycone with no contiguous segments." << std::endl
                     << "                Segments are not contiguous !" << std::endl
                     << "                rMin[" << i << "] = " << rInnerR[i] << " -- rMax[" << i + 1
@@ -402,7 +400,7 @@ struct PolyconeStruct {
         //     extra 0-length ZSection on the GPU -- see VECGEOM-578
         if (((z > prevZ + kTolerance) && (dirZ > 0)) || ((z < prevZ - kTolerance) && (dirZ < 0))) {
           if (dirZ * (z - prevZ) < 0) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
             std::cerr << "Cannot create a Polycone with different Z directions.Use GenericPolycone." << std::endl
                       << "              ZPlane is changing direction  !" << std::endl
                       << "  zPlane[0] = " << zPlaneR[0] << " -- zPlane[1] = " << zPlaneR[1] << std::endl
@@ -595,7 +593,6 @@ struct PolyconeStruct {
     fPhiWedge.UpdateNormals();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

@@ -21,6 +21,8 @@ namespace vecgeom {
 
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TrdImplementation, typename);
 
+template <typename T>
+struct TrdStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace TrdUtilities {
@@ -244,9 +246,6 @@ template <typename T>
 class SPlacedTrd;
 template <typename T>
 class SUnplacedTrd;
-
-template <typename T>
-struct TrdStruct;
 
 /// @brief Kernel implementation for Trd point classification, distances, and safeties.
 /// @tparam trdTypeT Trd specialization tag controlling whether Y varies with Z.

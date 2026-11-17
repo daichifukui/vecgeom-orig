@@ -19,13 +19,12 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct CutTubeImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, CutTubeImplementation);
 
+template <typename T>
+struct CutTubeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedCutTube;
 class UnplacedCutTube;
-
-template <typename T>
-struct CutTubeStruct;
 
 struct CutTubeImplementation {
 

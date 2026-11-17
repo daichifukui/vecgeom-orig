@@ -1407,20 +1407,19 @@ bool TestCons()
   auto hollowTubeLikeConeWithBiggerThanPiSector =
       vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
 
-  using NonHollowTubeLikeCone =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<vecgeom::cxx::ConeTypes::NonHollowCone>,
-                               vecgeom::cxx::SUnplacedTube<vecgeom::cxx::TubeTypes::NonHollowTube>>;
-  using HollowTubeLikeCone = vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<vecgeom::cxx::ConeTypes::HollowCone>,
-                                                      vecgeom::cxx::SUnplacedTube<vecgeom::cxx::TubeTypes::HollowTube>>;
+  using NonHollowTubeLikeCone = vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::NonHollowCone>,
+                                                         vecgeom::cxx::SUnplacedTube<TubeTypes::NonHollowTube>>;
+  using HollowTubeLikeCone    = vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowCone>,
+                                                         vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTube>>;
   using HollowTubeLikeConeWithPiSector =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<vecgeom::cxx::ConeTypes::HollowConeWithPiSector>,
-                               vecgeom::cxx::SUnplacedTube<vecgeom::cxx::TubeTypes::HollowTubeWithPiSector>>;
+      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowConeWithPiSector>,
+                               vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTubeWithPiSector>>;
   using HollowTubeLikeConeWithSmallerThanPiSector =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<vecgeom::cxx::ConeTypes::HollowConeWithSmallerThanPiSector>,
-                               vecgeom::cxx::SUnplacedTube<vecgeom::cxx::TubeTypes::HollowTubeWithSmallerThanPiSector>>;
+      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowConeWithSmallerThanPiSector>,
+                               vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTubeWithSmallerThanPiSector>>;
   using HollowTubeLikeConeWithBiggerThanPiSector =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<vecgeom::cxx::ConeTypes::HollowConeWithBiggerThanPiSector>,
-                               vecgeom::cxx::SUnplacedTube<vecgeom::cxx::TubeTypes::HollowTubeWithBiggerThanPiSector>>;
+      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowConeWithBiggerThanPiSector>,
+                               vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTubeWithBiggerThanPiSector>>;
 
   // Checking type of TubeLikeCone, it should return true with pointer of TubeLikeCone
   VECGEOM_ASSERT(dynamic_cast<NonHollowTubeLikeCone *>(nonHollowTubeLikeCone));

@@ -11,14 +11,9 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_NS_CONV(HypeTypes, struct, UniversalHype, UniversalHype);
-
 #ifndef VECGEOM_NO_SPECIALIZATION
-VECGEOM_DEVICE_DECLARE_NS_CONV(HypeTypes, struct, NonHollowHype, UniversalHype);
-VECGEOM_DEVICE_DECLARE_NS_CONV(HypeTypes, struct, HollowHype, UniversalHype);
 #endif
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace HypeTypes {
 
 #define DEFINE_HYPE_TYPE(name)                      \
@@ -68,7 +63,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkInnerSurfaceTreatment(con
 }
 
 } // namespace HypeTypes
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_SHAPETYPES_HYPETYPES_H_

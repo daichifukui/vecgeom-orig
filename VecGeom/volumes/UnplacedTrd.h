@@ -285,7 +285,7 @@ public:
 #ifdef VECGEOM_CUDA_INTERFACE
   virtual size_t DeviceSizeOf() const override
   {
-    return DevicePtr<cuda::SUnplacedTrd<cuda::TrdTypes::UniversalTrd>>::SizeOf();
+    return DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::SizeOf();
   }
 
   virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;

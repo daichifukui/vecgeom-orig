@@ -12,10 +12,6 @@
 namespace vecgeom {
 
 // helper structure to encapsulate a section
-VECGEOM_DEVICE_FORWARD_DECLARE(struct PolyconeSection;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, PolyconeSection);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct PolyconeSection {
   VECCORE_ATT_HOST_DEVICE
@@ -29,7 +25,7 @@ struct PolyconeSection {
   bool fTubular;
   bool fConvex; // True when the outer face supports the complete polycone RZ contour.
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(PolyconeSection)
 } // namespace vecgeom
 
 #endif

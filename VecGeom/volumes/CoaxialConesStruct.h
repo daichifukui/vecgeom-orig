@@ -10,8 +10,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename T = double>
 struct CoaxialConesStruct {
 
@@ -182,7 +180,6 @@ struct CoaxialConesStruct {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

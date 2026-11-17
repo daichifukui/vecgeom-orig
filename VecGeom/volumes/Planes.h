@@ -13,11 +13,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Planes;);
-VECGEOM_DEVICE_DECLARE_CONV(class, Planes);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 class Planes : public AlignedBase {
 
 private:
@@ -363,7 +358,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v Planes::Distance(Vector3D<Re
   return bestDistance;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Planes)
 
 } // namespace vecgeom
 

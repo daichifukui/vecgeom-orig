@@ -22,11 +22,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct TessellatedImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, TessellatedImplementation);
 
+template <size_t NVERT, typename T>
+class TessellatedStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedTessellated;
-template <size_t NVERT, typename T>
-class TessellatedStruct;
 class UnplacedTessellated;
 
 /// IndexedBVH leaves can contain several facets. Retest each conservatively rounded facet AABB so

@@ -12,8 +12,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct encapsulating data members of the unplaced Trd
 template <typename T = double>
 struct TrdStruct {
@@ -118,7 +116,6 @@ struct TrdStruct {
     fToleranceY = kTolerance * Sqrt(fY2minusY1 * fY2minusY1 + 4 * fDZ * fDZ);
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

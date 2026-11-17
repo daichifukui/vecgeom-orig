@@ -688,11 +688,11 @@ bool TestTrap()
   auto parallelpipedLikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedTrapezoid>(
       tdz, ttheta, tphi, tdy1, tdx1, tdx2, tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
 
-  using BoxLikeTrap  = vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::UnplacedBox>;
-  using Trd1LikeTrap = vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid,
-                                                vecgeom::cxx::SUnplacedTrd<vecgeom::cxx::TrdTypes::Trd1>>;
-  using Trd2LikeTrap = vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid,
-                                                vecgeom::cxx::SUnplacedTrd<vecgeom::cxx::TrdTypes::Trd2>>;
+  using BoxLikeTrap = vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::UnplacedBox>;
+  using Trd1LikeTrap =
+      vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::SUnplacedTrd<TrdTypes::Trd1>>;
+  using Trd2LikeTrap =
+      vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::SUnplacedTrd<TrdTypes::Trd2>>;
   using ParallelepipedLikeTrap =
       vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::UnplacedParallelepiped>;
   // Checking type of boxLikeTrap, it should return true with pointer of BoxLikeTrap

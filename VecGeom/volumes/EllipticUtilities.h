@@ -16,8 +16,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace EllipticUtilities {
 
 /// Computes the Complete Elliptical Integral of the Second Kind
@@ -131,7 +129,6 @@ inline Vector2D<Precision> RandomPointOnEllipse(Precision a, Precision b)
 }
 
 } // namespace EllipticUtilities
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_ELLIPTICUTILITIES_H_ */

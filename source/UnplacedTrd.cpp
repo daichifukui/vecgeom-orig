@@ -390,13 +390,13 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTrd::CopyToGpu() const
 
 namespace cxx {
 
-template size_t DevicePtr<cuda::SUnplacedTrd<cuda::TrdTypes::UniversalTrd>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedTrd<cuda::TrdTypes::UniversalTrd>>::Construct(
-    const Precision dx1, const Precision dx2, const Precision dy1, const Precision dy2, const Precision z) const;
-template void DevicePtr<cuda::SUnplacedTrd<cuda::TrdTypes::UniversalTrd>>::Construct(const Precision dx1,
-                                                                                     const Precision dx2,
-                                                                                     const Precision dy1,
-                                                                                     const Precision z) const;
+template size_t DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::SizeOf();
+template void DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::Construct(const Precision dx1, const Precision dx2,
+                                                                               const Precision dy1, const Precision dy2,
+                                                                               const Precision z) const;
+template void DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::Construct(const Precision dx1, const Precision dx2,
+                                                                               const Precision dy1,
+                                                                               const Precision z) const;
 
 } // namespace cxx
 

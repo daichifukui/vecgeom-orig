@@ -22,11 +22,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipticalTubeImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalTubeImplementation);
 
+template <typename T>
+struct EllipticalTubeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedEllipticalTube;
-template <typename T>
-struct EllipticalTubeStruct;
 class UnplacedEllipticalTube;
 
 /// @brief Implements scalar navigation kernels for `UnplacedEllipticalTube`.

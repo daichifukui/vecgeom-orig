@@ -20,11 +20,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct GenericPolyconeImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, GenericPolyconeImplementation);
 
+template <typename T>
+struct GenericPolyconeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedGenericPolycone;
-template <typename T>
-struct GenericPolyconeStruct;
 class UnplacedGenericPolycone;
 
 /// @brief Kernel implementation for generic polycones.

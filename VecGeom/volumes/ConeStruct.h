@@ -13,10 +13,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, ConeStruct, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // a plain and lightweight struct to encapsulate data members of a Cone
 template <typename T = double>
 struct ConeStruct {
@@ -414,7 +410,7 @@ struct ConeStruct {
     // DetectConvexity();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(ConeStruct)
 } // namespace vecgeom
 
 #endif

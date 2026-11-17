@@ -23,11 +23,11 @@ namespace vecgeom {
 VECGEOM_DEVICE_FORWARD_DECLARE(struct ParallelepipedImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, ParallelepipedImplementation);
 
+template <typename T>
+struct ParallelepipedStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedParallelepiped;
-template <typename T>
-struct ParallelepipedStruct;
 class UnplacedParallelepiped;
 
 struct ParallelepipedImplementation {

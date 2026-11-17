@@ -15,16 +15,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct Line2D;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, Line2D);
-VECGEOM_DEVICE_FORWARD_DECLARE(struct Section;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, Section);
-VECGEOM_DEVICE_FORWARD_DECLARE(class ReducedPolycone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, ReducedPolycone);
-VECGEOM_DEVICE_FORWARD_DECLARE(struct IndexStruct;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, IndexStruct);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // A Container to store index and distance
 struct IndexStruct {
   unsigned int index{0};
@@ -201,7 +191,10 @@ public:
                              Vector<Precision> &zS, Vector3D<Precision> &aMin, Vector3D<Precision> &aMax);
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(IndexStruct)
+VECGEOM_FLAVORLESS(Line2D)
+VECGEOM_FLAVORLESS(ReducedPolycone)
+VECGEOM_FLAVORLESS(Section)
 } /* namespace vecgeom */
 
 #endif /* VOLUMES_REDUCEDPOLYCONE_H_ */

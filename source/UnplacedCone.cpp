@@ -578,8 +578,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedCone::CopyToGpu() const
 
 namespace cxx {
 
-template size_t DevicePtr<cuda::SUnplacedCone<cuda::ConeTypes::UniversalCone>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedCone<cuda::ConeTypes::UniversalCone>>::Construct(
+template size_t DevicePtr<cuda::SUnplacedCone<ConeTypes::UniversalCone>>::SizeOf();
+template void DevicePtr<cuda::SUnplacedCone<ConeTypes::UniversalCone>>::Construct(
     const Precision rmin1, const Precision rmax1, const Precision rmin2, const Precision rmax2, const Precision z,
     const Precision sphi, const Precision dphi) const;
 

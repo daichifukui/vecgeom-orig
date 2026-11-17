@@ -1,7 +1,6 @@
 #include "VecGeom/volumes/Planes.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
@@ -60,6 +59,5 @@ std::ostream &operator<<(std::ostream &os, Planes const &planes)
 }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom

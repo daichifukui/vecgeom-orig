@@ -319,7 +319,7 @@ public:
   /// @brief Return the size of the corresponding CUDA-side unplaced object.
   virtual size_t DeviceSizeOf() const override
   {
-    return DevicePtr<cuda::SUnplacedPolycone<cuda::ConeTypes::UniversalCone>>::SizeOf();
+    return DevicePtr<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>::SizeOf();
   }
   /// @brief Copy this solid to GPU memory, allocating the destination object.
   virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;

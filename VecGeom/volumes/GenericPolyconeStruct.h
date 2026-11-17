@@ -11,10 +11,6 @@
 #include "VecGeom/volumes/GenericPolyconeSection.h"
 namespace vecgeom {
 
-// VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, GenericPolyconeStruct, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Storage for the generic polycone section decomposition.
 /// @details The original `(r,z)` contour is split into ordered z sections.
 /// Each section owns a `CoaxialConesStruct` shifted to its local z center.
@@ -243,7 +239,7 @@ struct GenericPolyconeStruct {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(GenericPolyconeStruct)
 } // namespace vecgeom
 
 #endif

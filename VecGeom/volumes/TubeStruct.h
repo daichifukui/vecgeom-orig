@@ -5,10 +5,7 @@
 #include "VecGeom/volumes/Wedge_Evolution.h"
 
 namespace vecgeom {
-// VECGEOM_DEVICE_FORWARD_DECLARE( struct TubeStruct; )
 // VECGEOM_DEVICE_DECLARE_BoxStruct )
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // a plain and lightweight struct to encapsulate data members of a tube
 template <typename T = double>
@@ -181,7 +178,7 @@ public:
     // DetectConvexity();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TubeStruct)
 } // namespace vecgeom
 
 #endif

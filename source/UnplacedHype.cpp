@@ -363,8 +363,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedHype::CopyToGpu() const
 
 namespace cxx {
 
-template size_t DevicePtr<cuda::SUnplacedHype<cuda::HypeTypes::UniversalHype>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedHype<cuda::HypeTypes::UniversalHype>>::Construct(
+template size_t DevicePtr<cuda::SUnplacedHype<HypeTypes::UniversalHype>>::SizeOf();
+template void DevicePtr<cuda::SUnplacedHype<HypeTypes::UniversalHype>>::Construct(
     const Precision rmin, const Precision rmax, const Precision stIn, const Precision stOut, const Precision z) const;
 
 } // namespace cxx

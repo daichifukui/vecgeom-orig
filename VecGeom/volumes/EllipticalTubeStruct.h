@@ -13,8 +13,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct with data members of the UnplacedEllipticalTube class
 template <typename T = double>
 struct EllipticalTubeStruct {
@@ -41,7 +39,6 @@ struct EllipticalTubeStruct {
   T fScratch; ///< Half length of scratching segment squared
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

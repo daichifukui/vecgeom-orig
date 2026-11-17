@@ -15,9 +15,7 @@
 #include <cstdio>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedSphere;
 template <typename T>
 struct SphereStruct;
 
@@ -286,7 +284,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsPointOnSurfaceAndMovingOut(U
 }
 
 } // namespace SphereUtilities
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPHEREUTILITIES_H_

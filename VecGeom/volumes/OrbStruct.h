@@ -11,8 +11,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // An Orb struct without member functions to encapsulate just the parameters
 template <typename T = double>
 struct OrbStruct {
@@ -24,7 +22,6 @@ struct OrbStruct {
   VECCORE_ATT_HOST_DEVICE
   OrbStruct(const T r) : fR(r) {}
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

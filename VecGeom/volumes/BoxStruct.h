@@ -11,8 +11,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // we do something crazy : a plain struct without member functions to encapsulate just the parameters
 // of a box
 template <typename T = double>
@@ -25,7 +23,6 @@ struct BoxStruct {
   VECCORE_ATT_HOST_DEVICE
   BoxStruct(const T dx, const T dy, const T dz) : fDimensions(dx, dy, dz) {}
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

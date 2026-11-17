@@ -13,8 +13,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct with data members of the UnplacedEllipticalCone class
 //
 template <typename T = double>
@@ -39,7 +37,6 @@ struct EllipticalConeStruct {
   T dApex;      ///< apex offset needed for "flying away" check
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

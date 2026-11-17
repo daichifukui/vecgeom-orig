@@ -302,8 +302,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTube::CopyToGpu() const
 
 namespace cxx {
 
-template size_t DevicePtr<cuda::SUnplacedTube<cuda::TubeTypes::UniversalTube>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedTube<cuda::TubeTypes::UniversalTube>>::Construct(
+template size_t DevicePtr<cuda::SUnplacedTube<TubeTypes::UniversalTube>>::SizeOf();
+template void DevicePtr<cuda::SUnplacedTube<TubeTypes::UniversalTube>>::Construct(
     const Precision rmin, const Precision rmax, const Precision z, const Precision sphi, const Precision dphi) const;
 
 } // namespace cxx

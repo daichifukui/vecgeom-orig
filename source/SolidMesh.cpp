@@ -9,7 +9,6 @@
 #include "VecGeom/volumes/SolidMesh.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 typedef Utils3D::Polygon Polygon;
 
 void SolidMesh::ApplyTransformation(const Transformation3D &trans) { fMesh.Transform(trans); }
@@ -24,7 +23,5 @@ void SolidMesh::TransformVertices(const Transformation3D &trans)
     fMesh.fVert[i] = temp;
   }
 }
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
