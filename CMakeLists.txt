@@ -794,7 +794,8 @@ if(VECGEOM_ENABLE_CUDA)
     MarchingCubes
     NavigationSpecializer
     ResultComparator
-    SolidMesh)
+    SolidMesh
+    Utils3D)
 
   foreach(SRC_FILE ${VECGEOM_COMMON_SRCS})
     get_filename_component(SRC_FILENAME ${SRC_FILE} NAME_WE)

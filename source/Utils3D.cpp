@@ -6,12 +6,9 @@
 #include "VecGeom/base/Utils3D.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-#if VECGEOM_EMIT_DEFINITIONS
 
 namespace Utils3D {
 
-#ifndef VECCORE_CUDA
 std::ostream &operator<<(std::ostream &os, Plane const &hpl)
 {
   os << "   plane normal: " << hpl.fNorm << "  distance = " << hpl.fDist;
@@ -34,7 +31,6 @@ std::ostream &operator<<(std::ostream &os, Polyhedron const &polyh)
     os << "   " << polyh.GetPolygon(i) << std::endl;
   return os;
 }
-#endif
 
 void Plane::Transform(Transformation3D const &tr)
 {
@@ -45,14 +41,12 @@ void Plane::Transform(Transformation3D const &tr)
   fDist -= fNorm.Dot(tr.Translation());
 }
 
-VECCORE_ATT_HOST_DEVICE
 Polygon::Polygon(size_t n, vector_t<Vec_t> &vertices, bool convex)
     : fN(n), fConvex(convex), fNorm(), fVert(&vertices), fInd(n), fSides(n)
 {
   VECGEOM_ASSERT(fN > 2);
 }
 
-VECCORE_ATT_HOST_DEVICE
 Polygon::Polygon(size_t n, vector_t<Vec_t> &vertices, Vec_t const &normal)
     : fN(n), fConvex(true), fHasNorm(true), fNorm(normal), fVert(&vertices), fInd(n), fSides(n)
 {
@@ -264,7 +258,6 @@ void Polygon::Extent(Precision x[2], Precision y[2], Precision z[2])
   }
 }
 
-#ifndef VECCORE_CUDA
 struct PolygonIntersection *Polygon::Intersect(const Polygon &clipper)
 {
   PolygonIntersection *pi = new PolygonIntersection();
@@ -608,7 +601,6 @@ struct PolygonIntersection *Polygon::Intersect(const Polygon &clipper)
 
   return pi;
 }
-#endif
 
 void Polygon::Init()
 {
@@ -917,6 +909,4 @@ EBodyXing_t BoxCollision(Vector3D<Precision> const &box1, Transformation3D const
 }
 
 } // namespace Utils3D
-#endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
