@@ -21,12 +21,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ParallelepipedImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ParallelepipedImplementation);
-
 template <typename T>
 struct ParallelepipedStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct ParallelepipedImplementation {
 
@@ -267,7 +263,7 @@ struct ParallelepipedImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(ParallelepipedImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_PARALLELEPIPEDIMPLEMENTATION_H_

@@ -23,11 +23,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TrapezoidImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TrapezoidImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Implements navigation kernels for `UnplacedTrapezoid`.
 /// @details The runtime data provides the z half-length and four cached
 /// outward side planes. Signed side-plane distances are negative inside,
@@ -511,7 +506,7 @@ struct TrapezoidImplementation {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TrapezoidImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TRAPEZOIDIMPLEMENTATION_H_

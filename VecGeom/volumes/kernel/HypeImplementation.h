@@ -29,11 +29,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, HypeImplementation, typename);
-
 template <typename T>
 struct HypeStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Implements Hype navigation and classification kernels.
 /// @details The template parameter selects whether the inner hyperbolic surface
@@ -479,7 +476,7 @@ public:
     safety           = Min(safety, distZ);
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(HypeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_HYPEIMPLEMENTATION_H_

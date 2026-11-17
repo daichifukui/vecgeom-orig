@@ -17,12 +17,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct CutTubeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, CutTubeImplementation);
-
 template <typename T>
 struct CutTubeStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct CutTubeImplementation {
 
@@ -374,7 +370,7 @@ VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::NormalKernel(UnplacedStruct_
 //*****************************
 //**** Implementations end here
 //*****************************
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(CutTubeImplementation)
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_KERNEL_CUTTUBEIMPLEMENTATION_H_ */

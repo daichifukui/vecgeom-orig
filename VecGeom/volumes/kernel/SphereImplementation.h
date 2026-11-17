@@ -19,12 +19,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct SphereImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, SphereImplementation);
-
 template <typename T>
 struct SphereStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Implementation for full, hollow, and angular-cut spheres.
 ///
@@ -1145,7 +1141,7 @@ struct SphereImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(SphereImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_sphereIMPLEMENTATION_H_

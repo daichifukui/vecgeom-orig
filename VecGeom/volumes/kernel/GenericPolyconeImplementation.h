@@ -18,12 +18,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct GenericPolyconeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, GenericPolyconeImplementation);
-
 template <typename T>
 struct GenericPolyconeStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Kernel implementation for generic polycones.
 /// @details A generic polycone is represented as ordered z sections. Each
@@ -1475,7 +1471,7 @@ struct GenericPolyconeImplementation {
     return;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(GenericPolyconeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_GENERICPOLYCONEIMPLEMENTATION_H_

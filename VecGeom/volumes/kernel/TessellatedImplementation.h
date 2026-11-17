@@ -20,12 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TessellatedImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TessellatedImplementation);
-
 template <size_t NVERT, typename T>
 class TessellatedStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// IndexedBVH leaves can contain several facets. Retest each conservatively rounded facet AABB so
 /// a ray crossing the leaf bounds does not trigger expensive distance work for unrelated facets.
@@ -1154,7 +1150,7 @@ struct TessellatedImplementation {
   }
 }; // end TessellatedImplementation
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TessellatedImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TESSELLATEDIMPLEMENTATION_H_

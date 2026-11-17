@@ -20,12 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TetImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TetImplementation);
-
 template <typename T>
 struct TetStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Kernel implementation for tetrahedra.
 /// @details A tetrahedron is represented as the intersection of four outward
@@ -291,7 +287,7 @@ struct TetImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TetImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TETIMPLEMENTATION_H_

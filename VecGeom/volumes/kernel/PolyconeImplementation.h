@@ -28,10 +28,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, PolyconeImplementation, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename polyconeTypeT>
 /**
  * @brief Kernel entry points for the classic polycone.
@@ -1323,7 +1319,7 @@ struct PolyconeImplementation {
     }
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(PolyconeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_polyconeIMPLEMENTATION_H_

@@ -21,12 +21,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipsoidImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, EllipsoidImplementation);
-
 template <typename T>
 struct EllipsoidStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Implements Ellipsoid classification, distance, safety, and normal kernels.
 ///
@@ -413,7 +409,7 @@ struct EllipsoidImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(EllipsoidImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPSOIDIMPLEMENTATION_H_

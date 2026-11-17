@@ -14,11 +14,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct HalfSpaceImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, HalfSpaceImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Kernel implementation for a plane-bounded infinite half-space.
 /// @details The stored normal is a unit vector pointing outside the material
 /// side. Points with signed distance `(p - point).Dot(normal) <= 0` are in the
@@ -196,7 +191,7 @@ struct HalfSpaceImplementation {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(HalfSpaceImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_HALFSPACEIMPLEMENTATION_H_

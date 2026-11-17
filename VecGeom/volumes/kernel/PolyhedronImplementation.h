@@ -17,14 +17,6 @@
 
 namespace vecgeom {
 
-// VECGEOM_DEVICE_FORWARD_DECLARE(struct PolyhedronImplementation;);
-
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2v(struct, PolyhedronImplementation, Polyhedron::EInnerRadii,
-                                        Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout,
-                                        Polyhedron::EPhiCutout::kGeneric);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 struct PolyhedronImplementation {
 
@@ -515,6 +507,18 @@ struct PolyhedronImplementation {
                                                                        Vector3D<Real_v> const &point, Real_v &safety);
 
 }; // End struct PolyhedronImplementation
+
+#ifndef VECCORE_CUDA
+/// Device type of a host Polyhedron kernel: without CUDA volume specialization, the generic one
+template <Polyhedron::EInnerRadii R, Polyhedron::EPhiCutout P>
+struct kCudaType<PolyhedronImplementation<R, P>> {
+#ifdef VECGEOM_CUDA_VOLUME_SPECIALIZATION
+  using type_t = PolyhedronImplementation<R, P>;
+#else
+  using type_t = PolyhedronImplementation<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>;
+#endif
+};
+#endif
 
 namespace {
 
@@ -1902,7 +1906,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   safety = Sqrt(Min(rzResult, phiSquared));
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(PolyhedronImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_POLYHEDRONIMPLEMENTATION_H_

@@ -22,12 +22,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct BoxImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, BoxImplementation);
-
 template <typename T>
 struct BoxStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Kernel implementation for axis-aligned boxes.
 /// @details The stored dimensions are half-lengths along x, y, and z. The main
@@ -343,7 +339,7 @@ struct BoxImplementation {
   }
 
 }; // End struct BoxImplementation
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(BoxImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_H_

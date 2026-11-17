@@ -7,10 +7,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2t(struct, IndirectImplementation, typename, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // structure that provides (indirect) implementation kernels
 // for a certain unplaced volume which is implemented in terms of
 // another one
@@ -78,7 +74,7 @@ struct IndirectImplementation {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(IndirectImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_INDIRECTIMPLEMENTATION_H_

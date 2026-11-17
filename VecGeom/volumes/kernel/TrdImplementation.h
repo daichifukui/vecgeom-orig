@@ -20,11 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TrdImplementation, typename);
-
 template <typename T>
 struct TrdStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace TrdUtilities {
 
@@ -497,7 +494,7 @@ struct TrdImplementation {
     Safety<Real_v, trdTypeT, true>(trd, point, safety);
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TrdImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TRDIMPLEMENTATION_H_

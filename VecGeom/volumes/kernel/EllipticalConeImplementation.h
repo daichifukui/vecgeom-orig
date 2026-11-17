@@ -21,12 +21,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipticalConeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalConeImplementation);
-
 template <typename T>
 struct EllipticalConeStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Implements classification, distance, safety, and normal queries for an elliptical cone.
 /// @details The lateral surface is evaluated in scaled cone coordinates,
@@ -578,7 +574,7 @@ struct EllipticalConeImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(EllipticalConeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPTICALCONEIMPLEMENTATION_H_

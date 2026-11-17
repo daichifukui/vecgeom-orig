@@ -23,10 +23,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2t(struct, ConeImplementation, typename, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename coneTypeT, typename ConeStructT = ConeStruct<Precision>>
 struct ConeImplementation {
 
@@ -872,7 +868,7 @@ struct ConeImplementation {
     return SafeDistanceToConicalSurface<Real_v, ForInnerSurface>(cone, point, point.Perp());
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(ConeImplementation)
 } // namespace vecgeom
 
 #endif

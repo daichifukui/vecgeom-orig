@@ -15,12 +15,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct CoaxialConesImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, CoaxialConesImplementation);
-
 template <typename T>
 struct CoaxialConesStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct CoaxialConesImplementation {
 
@@ -173,7 +169,7 @@ struct CoaxialConesImplementation {
     }
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(CoaxialConesImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_COAXIALCONESIMPLEMENTATION_H_

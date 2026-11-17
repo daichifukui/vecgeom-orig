@@ -15,10 +15,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TubeImplementation, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace TubeUtilities {
 
 /**
@@ -1429,7 +1425,7 @@ public:
 
 }; // End of struct TubeImplementation
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TubeImplementation)
 } // namespace vecgeom
 
 #endif

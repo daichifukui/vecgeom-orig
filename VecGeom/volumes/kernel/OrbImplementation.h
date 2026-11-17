@@ -24,12 +24,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct OrbImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, OrbImplementation);
-
 template <typename T>
 struct OrbStruct;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Implements scalar navigation kernels for `UnplacedOrb`.
 struct OrbImplementation {
@@ -325,7 +321,7 @@ struct OrbImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(OrbImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_orbIMPLEMENTATION_H_

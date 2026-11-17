@@ -4,7 +4,6 @@
 #include "VecGeom/volumes/kernel/SphereImplementation.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
@@ -26,5 +25,4 @@ void SphereImplementation::FarDistanceToOut(UnplacedStruct_t const &sphere, Vect
 }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
