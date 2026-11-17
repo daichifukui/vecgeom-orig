@@ -39,8 +39,8 @@ namespace vecgeom {
 
 #if VECGEOM_EMIT_DEFINITIONS
 
-VECCORE_ATT_HOST_DEVICE
-void BooleanStruct::UpdatePlacementFlags()
+template <MemSpace M>
+VECCORE_ATT_HOST_DEVICE void BooleanStructT<M>::UpdatePlacementFlags()
 {
   // IsIdentity uses tolerances; tiny nonzero transforms must retain full arithmetic.
   fIdentityMask = (*fLeftVolume->GetTransformation() == Transformation3D() ? 1 : 0) |
@@ -60,7 +60,8 @@ constexpr auto kInsideScores = [] {
 }();
 } // namespace
 
-void BooleanStruct::UpdateScores()
+template <MemSpace M>
+void BooleanStructT<M>::UpdateScores()
 {
   UpdatePlacementFlags();
   // Coarse Inside effort in box units, not facet count or distance-query cost.
@@ -952,6 +953,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kSubtr
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+template struct BooleanStructT<MemSpace::native>;
 #endif // VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECCORE_CUDA

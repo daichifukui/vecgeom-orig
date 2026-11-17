@@ -17,11 +17,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TorusImplementation2;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TorusImplementation2);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 //_____________________________________________________________________________
 /// @brief Solve a monic cubic equation and keep its real roots.
 /// @details Solves `x^3 + a*x^2 + b*x + c = 0`. The returned roots are used by
@@ -1072,24 +1067,24 @@ struct TorusImplementation2 {
 #ifndef VECGEOM_NO_SPECIALIZATION
     // call the tube functionality -- first of all we check whether we are inside
     // bounding volume
-    TubeImplementation<TubeTypes::HollowTube>::Contains(torus.GetBoundingTube().GetStruct(), localPoint, inBounds);
+    TubeImplementation<TubeTypes::HollowTube>::Contains(torus.GetBoundingTube(), localPoint, inBounds);
 
     // only need to do this check if the scalar point is outside.
     if (!inBounds) {
-      TubeImplementation<TubeTypes::HollowTube>::DistanceToIn(torus.GetBoundingTube().GetStruct(), localPoint,
-                                                              localDirection, stepMax, tubeDistance);
+      TubeImplementation<TubeTypes::HollowTube>::DistanceToIn(torus.GetBoundingTube(), localPoint, localDirection,
+                                                              stepMax, tubeDistance);
     } else {
       tubeDistance = 0.;
     }
 #else
     // call the tube functionality -- first of all we check whether we are inside
     // bounding volume
-    TubeImplementation<TubeTypes::UniversalTube>::Contains(torus.GetBoundingTube().GetStruct(), localPoint, inBounds);
+    TubeImplementation<TubeTypes::UniversalTube>::Contains(torus.GetBoundingTube(), localPoint, inBounds);
 
     // only need to do this check if the scalar point is outside.
     if (!inBounds) {
-      TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(torus.GetBoundingTube().GetStruct(), localPoint,
-                                                                 localDirection, stepMax, tubeDistance);
+      TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(torus.GetBoundingTube(), localPoint, localDirection,
+                                                                 stepMax, tubeDistance);
     } else {
       tubeDistance = 0.;
     }
@@ -1216,7 +1211,7 @@ struct TorusImplementation2 {
   }
 
 }; // end struct
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(TorusImplementation2)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TORUSIMPLEMENTATION2_H_

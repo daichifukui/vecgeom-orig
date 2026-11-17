@@ -15,13 +15,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class ExtrudedStruct;);
-VECGEOM_DEVICE_DECLARE_CONV(class, ExtrudedStruct);
-VECGEOM_DEVICE_DECLARE_CONV(struct, XtruVertex2);
-VECGEOM_DEVICE_DECLARE_CONV(struct, XtruSection);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // Structure wrapping either a polygonal shell helper in case of two
 // extruded sections or a tessellated structure in case of more
 
@@ -376,7 +369,7 @@ public:
     // the Tessellated per-triangle array. Simple extrusions already cache the
     // same information by side in PolygonalShell.
     if (!fIsSxtru) CacheExitFacetSupport(firstLateralFacet);
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     if (getenv("NOTSLSECTIONS")) {
       // convenience mode to compare tsl sections against pure tessellated
       fUseTslSections = false;
@@ -539,7 +532,9 @@ inline void ExtrudedStruct::ExtrudedMeshHelper::GetFacetVertices(size_t ifacet, 
   indices[2]        = MeshVertexIndex(facet.ind2, nsections - 1);
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(ExtrudedStruct)
+VECGEOM_FLAVORLESS(XtruSection)
+VECGEOM_FLAVORLESS(XtruVertex2)
 } // namespace vecgeom
 
 #endif

@@ -13,27 +13,25 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * A plain struct without member functions to encapsulate just the parameters
  * of the scaled shape
  */
-template <typename T = double>
-struct ScaledShapeStruct {
-  VPlacedVolume const *fPlaced; /// Need a placed volume for the navigation interface
-  Scale3D fScale;               /// Scale object
+template <MemSpace M, typename T = double>
+struct ScaledShapeStructT {
+  VPlacedVolumeT<M> const *fPlaced; /// Need a placed volume for the navigation interface
+  Scale3D fScale;                   /// Scale object
 
   VECCORE_ATT_HOST_DEVICE
-  ScaledShapeStruct() : fPlaced(nullptr), fScale() {}
+  ScaledShapeStructT() : fPlaced(nullptr), fScale() {}
 
   VECCORE_ATT_HOST_DEVICE
-  ScaledShapeStruct(VPlacedVolume const *placed, Precision sx, Precision sy, Precision sz)
+  ScaledShapeStructT(VPlacedVolumeT<M> const *placed, Precision sx, Precision sy, Precision sz)
       : fPlaced(placed), fScale(sx, sy, sz)
   {
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_MEMSPACE_ALIASES_1T(ScaledShapeStruct, = double)
 } // namespace vecgeom
 
 #endif

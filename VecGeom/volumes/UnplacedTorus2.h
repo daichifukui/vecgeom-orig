@@ -180,11 +180,15 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  GenericUnplacedTube const &GetBoundingTube() const { return fTorus.fBoundingTube; }
+  TubeStruct<Precision> const &GetBoundingTube() const { return fTorus.fBoundingTube; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  void Extent(Vector3D<Precision> &min, Vector3D<Precision> &max) const override { GetBoundingTube().Extent(min, max); }
+  void Extent(Vector3D<Precision> &min, Vector3D<Precision> &max) const override
+  {
+    auto const &t = GetBoundingTube();
+    GenericUnplacedTube(t.fRmin, t.fRmax, t.fZ, t.fSphi, t.fDphi).Extent(min, max);
+  }
 
 #ifndef VECCORE_CUDA
   /// @brief Calculate a conservative clipped extent from the torus annular bounding tube.

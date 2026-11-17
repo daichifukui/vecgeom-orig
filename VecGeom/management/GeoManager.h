@@ -22,13 +22,11 @@
 namespace vecgeom {
 
 class Scale3D;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
 bool IsFiniteBody(VPlacedVolume const *placed);
 }
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * @brief A class serving as central registry for VecGeom geometries.

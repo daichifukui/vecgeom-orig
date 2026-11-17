@@ -1,6 +1,7 @@
 #ifndef VECGEOM_VOLUMES_BOOLEANSTRUCT_H_
 #define VECGEOM_VOLUMES_BOOLEANSTRUCT_H_
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <cstdint>
 
 namespace vecgeom {
@@ -14,8 +15,9 @@ VECGEOM_MEMSPACE_ALIASES_1V(UnplacedBooleanVolume, BooleanOperation)
 template <MemSpace M, BooleanOperation Op>
 class PlacedBooleanVolumeT;
 VECGEOM_MEMSPACE_ALIASES_1V(PlacedBooleanVolume, BooleanOperation)
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M, BooleanOperation Op>
+struct BooleanImplementationT;
+VECGEOM_MEMSPACE_ALIASES_1V(BooleanImplementation, BooleanOperation)
 
 /**
  * A class representing a simple UNPLACED boolean volume A-B
@@ -24,9 +26,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  * 2.: the (or right) volume B in placed form, acting on A with a boolean operation;
  * the placement is with respect to the left volume
  */
-struct BooleanStruct {
-  VPlacedVolume const *fLeftVolume;
-  VPlacedVolume const *fRightVolume;
+template <MemSpace M>
+struct BooleanStructT {
+  VPlacedVolumeT<M> const *fLeftVolume;
+  VPlacedVolumeT<M> const *fRightVolume;
   BooleanOperation const fOp;
   std::uint16_t fLeftScore       = 1; ///< Cached left Inside cost in approximate box units, saturated at 65535.
   std::uint16_t fRightScore      = 1; ///< Cached right Inside cost in approximate box units, saturated at 65535.
@@ -35,7 +38,7 @@ struct BooleanStruct {
   mutable Precision fSurfaceArea = -1;
 
   VECCORE_ATT_HOST_DEVICE
-  BooleanStruct(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right)
+  BooleanStructT(BooleanOperation op, VPlacedVolumeT<M> const *left, VPlacedVolumeT<M> const *right)
       : fLeftVolume(left), fRightVolume(right), fOp(op)
   {
 #ifndef VECCORE_CUDA
@@ -54,8 +57,7 @@ struct BooleanStruct {
   VECCORE_ATT_HOST_DEVICE
   void UpdatePlacementFlags();
 }; // End struct
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_MEMSPACE_ALIASES(BooleanStruct)
 
 } // namespace vecgeom
 

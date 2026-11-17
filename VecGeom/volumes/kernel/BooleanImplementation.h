@@ -12,10 +12,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(struct, BooleanImplementation, BooleanOperation, Arg1);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace BooleanHelper {
 /**
  * @brief Query an operand exit without transforms for an exact identity placement.
@@ -67,13 +63,13 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_t InsideOperand(VPlacedVolum
 
 } // namespace BooleanHelper
 
-template <BooleanOperation boolOp>
-struct BooleanImplementation {
-  template <MemSpace M>
-  using PlacedShape_t = PlacedBooleanVolumeT<M, boolOp>;
-  template <MemSpace M>
-  using UnplacedVolume_t = UnplacedBooleanVolumeT<M, boolOp>;
-  using UnplacedStruct_t = BooleanStruct;
+template <MemSpace M, BooleanOperation boolOp>
+struct BooleanImplementationT {
+  template <MemSpace N>
+  using PlacedShape_t = PlacedBooleanVolumeT<N, boolOp>;
+  template <MemSpace N>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<N, boolOp>;
+  using UnplacedStruct_t = BooleanStructT<M>;
 
   // empty since functionality will be implemented in
   // partially template specialized structs
@@ -86,13 +82,13 @@ struct BooleanImplementation {
  * are excluded from the result, and normals on the right constituent are
  * inverted because they bound a removed volume.
  */
-template <>
-struct BooleanImplementation<kSubtraction> {
-  template <MemSpace M>
-  using PlacedShape_t = PlacedBooleanVolumeT<M, kSubtraction>;
-  template <MemSpace M>
-  using UnplacedVolume_t = UnplacedBooleanVolumeT<M, kSubtraction>;
-  using UnplacedStruct_t = BooleanStruct;
+template <MemSpace M>
+struct BooleanImplementationT<M, kSubtraction> {
+  template <MemSpace N>
+  using PlacedShape_t = PlacedBooleanVolumeT<N, kSubtraction>;
+  template <MemSpace N>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<N, kSubtraction>;
+  using UnplacedStruct_t = BooleanStructT<M>;
 
   /**
    * @brief Test whether a point is contained in the subtraction result.
@@ -100,7 +96,7 @@ struct BooleanImplementation<kSubtraction> {
    * contained by the subtracted right constituent.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(BooleanStructT<M> const &unplaced,
                                                                     Vector3D<Real_v> const &point, bool &inside)
   {
     inside = unplaced.fLeftVolume->Contains(point);
@@ -117,7 +113,7 @@ struct BooleanImplementation<kSubtraction> {
    * and the inner surface introduced by subtracting the right constituent.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStructT<M> const &unplaced,
                                                                   Vector3D<Real_v> const &p, vecgeom::Inside_t &inside)
   {
 
@@ -208,7 +204,7 @@ struct BooleanImplementation<kSubtraction> {
    * union faces still require classification when bounds cannot exclude them.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStructT<M> const &unplaced,
                                                                         Vector3D<Real_v> const &p,
                                                                         Vector3D<Real_v> const &dir,
                                                                         Real_v const &stepMax, Real_v &distance)
@@ -347,7 +343,7 @@ struct BooleanImplementation<kSubtraction> {
    * the smaller of those two distances.
    */
   template <typename Real_v, bool RecordHitInfo>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(BooleanStructT<M> const &unplaced,
                                                                              Vector3D<Real_v> const &point,
                                                                              Vector3D<Real_v> const &direction,
                                                                              Real_v const &stepMax, Real_v &distance,
@@ -407,7 +403,8 @@ struct BooleanImplementation<kSubtraction> {
 
   // Keep the recursive operand hit calls outside the forced-inline chain.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStruct const &unplaced, Vector3D<Real_v> const &point,
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStructT<M> const &unplaced,
+                                                           Vector3D<Real_v> const &point,
                                                            Vector3D<Real_v> const &direction, Real_v const &stepMax,
                                                            Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
@@ -425,7 +422,7 @@ struct BooleanImplementation<kSubtraction> {
    * @details Cavity entries remain conservative. Invalid results leave normal storage untouched.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStructT<M> const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
                                                                          Real_v const &stepMax, Real_v &distance,
@@ -444,7 +441,7 @@ struct BooleanImplementation<kSubtraction> {
    * constituent; otherwise it uses the left constituent SafetyToIn.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(BooleanStructT<M> const &unplaced,
                                                                       Vector3D<Real_v> const &point, Real_v &safety)
   {
     VPlacedVolume const *const fPtrSolidA = unplaced.fLeftVolume;
@@ -468,7 +465,7 @@ struct BooleanImplementation<kSubtraction> {
    * constituent or the inner surface of the removed right constituent.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStructT<M> const &unplaced,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
     // Placed-volume SafetyToOut expects constituent-local coordinates; this
@@ -487,7 +484,7 @@ struct BooleanImplementation<kSubtraction> {
    * resolved by comparing the two relevant safeties.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStructT<M> const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> &normal, bool &valid)
   {
@@ -530,8 +527,6 @@ struct BooleanImplementation<kSubtraction> {
   }
 
 }; // End struct BooleanImplementation
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

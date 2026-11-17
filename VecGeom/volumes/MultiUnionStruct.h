@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_MULTIUNIONSTRUCT_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/IndexedBVH.h"
 #include "VecGeom/management/ABBoxManager.h"
 
@@ -10,22 +11,21 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  @brief Struct containing placed volume components representing a multiple union solid
  @author mihaela.gheata@cern.ch
 */
 
-struct MultiUnionStruct {
+template <MemSpace M>
+struct MultiUnionStructT {
   template <typename U>
   using vector_t = vecgeom::Vector<U>;
 
   using BVHReal_t    = float;
   using BVHStructure = IndexedBVH<BVHReal_t>;
 
-  vector_t<VPlacedVolume const *> fVolumes; ///< Component placed volumes
-  BVHStructure *fNavHelper = nullptr;       ///< Component AABB hierarchy
+  vector_t<VPlacedVolumeT<M> const *> fVolumes; ///< Component placed volumes
+  BVHStructure *fNavHelper = nullptr;           ///< Component AABB hierarchy
 
   Vector3D<Precision> fMinExtent;           ///< Minimum extent
   Vector3D<Precision> fMaxExtent;           ///< Maximum extent
@@ -35,7 +35,7 @@ struct MultiUnionStruct {
   size_t *fNeighbours            = nullptr; ///< Compact overlapping-component indices
 
   VECCORE_ATT_HOST_DEVICE
-  MultiUnionStruct()
+  MultiUnionStructT()
   {
     fMinExtent.Set(kInfLength);
     fMaxExtent.Set(-kInfLength);
@@ -57,20 +57,20 @@ struct MultiUnionStruct {
    * @param maxZ Maximum Z extent.
    */
   VECCORE_ATT_DEVICE
-  MultiUnionStruct(size_t nvolumes, VPlacedVolume const **volumes, BVHStructure *bvh, size_t *neighbourOffsets,
-                   size_t *neighbours, Precision minX, Precision minY, Precision minZ, Precision maxX, Precision maxY,
-                   Precision maxZ)
+  MultiUnionStructT(size_t nvolumes, VPlacedVolumeT<M> const **volumes, BVHStructure *bvh, size_t *neighbourOffsets,
+                    size_t *neighbours, Precision minX, Precision minY, Precision minZ, Precision maxX, Precision maxY,
+                    Precision maxZ)
       : fVolumes(volumes, static_cast<int>(nvolumes)), fNavHelper(bvh), fMinExtent(minX, minY, minZ),
         fMaxExtent(maxX, maxY, maxZ), fNeighbourOffsets(neighbourOffsets), fNeighbours(neighbours)
   {
   }
 #else
-  MultiUnionStruct(MultiUnionStruct const &)            = delete;
-  MultiUnionStruct &operator=(MultiUnionStruct const &) = delete;
+  MultiUnionStructT(MultiUnionStructT const &)            = delete;
+  MultiUnionStructT &operator=(MultiUnionStructT const &) = delete;
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  ~MultiUnionStruct()
+  ~MultiUnionStructT()
   {
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
     delete fNavHelper;
@@ -80,7 +80,7 @@ struct MultiUnionStruct {
   }
 
   VECCORE_ATT_HOST
-  void AddNode(VPlacedVolume const *volume)
+  void AddNode(VPlacedVolumeT<M> const *volume)
   {
     Vector3D<Precision> amin, amax;
     ABBoxManager<Precision>::ComputeABBox(volume, &amin, &amax);
@@ -141,10 +141,10 @@ struct MultiUnionStruct {
       fNeighbours[next[edge.second]++] = edge.first;
     }
   }
+};
+VECGEOM_MEMSPACE_ALIASES(MultiUnionStruct)
+// End struct
 
-}; // End struct
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_MULTIUNIONSTRUCT_H_ */

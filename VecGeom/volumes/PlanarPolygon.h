@@ -11,11 +11,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlanarPolygon;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlanarPolygon);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE size_t HostPlanarPolygonVectorSize()
 {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
@@ -599,7 +594,7 @@ inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point, int 
 #endif
 #endif
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(PlanarPolygon)
 } // end namespace vecgeom
 
 #endif

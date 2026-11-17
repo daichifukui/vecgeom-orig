@@ -9,13 +9,10 @@
 #define VECGEOM_VOLUMES_TORUSSTRUCT2_H_
 #include "VecGeom/base/Global.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
-#include "VecGeom/volumes/UnplacedTube.h"
+#include "VecGeom/volumes/TubeStruct.h"
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-using GenericUnplacedTube = SUnplacedTube<TubeTypes::UniversalTube>;
 /*
  * A Torus struct without member functions
  *
@@ -32,7 +29,7 @@ struct TorusStruct2 {
   T fRmax2; //< outer radius
   T fRtor2; //< torus radius
   evolution::Wedge fPhiWedge;
-  GenericUnplacedTube fBoundingTube;
+  TubeStruct<T> fBoundingTube; ///< Bounding tube data
 
   VECCORE_ATT_HOST_DEVICE
   static T CheckedDPhi(T dphi) { return (dphi <= 0 || dphi >= kTwoPi - 0.5 * kAngTolerance) ? kTwoPi : dphi; }
@@ -83,9 +80,8 @@ struct TorusStruct2 {
   evolution::Wedge GetWedge() const { return fPhiWedge; }
 
   VECCORE_ATT_HOST_DEVICE
-  GenericUnplacedTube const &GetBoundingTube() const { return fBoundingTube; }
+  TubeStruct<T> const &GetBoundingTube() const { return fBoundingTube; }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

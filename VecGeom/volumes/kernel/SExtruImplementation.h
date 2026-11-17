@@ -12,11 +12,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct SExtruImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, SExtruImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 class PolygonalShell;
 
 /// @brief Implements scalar navigation for `UnplacedSExtruVolume`.
@@ -515,7 +510,7 @@ struct SExtruImplementation {
   }
 
 }; // End struct SExtruImplementation
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(SExtruImplementation)
 } // namespace vecgeom
 
 #endif

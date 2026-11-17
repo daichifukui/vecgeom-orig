@@ -36,11 +36,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct GenTrapImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, GenTrapImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename T>
 struct GenTrapStruct;
 
@@ -1714,7 +1709,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Safet
   return (inside) ? -safety : safety;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(GenTrapImplementation)
 } // namespace vecgeom
 
 #endif /* GENTRAPIMPLEMENTATION_H_ */

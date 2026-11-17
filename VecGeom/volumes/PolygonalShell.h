@@ -10,11 +10,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PolygonalShell;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PolygonalShell);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Side-shell representation for a polygon extruded between two z planes.
 /// @details Each polygon edge defines one z-aligned rectangular side surface.
 /// The shell provides side-only distance helpers used by `SExtruImplementation`;
@@ -121,7 +116,8 @@ private:
 
   friend class SimpleExtruPolygon;
   friend struct SExtruImplementation;
-  friend UnplacedSExtruVolume;
+  template <MemSpace>
+  friend class UnplacedSExtruVolumeT;
 
 public:
   VECCORE_ATT_HOST_DEVICE
@@ -545,7 +541,7 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToInConvex(Vect
 
 #endif
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(PolygonalShell)
 } // namespace vecgeom
 
 #endif

@@ -17,7 +17,6 @@
 #include <string>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
@@ -40,8 +39,6 @@ UnplacedMultiUnion *Flatten(VUnplacedVolume const *unplaced, size_t min_unions =
                             Transformation3D const *trbase = nullptr, UnplacedMultiUnion *munion = nullptr);
 } // namespace BooleanHelper
 #endif
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * A class representing a simple UNPLACED boolean volume A-B

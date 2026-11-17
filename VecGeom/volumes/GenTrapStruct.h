@@ -35,8 +35,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace arb4helpers {
 
 /**
@@ -638,7 +636,7 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
 
     // fSurfaceShell.Initialize(fVertices, fDz);
 
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     // Create the planar helper on host; CopyToGpu preserves this dispatch by
     // copying the scalar facet buffer and constructing a device wrapper.
     if (IsPlanar()) {
@@ -940,7 +938,6 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
     return true;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

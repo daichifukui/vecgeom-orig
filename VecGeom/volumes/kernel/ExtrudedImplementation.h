@@ -21,11 +21,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ExtrudedImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ExtrudedImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 class ExtrudedStruct;
 
 /// @brief Dispatches extruded-solid navigation to SExtru or tessellated helpers.
@@ -565,7 +560,7 @@ public:
 
 }; // end ExtrudedImplementation
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(ExtrudedImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_EXTRUDEDIMPLEMENTATION_H_

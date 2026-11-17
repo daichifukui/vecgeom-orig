@@ -9,7 +9,6 @@
 #include "VecGeom/volumes/PlanarPolygon.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace PlanarPolygonUtilities {
 
 /// @brief Return a base polygon vertex as an XY-plane vector.
@@ -110,7 +109,6 @@ bool IsConvexCorner(PlanarPolygon const &polygon, size_t previous, size_t curren
 }
 
 } // namespace PlanarPolygonUtilities
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif
