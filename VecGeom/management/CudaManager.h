@@ -28,6 +28,9 @@ VECGEOM_DEVICE_FORWARD_DECLARE(void CudaManagerPrintGeometry(vecgeom::cuda::VPla
 VECGEOM_DEVICE_FORWARD_DECLARE(void InitDeviceCompactPlacedVolBufferPtr(void *););
 VECGEOM_DEVICE_FORWARD_DECLARE(void InitDeviceLogicalVolumesPtr(void *););
 
+class Transformation3D;
+template <typename Type>
+class Vector;
 #ifndef VECCORE_CUDA
 inline
 #endif
@@ -38,9 +41,6 @@ inline
 class VUnplacedVolume;
 class VPlacedVolume;
 class LogicalVolume;
-class Transformation3D;
-template <typename Type>
-class Vector;
 #endif
 
 class CudaManager {

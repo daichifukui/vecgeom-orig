@@ -10,7 +10,6 @@
 #include "VecGeom/backend/scalar/Backend.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <typename Type>
 class Array : public AlignedBase {
@@ -138,7 +137,7 @@ VECCORE_ATT_HOST_DEVICE void Array<Type>::Allocate(const unsigned int initSize)
   fSize = initSize;
   if (initSize == 0) return;
 
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
   fData = static_cast<Type *>(vecCore::AlignedAlloc(kAlignmentBoundary, fSize * sizeof(Type)));
 #else
   fData = static_cast<Type *>(malloc(fSize * sizeof(Type))); // new Type[fSize];
@@ -150,7 +149,7 @@ template <typename Type>
 VECCORE_ATT_HOST_DEVICE void Array<Type>::Deallocate()
 {
   if (fAllocated) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     vecCore::AlignedFree(fData);
 #else
     free(fData);
@@ -175,7 +174,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type> &Array<Type>::operator=
 #endif
   return *this;
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Array)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_ARRAY_H_

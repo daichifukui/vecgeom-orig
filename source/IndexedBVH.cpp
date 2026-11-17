@@ -20,7 +20,6 @@ void MaterializeIndexedBVHDeviceImage(void *arena, IndexedBVH<Real_t> *target);
 template <typename Real_t>
 void MaterializeIndexedBVHDeviceImages(void *arena, std::size_t count, std::size_t objectStride);
 } // namespace cuda
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECGEOM_CUDA_INTERFACE
@@ -109,7 +108,6 @@ template void IndexedBVH<double>::PackDeviceImage(char *, std::size_t, std::size
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECGEOM_CUDA_INTERFACE
 template <typename Real_t>

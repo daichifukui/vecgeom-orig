@@ -10,7 +10,6 @@
 #include <map>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Bidirectional map between two distinct types.
@@ -113,7 +112,6 @@ public:
     a_to_b.clear();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TYPEMAP_H_

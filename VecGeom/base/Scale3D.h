@@ -19,19 +19,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Scale3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-#ifndef VECCORE_CUDA
-}
-namespace cuda {
-class Scale3D;
-}
-inline namespace VECGEOM_IMPL_NAMESPACE {
-// class vecgeom::cuda::Scale3D;
-#endif
-
 class Scale3D {
 
 private:
@@ -264,7 +251,7 @@ public:
 }; // End class Scale3D
 
 std::ostream &operator<<(std::ostream &os, Scale3D const &scale);
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Scale3D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SCALE3D_H_

@@ -8,7 +8,6 @@
 #include "VecGeom/base/Vector.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Triangulate a simple polygon by ear clipping.
 /// @details The loop clips one ear, erases its center vertex, then restarts from
@@ -61,7 +60,6 @@ bool TriangulateEarClipping(size_t nvertices, TriangleList &triangles, MakeTrian
   return triangles.size() != initial_size;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

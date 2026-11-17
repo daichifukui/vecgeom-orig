@@ -20,10 +20,10 @@
 
 namespace vecgeom {
 
+class Scale3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 class UnplacedScaledShape;
 class VUnplacedVolume;
-class Scale3D;
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
 bool IsFiniteBody(VPlacedVolume const *placed);
@@ -138,8 +138,7 @@ public:
 
   /// A factory for unplaced scaled shapes
   template <typename BaseShape_t, typename... ArgTypes>
-  static VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape *MakeScaledInstance(const VECGEOM_IMPL_NAMESPACE::Scale3D &scale,
-                                                                         ArgTypes... args)
+  static VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape *MakeScaledInstance(const Scale3D &scale, ArgTypes... args)
   {
     return Maker<VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
   }

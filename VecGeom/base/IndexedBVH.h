@@ -24,21 +24,12 @@
 #include <vector>
 
 namespace vecgeom {
-namespace cuda {
-template <typename Real_t>
-class IndexedBVH;
-template <typename Real_t>
-struct IndexedBVHNode;
-} // namespace cuda
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, IndexedBVH, typename);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, IndexedBVHNode, typename);
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief One node in the flat explicit-index hierarchy.
  *
  * This type remains top-level so host code can name
- * `cuda::IndexedBVHNode<Real_t>` while `cuda::IndexedBVH` is forward-declared.
+ * `IndexedBVHNode<Real_t>` while `IndexedBVH` is forward-declared.
  *
  * A leaf has `count > 0`; `first` indexes the primitive permutation. An
  * internal node has `count == 0`; its children are `first` and `first + 1`.
@@ -362,13 +353,13 @@ public:
   /**
    * @brief Copy all active arrays and placement-construct a device view.
    *
-   * @param addr Device address reserved for the `cuda::IndexedBVH` object.
+   * @param addr Device address reserved for the `IndexedBVH` object.
    * @return Device pointer referring to the object constructed at @p addr.
    *
    * All active arrays share one packed allocation. The mapped-item array is
    * present only when needed. No `LogicalVolume` lookup is required.
    */
-  DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
+  DevicePtr<IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
 
   /** @} */
@@ -990,7 +981,8 @@ private:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(IndexedBVH)
+VECGEOM_FLAVORLESS(IndexedBVHNode)
 
 #ifdef VECGEOM_ENABLE_CUDA
 /**
@@ -1000,7 +992,7 @@ private:
  * to release. Each object materializes its own arrays from the packed arena.
  */
 template <typename Real_t>
-cuda::IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *hostBVHs, std::size_t count);
+IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *hostBVHs, std::size_t count);
 #endif
 
 } // namespace vecgeom

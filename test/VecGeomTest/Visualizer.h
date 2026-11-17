@@ -28,15 +28,14 @@ class TPolyLine3D;
 
 namespace vecgeom {
 
-inline namespace cxx {
-
+template <typename T>
+class Vector3D;
+class Transformation3D;
 template <typename T>
 class AOS3D;
 template <typename T>
 class SOA3D;
-class Transformation3D;
-template <typename T>
-class Vector3D;
+inline namespace cxx {
 
 /// \brief Visualize volumes through ROOT.
 class Visualizer {

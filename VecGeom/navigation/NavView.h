@@ -44,11 +44,9 @@ namespace vecgeom {
 
 //---------------------------------------------------------------------------//
 
-// Note that vectors are different types on host and device...
-VECGEOM_HOST_FORWARD_DECLARE(template <class T> class Vector3D;);
-VECGEOM_DEVICE_FORWARD_DECLARE(template <class T> class Vector3D;);
+// Vectors are the same type on host and device
 template <class T, MemSpace M>
-using Vector3 = MemSpaceCond_t<M, vecgeom::cxx::Vector3D<T>, vecgeom::cuda::Vector3D<T>>;
+using Vector3 = Vector3D<T>;
 
 using Real3 = Vector3<Precision, MemSpace::native>;
 

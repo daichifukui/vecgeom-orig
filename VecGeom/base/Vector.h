@@ -15,11 +15,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class Vector;);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, Vector, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace Internal {
 template <typename T>
 struct AllocTrait {
@@ -327,15 +322,15 @@ public:
   }
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<cuda::Vector<CudaType_t<Type>>> CopyToGpu(DevicePtr<CudaType_t<Type>> const gpu_ptr_arr,
-                                                      DevicePtr<cuda::Vector<CudaType_t<Type>>> const gpu_ptr) const
+  DevicePtr<Vector<CudaType_t<Type>>> CopyToGpu(DevicePtr<CudaType_t<Type>> const gpu_ptr_arr,
+                                                DevicePtr<Vector<CudaType_t<Type>>> const gpu_ptr) const
   {
     gpu_ptr.Construct(gpu_ptr_arr, VectorBase<Type>::size());
     return gpu_ptr;
   }
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Vector)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_CONTAINER_H_

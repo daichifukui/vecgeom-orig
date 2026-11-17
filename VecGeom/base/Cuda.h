@@ -38,6 +38,8 @@
   };
   } // namespace wide
 
+  // Flavorless type: one vecgeom::X for host and device; old cxx::X and cuda::X names are aliases
+  #define VECGEOM_FLAVORLESS(X) inline namespace cuda { using ::vecgeom::X; } namespace cxx { using ::vecgeom::X; }
   #define VECGEOM_HOST_FORWARD_DECLARE(X) namespace cxx { X }
   #define VECGEOM_DEVICE_FORWARD_DECLARE(X) class __QuietSemi
   #define VECGEOM_DEVICE_DECLARE_CONV(classOrStruct,X) class __QuietSemi
@@ -90,7 +92,8 @@
     #define VECGEOM_CUDA_INTERFACE
   #endif
   namespace vecgeom {
-     template <typename DataType> struct kCudaType;
+     // Device type of a host type: the same type unless specialized (flavorless types)
+     template <typename DataType> struct kCudaType { using type_t = DataType; };
      template <typename DataType> using CudaType_t = typename kCudaType<DataType>::type_t;
      template <> struct kCudaType<float> { using type_t = float; };
      template <> struct kCudaType<double> { using type_t = double; };
@@ -103,6 +106,7 @@
        using type_t = const CudaType_t<DataType>;
      };
   }
+  #define VECGEOM_FLAVORLESS(X) inline namespace cxx { using ::vecgeom::X; } namespace cuda { using ::vecgeom::X; }
   #define VECGEOM_HOST_FORWARD_DECLARE(X)  class __QuietSemi
   #define VECGEOM_DEVICE_FORWARD_DECLARE(X)  namespace cuda { X }  class __QuietSemi
 

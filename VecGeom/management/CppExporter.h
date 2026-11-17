@@ -18,12 +18,12 @@
 // Compile for vecgeom namespace to work as interface
 namespace vecgeom {
 
+class Transformation3D;
 #ifndef VECCORE_CUDA
 inline
 #endif
     namespace cxx {
 
-class Transformation3D;
 class LogicalVolume;
 class VPlacedVolume;
 

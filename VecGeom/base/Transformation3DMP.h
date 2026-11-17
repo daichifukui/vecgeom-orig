@@ -28,19 +28,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Transformation3DMP;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-#ifndef VECCORE_CUDA
-}
-namespace cuda {
-class Transformation3DMP;
-}
-inline namespace VECGEOM_IMPL_NAMESPACE {
-// class vecgeom::cuda::Transformation3D;
-#endif
-
 template <typename Real_s>
 class Transformation3DMP {
 
@@ -711,11 +698,11 @@ public:
   // Utility and CUDA
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const { return DevicePtr<cuda::Transformation3DMP>::SizeOf(); }
-  DevicePtr<cuda::Transformation3DMP> CopyToGpu() const;
-  DevicePtr<cuda::Transformation3DMP> CopyToGpu(DevicePtr<cuda::Transformation3DMP> const gpu_ptr) const;
+  size_t DeviceSizeOf() const { return DevicePtr<Transformation3DMP>::SizeOf(); }
+  DevicePtr<Transformation3DMP> CopyToGpu() const;
+  DevicePtr<Transformation3DMP> CopyToGpu(DevicePtr<Transformation3DMP> const gpu_ptr) const;
   static void CopyManyToGpu(const std::vector<Transformation3DMP const *> &trafos,
-                            const std::vector<DevicePtr<cuda::Transformation3DMP>> &gpu_ptrs);
+                            const std::vector<DevicePtr<Transformation3DMP>> &gpu_ptrs);
 #endif
 
   // #ifdef VECGEOM_ROOT
@@ -1179,7 +1166,7 @@ std::ostream &operator<<(std::ostream &os, Transformation3DMP<Real_s> const &tra
      << trans.IsIdentity() << "); rotation(" << trans.HasRotation() << ")";
   return os;
 }
-}
+VECGEOM_FLAVORLESS(Transformation3DMP)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TRANSFORMATION3DMP_H_

@@ -23,10 +23,10 @@ class TGeoTrap;
 class TGeoArb8;
 
 namespace vecgeom {
+class Transformation3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class LogicalVolume;
-class Transformation3D;
 class UnplacedBox;
 class VUnplacedVolume;
 class UnplacedGenTrap;

@@ -26,19 +26,6 @@ class TGeoMatrix;
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Transformation3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-#ifndef VECCORE_CUDA
-}
-namespace cuda {
-class Transformation3D;
-}
-inline namespace VECGEOM_IMPL_NAMESPACE {
-// class vecgeom::cuda::Transformation3D;
-#endif
-
 class Transformation3D {
 
 private:
@@ -513,11 +500,11 @@ public:
   // Utility and CUDA
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const { return DevicePtr<cuda::Transformation3D>::SizeOf(); }
-  DevicePtr<cuda::Transformation3D> CopyToGpu() const;
-  DevicePtr<cuda::Transformation3D> CopyToGpu(DevicePtr<cuda::Transformation3D> const gpu_ptr) const;
+  size_t DeviceSizeOf() const { return DevicePtr<Transformation3D>::SizeOf(); }
+  DevicePtr<Transformation3D> CopyToGpu() const;
+  DevicePtr<Transformation3D> CopyToGpu(DevicePtr<Transformation3D> const gpu_ptr) const;
   static void CopyManyToGpu(const std::vector<Transformation3D const *> &trafos,
-                            const std::vector<DevicePtr<cuda::Transformation3D>> &gpu_ptrs);
+                            const std::vector<DevicePtr<Transformation3D>> &gpu_ptrs);
 #endif
 
 #ifdef VECGEOM_ROOT
@@ -827,7 +814,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<InputType> Transformation3
 }
 
 std::ostream &operator<<(std::ostream &os, Transformation3D const &trans);
-}
+VECGEOM_FLAVORLESS(Transformation3D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TRANSFORMATION3D_H_

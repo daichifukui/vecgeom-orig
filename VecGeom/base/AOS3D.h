@@ -16,10 +16,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class AOS3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename T>
 class AOS3D : Container3D<AOS3D<T>> {
 
@@ -141,7 +137,7 @@ public:
   void push_back(Vector3D<T> const &vec);
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<cuda::AOS3D<T>> CopyToGpu(DevicePtr<cuda::Vector3D<T>> contentGpu) const;
+  DevicePtr<AOS3D<T>> CopyToGpu(DevicePtr<Vector3D<T>> contentGpu) const;
 #endif
 
 private:
@@ -352,17 +348,17 @@ VECCORE_ATT_HOST_DEVICE void AOS3D<T>::push_back(Vector3D<T> const &vec)
 #ifdef VECGEOM_CUDA_INTERFACE
 
 template <typename T>
-DevicePtr<cuda::AOS3D<T>> AOS3D<T>::CopyToGpu(DevicePtr<cuda::Vector3D<T>> contentGpu) const
+DevicePtr<AOS3D<T>> AOS3D<T>::CopyToGpu(DevicePtr<Vector3D<T>> contentGpu) const
 {
   contentGpu.ToDevice(fContent, fSize);
 
-  DevicePtr<cuda::AOS3D<T>> gpu_ptr;
+  DevicePtr<AOS3D<T>> gpu_ptr;
   gpu_ptr.Allocate();
   gpu_ptr.Construct(contentGpu, fSize);
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(AOS3D)
 } // End namespace vecgeom
 
 #endif // VECGEOM_BASE_AOS3D_H_

@@ -9,7 +9,6 @@
 #include <type_traits>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // A class representing a sparse voxel structure
 // via a hash map; A voxel can hold an arbitrary number of properties of type P
@@ -334,5 +333,4 @@ private:
   std::vector<P> fProperties;
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

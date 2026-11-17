@@ -12,7 +12,6 @@
 #include <VecCore/VecCore>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Uses SoA layout to store arrays of N (plane) parameters,
@@ -438,7 +437,6 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SIDEPLANES_H_

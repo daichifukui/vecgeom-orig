@@ -22,11 +22,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void operator delete(void *, std::a
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class AlignedBase;);
-VECGEOM_DEVICE_DECLARE_CONV(class, AlignedBase);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 #if VECGEOM_ALIGNEDBASE_ALIGNMENT > 1
 constexpr size_t kAlignedBaseAlignment = VECGEOM_ALIGNEDBASE_ALIGNMENT;
 
@@ -96,7 +91,7 @@ public:
 #else
 class AlignedBase {};
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(AlignedBase)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_ALIGNEDBASE_H_

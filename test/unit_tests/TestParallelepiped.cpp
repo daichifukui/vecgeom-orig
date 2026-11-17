@@ -20,7 +20,7 @@
 template <class Parallelepiped_t>
 bool TestParallelepiped()
 {
-  using namespace vecgeom::VECGEOM_IMPL_NAMESPACE;
+  using namespace vecgeom;
   using vecgeom::Precision;
   using Vec_t = vecgeom::Vector3D<vecgeom::Precision>;
   EnumInside inside;

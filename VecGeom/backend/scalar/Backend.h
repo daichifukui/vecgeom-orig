@@ -14,7 +14,6 @@
 #include <utility>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct kScalar {
   typedef int int_v;
@@ -217,7 +216,7 @@ struct AlignedAllocator {
 template <typename Type>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Type *AlignedAllocate(size_t size)
 {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
   return static_cast<Type *>(vecCore::AlignedAlloc(kAlignmentBoundary, sizeof(Type) * size));
 #else
   Type *ptr = new Type[size];
@@ -231,7 +230,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Type *AlignedAllocate(size_t size)
 template <typename Type>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AlignedFree(Type *allocated)
 {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
   vecCore::AlignedFree(allocated);
 #else
   delete[] allocated;
@@ -251,7 +250,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool equal(InputIterator1 first, In
   return true;
 #endif
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BACKEND_SCALARBACKEND_H_

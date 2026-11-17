@@ -11,10 +11,10 @@
 #include <unordered_map>
 
 namespace vecgeom {
+class Transformation3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class LogicalVolume;
-class Transformation3D;
 class VPlacedVolume;
 class VUnplacedVolume;
 

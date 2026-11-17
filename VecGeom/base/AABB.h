@@ -15,12 +15,6 @@
 #include <algorithm>
 
 namespace vecgeom {
-namespace cuda {
-template <typename Real_t>
-class AABB;
-}
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, AABB, typename);
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Simple class to represent Axis-Aligned Bounding Boxes (AABB).
@@ -297,7 +291,7 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(AABB)
 } // namespace vecgeom
 
 #endif

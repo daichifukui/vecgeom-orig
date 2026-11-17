@@ -6,7 +6,6 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 const Scale3D Scale3D::kIdentity = Scale3D();
@@ -18,5 +17,4 @@ std::ostream &operator<<(std::ostream &os, Scale3D const &scale)
 }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

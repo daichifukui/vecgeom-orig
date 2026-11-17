@@ -13,7 +13,6 @@
 #include <unistd.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace standardtimer {
 // Use a monotonic host clock for elapsed-time measurements so benchmarking is
 // not affected by wall-clock adjustments.
@@ -85,7 +84,7 @@ public:
 
   inline double CpuElapsed() const { return fCpuStop - fCpuStart; }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Stopwatch)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_STOPWATCH_H_

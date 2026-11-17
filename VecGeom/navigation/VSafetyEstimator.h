@@ -18,14 +18,14 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
+template <typename T>
+class Vector3D;
+class Transformation3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // some forward declarations
-template <typename T>
-class Vector3D;
 // class NavigationState;
 class LogicalVolume;
-class Transformation3D;
 class VPlacedVolume;
 
 //! base class defining basic interface for safety estimators;

@@ -720,7 +720,7 @@ double Middleware::GetAngleMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode con
   auto const nodeName          = Helper::Transcode(aDOMNode->getNodeName());
   auto const unitTag           = (nodeName == "rotation" || nodeName == "firstrotation") ? "unit" : "aunit";
   auto const unit              = GetAttribute(unitTag, attributes);
-  auto const angleMultiplier   = (unit == "deg") ? vecgeom::VECGEOM_IMPL_NAMESPACE::kPi / 180. : 1.;
+  auto const angleMultiplier   = (unit == "deg") ? vecgeom::kPi / 180. : 1.;
   return angleMultiplier;
 }
 

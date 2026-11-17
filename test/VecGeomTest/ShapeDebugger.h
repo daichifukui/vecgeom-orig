@@ -7,10 +7,10 @@
 #include "VecGeom/base/Global.h"
 
 namespace vecgeom {
-inline namespace cxx {
-
 template <typename T>
 class Vector3D;
+inline namespace cxx {
+
 class VPlacedVolume;
 
 /// \brief Contains methods to debug and verify correctness of shape algorithms.

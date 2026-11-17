@@ -14,11 +14,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class Vector2D;);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, Vector2D, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename Type>
 class Vector2D : public AlignedBase {
 
@@ -291,7 +286,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector2D<T> Max(Vector2D<T> const &
   return result;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(Vector2D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_VECTOR2D_H_
