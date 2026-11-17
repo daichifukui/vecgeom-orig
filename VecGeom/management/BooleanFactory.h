@@ -8,15 +8,12 @@
 #define VECGEOM_MANAGEMENT_BOOLEANFACTORY_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <unordered_map>
 
 namespace vecgeom {
 class Transformation3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class LogicalVolume;
-class VPlacedVolume;
-class VUnplacedVolume;
 
 /**
  * @brief Convert sufficiently large union groups and subtraction cutters to MultiUnions.

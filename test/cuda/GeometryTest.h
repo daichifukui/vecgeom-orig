@@ -2,6 +2,7 @@
 // Shared C++/Cuda infrastructure for a geometry test.
 
 #include "VecGeom/volumes/PlacedVolume.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,8 +11,6 @@
 #include "VecGeom/base/Assert.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
-VECGEOM_HOST_FORWARD_DECLARE(class VPlacedVolume;);
 } // namespace vecgeom
 
 struct GeometryInfo {

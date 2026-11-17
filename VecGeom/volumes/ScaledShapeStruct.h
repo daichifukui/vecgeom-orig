@@ -8,13 +8,13 @@
 #ifndef VECGEOM_VOLUMES_SCALEDSHAPESTRUCT_H_
 #define VECGEOM_VOLUMES_SCALEDSHAPESTRUCT_H_
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Scale3D.h"
 
 namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class VPlacedVolume;
 /**
  * A plain struct without member functions to encapsulate just the parameters
  * of the scaled shape

@@ -2,13 +2,13 @@
 /// \author Johannes de Fine Licht (johannes.definelicht@cern.ch)
 
 #include "VecGeom/base/Vector.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 namespace vecgeom {
 
 #ifdef VECCORE_CUDA
 
 inline namespace cuda {
-class VPlacedVolume;
 }
 
 namespace cxx {

@@ -9,6 +9,7 @@
 #define NAVIGATION_GLOBALLOCATOR_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/navigation/VLevelLocator.h"
@@ -16,9 +17,6 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class LogicalVolume;
-class VPlacedVolume;
 
 //! basic algorithms to locate a global point
 

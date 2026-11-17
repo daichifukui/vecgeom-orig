@@ -9,6 +9,7 @@
 #define VECGEOM_VOLUMES_PLACEDVOLUME_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/volumes/LogicalVolume.h"
@@ -20,20 +21,13 @@
 #endif
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
-VECGEOM_DEVICE_DECLARE_CONV(class, VPlacedVolume);
-#ifndef VECCORE_CUDA
-template <>
-struct kCudaType<const cxx::VPlacedVolume *> {
-  using type_t = const cuda::VPlacedVolume *;
-};
-#endif
 class GeoManager;
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PlacedBox;
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /*!
  * \brief A placed volume is a positioned logical volume.
@@ -52,7 +46,9 @@ class PlacedBox;
  * are optimized as much as possible. Some CMake flags allow to select how
  * far this is done or not.
  */
-class VPlacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class VPlacedVolumeT<MemSpace::native> {
   friend class vecgeom::GeoManager;
 
 private:
@@ -79,21 +75,21 @@ protected:
    * \param logical_vol The logical volume to be positioned.
    * \param transform The positioning transformation.
    */
-  VPlacedVolume(char const *const label, LogicalVolume const *const logical_vol,
-                Transformation3D const *const transform);
+  VPlacedVolumeT(char const *const label, LogicalVolume const *const logical_vol,
+                 Transformation3D const *const transform);
 
   /** Constructor
    * \param logical_vol The logical volume to be positioned.
    * \param transform The positioning transformation.
    */
-  VPlacedVolume(LogicalVolume const *const logical_vol, Transformation3D const *const transform)
-      : VPlacedVolume("", logical_vol, transform)
+  VPlacedVolumeT(LogicalVolume const *const logical_vol, Transformation3D const *const transform)
+      : VPlacedVolumeT("", logical_vol, transform)
   {
   }
 
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE VPlacedVolume(LogicalVolume const *const logical_vol, Transformation3D const *const transformation,
+  VECCORE_ATT_DEVICE VPlacedVolumeT(LogicalVolume const *const logical_vol, Transformation3D const *const transformation,
                                    unsigned int id, int copy_no, int ichild)
 #ifdef VECGEOM_INPLACE_TRANSFORMATIONS
       : logical_volume_(logical_vol), fTransformation(*transformation), id_(id), copy_no_(copy_no), ichild_(ichild),
@@ -113,12 +109,12 @@ protected:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume(VPlacedVolume const &);
+  VPlacedVolumeT(VPlacedVolumeT const &);
   VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume *operator=(VPlacedVolume const &);
+  VPlacedVolumeT *operator=(VPlacedVolumeT const &);
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~VPlacedVolume();
+  virtual ~VPlacedVolumeT();
 
   /// Returns integer index associated to this volume.
   VECCORE_ATT_HOST_DEVICE
@@ -131,7 +127,7 @@ public:
   int GetChildId() const { return ichild_; }
 
   /// LogicalVolume::PlaceDaughters is a friend that can set the child index
-  friend void LogicalVolume::PlaceDaughter(VPlacedVolume *const placed);
+  friend void LogicalVolume::PlaceDaughter(VPlacedVolumeT *const placed);
 
   /// Returns copy number.
   VECCORE_ATT_HOST_DEVICE
@@ -224,8 +220,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void SetCopyNo(int copy_no) { copy_no_ = copy_no; }
-
-  friend std::ostream &operator<<(std::ostream &os, VPlacedVolume const &vol);
 
   /// Returns in-memory size in bytes of deriving objects (used to copy to GPU).
   virtual int MemorySize() const = 0;
@@ -395,7 +389,7 @@ public:
    * \note This requires an explicit template instantiation of ConstructManyOnGpu<ThisClass_t>().
    * \see VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL
    */
-  virtual void CopyManyToGpu(std::vector<VPlacedVolume const *> const &host_volumes,
+  virtual void CopyManyToGpu(std::vector<VPlacedVolumeT const *> const &host_volumes,
                              std::vector<DevicePtr<cuda::LogicalVolume>> const &logical_volumes,
                              std::vector<DevicePtr<cuda::Transformation3D>> const &transforms,
                              std::vector<DevicePtr<cuda::VPlacedVolume>> const &in_gpu_ptrs) const = 0;
@@ -426,7 +420,7 @@ public:
 
 #ifndef VECCORE_CUDA
   /// A conversion function creating a generic unspecialized instance of the placed volume
-  virtual VPlacedVolume const *ConvertToUnspecialized() const = 0;
+  virtual VPlacedVolumeT const *ConvertToUnspecialized() const = 0;
 #ifdef VECGEOM_ROOT
   /// A conversion function to a TGeoShape (when TGeo support is available)
   virtual TGeoShape const *ConvertToRoot() const = 0;
@@ -440,7 +434,9 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
+template <MemSpace M>
+std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<M> const &vol);
 } // namespace vecgeom
 
 #ifdef VECCORE_CUDA

@@ -7,14 +7,13 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 using Vec3D  = Vector3D<Precision>;
 using Real_v = vecgeom::VectorBackend::Real_v;
 
 // generic implementation for SamplePointOnSurface
-Vector3D<Precision> VUnplacedVolume::SamplePointOnSurface() const
+Vector3D<Precision> VUnplacedVolumeT<MemSpace::native>::SamplePointOnSurface() const
 {
   Vector3D<Precision> surfacepoint;
   SOA3D<Precision> points(1);
@@ -40,8 +39,9 @@ Vector3D<Precision> VUnplacedVolume::SamplePointOnSurface() const
 // }
 
 #ifndef VECCORE_CUDA
-bool VUnplacedVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                             Precision &min, Precision &max) const
+bool VUnplacedVolumeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                Transformation3D const &transform, Precision &min,
+                                                                Precision &max) const
 {
   Vector3D<Precision> local_min, local_max;
   Extent(local_min, local_max);
@@ -56,7 +56,7 @@ bool VUnplacedVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &limit
 
 // estimating the surface area by sampling
 // based on the six-point method of G4
-Precision VUnplacedVolume::EstimateSurfaceArea(int nStat) const
+Precision VUnplacedVolumeT<MemSpace::native>::EstimateSurfaceArea(int nStat) const
 {
   static const Precision s2 = 1. / Sqrt(2.);
   static const Precision s3 = 1. / Sqrt(3.);
@@ -173,7 +173,7 @@ Precision VUnplacedVolume::EstimateSurfaceArea(int nStat) const
 
 // estimating the cubic volume by sampling
 // based on the method of G4
-Precision VUnplacedVolume::EstimateCapacity(int nStat) const
+Precision VUnplacedVolumeT<MemSpace::native>::EstimateCapacity(int nStat) const
 {
   Precision epsilon = 1E-4;
 
@@ -193,7 +193,8 @@ Precision VUnplacedVolume::EstimateCapacity(int nStat) const
   return 8. * (dim[0] + epsilon) * (dim[1] + epsilon) * (dim[2] + epsilon) * insidecounter / nStat;
 }
 
-std::ostream &operator<<(std::ostream &os, VUnplacedVolume const &vol)
+template <MemSpace M>
+std::ostream &operator<<(std::ostream &os, VUnplacedVolumeT<M> const &vol)
 {
   vol.Print(os);
   return os;
@@ -201,16 +202,17 @@ std::ostream &operator<<(std::ostream &os, VUnplacedVolume const &vol)
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume *VUnplacedVolume::PlaceVolume(LogicalVolume const *const volume,
-                                            Transformation3D const *const transformation,
-                                            VPlacedVolume *const placement) const
+VPlacedVolume *VUnplacedVolumeT<MemSpace::native>::PlaceVolume(LogicalVolume const *const volume,
+                                                               Transformation3D const *const transformation,
+                                                               VPlacedVolume *const placement) const
 {
   return SpecializedVolume(volume, transformation, placement);
 }
 
-VPlacedVolume *VUnplacedVolume::PlaceVolume(char const *const label, LogicalVolume const *const volume,
-                                            Transformation3D const *const transformation,
-                                            VPlacedVolume *const placement) const
+VPlacedVolume *VUnplacedVolumeT<MemSpace::native>::PlaceVolume(char const *const label,
+                                                               LogicalVolume const *const volume,
+                                                               Transformation3D const *const transformation,
+                                                               VPlacedVolume *const placement) const
 {
   VPlacedVolume *const placed = PlaceVolume(volume, transformation, placement);
   placed->set_label(label);
@@ -220,8 +222,9 @@ VPlacedVolume *VUnplacedVolume::PlaceVolume(char const *const label, LogicalVolu
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
-void VUnplacedVolume::CopyBBoxesToGpu(const std::vector<VUnplacedVolume const *> &volumes,
-                                      const std::vector<DevicePtr<cuda::VUnplacedVolume>> &gpu_ptrs)
+void VUnplacedVolumeT<MemSpace::native>::CopyBBoxesToGpu(
+    const std::vector<VUnplacedVolumeT<MemSpace::native> const *> &volumes,
+    const std::vector<DevicePtr<cuda::VUnplacedVolume>> &gpu_ptrs)
 {
   VECGEOM_VALIDATE(volumes.size() == gpu_ptrs.size(), << "Unequal CPU/GPU vectors for copying bounding boxes.");
   // Copy boxes data in a contiguous array, box icrt starting at index 6*icrt
@@ -243,8 +246,8 @@ void VUnplacedVolume::CopyBBoxesToGpu(const std::vector<VUnplacedVolume const *>
 }
 #endif
 
+template std::ostream &operator<<(std::ostream &os, VUnplacedVolumeT<MemSpace::native> const &vol);
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 #ifdef VECCORE_CUDA
 
 namespace cxx {

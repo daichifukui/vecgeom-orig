@@ -8,6 +8,7 @@
 #define VECGEOM_MANAGEMENT_FLATVOXELMANAGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/base/Vector3D.h"
@@ -17,8 +18,6 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class VPlacedVolume;
 
 // A singleton class which manages structures for fast voxelized safety lookup
 class FlatVoxelManager {

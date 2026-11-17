@@ -580,7 +580,7 @@ DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<D
   return DevicePtr<CudaManager::CudaDaughter_t>(Lookup(daughters_));
 }
 
-void CudaManager::PrintGeometry() const { CudaManagerPrintGeometry(world_gpu()); }
+void CudaManager::PrintGeometry() const { cuda::CudaManagerPrintGeometry(world_gpu()); }
 
 /**
  * Sort all placed volumes by type, and bulk-copy all instances of each type to the device.

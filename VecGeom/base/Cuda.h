@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "VecGeom/base/Config.h"
+#include "VecGeom/base/MemSpace.h"
 
 // Keep compact version of the macros.
 // clang-format off
@@ -40,6 +41,8 @@
 
   // Flavorless type: one vecgeom::X for host and device; old cxx::X and cuda::X names are aliases
   #define VECGEOM_FLAVORLESS(X) inline namespace cuda { using ::vecgeom::X; } namespace cxx { using ::vecgeom::X; }
+  // Class template XT<MemSpace>: old cuda::X and cxx::X names are aliases of its two instances
+  #define VECGEOM_MEMSPACE_ALIASES(X) inline namespace cuda { using X = ::vecgeom::X##T<::vecgeom::MemSpace::device>; } namespace cxx { using X = ::vecgeom::X##T<::vecgeom::MemSpace::host>; }
   #define VECGEOM_HOST_FORWARD_DECLARE(X) namespace cxx { X }
   #define VECGEOM_DEVICE_FORWARD_DECLARE(X) class __QuietSemi
   #define VECGEOM_DEVICE_DECLARE_CONV(classOrStruct,X) class __QuietSemi
@@ -105,8 +108,13 @@
      template <typename DataType> struct kCudaType<const DataType> {
        using type_t = const CudaType_t<DataType>;
      };
+     // Templates on the memory space map their host instance to the device one
+     template <template <MemSpace> class X> struct kCudaType<X<MemSpace::host>> {
+       using type_t = X<MemSpace::device>;
+     };
   }
   #define VECGEOM_FLAVORLESS(X) inline namespace cxx { using ::vecgeom::X; } namespace cuda { using ::vecgeom::X; }
+  #define VECGEOM_MEMSPACE_ALIASES(X) inline namespace cxx { using X = ::vecgeom::X##T<::vecgeom::MemSpace::host>; } namespace cuda { using X = ::vecgeom::X##T<::vecgeom::MemSpace::device>; }
   #define VECGEOM_HOST_FORWARD_DECLARE(X)  class __QuietSemi
   #define VECGEOM_DEVICE_FORWARD_DECLARE(X)  namespace cuda { X }  class __QuietSemi
 

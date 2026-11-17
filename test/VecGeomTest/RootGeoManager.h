@@ -10,6 +10,7 @@
 #define VECGEOM_MANAGEMENT_ROOTMANAGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/TypeMap.h"
 #include <vector>
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -26,9 +27,7 @@ namespace vecgeom {
 class Transformation3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class LogicalVolume;
 class UnplacedBox;
-class VUnplacedVolume;
 class UnplacedGenTrap;
 
 /// \brief Class allowing to construct a VecGeom geometry from a ROOT/TGeo one

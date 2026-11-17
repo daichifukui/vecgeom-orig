@@ -10,6 +10,7 @@
 #define VGDMLMiddleware_h
 
 #include <string>
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <vector>
 #include <map>
 
@@ -32,7 +33,6 @@ XERCES_CPP_NAMESPACE_END
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
-class VUnplacedVolume;
 class UnplacedTessellated;
 // class UnplacedOrb;
 // class UnplacedBox;

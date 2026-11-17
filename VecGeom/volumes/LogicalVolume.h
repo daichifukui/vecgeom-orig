@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_LOGICALVOLUME_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -23,14 +24,9 @@
 class TGeoShape;
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class LogicalVolume;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
 VECGEOM_DEVICE_FORWARD_DECLARE(class VLevelLocator;);
 VECGEOM_DEVICE_FORWARD_DECLARE(class VSafetyEstimator;);
 VECGEOM_DEVICE_FORWARD_DECLARE(class VNavigator;);
-
-VECGEOM_DEVICE_DECLARE_CONV(class, LogicalVolume);
 class GeoManager;
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -39,6 +35,8 @@ class VLevelLocator;
 class VSafetyEstimator;
 class VNavigator;
 typedef VPlacedVolume const *Daughter;
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * \brief Class responsible for storing the list of daughter volumes
@@ -51,7 +49,9 @@ typedef VPlacedVolume const *Daughter;
  *  unplaced volumes, such as those used by simulation engines for tracking.
  *  This class follows largely the class existing in Geant4: G4LogicalVolume.
  */
-class LogicalVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class LogicalVolumeT<MemSpace::native> {
   friend class vecgeom::GeoManager;
 
 private:
@@ -74,29 +74,29 @@ private:
   Vector<Daughter> *fDaughters;
 
   using CudaDaughter_t = cuda::VPlacedVolume const *;
-  friend class CudaManager;
+  friend class cxx::CudaManager;
 
   // possibility to change pointer of daughter volumes ( can be used by GeoManager )
   //  void SetDaughter(unsigned int i, VPlacedVolume const *pvol);
 
 public:
   /// Standard constructor taking a name and an unplaced volume (NOT CUDA compatible)
-  LogicalVolume(char const *const label, VUnplacedVolume const *const unplaced_vol);
+  LogicalVolumeT(char const *const label, VUnplacedVolume const *const unplaced_vol);
 
   /// Standard constructor taking an unplaced volume
-  LogicalVolume(VUnplacedVolume const *const unplaced_vol) : LogicalVolume("", unplaced_vol) {}
+  LogicalVolumeT(VUnplacedVolume const *const unplaced_vol) : LogicalVolumeT("", unplaced_vol) {}
 
 #ifndef VECCORE_CUDA
   /// copy operators deleted
-  LogicalVolume(LogicalVolume const &other)            = delete;
-  LogicalVolume *operator=(LogicalVolume const &other) = delete;
+  LogicalVolumeT(LogicalVolumeT const &other)            = delete;
+  LogicalVolumeT *operator=(LogicalVolumeT const &other) = delete;
 
 #else
   VECCORE_ATT_DEVICE
-  LogicalVolume(VUnplacedVolume const *const unplaced_vol, unsigned int id, Vector<Daughter> *GetDaughter);
+  LogicalVolumeT(VUnplacedVolume const *const unplaced_vol, unsigned int id, Vector<Daughter> *GetDaughter);
 #endif
 
-  ~LogicalVolume();
+  ~LogicalVolumeT();
 
   /// Returns the unplaced volume
   VECCORE_ATT_HOST_DEVICE
@@ -219,21 +219,19 @@ public:
   /// @param label Name of placed daughter volume.
   /// @param volume The logical volume to be added to the list of daughter volumes.
   /// @param transformation The transformation used to place the daughter.
-  VPlacedVolume const *PlaceDaughter(char const *const label, LogicalVolume *const volume,
+  VPlacedVolume const *PlaceDaughter(char const *const label, LogicalVolumeT *const volume,
                                      Transformation3D const *const transformation);
 
   /// Adds/places a daughter volume inside this logical volume.
   /// @param volume The logical volume to be added to the list of daughter volumes.
   /// @param transformation The transformation used to place the daughter.
-  VPlacedVolume const *PlaceDaughter(LogicalVolume *const volume, Transformation3D const *const transformation);
+  VPlacedVolume const *PlaceDaughter(LogicalVolumeT *const volume, Transformation3D const *const transformation);
 
   /// Adds/places an already existing placed daughter volume
   void PlaceDaughter(VPlacedVolume *const placed);
 
   /// Returns true of at least one of the daughters is an assembly.
   bool ContainsAssembly() const;
-
-  friend std::ostream &operator<<(std::ostream &os, LogicalVolume const &vol);
 
 #ifdef VECGEOM_CUDA_INTERFACE
   DevicePtr<cuda::LogicalVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id,
@@ -244,18 +242,20 @@ public:
 #endif
 
 private:
-  std::set<LogicalVolume *> GetSetOfDaughterLogicalVolumes() const;
+  std::set<LogicalVolumeT *> GetSetOfDaughterLogicalVolumes() const;
 
 }; // End class
 
+template <MemSpace M>
+std::ostream &operator<<(std::ostream &os, LogicalVolumeT<M> const &vol);
+
 #ifdef VECCORE_CUDA
-inline LogicalVolume::LogicalVolume(char const *const, VUnplacedVolume const *const)
+inline LogicalVolumeT<MemSpace::native>::LogicalVolumeT(char const *const, VUnplacedVolume const *const)
 {
   assert(0 && "Cannot construct in CUDA");
 }
 #endif
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_LOGICALVOLUME_H_

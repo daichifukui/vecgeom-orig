@@ -9,6 +9,7 @@
 #define NAVIGATION_VSAFETYESTIMATOR_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Transformation3D.h"
@@ -25,8 +26,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // some forward declarations
 // class NavigationState;
-class LogicalVolume;
-class VPlacedVolume;
 
 //! base class defining basic interface for safety estimators;
 //! safety estimators calculate the safety of a track in a logical volume containing other objects

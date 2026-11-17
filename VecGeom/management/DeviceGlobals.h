@@ -5,19 +5,16 @@
 #define VECGEOM_MANAGEMENT_DEVICEGLOBALS_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 
 #pragma once
 namespace vecgeom {
 
 namespace cuda {
-class VPlacedVolume;
-class LogicalVolume;
 } // namespace cuda
 
 VECGEOM_DEVICE_FORWARD_DECLARE(struct VolumeTree;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class LogicalVolume;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
 
 struct VolumeTree;
 

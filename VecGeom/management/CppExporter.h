@@ -9,6 +9,7 @@
 #define VECGEOM_CPPEXPORTER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <map>
 #include <ostream>
 #include <set>
@@ -23,9 +24,6 @@ class Transformation3D;
 inline
 #endif
     namespace cxx {
-
-class LogicalVolume;
-class VPlacedVolume;
 
 // a class to provide serialization functionality of an existing
 // geometry hierarchy to C++ code; This code can then be compiled into a library

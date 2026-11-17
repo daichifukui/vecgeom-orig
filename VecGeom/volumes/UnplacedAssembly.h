@@ -50,7 +50,7 @@ private:
     UnplacedAssembly::Extent(fLowerCorner, fUpperCorner);
     ComputeBBox();
   }
-  friend class LogicalVolume;
+  friend LogicalVolume;
 
 public:
   VECCORE_ATT_HOST_DEVICE

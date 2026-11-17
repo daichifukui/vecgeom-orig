@@ -5,6 +5,7 @@
 #define VECGEOM_MANAGEMENT_CUDAMANAGER_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/management/DeviceGlobals.h"
 
@@ -23,7 +24,6 @@
 // Compile for vecgeom namespace to work as interface
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
 VECGEOM_DEVICE_FORWARD_DECLARE(void CudaManagerPrintGeometry(vecgeom::cuda::VPlacedVolume const *const world););
 VECGEOM_DEVICE_FORWARD_DECLARE(void InitDeviceCompactPlacedVolBufferPtr(void *););
 VECGEOM_DEVICE_FORWARD_DECLARE(void InitDeviceLogicalVolumesPtr(void *););
@@ -38,9 +38,6 @@ inline
 
 #ifdef VECCORE_CUDA
 // Forward declarations for NVCC compilation
-class VUnplacedVolume;
-class VPlacedVolume;
-class LogicalVolume;
 #endif
 
 class CudaManager {

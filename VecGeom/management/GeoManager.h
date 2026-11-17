@@ -10,6 +10,7 @@
 #define VECGEOM_MANAGEMENT_GEOMANAGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/LogicalVolume.h"
@@ -23,7 +24,6 @@ namespace vecgeom {
 class Scale3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 class UnplacedScaledShape;
-class VUnplacedVolume;
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
 bool IsFiniteBody(VPlacedVolume const *placed);

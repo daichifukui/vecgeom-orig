@@ -5,6 +5,7 @@
 #define VECGEOM_BENCHMARKING_BENCHMARKER_H_
 
 #include "VecGeom/base/Config.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -31,7 +32,6 @@
 
 namespace vecgeom {
 
-VECGEOM_HOST_FORWARD_DECLARE(class VPlacedVolume;);
 VECGEOM_DEVICE_FORWARD_DECLARE(class VolumePointers;);
 
 /**

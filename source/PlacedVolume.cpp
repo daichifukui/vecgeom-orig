@@ -15,14 +15,13 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
-unsigned int VPlacedVolume::g_id_count = 0;
+unsigned int VPlacedVolumeT<MemSpace::native>::g_id_count = 0;
 
 #ifndef VECCORE_CUDA
-VPlacedVolume::VPlacedVolume(char const *const label, LogicalVolume const *const logical_volume,
-                             Transformation3D const *const transformation)
+VPlacedVolumeT<MemSpace::native>::VPlacedVolumeT(char const *const label, LogicalVolume const *const logical_volume,
+                                                 Transformation3D const *const transformation)
     : id_(), label_(NULL), logical_volume_(logical_volume),
 #ifdef VECGEOM_INPLACE_TRANSFORMATIONS
       fTransformation(*transformation)
@@ -36,19 +35,21 @@ VPlacedVolume::VPlacedVolume(char const *const label, LogicalVolume const *const
 }
 
 VECCORE_ATT_HOST_DEVICE
-VPlacedVolume::VPlacedVolume(VPlacedVolume const &other) : id_(), label_(NULL), logical_volume_(), fTransformation()
+VPlacedVolumeT<MemSpace::native>::VPlacedVolumeT(VPlacedVolumeT<MemSpace::native> const &other)
+    : id_(), label_(NULL), logical_volume_(), fTransformation()
 {
   VECGEOM_VALIDATE(0, << "COPY CONSTRUCTOR FOR PlacedVolumes NOT IMPLEMENTED");
 }
 
 VECCORE_ATT_HOST_DEVICE
-VPlacedVolume *VPlacedVolume::operator=(VPlacedVolume const &other)
+VPlacedVolumeT<MemSpace::native> *VPlacedVolumeT<MemSpace::native>::operator=(
+    VPlacedVolumeT<MemSpace::native> const &other)
 {
   // deliberaty copy using memcpy to also copy the virtual table
   if (this != &other) {
     // overriding the vtable is exactly what I want
     // so I silence a compier warning via the void* cast
-    std::memcpy((void *)this, (void *)&other, sizeof(VPlacedVolume));
+    std::memcpy((void *)this, (void *)&other, sizeof(VPlacedVolumeT<MemSpace::native>));
   }
   return this;
   //    if (this != &other) // protect against invalid self-assignment
@@ -63,7 +64,7 @@ VPlacedVolume *VPlacedVolume::operator=(VPlacedVolume const &other)
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-VPlacedVolume::~VPlacedVolume()
+VPlacedVolumeT<MemSpace::native>::~VPlacedVolumeT()
 {
 #ifndef VECCORE_CUDA
   GeoManager::Instance().DeregisterPlacedVolume(id_);
@@ -72,7 +73,7 @@ VPlacedVolume::~VPlacedVolume()
 }
 
 VECCORE_ATT_HOST_DEVICE
-void VPlacedVolume::Print(const int indent) const
+void VPlacedVolumeT<MemSpace::native>::Print(const int indent) const
 {
   for (int i = 0; i < indent; ++i)
     printf("  ");
@@ -92,20 +93,21 @@ void VPlacedVolume::Print(const int indent) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void VPlacedVolume::PrintContent(const int indent) const
+void VPlacedVolumeT<MemSpace::native>::PrintContent(const int indent) const
 {
   Print(indent);
   if (GetDaughters().size() > 0) {
     printf(":");
-    for (VPlacedVolume const **vol = GetDaughters().begin(), **volEnd = GetDaughters().end(); vol != volEnd; ++vol) {
+    for (VPlacedVolumeT<MemSpace::native> const **vol = GetDaughters().begin(), **volEnd = GetDaughters().end();
+         vol != volEnd; ++vol) {
       printf("\n");
       (*vol)->PrintContent(indent + 3);
     }
   }
 }
 
-VECCORE_ATT_HOST
-std::ostream &operator<<(std::ostream &os, VPlacedVolume const &vol)
+template <MemSpace M>
+VECCORE_ATT_HOST std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<M> const &vol)
 {
   os << "(" << (*vol.GetUnplacedVolume()) << ", " << (*vol.GetTransformation()) << ")";
   return os;
@@ -114,7 +116,7 @@ std::ostream &operator<<(std::ostream &os, VPlacedVolume const &vol)
 // implement a default function for SamplePointOnSurface
 // based on contains + DistanceToOut
 
-Precision VPlacedVolume::Capacity()
+Precision VPlacedVolumeT<MemSpace::native>::Capacity()
 {
 #ifndef VECCORE_CUDA
   return GetUnplacedVolume()->Capacity();
@@ -124,7 +126,7 @@ Precision VPlacedVolume::Capacity()
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool VPlacedVolume::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
+bool VPlacedVolumeT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // transform point to local space
   const Transformation3D *tr = GetTransformation();
@@ -138,7 +140,7 @@ bool VPlacedVolume::Normal(Vector3D<Precision> const &point, Vector3D<Precision>
 }
 
 VECCORE_ATT_HOST_DEVICE
-void VPlacedVolume::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void VPlacedVolumeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
 #ifndef VECCORE_CUDA
   Vector3D<Precision> pmin, pmax;
@@ -178,8 +180,8 @@ void VPlacedVolume::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax)
 #endif
 }
 
+template std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<MemSpace::native> const &vol);
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

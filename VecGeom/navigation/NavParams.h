@@ -7,13 +7,11 @@
 #pragma once
 
 #include "VecGeom/base/MemSpace.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 
 namespace vecgeom {
-
-VECGEOM_HOST_FORWARD_DECLARE(class VPlacedVolume;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
 
 // Placed volumes are different types on host and device
 template <MemSpace M>

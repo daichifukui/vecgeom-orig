@@ -5,6 +5,7 @@
 #define VECGEOM_BENCHMARKING_VOLUMEPOINTERS_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "BenchmarkResult.h"
 
@@ -13,8 +14,6 @@ class G4VSolid;
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class VPlacedVolume;
 
 /// \brief Converts a VecGeom volume to unspecialized and ROOT
 ///        representations for performance comparison purposes.
