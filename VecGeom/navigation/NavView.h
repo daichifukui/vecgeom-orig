@@ -532,8 +532,9 @@ VECGEOM_FUNCTION auto NavView::CalcNextNormal() const -> Real3
   VECGEOM_NAV_VALIDATE(!cur_state_.IsOutside(), << "cannot query a normal while outside");
   VECGEOM_NAV_VALIDATE(!cur_state_.HasSamePathAsOther(nxt_state_), << "current and next paths must differ");
   Real3 normal;
-  VECGEOM_NAV_VALIDATE(Navigator::ComputeNextNormal(pos_, cur_state_, nxt_state_, normal),
-                       << "boundary normal is unavailable");
+  // Called outside the validation: without VECGEOM_NAV_DEBUG its condition is not evaluated
+  bool const found = Navigator::ComputeNextNormal(pos_, cur_state_, nxt_state_, normal);
+  VECGEOM_NAV_VALIDATE(found, << "boundary normal is unavailable");
   return normal;
 }
 
