@@ -13,7 +13,6 @@ class TGeoShape;
 class G4VSolid;
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// \brief Converts a VecGeom volume to unspecialized and ROOT
 ///        representations for performance comparison purposes.
@@ -64,7 +63,6 @@ private:
   void Deallocate();
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BENCHMARKING_VOLUMEPOINTERS_H_

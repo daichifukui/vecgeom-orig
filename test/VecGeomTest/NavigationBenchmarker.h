@@ -18,7 +18,7 @@ namespace vecgeom {
 // VECGEOM_HOST_FORWARD_DECLARE( class VPlacedVolume; );
 // VECGEOM_HOST_FORWARD_DECLARE( class NavigationState; );
 
-using VPlacedVolume_t = VECGEOM_IMPL_NAMESPACE::VPlacedVolume const *;
+using VPlacedVolume_t = VPlacedVolume const *;
 
 #ifdef VECGEOM_CUDA_INTERFACE
 void GetVolumePointers(std::list<DevicePtr<cuda::VPlacedVolume>> &volumesGpu);

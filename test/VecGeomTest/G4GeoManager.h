@@ -29,7 +29,6 @@ class G4VPhysicalVolume;
 #include "VecGeom/base/Global.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// \brief singleton class to handle interaction with a G4 geometry.
 /// \details Allows integration with G4 geometries mainly for debugging reasons.
@@ -75,7 +74,6 @@ private:
   // default private constructor
   G4GeoManager();
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_G4GEOMANAGER_H_ */

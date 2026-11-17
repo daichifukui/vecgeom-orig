@@ -14,7 +14,6 @@
 #endif
 
 namespace vecgeom {
-inline namespace cuda {
 
 __global__ void NavigationKernel(void *gpu_ptr /* a pointer to buffer of current navigation states */,
                                  void *gpu_out_ptr /* a pointer to buffer for next states */,
@@ -45,8 +44,6 @@ __global__ void NavigationKernel(void *gpu_ptr /* a pointer to buffer of current
     tid += ThreadOffset();
   }
 }
-
-} // end of namespace cuda
 
 // Should this function be moved to NavigationBenchmarker.cpp?
 Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const cxx::VPlacedVolume *const volume, unsigned npoints,
@@ -97,16 +94,16 @@ Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const cxx::VPlaced
   vecgeom::cuda::Stopwatch timer;
 
   timer.Start();
-  vecgeom::cuda::NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(), positionGpu,
-                                            directionGpu, maxStepsGpu, 1, propStepsGpu);
+  NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(), positionGpu, directionGpu,
+                             maxStepsGpu, 1, propStepsGpu);
   cudaDeviceSynchronize();
   Precision elapsedWarmup = timer.Stop();
   printf("GPU config <<<1,1>>> - warm-up time: %f ms\n", 1000. * elapsedWarmup);
 
   timer.Start();
-  vecgeom::cuda::NavigationKernel<<<launch.grid_size, launch.block_size>>>(
-      gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(), positionGpu, directionGpu, maxStepsGpu, npoints,
-      propStepsGpu);
+  NavigationKernel<<<launch.grid_size, launch.block_size>>>(gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(),
+                                                            positionGpu, directionGpu, maxStepsGpu, npoints,
+                                                            propStepsGpu);
   cudaDeviceSynchronize();
   Precision elapsedCuda = timer.Stop();
   printf("GPU config <<<%i,%i>>> - navigation time: %f ms\n", launch.grid_size.x, launch.block_size.x,

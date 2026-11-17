@@ -234,7 +234,7 @@ bool Middleware::processPosition(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *a
   DECLAREANDGETLENGTVAR(x)
   DECLAREANDGETLENGTVAR(y)
   DECLAREANDGETLENGTVAR(z)
-  auto const positionValue = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{x, y, z};
+  auto const positionValue = vecgeom::Vector3D<double>{x, y, z};
   if (positionName.empty()) {
     // Anonymous positions inside volumes are OK
     return true;
@@ -258,7 +258,7 @@ bool Middleware::processScale(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
   DECLAREANDGETPLAINVAR(x)
   DECLAREANDGETPLAINVAR(y)
   DECLAREANDGETPLAINVAR(z)
-  auto const scaleValue = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{x, y, z};
+  auto const scaleValue = vecgeom::Vector3D<double>{x, y, z};
   auto const success    = scaleMap.insert(std::make_pair(scaleName, scaleValue)).second;
   if (!success) {
     VECGEOM_LOG(warning) << "Middleware::processNode: failed to insert position with name " << scaleName
@@ -278,7 +278,7 @@ bool Middleware::processRotation(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *a
   DECLAREANDGETANGLEVAR(x)
   DECLAREANDGETANGLEVAR(y)
   DECLAREANDGETANGLEVAR(z)
-  auto const rotationValue = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{x, y, z};
+  auto const rotationValue = vecgeom::Vector3D<double>{x, y, z};
   auto const success       = rotationMap.insert(std::make_pair(rotationName, rotationValue)).second;
   if (!success) {
     VECGEOM_LOG(warning) << "Middleware::processNode: failed to insert rotation with name " << rotationName
@@ -412,26 +412,25 @@ bool Middleware::processMaterial(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *a
 }
 
 template <vecgeom::BooleanOperation Op>
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoolean(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processBoolean(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processBoolean: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *firstSolid  = nullptr;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *secondSolid = nullptr;
+  vecgeom::VUnplacedVolume const *firstSolid  = nullptr;
+  vecgeom::VUnplacedVolume const *secondSolid = nullptr;
   std::string name1st, name2nd;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> firstPosition;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> firstRotation;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> position;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> rotation;
+  vecgeom::Vector3D<double> firstPosition;
+  vecgeom::Vector3D<double> firstRotation;
+  vecgeom::Vector3D<double> position;
+  vecgeom::Vector3D<double> rotation;
   auto readPosition = [this](XERCES_CPP_NAMESPACE_QUALIFIER DOMElement const *element) {
     auto const *const attributes = element->getAttributes();
     auto const lengthMultiplier  = GetLengthMultiplier(element);
     auto const x                 = lengthMultiplier * GetDoubleAttribute("x", attributes);
     auto const y                 = lengthMultiplier * GetDoubleAttribute("y", attributes);
     auto const z                 = lengthMultiplier * GetDoubleAttribute("z", attributes);
-    using Vector3D               = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>;
+    using Vector3D               = vecgeom::Vector3D<double>;
     return Vector3D{x, y, z};
   };
   auto readRotation = [this](XERCES_CPP_NAMESPACE_QUALIFIER DOMElement const *element) {
@@ -440,7 +439,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
     auto const x                 = angleMultiplier * GetDoubleAttribute("x", attributes);
     auto const y                 = angleMultiplier * GetDoubleAttribute("y", attributes);
     auto const z                 = angleMultiplier * GetDoubleAttribute("z", attributes);
-    using Vector3D               = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>;
+    using Vector3D               = vecgeom::Vector3D<double>;
     return Vector3D{x, y, z};
   };
 
@@ -513,23 +512,22 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBoole
   auto const rotxyz         = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
   auto const transformation = vecgeom::Transformation3D(position.x(), position.y(), position.z(), rotxyz.Inverse());
 
-  auto const logicFirstVolume  = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name1st.c_str(), firstSolid);
-  auto const logicSecondVolume = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name2nd.c_str(), secondSolid);
+  auto const logicFirstVolume  = new vecgeom::LogicalVolume(name1st.c_str(), firstSolid);
+  auto const logicSecondVolume = new vecgeom::LogicalVolume(name2nd.c_str(), secondSolid);
   auto *placedFirstSolidPtr    = logicFirstVolume->Place(&firstTransformation);
   auto *placedSecondSolidPtr   = logicSecondVolume->Place(&transformation);
 
-  auto *booleanPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedBooleanVolume<Op>>(
-      Op, placedFirstSolidPtr, placedSecondSolidPtr);
+  auto *booleanPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedBooleanVolume<Op>>(Op, placedFirstSolidPtr,
+                                                                                           placedSecondSolidPtr);
   return booleanPtr;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processMultiUnion(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processMultiUnion(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processMultiUnion: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  std::vector<vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume const *> placedNodes;
+  std::vector<vecgeom::VPlacedVolume const *> placedNodes;
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
@@ -539,7 +537,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processMulti
       placedNodes.emplace_back(processMultiUnionNode(it));
     }
   }
-  auto *multiUnionPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedMultiUnion>();
+  auto *multiUnionPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedMultiUnion>();
 
   for (auto const *const node : placedNodes) {
     multiUnionPtr->AddNode(node);
@@ -548,15 +546,14 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processMulti
   return multiUnionPtr;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume const *Middleware::processMultiUnionNode(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VPlacedVolume const *Middleware::processMultiUnionNode(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processMultiUnionNode: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *solid = nullptr;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> position;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> rotation;
+  vecgeom::VUnplacedVolume const *solid = nullptr;
+  vecgeom::Vector3D<double> position;
+  vecgeom::Vector3D<double> rotation;
   auto const name = Helper::GetAttribute("name", aDOMNode->getAttributes());
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     auto aDOMElement = dynamic_cast<XERCES_CPP_NAMESPACE_QUALIFIER DOMElement *>(it);
@@ -597,7 +594,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume const *Middleware::processMultiUn
   auto const rotxyz         = makeRotationMatrixFromCartesianAngles(rotation.x(), rotation.y(), rotation.z());
   auto const transformation = vecgeom::Transformation3D(position.x(), position.y(), position.z(), rotxyz);
   // vecgeom::Transformation3D transformation(position.x(), position.y(), position.z(), rotation);
-  auto const logicVolume = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(name.c_str(), solid);
+  auto const logicVolume = new vecgeom::LogicalVolume(name.c_str(), solid);
   auto *placedSolidPtr   = logicVolume->Place(name.c_str(), &transformation);
   return placedSolidPtr;
 }
@@ -680,8 +677,7 @@ bool Middleware::processSolid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
   return success;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processOrb(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processOrb(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processOrb: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -689,7 +685,7 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processOrb(
   auto const *const attributes = aDOMNode->getAttributes();
   auto const lengthMultiplier  = GetLengthMultiplier(aDOMNode);
   DECLAREANDGETLENGTVAR(r)
-  auto const anUnplacedOrbPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedOrb>(r);
+  auto const anUnplacedOrbPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedOrb>(r);
   return anUnplacedOrbPtr;
   // TODO precision
 }
@@ -724,8 +720,7 @@ double Middleware::GetAngleMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode con
   return angleMultiplier;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBox(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processBox(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processBox: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -738,13 +733,11 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processBox(
   DECLAREHALF(x)
   DECLAREHALF(y)
   DECLAREHALF(z)
-  auto const anUnplacedBoxPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedBox>(halfx, halfy, halfz);
+  auto const anUnplacedBoxPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedBox>(halfx, halfy, halfz);
   return anUnplacedBoxPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTube(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processTube(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processTube: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -758,13 +751,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTube(
   DECLAREANDGETANGLEVAR(startphi)
   DECLAREANDGETANGLEVAR(deltaphi) // FIXME the default value is not 0
   DECLAREHALF(z)
-  auto const anUnplacedTubePtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTube>(
-      rmin, rmax, halfz, startphi, deltaphi);
+  auto const anUnplacedTubePtr =
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTube>(rmin, rmax, halfz, startphi, deltaphi);
   return anUnplacedTubePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElTube(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processElTube(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processElTube: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -775,12 +767,11 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElTub
   DECLAREANDGETLENGTVAR(dy)
   DECLAREANDGETLENGTVAR(dz)
   auto const anUnplacedEllipticalTubePtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedEllipticalTube>(dx, dy, dz);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedEllipticalTube>(dx, dy, dz);
   return anUnplacedEllipticalTubePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processCutTube(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processCutTube(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processCutTube: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -804,15 +795,14 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processCutTu
     VECGEOM_LOG(warning)
         << "Middleware::processCutTube: for compatibility, the normal must point outwards, expected to fail";
   }
-  auto const bottomNormal         = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{lowX, lowY, lowZ};
-  auto const topNormal            = vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>{highX, highY, highZ};
-  auto const anUnplacedCutTubePtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedCutTube>(
+  auto const bottomNormal         = vecgeom::Vector3D<double>{lowX, lowY, lowZ};
+  auto const topNormal            = vecgeom::Vector3D<double>{highX, highY, highZ};
+  auto const anUnplacedCutTubePtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCutTube>(
       rmin, rmax, halfz, startphi, deltaphi, bottomNormal, topNormal);
   return anUnplacedCutTubePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processCone(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processCone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processCone: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -828,13 +818,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processCone(
   DECLAREANDGETANGLEVAR(startphi)
   DECLAREANDGETANGLEVAR(deltaphi) // FIXME the default value is not 0
   DECLAREHALF(z)
-  auto const anUnplacedConePtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedCone>(
-      rmin1, rmax1, rmin2, rmax2, halfz, startphi, deltaphi);
+  auto const anUnplacedConePtr =
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCone>(rmin1, rmax1, rmin2, rmax2, halfz, startphi, deltaphi);
   return anUnplacedConePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElCone(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processElCone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processElCone: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -846,12 +835,11 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processElCon
   DECLAREANDGETLENGTVAR(zmax)
   DECLAREANDGETLENGTVAR(zcut)
   auto const anUnplacedEllipticalConePtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedEllipticalCone>(dx, dy, zmax, zcut);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedEllipticalCone>(dx, dy, zmax, zcut);
   return anUnplacedEllipticalConePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolycone(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processPolycone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   using vecgeom::Precision;
   if (debug) {
@@ -879,14 +867,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyc
       zs.push_back(z);
     }
   }
-  auto const anUnplacedPolyconePtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedPolycone>(
-          startphi, deltaphi, zs.size(), zs.data(), rmins.data(), rmaxs.data());
+  auto const anUnplacedPolyconePtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedPolycone>(
+      startphi, deltaphi, zs.size(), zs.data(), rmins.data(), rmaxs.data());
   return anUnplacedPolyconePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processGenPolycone(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processGenPolycone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   using vecgeom::Precision;
   if (debug) {
@@ -911,14 +897,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processGenPo
       zvec.push_back(z);
     }
   }
-  auto const anUnplacedGenericPolyconePtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedGenericPolycone>(
-          startphi, deltaphi, rvec.size(), rvec.data(), zvec.data());
+  auto const anUnplacedGenericPolyconePtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedGenericPolycone>(
+      startphi, deltaphi, rvec.size(), rvec.data(), zvec.data());
   return anUnplacedGenericPolyconePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyhedron(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processPolyhedron(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   using vecgeom::Precision;
   if (debug) {
@@ -947,13 +931,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processPolyh
       zs.push_back(z);
     }
   }
-  auto const anUnplacedConePtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedPolyhedron>(
+  auto const anUnplacedConePtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedPolyhedron>(
       startphi, deltaphi, numsides, zs.size(), zs.data(), rmins.data(), rmaxs.data());
   return anUnplacedConePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTorus(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processTorus(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processTorus: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -966,13 +949,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTorus
   DECLAREANDGETLENGTVAR(rtor)
   DECLAREANDGETANGLEVAR(startphi)
   DECLAREANDGETANGLEVAR(deltaphi) // FIXME the default value is not 0
-  auto const anUnplacedTorusPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTorus2>(
-      rmin, rmax, rtor, startphi, deltaphi);
+  auto const anUnplacedTorusPtr =
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTorus2>(rmin, rmax, rtor, startphi, deltaphi);
   return anUnplacedTorusPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processSphere(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processSphere(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processSphere: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -986,13 +968,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processSpher
   DECLAREANDGETANGLEVAR(deltaphi) // FIXME the default value is not 0
   DECLAREANDGETANGLEVAR(starttheta)
   DECLAREANDGETANGLEVAR(deltatheta) // FIXME the default value is not 0
-  auto const anUnplacedSpherePtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedSphere>(
+  auto const anUnplacedSpherePtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedSphere>(
       rmin, rmax, startphi, deltaphi, starttheta, deltatheta);
   return anUnplacedSpherePtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processEllipsoid(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processEllipsoid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processEllipsoid: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -1005,11 +986,11 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processEllip
   DECLAREANDGETLENGTVAR(zcut1)
   DECLAREANDGETLENGTVAR(zcut2)
   auto const anUnplacedEllipsoidPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedEllipsoid>(ax, by, cz, zcut1, zcut2);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedEllipsoid>(ax, by, cz, zcut1, zcut2);
   return anUnplacedEllipsoidPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processParallelepiped(
+const vecgeom::VUnplacedVolume *Middleware::processParallelepiped(
     XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
@@ -1028,13 +1009,11 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processParal
   DECLAREHALF(y)
   DECLAREHALF(z)
   auto const anUnplacedParallelepipedPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedParallelepiped>(halfx, halfy, halfz,
-                                                                                                 alpha, theta, phi);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedParallelepiped>(halfx, halfy, halfz, alpha, theta, phi);
   return anUnplacedParallelepipedPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTrd(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processTrd(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processTrd: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -1051,13 +1030,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTrd(
   DECLAREHALF(y1)
   DECLAREHALF(y2)
   DECLAREHALF(z)
-  auto const anUnplacedTrdPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTrd>(
-      halfx1, halfx2, halfy1, halfy2, halfz);
+  auto const anUnplacedTrdPtr =
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTrd>(halfx1, halfx2, halfy1, halfy2, halfz);
   return anUnplacedTrdPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTrapezoid(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processTrapezoid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processTrapezoid: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -1083,14 +1061,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processTrape
   DECLAREHALF(y2)
   DECLAREHALF(x3)
   DECLAREHALF(x4)
-  auto const anUnplacedTrapezoidPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTrapezoid>(
-          halfz, theta, phi, halfy1, halfx1, halfx2, alpha1, halfy2, halfx3, halfx4, alpha2);
+  auto const anUnplacedTrapezoidPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTrapezoid>(
+      halfz, theta, phi, halfy1, halfx1, halfx2, alpha1, halfy2, halfx3, halfx4, alpha2);
   return anUnplacedTrapezoidPtr;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processGenTrap(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processGenTrap(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   using vecgeom::Precision;
   if (debug) {
@@ -1133,13 +1109,12 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processGenTr
   verticesy.push_back(v6y);
   verticesy.push_back(v7y);
   verticesy.push_back(v8y);
-  auto const anUnplacedGenTrapPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedGenTrap>(
-      verticesx.data(), verticesy.data(), dz);
+  auto const anUnplacedGenTrapPtr =
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedGenTrap>(verticesx.data(), verticesy.data(), dz);
   return anUnplacedGenTrapPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processParaboloid(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processParaboloid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processParaboloid: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -1149,13 +1124,11 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processParab
   DECLAREANDGETLENGTVAR(rlo)
   DECLAREANDGETLENGTVAR(rhi)
   DECLAREANDGETLENGTVAR(dz)
-  auto const anUnplacedParaboloidPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedParaboloid>(rlo, rhi, dz);
+  auto const anUnplacedParaboloidPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedParaboloid>(rlo, rhi, dz);
   return anUnplacedParaboloidPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processHype(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processHype(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processHype: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -1170,18 +1143,16 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processHype(
   DECLAREANDGETLENGTVAR(z)
   DECLAREHALF(z)
   auto const anUnplacedHypePtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedHype>(rmin, rmax, inst, outst, halfz);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedHype>(rmin, rmax, inst, outst, halfz);
   return anUnplacedHypePtr;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processTesselated(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processTesselated(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processTesselated: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  auto *const anUnplacedTessellatedPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTessellated>();
+  auto *const anUnplacedTessellatedPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTessellated>();
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
@@ -1195,26 +1166,24 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processTesse
   return anUnplacedTessellatedPtr;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processTet(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processTet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processTesselated: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
   auto const *const attributes = aDOMNode->getAttributes();
-  std::array<vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>, 4> vertices;
+  std::array<vecgeom::Vector3D<double>, 4> vertices;
   for (auto const ind : {0u, 1u, 2u, 3u}) {
     auto const positionName = GetAttribute("vertex" + std::to_string(ind + 1), attributes);
     auto const position     = positionMap[positionName];
     vertices.at(ind)        = position;
   }
-  auto const anUnplacedTetPtr = vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTet>(
-      vertices.at(0), vertices.at(1), vertices.at(2), vertices.at(3));
+  auto const anUnplacedTetPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTet>(vertices.at(0), vertices.at(1),
+                                                                                        vertices.at(2), vertices.at(3));
   return anUnplacedTetPtr;
 }
 
-vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processExtruded(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+vecgeom::VUnplacedVolume const *Middleware::processExtruded(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   using vecgeom::Precision;
   if (debug) {
@@ -1261,20 +1230,18 @@ vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *Middleware::processExtru
       }
     }
   }
-  auto const anUnplacedExtrudedPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedSExtruVolume>(
-          xs.size(), xs.data(), ys.data(), zs.front(), zs.back());
+  auto const anUnplacedExtrudedPtr = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedSExtruVolume>(
+      xs.size(), xs.data(), ys.data(), zs.front(), zs.back());
   return anUnplacedExtrudedPtr;
 }
 
-const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processScaledShape(
-    XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
+const vecgeom::VUnplacedVolume *Middleware::processScaledShape(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processScaledShape: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *solid = nullptr;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> scale(1., 1., 1.);
+  vecgeom::VUnplacedVolume const *solid = nullptr;
+  vecgeom::Vector3D<double> scale(1., 1., 1.);
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     if (debug) {
       VECGEOM_LOG(debug) << "procScaledShape Child: " << Helper::GetNodeInformation(it);
@@ -1302,13 +1269,12 @@ const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *Middleware::processScale
     }
   }
   auto const anUnplacedScaledPtr =
-      vecgeom::GeoManager::MakeInstance<vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape>(solid, scale.x(),
-                                                                                              scale.y(), scale.z());
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedScaledShape>(solid, scale.x(), scale.y(), scale.z());
   return anUnplacedScaledPtr;
 }
 
 bool Middleware::processFacet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode,
-                              vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTessellated &storage)
+                              vecgeom::UnplacedTessellated &storage)
 {
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processFacet: processing: " << Helper::GetNodeInformation(aDOMNode);
@@ -1321,7 +1287,7 @@ bool Middleware::processFacet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
   auto const vertexType = GetAttribute("type", attributes);
   auto const absolute   = (vertexType == "ABSOLUTE");
   if (facetType == fTriangular) {
-    std::array<vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>, 3> vertices;
+    std::array<vecgeom::Vector3D<double>, 3> vertices;
     for (auto const ind : {0u, 1u, 2u}) {
       auto const positionName = GetAttribute("vertex" + std::to_string(ind + 1), attributes);
       auto const position     = positionMap[positionName];
@@ -1329,7 +1295,7 @@ bool Middleware::processFacet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOM
     }
     storage.AddTriangularFacet(vertices.at(0), vertices.at(1), vertices.at(2), absolute);
   } else {
-    std::array<vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>, 4> vertices;
+    std::array<vecgeom::Vector3D<double>, 4> vertices;
     for (auto const ind : {0u, 1u, 2u, 3u}) {
       auto const positionName = GetAttribute("vertex" + std::to_string(ind + 1), attributes);
       auto const position     = positionMap[positionName];
@@ -1345,10 +1311,10 @@ bool Middleware::processLogicVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processLogicVolume: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume *logicVolume = nullptr;
-  vgdml::Material const *foundMaterial                        = nullptr;
-  auto const *const attributes                                = aDOMNode->getAttributes();
-  auto const volumeName                                       = GetAttribute("name", attributes);
+  vecgeom::LogicalVolume *logicVolume  = nullptr;
+  vgdml::Material const *foundMaterial = nullptr;
+  auto const *const attributes         = aDOMNode->getAttributes();
+  auto const volumeName                = GetAttribute("name", attributes);
 
   for (auto *it = aDOMNode->getFirstChild(); it != nullptr; it = it->getNextSibling()) {
     auto aDOMElement = dynamic_cast<XERCES_CPP_NAMESPACE_QUALIFIER DOMElement *>(it);
@@ -1374,7 +1340,7 @@ bool Middleware::processLogicVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const
         return false;
       } else {
         if (debug) VECGEOM_LOG(debug) << "Found solid " << solidName;
-        logicVolume = new vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume(volumeName.c_str(), foundSolid->second);
+        logicVolume = new vecgeom::LogicalVolume(volumeName.c_str(), foundSolid->second);
         vecgeom::GeoManager::Instance().RegisterLogicalVolume(logicVolume);
         auto const success_insert = volumeMap.insert(std::make_pair(volumeName, logicVolume)).second;
         if (!success_insert) {
@@ -1434,10 +1400,10 @@ bool Middleware::processPhysicalVolume(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode co
   if (debug) {
     VECGEOM_LOG(debug) << "Middleware::processPhysicalVolume: processing: " << Helper::GetNodeInformation(aDOMNode);
   }
-  vecgeom::VECGEOM_IMPL_NAMESPACE::LogicalVolume *logicalVolume = nullptr;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> position;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> rotation;
-  vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double> scale(1, 1, 1);
+  vecgeom::LogicalVolume *logicalVolume = nullptr;
+  vecgeom::Vector3D<double> position;
+  vecgeom::Vector3D<double> rotation;
+  vecgeom::Vector3D<double> scale(1, 1, 1);
   auto const *const attributes = aDOMNode->getAttributes();
   std::string PVname           = GetAttribute("name", attributes);
   DECLAREANDGETINTVAR(copynumber);

@@ -4,7 +4,6 @@
 #include "VecGeom/base/RNG.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifdef VECCORE_CUDA
 class RNG;
@@ -15,5 +14,4 @@ VECCORE_ATT_DEVICE unsigned long gMaxInstance;
 VECCORE_ATT_DEVICE RNG **gInstances;
 } // namespace RNGvar
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

@@ -10,7 +10,6 @@
 namespace vecgeom {
 template <typename T>
 class Vector3D;
-inline namespace cxx {
 
 /// \brief Contains methods to debug and verify correctness of shape algorithms.
 class ShapeDebugger {
@@ -74,7 +73,6 @@ private:
 
 #endif
 };
-} // namespace cxx
 } // End namespace vecgeom
 
 #endif // VECGEOM_UTILITIES_SHAPEDEBUGGER_H_

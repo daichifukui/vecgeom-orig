@@ -8,7 +8,6 @@
 #include "VecGeom/management/CudaManager.h"
 
 namespace vecgeom {
-inline namespace cuda {
 
 __global__ void ContainsBenchmarkCudaKernel(VPlacedVolume const *const volume, const SOA3D<Precision> positions,
                                             const int n, bool *const contains, bool benchmarkTop)
@@ -78,8 +77,6 @@ __global__ void SafetyToOutBenchmarkCudaKernel(VPlacedVolume const *const volume
     distance[i] = volume->SafetyToOut(positions[i]);
 }
 
-} // namespace cuda
-
 // This is odd ... We are implementing one of the member function of cxx class
 // in a .cu file
 
@@ -117,8 +114,8 @@ void Benchmarker::RunInsideCuda(Precision *const posX, Precision *const posY, Pr
   timer.Start();
   for (unsigned r = 0; r < fRepetitions; ++r) {
     for (std::list<CudaVolume>::const_iterator v = volumesGpu.begin(), vEnd = volumesGpu.end(); v != vEnd; ++v) {
-      vecgeom::cuda::InsideBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(*v, positionGpu, fPointCount,
-                                                                                        insideGpu, fBenchmarkTop);
+      InsideBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(*v, positionGpu, fPointCount, insideGpu,
+                                                                         fBenchmarkTop);
     }
   }
   cudaDeviceSynchronize();
@@ -127,8 +124,8 @@ void Benchmarker::RunInsideCuda(Precision *const posX, Precision *const posY, Pr
   timer.Start();
   for (unsigned r = 0; r < fRepetitions; ++r) {
     for (std::list<CudaVolume>::const_iterator v = volumesGpu.begin(), vEnd = volumesGpu.end(); v != vEnd; ++v) {
-      vecgeom::cuda::ContainsBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(*v, positionGpu, fPointCount,
-                                                                                          containsGpu, fBenchmarkTop);
+      ContainsBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(*v, positionGpu, fPointCount, containsGpu,
+                                                                           fBenchmarkTop);
     }
   }
   cudaDeviceSynchronize();
@@ -193,8 +190,8 @@ void Benchmarker::RunToInCuda(Precision *const posX, Precision *const posY, Prec
   timer.Start();
   for (unsigned r = 0; r < fRepetitions; ++r) {
     for (std::list<CudaVolume>::const_iterator v = volumesGpu.begin(), vEnd = volumesGpu.end(); v != vEnd; ++v) {
-      vecgeom::cuda::SafetyToInBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(
-          *v, positionGpu, fPointCount, safetiesGpu, fBenchmarkTop);
+      SafetyToInBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(*v, positionGpu, fPointCount, safetiesGpu,
+                                                                             fBenchmarkTop);
     }
   }
   cudaDeviceSynchronize();
@@ -203,7 +200,7 @@ void Benchmarker::RunToInCuda(Precision *const posX, Precision *const posY, Prec
   timer.Start();
   for (unsigned r = 0; r < fRepetitions; ++r) {
     for (std::list<CudaVolume>::const_iterator v = volumesGpu.begin(), vEnd = volumesGpu.end(); v != vEnd; ++v) {
-      vecgeom::cuda::DistanceToInBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(
+      DistanceToInBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(
           *v, positionGpu, directionGpu, fPointCount, distancesGpu, fBenchmarkTop);
     }
   }
@@ -274,8 +271,8 @@ void Benchmarker::RunToOutCuda(Precision *const posX, Precision *const posY, Pre
   timer.Start();
   for (unsigned r = 0; r < fRepetitions; ++r) {
     for (std::list<CudaVolume>::const_iterator v = volumesGpu.begin(), vEnd = volumesGpu.end(); v != vEnd; ++v) {
-      vecgeom::cuda::SafetyToOutBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(
-          *v, positionGpu, fPointCount, safetiesGpu, fBenchmarkTop);
+      SafetyToOutBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(*v, positionGpu, fPointCount, safetiesGpu,
+                                                                              fBenchmarkTop);
     }
   }
   cudaDeviceSynchronize();
@@ -284,7 +281,7 @@ void Benchmarker::RunToOutCuda(Precision *const posX, Precision *const posY, Pre
   timer.Start();
   for (unsigned r = 0; r < fRepetitions; ++r) {
     for (std::list<CudaVolume>::const_iterator v = volumesGpu.begin(), vEnd = volumesGpu.end(); v != vEnd; ++v) {
-      vecgeom::cuda::DistanceToOutBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(
+      DistanceToOutBenchmarkCudaKernel<<<launch.grid_size, launch.block_size>>>(
           *v, positionGpu, directionGpu, fPointCount, distancesGpu, fBenchmarkTop);
     }
   }

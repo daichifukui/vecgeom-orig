@@ -14,7 +14,6 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 VolumePointers::VolumePointers(VPlacedVolume const *const volume)
     : fSpecialized(volume), fUnspecialized(NULL),
@@ -80,5 +79,4 @@ void VolumePointers::Deallocate()
   */
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

@@ -18,7 +18,6 @@
 #include <memory>
 
 namespace vecgeom {
-inline namespace cxx {
 
 ShapeDebugger::ShapeDebugger(VPlacedVolume const *volume)
     : fVolume(volume), fMaxMismatches(8), fShowCorrectResults(false)
@@ -392,5 +391,4 @@ void ShapeDebugger::CompareSafetyToROOT(Vector3D<Precision> const &bounds, int n
 }
 
 #endif
-} // namespace cxx
 } // End namespace vecgeom

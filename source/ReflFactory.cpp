@@ -11,7 +11,6 @@
 #include "VecGeom/volumes/UnplacedScaledShape.h"
 
 namespace vecgeom {
-inline namespace cxx {
 
 ReflFactory::ReflFactory() { fNameExtension = "_refl"; }
 
@@ -212,5 +211,4 @@ void ReflFactory::Clean()
   fReflectedLVMap.clear();
 }
 
-} // namespace cxx
 } // namespace vecgeom

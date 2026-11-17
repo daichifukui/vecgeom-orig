@@ -20,10 +20,6 @@
 namespace vecgeom {
 
 class Transformation3D;
-#ifndef VECCORE_CUDA
-inline
-#endif
-    namespace cxx {
 
 // a class to provide serialization functionality of an existing
 // geometry hierarchy to C++ code; This code can then be compiled into a library
@@ -93,7 +89,6 @@ public:
 
   void DumpGeometry(std::ostream &);
 };
-} // namespace cxx
 } // namespace vecgeom
 
 #endif /* CPPEXPORTER_H_ */

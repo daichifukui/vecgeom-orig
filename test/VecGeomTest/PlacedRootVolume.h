@@ -14,11 +14,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedRootVolume;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedRootVolume);
-
-inline namespace cxx {
-
 class PlacedRootVolume : public VPlacedVolume {
 
 private:
@@ -198,7 +193,6 @@ Precision PlacedRootVolume::SafetyToIn(Vector3D<Precision> const &position) cons
   Vector3D<double> position_local = GetTransformation()->Transform(position);
   return GetRootShape()->Safety(&position_local[0], false);
 }
-} // namespace cxx
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDROOTVOLUME_H_

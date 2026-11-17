@@ -35,7 +35,6 @@ template <typename T>
 class AOS3D;
 template <typename T>
 class SOA3D;
-inline namespace cxx {
 
 /// \brief Visualize volumes through ROOT.
 class Visualizer {
@@ -89,7 +88,6 @@ private:
   template <class ContainerType>
   void AddPointsTemplate(ContainerType const &points, int markercolor = kRed, int markerstyle = 5, int markersize = 1);
 };
-} // namespace cxx
 } // End namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_VISUALIZER_H_

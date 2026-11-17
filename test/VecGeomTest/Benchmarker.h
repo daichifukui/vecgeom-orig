@@ -32,8 +32,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class VolumePointers;);
-
 /**
  * Compare finite ray hits using geometric tolerance when ray distances differ.
  * The two hits and their midpoint must remain on the surface, with consistent
