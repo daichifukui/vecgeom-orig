@@ -1,14 +1,12 @@
 #include "VecGeom/volumes/PlacedAssembly.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedAssembly::PrintType() const { printf("PlacedAssembly"); }
+void PlacedAssemblyT<MemSpace::native>::PrintType() const { printf("PlacedAssemblyT<MemSpace::native>"); }
 
-void PlacedAssembly::PrintType(std::ostream &s) const { s << "PlacedAssembly"; }
+void PlacedAssemblyT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedAssemblyT<MemSpace::native>"; }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // End namespace vecgeom

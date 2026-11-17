@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDHYPE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,12 +19,11 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedHype;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedHype);
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedHype, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /** Class for hyperboloid shape primitive.
 
@@ -38,7 +38,9 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
   surface.
   a = distance between hyperbola and Z axis at z=0
 */
-class UnplacedHype : public VUnplacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedHypeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
   HypeStruct<Precision> fHype; ///< Structure holding the data for Hype
@@ -53,8 +55,8 @@ public:
       @param dz    Half length in Z.
   */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedHype(const Precision rMin, const Precision rMax, const Precision stIn, const Precision stOut,
-               const Precision dz)
+  UnplacedHypeT(const Precision rMin, const Precision rMax, const Precision stIn, const Precision stOut,
+                const Precision dz)
       : fHype(rMin, rMax, stIn, stOut, dz)
   {
     DetectConvexity();
@@ -323,7 +325,7 @@ public:
   void GetParametersList(int unused, Precision *aArray) const;
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedHype *Clone() const;
+  UnplacedHypeT *Clone() const;
 
   std::ostream &StreamInfo(std::ostream &os) const;
 
@@ -362,6 +364,7 @@ public:
 #endif
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedHype> {

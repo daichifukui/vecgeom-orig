@@ -9,23 +9,22 @@
 #include <iostream>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedPolycone::PrintType() const { printf("PlacedPolycone"); }
+void PlacedPolyconeT<MemSpace::native>::PrintType() const { printf("PlacedPolyconeT<MemSpace::native>"); }
 
-void PlacedPolycone::PrintType(std::ostream &s) const { s << "PlacedPolycone"; }
+void PlacedPolyconeT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedPolyconeT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume const *PlacedPolycone::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedPolyconeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimplePolycone(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #endif // ! VECCORE_CUDA
+
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_3(SpecializedPolycone, ConeTypes::UniversalCone)

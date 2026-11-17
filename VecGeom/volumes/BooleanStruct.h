@@ -8,6 +8,13 @@ namespace vecgeom {
 // Declare types shared by cxx and cuda.
 enum BooleanOperation { kUnion, kIntersection, kSubtraction };
 
+template <MemSpace M, BooleanOperation Op>
+class UnplacedBooleanVolumeT;
+VECGEOM_MEMSPACE_ALIASES_1V(UnplacedBooleanVolume, BooleanOperation)
+template <MemSpace M, BooleanOperation Op>
+class PlacedBooleanVolumeT;
+VECGEOM_MEMSPACE_ALIASES_1V(PlacedBooleanVolume, BooleanOperation)
+
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**

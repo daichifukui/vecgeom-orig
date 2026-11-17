@@ -15,22 +15,22 @@
 #include "VecGeom/volumes/UnplacedEllipticalTube.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTube::Print() const
+void UnplacedTubeT<MemSpace::native>::Print() const
 {
-  printf("UnplacedTube {%.2f, %.2f, %.2f, %.2f, %.2f}", rmin(), rmax(), z(), sphi(), dphi());
+  printf("UnplacedTubeT<MemSpace::native> {%.2f, %.2f, %.2f, %.2f, %.2f}", rmin(), rmax(), z(), sphi(), dphi());
 }
 
-void UnplacedTube::Print(std::ostream &os) const
+void UnplacedTubeT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedTube {" << rmin() << ", " << rmax() << ", " << z() << ", " << sphi() << ", " << dphi() << "}\n";
+  os << "UnplacedTubeT<MemSpace::native> {" << rmin() << ", " << rmax() << ", " << z() << ", " << sphi() << ", "
+     << dphi() << "}\n";
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedTube::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedTubeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
   typedef Vector3D<Precision> Vec_t;
 
@@ -93,8 +93,9 @@ SolidMesh *UnplacedTube::CreateMesh3D(Transformation3D const &trans, size_t nSeg
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                          Precision &min, Precision &max) const
+bool UnplacedTubeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                             Transformation3D const &transform, Precision &min,
+                                                             Precision &max) const
 {
   if (z() <= kTolerance || dphi() <= 0.)
     return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
@@ -106,8 +107,8 @@ bool UnplacedTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, 
 #endif
 
 template <>
-UnplacedTube *Maker<UnplacedTube>::MakeInstance(const Precision &rmin, const Precision &rmax, const Precision &z,
-                                                const Precision &sphi, const Precision &dphi)
+UnplacedTubeT<MemSpace::native> *Maker<UnplacedTubeT<MemSpace::native>>::MakeInstance(
+    const Precision &rmin, const Precision &rmax, const Precision &z, const Precision &sphi, const Precision &dphi)
 {
 #ifndef VECGEOM_NO_SPECIALIZATION
   if (rmin <= 0) {
@@ -132,7 +133,7 @@ UnplacedTube *Maker<UnplacedTube>::MakeInstance(const Precision &rmin, const Pre
 #endif
 }
 
-int UnplacedTube::ChooseSurface() const
+int UnplacedTubeT<MemSpace::native>::ChooseSurface() const
 {
   int choice = 0; // 0 = rTop, 1 = rBot, 2 = phiLeft, 3 = phiRight, 4 = zIn, 5 = zOut
   Precision S[6], Stotal = 0.0;
@@ -156,7 +157,7 @@ int UnplacedTube::ChooseSurface() const
   return choice;
 }
 
-Vector3D<Precision> UnplacedTube::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedTubeT<MemSpace::native>::SamplePointOnSurface() const
 {
   int surface      = ChooseSurface();
   Precision rVal   = RNG::Instance().uniform(rmin(), rmax());
@@ -193,7 +194,7 @@ Vector3D<Precision> UnplacedTube::SamplePointOnSurface() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedTube::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+bool UnplacedTubeT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
   bool valid = true;
   TubeImplementation<TubeTypes::UniversalTube>::NormalKernel<Precision>(fTube, point, norm, valid);
@@ -202,7 +203,7 @@ bool UnplacedTube::Normal(Vector3D<Precision> const &point, Vector3D<Precision> 
 
 /*
   VECCORE_ATT_HOST_DEVICE
-  Precision UnplacedTube::SurfaceArea () const {
+  Precision UnplacedTubeT<MemSpace::native>::SurfaceArea () const {
     Precision area = fDphi * (rmin() + rmax()) * (2 * fZ + rmax() - rmin());
     if (fDphi<kTwoPi) {
       area += 4 * fZ * (rmax() - rmin());
@@ -213,7 +214,7 @@ bool UnplacedTube::Normal(Vector3D<Precision> const &point, Vector3D<Precision> 
   */
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTube::DetectConvexity()
+void UnplacedTubeT<MemSpace::native>::DetectConvexity()
 {
 
   // Default safe convexity value
@@ -226,7 +227,7 @@ void UnplacedTube::DetectConvexity()
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedTubeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // most general case
   aMin = Vector3D<Precision>(-rmax(), -rmax(), -z());
@@ -283,12 +284,13 @@ void UnplacedTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTube::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedTubeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<SUnplacedTube<TubeTypes::UniversalTube>>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTube::CopyToGpu() const
+DevicePtr<cuda::VUnplacedVolume> UnplacedTubeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<SUnplacedTube<TubeTypes::UniversalTube>>();
 }
@@ -296,7 +298,6 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTube::CopyToGpu() const
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

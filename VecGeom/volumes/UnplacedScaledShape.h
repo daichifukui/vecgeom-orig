@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDSCALEDSHAPE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -17,10 +18,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedScaledShape;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedScaledShape);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifdef GOT_AROUND_TO_SPECIALIZE_SCALED_SHAPE
@@ -45,10 +42,15 @@ static UnplacedScaledShape *MakeScaledInstance(Scale3D scale, Argtypes... args)
 }
 #endif
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
 /**
  * The unplaced scaled shape class.
  */
-class UnplacedScaledShape : public UnplacedVolumeImplHelper<ScaledShapeImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedScaledShapeT<MemSpace::native> : public UnplacedVolumeImplHelper<ScaledShapeImplementation>,
+                                               public AlignedBase {
 
 public:
   ScaledShapeStruct<Precision> fScaled; /* The scaled shape structure */
@@ -56,7 +58,7 @@ public:
 public:
   /// Dummy ctor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedScaledShape() : fScaled()
+  UnplacedScaledShapeT() : fScaled()
   {
     fGlobalConvexity = false;
     Vector3D<Precision> zero(0., 0., 0.);
@@ -65,7 +67,7 @@ public:
 
   /// Constructor based on placed volume
   VECCORE_ATT_HOST_DEVICE
-  UnplacedScaledShape(VPlacedVolume const *placed, Precision sx, Precision sy, Precision sz)
+  UnplacedScaledShapeT(VPlacedVolume const *placed, Precision sx, Precision sy, Precision sz)
       : fScaled(placed, sx, sy, sz)
   {
     fGlobalConvexity = fScaled.fPlaced->GetUnplacedVolume()->IsConvex();
@@ -75,7 +77,7 @@ public:
 #if defined(VECCORE_CUDA)
   /// Constructor based on placed volume
   VECCORE_ATT_HOST_DEVICE
-  UnplacedScaledShape(VPlacedVolume const *placed, Precision sx, Precision sy, Precision sz, bool globalConvexity)
+  UnplacedScaledShapeT(VPlacedVolume const *placed, Precision sx, Precision sy, Precision sz, bool globalConvexity)
       : fScaled(placed, sx, sy, sz)
   {
     /* VECGEOM_ASSERT(placed->GetTransformation()->IsIdentity());*/
@@ -91,7 +93,7 @@ public:
 
 /// Constructor based on unplaced volume
 #if !defined(VECCORE_CUDA)
-  UnplacedScaledShape(VUnplacedVolume const *shape, Precision sx, Precision sy, Precision sz)
+  UnplacedScaledShapeT(VUnplacedVolume const *shape, Precision sx, Precision sy, Precision sz)
       : fScaled(nullptr, sx, sy, sz)
   {
     // We need to create a placement with identity transformation from the unplaced version
@@ -105,7 +107,7 @@ public:
 
   /// Copy constructor
   //  VECCORE_ATT_HOST_DEVICE
-  UnplacedScaledShape(UnplacedScaledShape const &other) : fScaled()
+  UnplacedScaledShapeT(UnplacedScaledShapeT const &other) : fScaled()
   {
     fScaled.fPlaced  = other.fScaled.fPlaced->GetLogicalVolume()->Place();
     fScaled.fScale   = other.fScaled.fScale;
@@ -115,7 +117,7 @@ public:
 
   /// Assignment operator
   //  VECCORE_ATT_HOST_DEVICE
-  UnplacedScaledShape &operator=(UnplacedScaledShape const &other)
+  UnplacedScaledShapeT &operator=(UnplacedScaledShapeT const &other)
   {
     if (&other != this) {
       fScaled.fPlaced  = other.fScaled.fPlaced->GetLogicalVolume()->Place();
@@ -127,7 +129,7 @@ public:
 
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedScaledShape()
+  virtual ~UnplacedScaledShapeT()
   {
     // The fPlaced was owned by the class, but now it gets deleted before
     // the destructor by GeoManager. The class will be restructured to use
@@ -230,7 +232,6 @@ private:
 
   friend class vecgeom::GeoManager;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACESCALEDSHAPE_H_

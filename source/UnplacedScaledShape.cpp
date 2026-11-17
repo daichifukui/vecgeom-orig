@@ -14,25 +14,24 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedScaledShape::Print() const
+void UnplacedScaledShapeT<MemSpace::native>::Print() const
 {
-  printf("UnplacedScaledShape: scale:{%g, %g, %g} shape: ", fScaled.fScale.Scale()[0], fScaled.fScale.Scale()[1],
-         fScaled.fScale.Scale()[2]);
+  printf("UnplacedScaledShapeT<MemSpace::native>: scale:{%g, %g, %g} shape: ", fScaled.fScale.Scale()[0],
+         fScaled.fScale.Scale()[1], fScaled.fScale.Scale()[2]);
   fScaled.fPlaced->GetUnplacedVolume()->Print();
 }
 
-void UnplacedScaledShape::Print(std::ostream &os) const
+void UnplacedScaledShapeT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedScaledShape: " << fScaled.fScale.Scale() << *UnscaledShape();
+  os << "UnplacedScaledShapeT<MemSpace::native>: " << fScaled.fScale.Scale() << *UnscaledShape();
 }
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedScaledShape::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
+bool UnplacedScaledShapeT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   bool valid = false;
   ScaledShapeImplementation::NormalKernel<Precision>(fScaled, point, normal, valid);
@@ -41,7 +40,7 @@ bool UnplacedScaledShape::Normal(Vector3D<Precision> const &point, Vector3D<Prec
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-void UnplacedScaledShape::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedScaledShapeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // Returns the full 3D cartesian extent of the solid.
   // First get the extent of the unscaled shape
@@ -59,7 +58,7 @@ void UnplacedScaledShape::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> 
 }
 
 //______________________________________________________________________________
-Vector3D<Precision> UnplacedScaledShape::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedScaledShapeT<MemSpace::native>::SamplePointOnSurface() const
 {
   // Sample the scaled shape
   Vector3D<Precision> sampled;
@@ -69,12 +68,12 @@ Vector3D<Precision> UnplacedScaledShape::SamplePointOnSurface() const
 
 //______________________________________________________________________________
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedScaledShape::Create(LogicalVolume const *const logical_volume,
-                                           Transformation3D const *const transformation,
+VPlacedVolume *UnplacedScaledShapeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                              Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                           const int id, const int copy_no, const int child_id,
+                                                              const int id, const int copy_no, const int child_id,
 #endif
-                                           VPlacedVolume *const placement)
+                                                              VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedScaledShape(logical_volume, transformation
@@ -95,37 +94,41 @@ VPlacedVolume *UnplacedScaledShape::Create(LogicalVolume const *const logical_vo
 
 //______________________________________________________________________________
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedScaledShape::CreateSpecializedVolume(LogicalVolume const *const volume,
-                                                            Transformation3D const *const transformation,
+VPlacedVolume *UnplacedScaledShapeT<MemSpace::native>::CreateSpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                            const int id, const int copy_no, const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                            VPlacedVolume *const placement)
+    VPlacedVolume *const placement)
 {
-  return VolumeFactory::CreateByTransformation<UnplacedScaledShape>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedScaledShapeT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                    id, copy_no, child_id,
+                                                                                       id, copy_no, child_id,
 #endif
-                                                                    placement);
+                                                                                       placement);
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShape::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShapeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   DevicePtr<cuda::VPlacedVolume> gpuptr = CudaManager::Instance().LookupPlaced(fScaled.fPlaced);
   Vector3D<Precision> const &scl        = fScaled.fScale.Scale();
-  return CopyToGpuImpl<UnplacedScaledShape>(in_gpu_ptr, gpuptr, scl[0], scl[1], scl[2], fGlobalConvexity);
+  return CopyToGpuImpl<UnplacedScaledShapeT<MemSpace::native>>(in_gpu_ptr, gpuptr, scl[0], scl[1], scl[2],
+                                                               fGlobalConvexity);
 }
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShape::CopyToGpu() const { return CopyToGpuImpl<UnplacedScaledShape>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShapeT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedScaledShapeT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

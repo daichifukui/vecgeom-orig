@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_KERNEL_POLYHEDRONIMPLEMENTATION_H_
 
 #include <cstdio>
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -23,9 +24,6 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2v(struct, PolyhedronImplementation, Polyhe
                                         Polyhedron::EPhiCutout::kGeneric);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedPolyhedron;
-class UnplacedPolyhedron;
 
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 struct PolyhedronImplementation {

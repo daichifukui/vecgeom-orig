@@ -12,6 +12,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDPOLYCONE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -21,12 +22,11 @@
 #include "VecGeom/volumes/kernel/shapetypes/ConeTypes.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedPolycone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedPolycone);
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedPolycone, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * @brief Unplaced classic polycone.
@@ -43,7 +43,9 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  * - the outer and inner `(r,z)` contour polylines
  * - the optional phi wedge
  */
-class UnplacedPolycone : public VUnplacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedPolyconeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
   PolyconeStruct<Precision> *fPolycone{nullptr};
@@ -52,8 +54,8 @@ private:
 
 public:
   /// @brief Construct a two-plane polycone equivalent to one cone section.
-  UnplacedPolycone(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz, Precision phistart,
-                   Precision deltaphi)
+  UnplacedPolyconeT(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz,
+                    Precision phistart, Precision deltaphi)
       : fPolycone(new PolyconeStruct<Precision>)
   {
     int Nz = 2;
@@ -75,7 +77,7 @@ public:
   }
 
   /// @brief Construct a two-plane polycone equivalent to one tube section.
-  UnplacedPolycone(Precision rmin, Precision rmax, Precision dz, Precision phistart, Precision deltaphi)
+  UnplacedPolyconeT(Precision rmin, Precision rmax, Precision dz, Precision phistart, Precision deltaphi)
       : fPolycone(new PolyconeStruct<Precision>)
   {
     int Nz = 2;
@@ -107,8 +109,8 @@ public:
    * @param rmax Outer radii at the planes.
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolycone(Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin,
-                   Precision const *rmax)
+  UnplacedPolyconeT(Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin,
+                    Precision const *rmax)
       : fPolycone(new PolyconeStruct<Precision>)
   {
     // init internal members
@@ -127,9 +129,9 @@ public:
    * caller-provided buffer instead of normal host allocation.
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
-                   Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
-                   Precision const *rmax, size_t const buff_size, void const *buffer)
+  UnplacedPolyconeT(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
+                    Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
+                    Precision const *rmax, size_t const buff_size, void const *buffer)
   {
     fAllocated = (buffer == nullptr);
     fBuffer    = fAllocated ? new char[buff_size] : buffer;
@@ -148,11 +150,11 @@ public:
    * the standard kernels are used.
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolycone(Precision phiStart,  // initial phi starting angle
-                   Precision phiTotal,  // total phi angle
-                   int numRZ,           // number corners in r,z space
-                   Precision const *r,  // r coordinate of these corners
-                   Precision const *z); // z coordinate of these corners
+  UnplacedPolyconeT(Precision phiStart,  // initial phi starting angle
+                    Precision phiTotal,  // total phi angle
+                    int numRZ,           // number corners in r,z space
+                    Precision const *r,  // r coordinate of these corners
+                    Precision const *z); // z coordinate of these corners
 
   /// @brief Recompute the convexity flags cached in the internal section model.
   VECCORE_ATT_HOST_DEVICE
@@ -341,8 +343,9 @@ public:
   G4VSolid const *ConvertToGeant4(char const *label) const;
 #endif
 #endif
-
-}; // end class UnplacedPolycone
+};
+inline namespace VECGEOM_IMPL_NAMESPACE {
+// end class UnplacedPolycone
 
 template <>
 struct Maker<UnplacedPolycone> {

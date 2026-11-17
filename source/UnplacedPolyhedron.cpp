@@ -18,7 +18,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 using Polyhedron::EInnerRadii;
@@ -64,7 +63,7 @@ namespace {
 /// corners for one side of one Z segment. Cells without an inner radius
 /// collapse their inner edge onto the local Z axis. Returning false asks the
 /// caller to use the default transformed-AABB fallback.
-bool AddPolyhedronEnvelope(BoundingEnvelope &envelope, UnplacedPolyhedron const &polyhedron)
+bool AddPolyhedronEnvelope(BoundingEnvelope &envelope, UnplacedPolyhedronT<MemSpace::native> const &polyhedron)
 {
   // Cell vertex layout:
   //   0..3: lower z face: inner/axis phi_i, outer phi_i,
@@ -117,18 +116,19 @@ bool AddPolyhedronEnvelope(BoundingEnvelope &envelope, UnplacedPolyhedron const 
 } // namespace
 #endif
 
-UnplacedPolyhedron::UnplacedPolyhedron(const int sideCount, const int zPlaneCount, Precision const zPlanes[],
-                                       Precision const rMin[], Precision const rMax[])
-    : UnplacedPolyhedron(0., kTwoPi, sideCount, zPlaneCount, zPlanes, rMin, rMax)
+UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(const int sideCount, const int zPlaneCount,
+                                                           Precision const zPlanes[], Precision const rMin[],
+                                                           Precision const rMax[])
+    : UnplacedPolyhedronT<MemSpace::native>(0., kTwoPi, sideCount, zPlaneCount, zPlanes, rMin, rMax)
 {
   DetectConvexity();
   ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount,
-                                       const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
-                                       Precision const rMax[])
+UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount,
+                                                           const int zPlaneCount, Precision const zPlanes[],
+                                                           Precision const rMin[], Precision const rMax[])
 {
   int materialZPlaneCount = zPlaneCount;
   RemoveTerminalZPlanes(materialZPlaneCount, zPlanes, rMin, rMax);
@@ -138,9 +138,10 @@ UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, c
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount,
-                                       const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
-                                       Precision const rMax[], size_t const buffer_size, void const *buffer)
+UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount,
+                                                           const int zPlaneCount, Precision const zPlanes[],
+                                                           Precision const rMin[], Precision const rMax[],
+                                                           size_t const buffer_size, void const *buffer)
 {
   fAllocated = (buffer == nullptr);
   fBuffer    = fAllocated ? new char[buffer_size] : buffer;
@@ -153,10 +154,10 @@ UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, c
   ComputeBBox();
 }
 
-UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount,
-                                       const int verticesCount,
-                                       Precision const r[], // 2*zPlaneCount elements
-                                       Precision const z[]  // ditto
+UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount,
+                                                           const int verticesCount,
+                                                           Precision const r[], // 2*zPlaneCount elements
+                                                           Precision const z[]  // ditto
 )
 {
   fPoly = new PolyhedronStruct<Precision>(phiStart, phiDelta, sideCount, verticesCount, r, z);
@@ -165,7 +166,7 @@ UnplacedPolyhedron::UnplacedPolyhedron(Precision phiStart, Precision phiDelta, c
 }
 
 VECCORE_ATT_HOST_DEVICE
-int UnplacedPolyhedron::GetNQuadrilaterals() const
+int UnplacedPolyhedronT<MemSpace::native>::GetNQuadrilaterals() const
 {
   int count = 0;
   for (int i = 0; i < GetZSegmentCount(); ++i) {
@@ -180,14 +181,15 @@ int UnplacedPolyhedron::GetNQuadrilaterals() const
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedPolyhedron::Create(LogicalVolume const *const logical_volume,
-                                          Transformation3D const *const transformation,
+VPlacedVolume *UnplacedPolyhedronT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                             Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                          const int id, const int copy_no, const int child_id,
+                                                             const int id, const int copy_no, const int child_id,
 #endif
-                                          VPlacedVolume *const placement)
+                                                             VPlacedVolume *const placement)
 {
-  UnplacedPolyhedron const *unplaced = static_cast<UnplacedPolyhedron const *>(logical_volume->GetUnplacedVolume());
+  UnplacedPolyhedronT<MemSpace::native> const *unplaced =
+      static_cast<UnplacedPolyhedronT<MemSpace::native> const *>(logical_volume->GetUnplacedVolume());
 
   EInnerRadii innerRadii = unplaced->HasInnerRadii() ? EInnerRadii::kTrue : EInnerRadii::kFalse;
 
@@ -241,24 +243,26 @@ VPlacedVolume *UnplacedPolyhedron::Create(LogicalVolume const *const logical_vol
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedPolyhedron::SpecializedVolume(LogicalVolume const *const volume,
-                                                     Transformation3D const *const transformation,
+VPlacedVolume *UnplacedPolyhedronT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                        Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                     const int id, const int copy_no, const int child_id,
+                                                                        const int id, const int copy_no,
+                                                                        const int child_id,
 #endif
-                                                     VPlacedVolume *const placement) const
+                                                                        VPlacedVolume *const placement) const
 {
 
-  return VolumeFactory::CreateByTransformation<UnplacedPolyhedron>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedPolyhedronT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                   id, copy_no, child_id,
+                                                                                      id, copy_no, child_id,
 #endif
-                                                                   placement);
+                                                                                      placement);
 }
 
 VECCORE_ATT_HOST_DEVICE
-Precision UnplacedPolyhedron::GetTriangleArea(Vector3D<Precision> const &v1, Vector3D<Precision> const &v2,
-                                              Vector3D<Precision> const &v3) const
+Precision UnplacedPolyhedronT<MemSpace::native>::GetTriangleArea(Vector3D<Precision> const &v1,
+                                                                 Vector3D<Precision> const &v2,
+                                                                 Vector3D<Precision> const &v3) const
 {
   Vector3D<Precision> vec1 = v1 - v2;
   Vector3D<Precision> vec2 = v1 - v3;
@@ -266,7 +270,7 @@ Precision UnplacedPolyhedron::GetTriangleArea(Vector3D<Precision> const &v1, Vec
 }
 
 // TODO: this functions seems to be neglecting the phi cut !!
-Precision UnplacedPolyhedron::Capacity() const
+Precision UnplacedPolyhedronT<MemSpace::native>::Capacity() const
 {
   if (fPoly->fCapacity == 0.) {
     // Formula for section : V=h(f+F+sqrt(f*F))/3;
@@ -311,7 +315,7 @@ Precision UnplacedPolyhedron::Capacity() const
 }
 
 // VECCORE_ATT_HOST_DEVICE
-Precision UnplacedPolyhedron::SurfaceArea() const
+Precision UnplacedPolyhedronT<MemSpace::native>::SurfaceArea() const
 {
   if (!fPoly->fAreaStruct) {
     signed int j;
@@ -385,7 +389,7 @@ Precision UnplacedPolyhedron::SurfaceArea() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolyhedron::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedPolyhedronT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   aMin               = kInfLength;
   aMax               = -kInfLength;
@@ -419,8 +423,9 @@ void UnplacedPolyhedron::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedPolyhedron::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                                Precision &min, Precision &max) const
+bool UnplacedPolyhedronT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                   Transformation3D const &transform, Precision &min,
+                                                                   Precision &max) const
 {
   BoundingEnvelope envelope;
   if (!AddPolyhedronEnvelope(envelope, *this))
@@ -429,8 +434,9 @@ bool UnplacedPolyhedron::CalculateClippedExtent(Axis axis, VoxelLimits const &li
 }
 
 VECCORE_ATT_HOST_DEVICE
-Precision UnplacedPolyhedron::DistanceSquarePointToSegment(Vector3D<Precision> &v1, Vector3D<Precision> &v2,
-                                                           const Vector3D<Precision> &p) const
+Precision UnplacedPolyhedronT<MemSpace::native>::DistanceSquarePointToSegment(Vector3D<Precision> &v1,
+                                                                              Vector3D<Precision> &v2,
+                                                                              const Vector3D<Precision> &p) const
 {
 
   Precision p1_p2_squareLength = (v1 - v2).Mag2();
@@ -446,8 +452,8 @@ Precision UnplacedPolyhedron::DistanceSquarePointToSegment(Vector3D<Precision> &
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedPolyhedron::InsideTriangle(Vector3D<Precision> &v1, Vector3D<Precision> &v2, Vector3D<Precision> &v3,
-                                        const Vector3D<Precision> &p) const
+bool UnplacedPolyhedronT<MemSpace::native>::InsideTriangle(Vector3D<Precision> &v1, Vector3D<Precision> &v2,
+                                                           Vector3D<Precision> &v3, const Vector3D<Precision> &p) const
 {
   Precision epsilon_square = 0.00000001;
   Vector3D<Precision> vec1 = p - v1;
@@ -471,8 +477,9 @@ bool UnplacedPolyhedron::InsideTriangle(Vector3D<Precision> &v1, Vector3D<Precis
   return false;
 }
 
-Vector3D<Precision> UnplacedPolyhedron::GetPointOnTriangle(Vector3D<Precision> const &v1, Vector3D<Precision> const &v2,
-                                                           Vector3D<Precision> const &v3) const
+Vector3D<Precision> UnplacedPolyhedronT<MemSpace::native>::GetPointOnTriangle(Vector3D<Precision> const &v1,
+                                                                              Vector3D<Precision> const &v2,
+                                                                              Vector3D<Precision> const &v3) const
 {
   Precision r1 = RNG::Instance().uniform(0.0, 1.0);
   Precision r2 = RNG::Instance().uniform(0.0, 1.0);
@@ -485,7 +492,7 @@ Vector3D<Precision> UnplacedPolyhedron::GetPointOnTriangle(Vector3D<Precision> c
   return v1 + r1 * vec1 + r2 * vec2;
 }
 
-Vector3D<Precision> UnplacedPolyhedron::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedPolyhedronT<MemSpace::native>::SamplePointOnSurface() const
 {
   int j;
   Precision chose, rnd, achose;
@@ -571,7 +578,7 @@ Vector3D<Precision> UnplacedPolyhedron::SamplePointOnSurface() const
 #endif // !VECCORE_CUDA
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedPolyhedron::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
+bool UnplacedPolyhedronT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
   return (PolyhedronImplementation<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>::NormalKernel(
@@ -579,15 +586,15 @@ bool UnplacedPolyhedron::Normal(Vector3D<Precision> const &point, Vector3D<Preci
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolyhedron::Print() const
+void UnplacedPolyhedronT<MemSpace::native>::Print() const
 {
-  printf("UnplacedPolyhedron {%i sides, phi %f to %f, %i segments}", fPoly->fSideCount, GetPhiStart() * kRadToDeg,
-         GetPhiEnd() * kRadToDeg, fPoly->fZSegments.size());
+  printf("UnplacedPolyhedronT<MemSpace::native> {%i sides, phi %f to %f, %i segments}", fPoly->fSideCount,
+         GetPhiStart() * kRadToDeg, GetPhiEnd() * kRadToDeg, fPoly->fZSegments.size());
   printf("}");
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolyhedron::PrintSegments() const
+void UnplacedPolyhedronT<MemSpace::native>::PrintSegments() const
 {
   printf("Printing %i polyhedron segments: ", fPoly->fZSegments.size());
   for (int i = 0, iMax = fPoly->fZSegments.size(); i < iMax; ++i) {
@@ -607,7 +614,7 @@ void UnplacedPolyhedron::PrintSegments() const
   }
 }
 
-void UnplacedPolyhedron::Print(std::ostream &os) const
+void UnplacedPolyhedronT<MemSpace::native>::Print(std::ostream &os) const
 {
   int oldprc           = os.precision(16);
   int Nz               = fPoly->fZPlanes.size();
@@ -632,7 +639,7 @@ void UnplacedPolyhedron::Print(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolyhedron::DetectConvexity()
+void UnplacedPolyhedronT<MemSpace::native>::DetectConvexity()
 {
   // Default safe convexity value
   fGlobalConvexity = false;
@@ -652,7 +659,7 @@ void UnplacedPolyhedron::DetectConvexity()
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedPolyhedron::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedPolyhedronT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -706,7 +713,8 @@ SolidMesh *UnplacedPolyhedron::CreateMesh3D(Transformation3D const &trans, size_
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedron::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpuPtr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const gpuPtr) const
 {
 
   // idea: reconstruct defining arrays: copy them to GPU; then construct the UnplacedPolycon object from scratch
@@ -724,9 +732,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedron::CopyToGpu(DevicePtr<cuda::V
   rmaxGpu.Allocate(fPoly->fZPlanes.size());
   rmaxGpu.ToDevice(&fPoly->fRMax[0], fPoly->fZPlanes.size());
 
-  DevicePtr<cuda::VUnplacedVolume> gpupolyhedra =
-      CopyToGpuImpl<UnplacedPolyhedron>(gpuPtr, fPoly->fPhiStart, fPoly->fPhiDelta, fPoly->fSideCount,
-                                        fPoly->fZPlanes.size(), zPlanesGpu, rminGpu, rmaxGpu);
+  DevicePtr<cuda::VUnplacedVolume> gpupolyhedra = CopyToGpuImpl<UnplacedPolyhedronT<MemSpace::native>>(
+      gpuPtr, fPoly->fPhiStart, fPoly->fPhiDelta, fPoly->fSideCount, fPoly->fZPlanes.size(), zPlanesGpu, rminGpu,
+      rmaxGpu);
 
   zPlanesGpu.Deallocate();
   rminGpu.Deallocate();
@@ -736,17 +744,21 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedron::CopyToGpu(DevicePtr<cuda::V
   return gpupolyhedra;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedron::CopyToGpu() const { return CopyToGpuImpl<UnplacedPolyhedron>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedPolyhedronT<MemSpace::native>>();
+}
 
 /**
- * Bulk-copy UnplacedPolyhedron instances to the device.
+ * Bulk-copy UnplacedPolyhedronT<MemSpace::native> instances to the device.
  * This function is significantly faster in constructing unplaced polyhedra on the GPU, because it bulk
  * copies the constructor arguments to the device, saving a lot of memory allocations and kernel invocations.
- * @param volumes Pointers to UnplacedPolyhedron instances.
+ * @param volumes Pointers to UnplacedPolyhedronT<MemSpace::native> instances.
  * @param devicePointer Locations where the unplaced polyhedra should be constructed.
  */
-void UnplacedPolyhedron::CopyToGpu(std::vector<VUnplacedVolume const *> const &volumes,
-                                   std::vector<DevicePtr<cuda::VUnplacedVolume>> const &devicePointers)
+void UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
+    std::vector<VUnplacedVolume const *> const &volumes,
+    std::vector<DevicePtr<cuda::VUnplacedVolume>> const &devicePointers)
 {
   const auto size = volumes.size();
   size_t size_buff{0};
@@ -774,9 +786,10 @@ void UnplacedPolyhedron::CopyToGpu(std::vector<VUnplacedVolume const *> const &v
   } vldGPU;
 
   for (unsigned int i = 0; i < size; ++i) {
-    UnplacedPolyhedron const &volume = static_cast<UnplacedPolyhedron const &>(*volumes[i]);
-    floatData[0 * size + i]          = volume.fPoly->fPhiStart;
-    floatData[1 * size + i]          = volume.fPoly->fPhiDelta;
+    UnplacedPolyhedronT<MemSpace::native> const &volume =
+        static_cast<UnplacedPolyhedronT<MemSpace::native> const &>(*volumes[i]);
+    floatData[0 * size + i] = volume.fPoly->fPhiStart;
+    floatData[1 * size + i] = volume.fPoly->fPhiDelta;
 
     intData[0 * size + i] = volume.fPoly->fSideCount;
     intData[1 * size + i] = volume.fPoly->fZPlanes.size();
@@ -809,7 +822,8 @@ void UnplacedPolyhedron::CopyToGpu(std::vector<VUnplacedVolume const *> const &v
   std::transform(offsets_buff.begin(), offsets_buff.end(), std::back_inserter(bufferGpuPtr), computeBufferPtr);
 
   // Forwards all data to this constructor:
-  // UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
+  // UnplacedPolyhedronT<MemSpace::native>(Precision phiStart, Precision phiDelta, const int sideCount, const int
+  // zPlaneCount,
   //                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[], size_t const
   //                   buff_size, void const *buffer);
   ConstructManyOnGpu<vecgeom::cuda::UnplacedPolyhedron>(size, devicePointers.data(), floatData.data(),
@@ -823,7 +837,6 @@ void UnplacedPolyhedron::CopyToGpu(std::vector<VUnplacedVolume const *> const &v
 #endif
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

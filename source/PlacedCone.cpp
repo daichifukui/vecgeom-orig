@@ -10,16 +10,15 @@
 #include "VecGeom/volumes/SpecializedCone.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedCone::PrintType() const { printf("PlacedCone"); }
+void PlacedConeT<MemSpace::native>::PrintType() const { printf("PlacedConeT<MemSpace::native>"); }
 
-void PlacedCone::PrintType(std::ostream &s) const { s << "PlacedCone"; }
+void PlacedConeT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedConeT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume const *PlacedCone::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedConeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleCone(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
@@ -27,7 +26,6 @@ VPlacedVolume const *PlacedCone::ConvertToUnspecialized() const
 #endif
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

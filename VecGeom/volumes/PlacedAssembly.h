@@ -4,43 +4,44 @@
 #define VECGEOM_PLACEDASSEMBLY_H
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/UnplacedAssembly.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedAssembly;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedAssembly);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // class NavigationState;
 
 // placed version of an assembly
 // simple and unspecialized implementation
-class PlacedAssembly : public VPlacedVolume {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedAssemblyT<MemSpace::native> : public VPlacedVolume {
 
 private:
 public:
 #ifndef VECCORE_CUDA
   VECCORE_ATT_HOST_DEVICE
-  PlacedAssembly(char const *const label, LogicalVolume const *const logicalVolume,
-                 Transformation3D const *const transformation)
+  PlacedAssemblyT(char const *const label, LogicalVolume const *const logicalVolume,
+                  Transformation3D const *const transformation)
       : VPlacedVolume(label, logicalVolume, transformation)
   {
   } // the constructor
 #else
-  VECCORE_ATT_DEVICE PlacedAssembly(char const *const label, LogicalVolume const *const logical_volume,
-                                    Transformation3D const *const transformation, const int id, const int copy_no,
-                                    const int child_id)
+  VECCORE_ATT_DEVICE PlacedAssemblyT(char const *const label, LogicalVolume const *const logical_volume,
+                                     Transformation3D const *const transformation, const int id, const int copy_no,
+                                     const int child_id)
       : VPlacedVolume(logical_volume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedAssembly() {}
+  virtual ~PlacedAssemblyT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -180,7 +181,7 @@ public:
   }
 #endif
 
-  // specific PlacedAssembly Interfaces ---------
+  // specific PlacedAssemblyT Interfaces ---------
 
   // an extended contains functions needed for navigation
   // if this function returns true it modifies the navigation state to point to the first non-assembly volume
@@ -198,8 +199,9 @@ public:
     if (!indaughter) state.Pop();
     return indaughter;
   }
-
-}; // end class
+};
+inline namespace VECGEOM_IMPL_NAMESPACE {
+// end class
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 

@@ -23,7 +23,6 @@ namespace vecgeom {
 
 class Scale3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-class UnplacedScaledShape;
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
 bool IsFiniteBody(VPlacedVolume const *placed);

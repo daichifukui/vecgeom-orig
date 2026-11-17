@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTUBE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -11,23 +12,24 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTube);
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedTube, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // Introduce Intermediate class ( so that we can do typecasting )
-class UnplacedTube : public VUnplacedVolume {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTubeT<MemSpace::native> : public VUnplacedVolume {
 private:
   // tube defining parameters
   TubeStruct<Precision> fTube;
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTube(Precision const &_rmin, Precision const &_rmax, Precision const &_z, Precision const &_sphi,
-               Precision const &_dphi)
+  UnplacedTubeT(Precision const &_rmin, Precision const &_rmax, Precision const &_z, Precision const &_sphi,
+                Precision const &_dphi)
       : fTube(_rmin, _rmax, _z, _sphi, _dphi)
   {
     DetectConvexity();
@@ -175,6 +177,7 @@ public:
   virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedTube> {

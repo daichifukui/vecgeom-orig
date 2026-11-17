@@ -16,11 +16,6 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(struct, BooleanImplementation, BooleanOp
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <BooleanOperation Op>
-class PlacedBooleanVolume;
-template <BooleanOperation Op>
-class UnplacedBooleanVolume;
-
 namespace BooleanHelper {
 /**
  * @brief Query an operand exit without transforms for an exact identity placement.

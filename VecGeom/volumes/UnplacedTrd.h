@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTRD_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,9 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTrd;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTrd);
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedTrd, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
@@ -30,14 +28,18 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// Trd is a trapezoid with x and y dimensions varying along z:
 /// - bases at z = -dz and z = +dz are rectangles
 /// - lateral surface consists of four isosceles trapeziums
-class UnplacedTrd : public VUnplacedVolume {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTrdT<MemSpace::native> : public VUnplacedVolume {
 private:
   TrdStruct<Precision> fTrd; ///< Structure with trapezoid parameters
 
 public:
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd() : fTrd()
+  UnplacedTrdT() : fTrd()
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -48,7 +50,7 @@ public:
   /// @param y Half-length in y
   /// @param z Half-length in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd(const Precision x, const Precision y, const Precision z) : fTrd(x, y, z)
+  UnplacedTrdT(const Precision x, const Precision y, const Precision z) : fTrd(x, y, z)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -60,7 +62,7 @@ public:
   /// @param y Half-length in y
   /// @param z Half-length in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd(const Precision x1, const Precision x2, const Precision y, const Precision z) : fTrd(x1, x2, y, z)
+  UnplacedTrdT(const Precision x1, const Precision x2, const Precision y, const Precision z) : fTrd(x1, x2, y, z)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -73,7 +75,7 @@ public:
   /// @param y2 Half-length along y at the surface positioned at +dz
   /// @param z Half-length along z axis
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd(const Precision x1, const Precision x2, const Precision y1, const Precision y2, const Precision z)
+  UnplacedTrdT(const Precision x1, const Precision x2, const Precision y1, const Precision y2, const Precision z)
       : fTrd(x1, x2, y1, y2, z)
   {
     fGlobalConvexity = true;
@@ -304,6 +306,7 @@ public:
 #endif
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedTrd> {

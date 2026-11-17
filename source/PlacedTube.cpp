@@ -15,23 +15,22 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTube::PrintType() const { printf("PlacedTube"); }
+void PlacedTubeT<MemSpace::native>::PrintType() const { printf("PlacedTubeT<MemSpace::native>"); }
 
-void PlacedTube::PrintType(std::ostream &s) const { s << "PlacedTube"; }
+void PlacedTubeT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedTubeT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedTube::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedTubeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleTube(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedTube::ConvertToRoot() const
+TGeoShape const *PlacedTubeT<MemSpace::native>::ConvertToRoot() const
 {
   UnplacedTube const *t = static_cast<UnplacedTube const *>(GetUnplacedVolume());
   if (t->dphi() >= 2 * M_PI) return new TGeoTube(GetLabel().c_str(), t->rmin(), t->rmax(), t->z());
@@ -41,7 +40,7 @@ TGeoShape const *PlacedTube::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedTube::ConvertToGeant4() const
+G4VSolid const *PlacedTubeT<MemSpace::native>::ConvertToGeant4() const
 {
   UnplacedTube const *t = static_cast<UnplacedTube const *>(GetUnplacedVolume());
   return new G4Tubs(GetLabel().c_str(), t->rmin(), t->rmax(), t->z(), t->sphi(), t->dphi());
@@ -51,7 +50,6 @@ G4VSolid const *PlacedTube::ConvertToGeant4() const
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

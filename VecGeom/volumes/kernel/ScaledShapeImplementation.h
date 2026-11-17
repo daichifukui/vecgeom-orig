@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_KERNEL_SCALEDSHAPEIMPLEMENTATION_H_
 
 #include "VecGeom/volumes/kernel/GenericKernels.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/ScaledShapeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -18,9 +19,6 @@ VECGEOM_DEVICE_FORWARD_DECLARE(struct ScaledShapeImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, ScaledShapeImplementation);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedScaledShape;
-class UnplacedScaledShape;
 
 // template <typename T>
 // struct ScaledShapeStruct;

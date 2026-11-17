@@ -26,12 +26,11 @@
 #include "VecGeom/management/VolumeFactory.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedTrd::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedTrdT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   if (dy1() == dy2()) {
     return new TGeoTrd1(label, dx1(), dx2(), dy1(), dz());
@@ -41,7 +40,7 @@ TGeoShape const *UnplacedTrd::ConvertToRoot(char const *label) const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedTrd::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedTrdT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
   return new G4Trd(label, dx1(), dx2(), dy1(), dy2(), dz());
 }
@@ -49,8 +48,8 @@ G4VSolid const *UnplacedTrd::ConvertToGeant4(char const *label) const
 #endif
 
 template <>
-UnplacedTrd *Maker<UnplacedTrd>::MakeInstance(const Precision x1, const Precision x2, const Precision y1,
-                                              const Precision y2, const Precision z)
+UnplacedTrdT<MemSpace::native> *Maker<UnplacedTrdT<MemSpace::native>>::MakeInstance(
+    const Precision x1, const Precision x2, const Precision y1, const Precision y2, const Precision z)
 {
 
 #if !defined(VECGEOM_NO_SPECIALIZATION) && !defined(VECCORE_CUDA)
@@ -72,8 +71,10 @@ UnplacedTrd *Maker<UnplacedTrd>::MakeInstance(const Precision x1, const Precisio
 
 // special case Trd1 when dY1 == dY2
 template <>
-UnplacedTrd *Maker<UnplacedTrd>::MakeInstance(const Precision x1, const Precision x2, const Precision y1,
-                                              const Precision z)
+UnplacedTrdT<MemSpace::native> *Maker<UnplacedTrdT<MemSpace::native>>::MakeInstance(const Precision x1,
+                                                                                    const Precision x2,
+                                                                                    const Precision y1,
+                                                                                    const Precision z)
 {
 
 #if !defined(VECGEOM_NO_SPECIALIZATION) && !defined(VECCORE_CUDA)
@@ -89,18 +90,18 @@ UnplacedTrd *Maker<UnplacedTrd>::MakeInstance(const Precision x1, const Precisio
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrd::Print() const
+void UnplacedTrdT<MemSpace::native>::Print() const
 {
-  printf("UnplacedTrd {%.2f, %.2f, %.2f, %.2f, %.2f}", dx1(), dx2(), dy1(), dy2(), dz());
+  printf("UnplacedTrdT<MemSpace::native> {%.2f, %.2f, %.2f, %.2f, %.2f}", dx1(), dx2(), dy1(), dy2(), dz());
 }
 
-void UnplacedTrd::Print(std::ostream &os) const
+void UnplacedTrdT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedTrd {" << dx1() << ", " << dx2() << ", " << dy1() << ", " << dy2() << ", " << dz();
+  os << "UnplacedTrdT<MemSpace::native> {" << dx1() << ", " << dx2() << ", " << dy1() << ", " << dy2() << ", " << dz();
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedTrd::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedTrdT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
   SolidMesh *sm = new SolidMesh();
   sm->ResetMesh(8, 6);
@@ -132,8 +133,9 @@ SolidMesh *UnplacedTrd::CreateMesh3D(Transformation3D const &trans, size_t nSegm
   return sm;
 }
 
-bool UnplacedTrd::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                         Precision &min, Precision &max) const
+bool UnplacedTrdT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                            Transformation3D const &transform, Precision &min,
+                                                            Precision &max) const
 {
   const Vector3D<Precision> lower[] = {
       Vector3D<Precision>(-fTrd.fDX1, -fTrd.fDY1, -fTrd.fDZ),
@@ -153,13 +155,13 @@ bool UnplacedTrd::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, T
 }
 #endif
 
-Precision UnplacedTrd::Capacity() const
+Precision UnplacedTrdT<MemSpace::native>::Capacity() const
 {
   return 2 * (fTrd.fDX1 + fTrd.fDX2) * (fTrd.fDY1 + fTrd.fDY2) * fTrd.fDZ +
          (2. / 3.) * (fTrd.fDX1 - fTrd.fDX2) * (fTrd.fDY1 - fTrd.fDY2) * fTrd.fDZ;
 }
 
-Precision UnplacedTrd::SurfaceArea() const
+Precision UnplacedTrdT<MemSpace::native>::SurfaceArea() const
 {
   Precision dz = 2 * fTrd.fDZ;
   bool xvert   = (fTrd.fDX1 == fTrd.fDX2) ? true : false;
@@ -178,7 +180,7 @@ Precision UnplacedTrd::SurfaceArea() const
   return SA;
 }
 
-int UnplacedTrd::ChooseSurface() const
+int UnplacedTrdT<MemSpace::native>::ChooseSurface() const
 {
   int choice = 0; // 0-1 = zm, 2-3 = zp, 4-5 = ym, 6-7 = yp, 8-9 = xm, 10-11 = xp
   Precision S[12], Stotal = 0.0;
@@ -207,7 +209,7 @@ int UnplacedTrd::ChooseSurface() const
   return choice;
 }
 
-Vector3D<Precision> UnplacedTrd::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedTrdT<MemSpace::native>::SamplePointOnSurface() const
 //                                             /
 //                 p6-------p7                 /
 //                / |       | \                /
@@ -296,7 +298,7 @@ Vector3D<Precision> UnplacedTrd::SamplePointOnSurface() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+bool UnplacedTrdT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
 
   Vector3D<Precision> vecnorm(0., 0., 0.);
@@ -353,7 +355,7 @@ bool UnplacedTrd::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &
   return valid;
 }
 
-std::ostream &UnplacedTrd::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedTrdT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -371,12 +373,13 @@ std::ostream &UnplacedTrd::StreamInfo(std::ostream &os) const
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTrd::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedTrdT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<SUnplacedTrd<TrdTypes::UniversalTrd>>(in_gpu_ptr, dx1(), dx2(), dy1(), dy2(), dz());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTrd::CopyToGpu() const
+DevicePtr<cuda::VUnplacedVolume> UnplacedTrdT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<SUnplacedTrd<TrdTypes::UniversalTrd>>();
 }
@@ -384,7 +387,6 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTrd::CopyToGpu() const
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

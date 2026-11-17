@@ -9,6 +9,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDCONE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -17,12 +18,11 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedCone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedCone);
 VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedCone, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * @brief Unplaced cone or conical tube section.
@@ -39,7 +39,9 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  * - `fCone.fSPhi`: starting angle in radians
  * - `fCone.fDPhi`: angular span in radians
  */
-class UnplacedCone : public VUnplacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedConeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
   // cone parameters
@@ -47,8 +49,8 @@ private:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCone(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz, Precision phimin,
-               Precision deltaphi)
+  UnplacedConeT(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz, Precision phimin,
+                Precision deltaphi)
       : fCone(rmin1, rmax1, rmin2, rmax2, dz, phimin, deltaphi)
   {
     DetectConvexity();
@@ -56,7 +58,7 @@ public:
   }
 
   // Constructor needed by specialization when Cone becomes Tube
-  UnplacedCone(Precision rmin, Precision rmax, Precision dz, Precision phimin, Precision deltaphi)
+  UnplacedConeT(Precision rmin, Precision rmax, Precision dz, Precision phimin, Precision deltaphi)
       : fCone(rmin, rmax, rmin, rmax, dz, phimin, deltaphi)
   {
     DetectConvexity();
@@ -291,6 +293,7 @@ public:
 #endif
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedCone> {

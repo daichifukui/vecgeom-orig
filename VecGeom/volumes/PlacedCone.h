@@ -9,6 +9,7 @@
 #define VECGEOM_VOLUMES_PLACEDCONE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/ConeImplementation.h"
@@ -16,37 +17,37 @@
 #include "VecGeom/volumes/UnplacedCone.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedCone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedCone);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedCone : public VPlacedVolume {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedConeT<MemSpace::native> : public VPlacedVolume {
 
 public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
-  PlacedCone(char const *const label, LogicalVolume const *const logicalVolume,
-             Transformation3D const *const transformation)
+  PlacedConeT(char const *const label, LogicalVolume const *const logicalVolume,
+              Transformation3D const *const transformation)
       : VPlacedVolume(label, logicalVolume, transformation)
   {
   }
 
-  PlacedCone(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedCone("", logicalVolume, transformation)
+  PlacedConeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedConeT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedCone(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                                const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedConeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                 const int id, const int copy_no, const int child_id)
       : VPlacedVolume(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedCone() {}
+  virtual ~PlacedConeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -97,7 +98,9 @@ public:
   void SetZHalfLength(Precision xin) { const_cast<UnplacedCone *>(GetUnplacedVolume())->SetDz(xin); }
   void SetStartPhiAngle(Precision xin, bool) { const_cast<UnplacedCone *>(GetUnplacedVolume())->SetSPhi(xin); }
   void SetDeltaPhiAngle(Precision xin) { const_cast<UnplacedCone *>(GetUnplacedVolume())->SetDPhi(xin); }
-}; // end class
+};
+inline namespace VECGEOM_IMPL_NAMESPACE {
+// end class
 
 // a placed cone knowing abouts its volume/structural specialization
 template <typename UnplacedCone_t>

@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDPOLYHEDRON_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -13,10 +14,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedPolyhedron;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedPolyhedron);
-
 template <typename Stream>
 Stream &operator<<(Stream &st, EInnerRadii a)
 {
@@ -79,7 +76,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///     |                             |     Z
 ///     fZPlanes[0]/fRMax[0]           ----->
 
-class UnplacedPolyhedron
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedPolyhedronT<MemSpace::native>
     : public UnplacedVolumeImplHelper<
           PolyhedronImplementation<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>>,
       public AlignedBase {
@@ -90,7 +91,7 @@ private:
   const void *fBuffer{nullptr};
 
 public:
-  UnplacedPolyhedron() = default;
+  UnplacedPolyhedronT() = default;
   /// \param sideCount Number of sides along phi in each Z-segment.
   /// \param zPlaneCount Number of Z-planes to draw segments between. The number
   ///                    of segments will always be this number minus one.
@@ -99,8 +100,8 @@ public:
   ///             for the corresponding Z-plane.
   /// \param rMin Radius to the sides (not to the corners!) of the outer shell
   ///             for the corresponding Z-plane.
-  UnplacedPolyhedron(const int sideCount, const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
-                     Precision const rMax[]);
+  UnplacedPolyhedronT(const int sideCount, const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
+                      Precision const rMax[]);
 
   /// \param phiStart Angle in phi of first corner. This will be one phi angle
   ///                 of the phi cutout, if any cutout is specified. Specified
@@ -118,8 +119,8 @@ public:
   /// \param rMax Radius to the sides (not to the corners!) of the outer shell
   ///             for the corresponding Z-plane.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                     Precision const zPlanes[], Precision const rMin[], Precision const rMax[]);
+  UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
+                      Precision const zPlanes[], Precision const rMin[], Precision const rMax[]);
 
   /// @brief CPU constructor, constructing the PolyhedronStruct in a preallocated buffer
   /// \param phiStart Angle in phi of first corner. This will be one phi angle
@@ -140,9 +141,9 @@ public:
   /// @param buff_size Size of the buffer to hold the PolyhedronStruct
   /// @param buffer Buffer on GPU already pre-allocated
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                     Precision const zPlanes[], Precision const rMin[], Precision const rMax[], size_t const buff_size,
-                     void const *buffer);
+  UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
+                      Precision const zPlanes[], Precision const rMin[], Precision const rMax[], size_t const buff_size,
+                      void const *buffer);
 
   /// Alternative constructor, required for integration with Geant4.
   /// This constructor mirrors one in UnplacedPolycone(), for which the r[],z[] idea makes more sense.
@@ -160,11 +161,11 @@ public:
   /// \param zPlanes Z-coordinates of each Z-plane to draw segments between.
   /// \param rMin Radius to the sides (not to the corners!) of the inner shell for the corresponding Z-plane.
   /// \param rMax Radius to the sides (not to the corners!) of the outer shell for the corresponding Z-plane.
-  UnplacedPolyhedron(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
-                     Precision const r[], Precision const z[]);
+  UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
+                      Precision const r[], Precision const z[]);
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedPolyhedron()
+  virtual ~UnplacedPolyhedronT()
   {
     if (fAllocated) delete[] (char *)fBuffer;
   }
@@ -407,8 +408,9 @@ private:
   VECCORE_ATT_HOST_DEVICE
   void Initialize(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[]);
-
-}; // End class UnplacedPolyhedron
+};
+inline namespace VECGEOM_IMPL_NAMESPACE {
+// End class UnplacedPolyhedron
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 

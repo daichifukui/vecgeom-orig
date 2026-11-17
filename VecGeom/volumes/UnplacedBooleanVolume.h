@@ -17,9 +17,6 @@
 #include <string>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(class, UnplacedBooleanVolume, BooleanOperation, Arg1);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifndef VECCORE_CUDA
@@ -44,6 +41,8 @@ UnplacedMultiUnion *Flatten(VUnplacedVolume const *unplaced, size_t min_unions =
 } // namespace BooleanHelper
 #endif
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
 /**
  * A class representing a simple UNPLACED boolean volume A-B
  * It takes two template arguments:
@@ -57,8 +56,10 @@ UnplacedMultiUnion *Flatten(VUnplacedVolume const *unplaced, size_t min_unions =
  * and B is only translated (not rotated) with respect to A
  *
  */
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <BooleanOperation Op>
-class UnplacedBooleanVolume : public UnplacedVolumeImplHelper<BooleanImplementation<Op>>, public AlignedBase {
+class UnplacedBooleanVolumeT<MemSpace::native, Op> : public UnplacedVolumeImplHelper<BooleanImplementation<Op>>,
+                                                     public AlignedBase {
 
 public:
   BooleanStruct fBoolean;
@@ -66,12 +67,12 @@ public:
 
   // the constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedBooleanVolume(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right
+  UnplacedBooleanVolumeT(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right
 #ifdef VECCORE_CUDA
-                        ,
-                        std::uint16_t leftScore = 1, std::uint16_t rightScore = 1, std::uint8_t identityMask = 0
+                         ,
+                         std::uint16_t leftScore = 1, std::uint16_t rightScore = 1, std::uint8_t identityMask = 0
 #endif
-                        )
+                         )
       : fBoolean(op, left, right)
   {
     fGlobalConvexity = false;
@@ -232,8 +233,6 @@ private:
 
   friend class vecgeom::GeoManager;
 }; // End class
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 
