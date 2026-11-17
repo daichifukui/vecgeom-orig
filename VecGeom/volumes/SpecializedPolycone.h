@@ -18,14 +18,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename polyconeTypeT>
-using SpecializedPolycone = SpecializedVolImplHelper<PolyconeImplementation<polyconeTypeT>>;
+template <MemSpace M, typename polyconeTypeT>
+using SpecializedPolyconeT = SpecializedVolImplHelperT<M, PolyconeImplementation<polyconeTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedPolycone, )
 
-using SimplePolycone = SpecializedPolycone<ConeTypes::UniversalCone>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimplePolyconeT = SpecializedPolyconeT<M, ConeTypes::UniversalCone>;
+VECGEOM_MEMSPACE_ALIASES(SimplePolycone)
 
 template <typename Type>
 VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedPolyconeT<MemSpace::native, Type>::Create(
@@ -44,9 +44,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedPolyconeT<MemSpace::native, Type>::Cr
   );
 }
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_SPECIALIZEDPOLYCONE_H_ */

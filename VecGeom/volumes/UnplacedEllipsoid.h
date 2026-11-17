@@ -20,7 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for ellipsoid shape primitive
 ///
@@ -31,7 +30,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// where dx, dy and dz are lengths of the semi-axes. The shape is centered at the origin
 /// and and optionally may have cuts in z.
 ///
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

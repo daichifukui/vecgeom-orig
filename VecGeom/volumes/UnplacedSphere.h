@@ -14,9 +14,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -374,7 +371,6 @@ private:
 
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedSphere> {
@@ -382,7 +378,6 @@ struct Maker<UnplacedSphere> {
   static UnplacedSphere *MakeInstance(Precision pRmin, Precision pRmax, Precision pSPhi, Precision pDPhi,
                                       Precision pSTheta, Precision pDTheta);
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDSPHERE_H_

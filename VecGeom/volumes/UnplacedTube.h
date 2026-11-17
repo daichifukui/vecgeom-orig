@@ -13,10 +13,7 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // Introduce Intermediate class ( so that we can do typecasting )
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -176,7 +173,6 @@ public:
   virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedTube> {
@@ -186,8 +182,6 @@ struct Maker<UnplacedTube> {
 };
 
 // this class finishes the implementation
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename TubeType>
@@ -226,11 +220,10 @@ public:
 #endif
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M>
+using GenericUnplacedTubeT = SUnplacedTubeT<M, TubeTypes::UniversalTube>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedTube)
 
-using GenericUnplacedTube = SUnplacedTube<TubeTypes::UniversalTube>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 // we include this header here because SpecializedTube

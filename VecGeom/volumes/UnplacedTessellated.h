@@ -19,9 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /** Class for tessellated shape primitive.
 

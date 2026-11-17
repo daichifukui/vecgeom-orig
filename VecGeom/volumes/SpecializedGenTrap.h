@@ -18,12 +18,13 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M>
+using SpecializedGenTrapT = SpecializedVolImplHelperT<M, GenTrapImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedGenTrap)
 
-using SpecializedGenTrap = SpecializedVolImplHelper<GenTrapImplementation>;
-
-using SimpleGenTrap = SpecializedGenTrap;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleGenTrapT = SpecializedGenTrapT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleGenTrap)
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_SPECIALIZEDGENTRAP_H_ */

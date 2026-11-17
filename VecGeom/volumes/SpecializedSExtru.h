@@ -8,12 +8,14 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedSExtru = SpecializedVolImplHelper<SExtruImplementation>;
+template <MemSpace M>
+using SpecializedSExtruT = SpecializedVolImplHelperT<M, SExtruImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedSExtru)
 
-using SimpleSExtru = SpecializedSExtru;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleSExtruT = SpecializedSExtruT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleSExtru)
 } // namespace vecgeom
 
 #endif

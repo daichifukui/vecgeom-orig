@@ -26,10 +26,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 /**
  * The abstract interface class for unplaced volumes.
  *
@@ -373,8 +369,6 @@ private:
 template <MemSpace M>
 std::ostream &operator<<(std::ostream &os, VUnplacedVolumeT<M> const &vol);
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename Shape_t>
 struct Maker {
   template <typename... ArgTypes>
@@ -384,8 +378,6 @@ struct Maker {
     return new Shape_t(args...);
   }
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

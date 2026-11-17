@@ -33,8 +33,6 @@ Stream &operator<<(Stream &st, EPhiCutout a)
   return st;
 }
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// \class UnplacedPolyhedron
 /// \brief A series of regular n-sided segments along the Z-axis with varying
 ///        radii and mutual distance in Z.
@@ -75,8 +73,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///     ^ \|_____|/     \|__/         |
 ///     |                             |     Z
 ///     fZPlanes[0]/fRMax[0]           ----->
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -409,10 +405,7 @@ private:
   void Initialize(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[]);
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // End class UnplacedPolyhedron
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

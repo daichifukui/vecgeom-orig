@@ -7,13 +7,9 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // A helper template class to automatically implement (wire)
 // interfaces from PlacedVolume using kernel functions and functionality
 // from the unplaced shapes
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 template <MemSpace M, class UnplacedShape_t, class BaseVol = VPlacedVolumeT<M>>
 struct PlacedVolumeImplHelperT;
@@ -89,8 +85,5 @@ public:
 
 }; // End class PlacedVolumeImplHelper
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-template <class UnplacedShape_t, class BaseVol = VPlacedVolume>
-using PlacedVolumeImplHelper = PlacedVolumeImplHelperT<MemSpace::native, UnplacedShape_t, BaseVol>;
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_MEMSPACE_ALIASES_1T_BASE(PlacedVolumeImplHelper, VPlacedVolumeT)
 } // namespace vecgeom

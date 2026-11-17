@@ -17,7 +17,6 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // An assembly volume offering navigation interfaces (Contains/Distances/...) in a loose/logical group of volumes
 // An UnplacedAssembly is always strongly coupled to a logical volume because the later naturally manages the actual
@@ -28,8 +27,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 // UnplacedAssembly *ass = new UnplacedAssembly
 // LogicalVolume *lv = new LogicalVolume("assembly", ass); // this will implicitly couple ass to lv
 // lv->PlacedDaughter(...)
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

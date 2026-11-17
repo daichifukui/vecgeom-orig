@@ -20,9 +20,6 @@
 #include "VecGeom/volumes/UnplacedPolycone.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -85,10 +82,7 @@ public:
   virtual Precision SurfaceArea() const override { return GetUnplacedVolume()->SurfaceArea(); }
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // end class
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedPolycone_t>
@@ -101,9 +95,6 @@ public:
   using Base::Base;
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDPOLYCONE_H_

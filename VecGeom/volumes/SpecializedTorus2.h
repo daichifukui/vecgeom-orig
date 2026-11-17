@@ -10,16 +10,18 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // NOTE: we may want to specialize the torus like we do for the tube
 // at the moment this is not done
 
-using SpecializedTorus2 = SpecializedVolImplHelper<TorusImplementation2>;
+template <MemSpace M>
+using SpecializedTorus2T = SpecializedVolImplHelperT<M, TorusImplementation2>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedTorus2)
 
-using SimpleTorus2 = SpecializedTorus2;
+template <MemSpace M>
+using SimpleTorus2T = SpecializedTorus2T<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTorus2)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDTORUS2_H_

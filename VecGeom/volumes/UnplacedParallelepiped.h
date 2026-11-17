@@ -19,7 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for parallelepiped shape primitive.
 ///
@@ -28,8 +27,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// joining centres of the faces at +/- dz.
 /// Angle alpha is formed by the y-axis and the line joining
 /// centres of the faces at +/- dy.
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

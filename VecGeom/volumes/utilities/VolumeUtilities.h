@@ -26,7 +26,6 @@
 #include <random>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace volumeUtilities {
 
 /**
@@ -948,8 +947,10 @@ inline void FillGlobalPointsAndDirectionsForLogicalVolume(LogicalVolume const *l
   }
 }
 
+// The by-name and by-id overloads below resolve native volumes in their bodies only: M keeps the
+// host and device compilers from emitting different bodies under one symbol
 // same as above; logical volume is given by name
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsAndDirectionsForLogicalVolume(std::string const &name, TrackContainer &localpoints,
                                                           TrackContainer &globalpoints, TrackContainer &directions,
                                                           Precision fraction, int np)
@@ -961,7 +962,7 @@ inline void FillGlobalPointsAndDirectionsForLogicalVolume(std::string const &nam
 }
 
 // same as above; logical volume is given by id
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsAndDirectionsForLogicalVolume(int id, TrackContainer &localpoints,
                                                           TrackContainer &globalpoints, TrackContainer &directions,
                                                           Precision fraction, int np)
@@ -1039,7 +1040,7 @@ inline void FillGlobalPointsForLogicalVolume(LogicalVolume const *lvol, TrackCon
 }
 
 // same as above; logical volume is given by name
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsForLogicalVolume(std::string const &name, TrackContainer &localpoints,
                                              TrackContainer &globalpoints, int np)
 {
@@ -1049,7 +1050,7 @@ inline void FillGlobalPointsForLogicalVolume(std::string const &name, TrackConta
 }
 
 // same as above; logical volume is given by id
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsForLogicalVolume(int id, TrackContainer &localpoints, TrackContainer &globalpoints, int np)
 {
 
@@ -1334,7 +1335,6 @@ void GenerateRegularSurfacePointsOnBox(Vector3D<T> const &lower, Vector3D<T> con
 }
 
 } // end namespace volumeUtilities
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VOLUME_UTILITIES_H_ */

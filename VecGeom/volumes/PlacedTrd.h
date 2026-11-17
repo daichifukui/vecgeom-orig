@@ -22,10 +22,8 @@
 #include "VecGeom/volumes/UnplacedTrd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned Trd volume
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -156,9 +154,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedTrd_t>
@@ -170,9 +165,6 @@ public:
   using Base::Base;
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDTUBE_H_

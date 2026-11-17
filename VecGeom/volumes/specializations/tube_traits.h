@@ -12,7 +12,6 @@
 #include <csignal>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace TubeTraits {
 
@@ -152,7 +151,5 @@ struct SectorType<HollowTubeWithBiggerThanPiSector> {
   static const AngleType value = BIGGER_THAN_PI;
 };
 }
-
-} // End global namespace
 
 #endif

@@ -15,13 +15,11 @@
 #include "VecGeom/volumes/kernel/HalfSpaceImplementation.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Infinite half-space represented by a plane point and outward normal.
 /// @details The primitive is intended for Boolean CSG trees. It is infinite and
 /// must not be installed directly as a world or daughter volume. The material
 /// side is the half-space where `(p - point).Dot(normal) <= 0`.
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -154,11 +152,11 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using GenericUnplacedHalfSpace = UnplacedHalfSpace;
+template <MemSpace M>
+using GenericUnplacedHalfSpaceT = UnplacedHalfSpaceT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedHalfSpace)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDHALFSPACE_H_

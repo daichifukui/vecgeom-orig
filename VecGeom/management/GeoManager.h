@@ -137,7 +137,7 @@ public:
   template <typename BaseShape_t, typename... ArgTypes>
   static VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape *MakeScaledInstance(const Scale3D &scale, ArgTypes... args)
   {
-    return Maker<VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
+    return Maker<UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
   }
 #endif
   /** Compactify memory space used by VecGeom geometry objects.

@@ -19,12 +19,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedTet = SpecializedVolImplHelper<TetImplementation>;
+template <MemSpace M>
+using SpecializedTetT = SpecializedVolImplHelperT<M, TetImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedTet)
 
-using SimpleTet = SpecializedTet;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleTetT = SpecializedTetT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTet)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDTET_H_

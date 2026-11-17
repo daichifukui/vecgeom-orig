@@ -18,9 +18,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * @brief Unplaced cut tube with optional inner radius, phi section, and tilted cut planes.

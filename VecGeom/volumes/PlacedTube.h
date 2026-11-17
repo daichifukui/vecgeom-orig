@@ -10,13 +10,10 @@
 #include "VecGeom/volumes/UnplacedTube.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // the base class of all placed tubes
 // exists for stronger typing reasons and to be able
 // to do runtime type inference on placed volumes
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -64,11 +61,8 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // a placed tube knowing abouts its volume/structural specialization
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedTube_t>
@@ -80,8 +74,6 @@ public:
   using Base::Base;
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDTUBE_H_

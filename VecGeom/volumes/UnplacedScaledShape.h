@@ -18,7 +18,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 #ifdef GOT_AROUND_TO_SPECIALIZE_SCALED_SHAPE
 template <typename Specialized_t>
@@ -41,8 +40,6 @@ static UnplacedScaledShape *MakeScaledInstance(Scale3D scale, Argtypes... args)
   return Scale(svol, scale);
 }
 #endif
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * The unplaced scaled shape class.

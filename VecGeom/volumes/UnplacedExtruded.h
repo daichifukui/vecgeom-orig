@@ -14,9 +14,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -195,7 +192,6 @@ private:
 #endif
                                            VPlacedVolume *const placement = NULL) const override; // final;
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedExtruded> {
@@ -204,9 +200,10 @@ struct Maker<UnplacedExtruded> {
                                         XtruSection const *sections);
 };
 
-using GenericUnplacedExtruded = UnplacedExtruded;
+template <MemSpace M>
+using GenericUnplacedExtrudedT = UnplacedExtrudedT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedExtruded)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDEXTRUDED_H_

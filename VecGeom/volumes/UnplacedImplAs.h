@@ -14,10 +14,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 // A wrapper class which generically implements a specialization of UnplacedBase
 // implemented in terms of another **existing** implementing volume ImplementingUnplaced.
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
@@ -112,8 +108,6 @@ private:
   ImplementingUnplaced *fImplPtr;
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VOLUMES_SUNPLACEDVOLUME_IMPLAS_H_ */

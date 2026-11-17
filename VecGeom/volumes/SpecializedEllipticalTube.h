@@ -19,12 +19,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedEllipticalTube = SpecializedVolImplHelper<EllipticalTubeImplementation>;
+template <MemSpace M>
+using SpecializedEllipticalTubeT = SpecializedVolImplHelperT<M, EllipticalTubeImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedEllipticalTube)
 
-using SimpleEllipticalTube = SpecializedEllipticalTube;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleEllipticalTubeT = SpecializedEllipticalTubeT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleEllipticalTube)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDELLIPTICALTUBE_H_

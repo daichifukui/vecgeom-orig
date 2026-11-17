@@ -19,12 +19,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedOrb = SpecializedVolImplHelper<OrbImplementation>;
+template <MemSpace M>
+using SpecializedOrbT = SpecializedVolImplHelperT<M, OrbImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedOrb)
 
-using SimpleOrb = SpecializedOrb;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleOrbT = SpecializedOrbT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleOrb)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDORB_H_

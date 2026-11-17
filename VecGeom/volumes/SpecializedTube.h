@@ -8,14 +8,14 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename tubeTypeT>
-using SpecializedTube = SpecializedVolImplHelper<TubeImplementation<tubeTypeT>>;
+template <MemSpace M, typename tubeTypeT>
+using SpecializedTubeT = SpecializedVolImplHelperT<M, TubeImplementation<tubeTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedTube, )
 
-using SimpleTube = SpecializedTube<TubeTypes::UniversalTube>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleTubeT = SpecializedTubeT<M, TubeTypes::UniversalTube>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTube)
 
 template <typename Type>
 VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTubeT<MemSpace::native, Type>::Create(
@@ -34,9 +34,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTubeT<MemSpace::native, Type>::Create
   );
 }
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDTUBE_H_

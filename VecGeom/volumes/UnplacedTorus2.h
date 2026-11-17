@@ -18,10 +18,7 @@
 namespace vecgeom {
 // VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SIMDUnplacedTorus, typename);  // maybe needed w/TorusTypes
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // Introduce Intermediate class ( so that we can do typecasting )
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

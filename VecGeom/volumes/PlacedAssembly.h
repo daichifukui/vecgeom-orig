@@ -10,13 +10,11 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // class NavigationState;
 
 // placed version of an assembly
 // simple and unspecialized implementation
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -200,9 +198,7 @@ public:
     return indaughter;
   }
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // PLACEDASSEMBLY_H

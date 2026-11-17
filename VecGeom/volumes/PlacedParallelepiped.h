@@ -18,10 +18,8 @@
 #include "VecGeom/volumes/UnplacedParallelepiped.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned parallelepiped volume
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

@@ -18,10 +18,8 @@
 #include "VecGeom/volumes/UnplacedTessellated.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class representing a placed tessellated volume.
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

@@ -13,8 +13,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // utility functions to compare distance results against ROOT/Geant4/ etc.
 // they are mainly used by VecGeom shapes to detect discrepances to other libraries on the fly
 namespace DistanceComparator {
@@ -28,7 +26,6 @@ void CompareDistanceToOut(VPlacedVolume const *vol, Precision vecgeomresult, Vec
                           Precision const stepMax = VECGEOM_NAMESPACE::kInfLength);
 
 } // namespace DistanceComparator
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_RESULTCOMPARATOR_H_

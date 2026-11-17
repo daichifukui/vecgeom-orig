@@ -9,12 +9,14 @@
 #include "VecGeom/volumes/UnplacedBox.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedBox = SpecializedVolImplHelper<BoxImplementation>;
+template <MemSpace M>
+using SpecializedBoxT = SpecializedVolImplHelperT<M, BoxImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedBox)
 
-using SimpleBox = SpecializedBox;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleBoxT = SpecializedBoxT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleBox)
 } // namespace vecgeom
 
 #endif

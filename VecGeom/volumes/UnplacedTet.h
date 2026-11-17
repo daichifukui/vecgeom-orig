@@ -20,13 +20,11 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for tetrahedron shape primitive
 ///
 /// Tetrahedron, also known as a triangular pyramid, is a polyhedron composed
 /// by four triangular faces. It is completely defined by its four vertices.
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

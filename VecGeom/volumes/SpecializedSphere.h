@@ -13,11 +13,13 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedSphere = SpecializedVolImplHelper<SphereImplementation>;
-using SimpleSphere      = SpecializedSphere;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SpecializedSphereT = SpecializedVolImplHelperT<M, SphereImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedSphere)
+template <MemSpace M>
+using SimpleSphereT = SpecializedSphereT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleSphere)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDSPHERE_H_

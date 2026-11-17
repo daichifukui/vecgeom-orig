@@ -16,9 +16,6 @@
 #include "VecGeom/management/Logger.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * A generic trap:
@@ -248,9 +245,7 @@ private:
 #endif
                                            VPlacedVolume *const placement = NULL) const final;
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // end of class declaration
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDGENTRAP_H_

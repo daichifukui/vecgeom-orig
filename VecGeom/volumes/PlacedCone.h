@@ -17,9 +17,6 @@
 #include "VecGeom/volumes/UnplacedCone.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -99,12 +96,9 @@ public:
   void SetStartPhiAngle(Precision xin, bool) { const_cast<UnplacedCone *>(GetUnplacedVolume())->SetSPhi(xin); }
   void SetDeltaPhiAngle(Precision xin) { const_cast<UnplacedCone *>(GetUnplacedVolume())->SetDPhi(xin); }
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // end class
 
 // a placed cone knowing abouts its volume/structural specialization
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedCone_t>
@@ -116,8 +110,6 @@ public:
   using Base::Base;
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDCONE_H_

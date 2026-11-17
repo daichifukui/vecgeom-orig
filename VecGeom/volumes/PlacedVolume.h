@@ -23,10 +23,6 @@
 namespace vecgeom {
 class GeoManager;
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 /*!
  * \brief A placed volume is a positioned logical volume.
  *

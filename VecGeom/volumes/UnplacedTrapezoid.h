@@ -34,11 +34,8 @@
 #include "VecGeom/volumes/kernel/TrapezoidImplementation.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 typedef Vector3D<Precision> TrapCorners[8];
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -442,7 +439,6 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // Adding specialized factory.
 template <>
@@ -464,9 +460,10 @@ UnplacedTrapezoid *GetSpecialized(const Precision dz, const Precision theta, con
                                   const Precision dx3, const Precision dx4, const Precision Alpha2);
 #endif
 
-using GenericUnplacedTrapezoid = UnplacedTrapezoid;
+template <MemSpace M>
+using GenericUnplacedTrapezoidT = UnplacedTrapezoidT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedTrapezoid)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

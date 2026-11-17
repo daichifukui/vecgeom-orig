@@ -17,10 +17,6 @@ namespace vecgeom {
 // VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1t_2v(class, SpecializedVolImplHelper, typename, TranslationCode,
 //                                            translation::kGeneric, RotationCode, rotation::kGeneric);
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 template <MemSpace M, class Specialization>
 class SpecializedVolImplHelperT;
 
@@ -251,8 +247,5 @@ public:
 
 }; // End class SpecializedVolImplHelper
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-template <class Specialization>
-using SpecializedVolImplHelper = SpecializedVolImplHelperT<MemSpace::native, Specialization>;
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedVolImplHelper, )
 } // namespace vecgeom

@@ -20,7 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for elliptical tube shape primitive
 ///
@@ -30,7 +29,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///
 /// (x/dx)^2 + (y/dy)^2 = 1
 ///
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

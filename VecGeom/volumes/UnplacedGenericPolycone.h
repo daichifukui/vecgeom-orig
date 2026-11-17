@@ -17,14 +17,12 @@
 #include "VecGeom/volumes/ReducedPolycone.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Unplaced volume for generic polycones.
 /// @details Stores the original `(r,z)` contour and a reduced section
 /// decomposition used by `GenericPolyconeImplementation`. This shape supports
 /// arbitrary radial contours that cannot be represented by the specialized
 /// polycone implementation.
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -221,10 +219,10 @@ public:
 
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using GenericUnplacedGenericPolycone = UnplacedGenericPolycone;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using GenericUnplacedGenericPolyconeT = UnplacedGenericPolyconeT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedGenericPolycone)
 } // namespace vecgeom
 
 #endif

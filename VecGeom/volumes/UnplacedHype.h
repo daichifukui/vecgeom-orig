@@ -20,10 +20,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 /** Class for hyperboloid shape primitive.
 
   Hyperboloid class is defined by 5 parameters
@@ -363,7 +359,6 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedHype> {
@@ -371,8 +366,6 @@ struct Maker<UnplacedHype> {
   static UnplacedHype *MakeInstance(const Precision rMin, const Precision rMax, const Precision stIn,
                                     const Precision stOut, const Precision dz);
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /** Specialized version of the unplaced hyperboloid, supporting universal/hollow/non-hollow types.*/
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
@@ -412,11 +405,10 @@ private:
 #endif
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M>
+using GenericUnplacedHypeT = SUnplacedHypeT<M, HypeTypes::UniversalHype>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedHype)
 
-using GenericUnplacedHype = SUnplacedHype<HypeTypes::UniversalHype>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #include "VecGeom/volumes/SpecializedHype.h"

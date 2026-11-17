@@ -18,9 +18,6 @@ struct PolyhedraSideRZ {   // Avoid clash in class name UPolyhedraSideRZ
 };
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

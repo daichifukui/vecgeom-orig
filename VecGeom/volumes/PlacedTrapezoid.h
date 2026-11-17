@@ -20,9 +20,6 @@
 namespace vecgeom {
 
 VECGEOM_DEVICE_FORWARD_DECLARE(class TGeoTrap;);
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

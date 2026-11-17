@@ -19,12 +19,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedEllipsoid = SpecializedVolImplHelper<EllipsoidImplementation>;
+template <MemSpace M>
+using SpecializedEllipsoidT = SpecializedVolImplHelperT<M, EllipsoidImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedEllipsoid)
 
-using SimpleEllipsoid = SpecializedEllipsoid;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleEllipsoidT = SpecializedEllipsoidT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleEllipsoid)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDELLIPSOID_H_

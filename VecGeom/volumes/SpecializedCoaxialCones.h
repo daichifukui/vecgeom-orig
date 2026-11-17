@@ -14,12 +14,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedCoaxialCones = SpecializedVolImplHelper<CoaxialConesImplementation>;
+template <MemSpace M>
+using SpecializedCoaxialConesT = SpecializedVolImplHelperT<M, CoaxialConesImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedCoaxialCones)
 
-using SimpleCoaxialCones = SpecializedCoaxialCones;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleCoaxialConesT = SpecializedCoaxialConesT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleCoaxialCones)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDCOAXIALCONES_H_

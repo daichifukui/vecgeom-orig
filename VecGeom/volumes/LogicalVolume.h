@@ -29,11 +29,10 @@ class GeoManager;
 class VLevelLocator;
 class VSafetyEstimator;
 class VNavigator;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-typedef VPlacedVolume const *Daughter;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using DaughterT = VPlacedVolumeT<M> const *;
+VECGEOM_MEMSPACE_ALIASES(Daughter)
 
 /**
  * \brief Class responsible for storing the list of daughter volumes

@@ -273,7 +273,7 @@ template void DevicePtr<cuda::UnplacedTessellated>::Construct() const;
 template void DevicePtr<cuda::UnplacedTessellated>::Construct(size_t, TriangularTile<Precision> *, IndexedBVH<float> *,
                                                               unsigned char *) const;
 
-template void ConstructManyOnGpu<vecgeom::cuda::SpecializedVolImplHelper<vecgeom::cuda::TessellatedImplementation>>(
+template void ConstructManyOnGpu<SpecializedVolImplHelperT<MemSpace::device, TessellatedImplementation>>(
     unsigned long, vecgeom::cxx::DevicePtr<vecgeom::cuda::VPlacedVolume> const *,
     vecgeom::cxx::DevicePtr<vecgeom::cuda::LogicalVolume> const *,
     vecgeom::cxx::DevicePtr<vecgeom::cuda::Transformation3D> const *, unsigned int const *, int const *, int const *);

@@ -23,10 +23,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 /**
  * @brief Unplaced classic polycone.
  *
@@ -343,7 +339,6 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 // end class UnplacedPolycone
 
 template <>
@@ -355,8 +350,6 @@ struct Maker<UnplacedPolycone> {
   static UnplacedPolycone *MakeInstance(Precision phistart, Precision deltaphi, int Nz, Precision const *r,
                                         Precision const *z);
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename PolyconeType>
@@ -394,11 +387,9 @@ public:
 #endif
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-using GenericUnplacedPolycone = SUnplacedPolycone<ConeTypes::UniversalCone>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using GenericUnplacedPolyconeT = SUnplacedPolyconeT<M, ConeTypes::UniversalCone>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedPolycone)
 
 } // namespace vecgeom
 

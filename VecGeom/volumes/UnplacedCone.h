@@ -19,10 +19,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 /**
  * @brief Unplaced cone or conical tube section.
  *
@@ -292,7 +288,6 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedCone> {
@@ -303,8 +298,6 @@ struct Maker<UnplacedCone> {
 };
 
 // this class finishes the implementation
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename ConeType>
@@ -343,11 +336,10 @@ public:
 #endif
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M>
+using GenericUnplacedConeT = SUnplacedConeT<M, ConeTypes::UniversalCone>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedCone)
 
-using GenericUnplacedCone = SUnplacedCone<ConeTypes::UniversalCone>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 // we include this header here because SpecializedCone

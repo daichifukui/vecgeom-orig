@@ -9,10 +9,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 // the placed analog of UnplacedImplAs
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename Unplaced>
@@ -70,9 +66,6 @@ public:
 #endif // VECCORE_CUDA
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

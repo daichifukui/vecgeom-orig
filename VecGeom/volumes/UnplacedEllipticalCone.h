@@ -20,7 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for elliptical cone shape primitive.
 ///
@@ -37,7 +36,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///
 /// The semi-major axes at the z=0 plane are equal to a*h and b*h
 ///
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

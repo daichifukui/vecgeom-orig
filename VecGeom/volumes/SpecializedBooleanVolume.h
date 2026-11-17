@@ -10,20 +10,29 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M, BooleanOperation boolOp>
+using SpecializedBooleanVolumeT = SpecializedVolImplHelperT<M, BooleanImplementation<boolOp>>;
+VECGEOM_MEMSPACE_ALIASES_1V(SpecializedBooleanVolume, BooleanOperation)
 
-template <BooleanOperation boolOp>
-using SpecializedBooleanVolume = SpecializedVolImplHelper<BooleanImplementation<boolOp>>;
+template <MemSpace M>
+using GenericPlacedUnionVolumeT = SpecializedBooleanVolumeT<M, kUnion>;
+VECGEOM_MEMSPACE_ALIASES(GenericPlacedUnionVolume)
+template <MemSpace M>
+using GenericPlacedIntersectionVolumeT = SpecializedBooleanVolumeT<M, kIntersection>;
+VECGEOM_MEMSPACE_ALIASES(GenericPlacedIntersectionVolume)
+template <MemSpace M>
+using GenericPlacedSubtractionVolumeT = SpecializedBooleanVolumeT<M, kSubtraction>;
+VECGEOM_MEMSPACE_ALIASES(GenericPlacedSubtractionVolume)
 
-using GenericPlacedUnionVolume        = SpecializedBooleanVolume<kUnion>;
-using GenericPlacedIntersectionVolume = SpecializedBooleanVolume<kIntersection>;
-using GenericPlacedSubtractionVolume  = SpecializedBooleanVolume<kSubtraction>;
-
-using GenericUnionVolume        = SpecializedBooleanVolume<kUnion>;
-using GenericIntersectionVolume = SpecializedBooleanVolume<kIntersection>;
-using GenericSubtractionVolume  = SpecializedBooleanVolume<kSubtraction>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using GenericUnionVolumeT = SpecializedBooleanVolumeT<M, kUnion>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnionVolume)
+template <MemSpace M>
+using GenericIntersectionVolumeT = SpecializedBooleanVolumeT<M, kIntersection>;
+VECGEOM_MEMSPACE_ALIASES(GenericIntersectionVolume)
+template <MemSpace M>
+using GenericSubtractionVolumeT = SpecializedBooleanVolumeT<M, kSubtraction>;
+VECGEOM_MEMSPACE_ALIASES(GenericSubtractionVolume)
 
 } // namespace vecgeom
 

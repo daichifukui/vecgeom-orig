@@ -16,14 +16,14 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename TrdTypeT>
-using SpecializedTrd = SpecializedVolImplHelper<TrdImplementation<TrdTypeT>>;
+template <MemSpace M, typename TrdTypeT>
+using SpecializedTrdT = SpecializedVolImplHelperT<M, TrdImplementation<TrdTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedTrd, )
 
-using SimpleTrd = SpecializedTrd<TrdTypes::UniversalTrd>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleTrdT = SpecializedTrdT<M, TrdTypes::UniversalTrd>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTrd)
 
 template <typename Type>
 VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTrdT<MemSpace::native, Type>::Create(
@@ -42,9 +42,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTrdT<MemSpace::native, Type>::Create(
   );
 }
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDTRD_H_

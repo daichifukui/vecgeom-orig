@@ -20,14 +20,11 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for the Trd shape primitive
 ///
 /// Trd is a trapezoid with x and y dimensions varying along z:
 /// - bases at z = -dz and z = +dz are rectangles
 /// - lateral surface consists of four isosceles trapeziums
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -305,7 +302,6 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedTrd> {
@@ -315,8 +311,6 @@ struct Maker<UnplacedTrd> {
   template <typename... ArgTypes>
   static UnplacedTrd *MakeInstance(const Precision x1, const Precision x2, const Precision y1, const Precision z);
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename TrdType>
@@ -355,11 +349,10 @@ public:
 #endif
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M>
+using GenericUnplacedTrdT = SUnplacedTrdT<M, TrdTypes::UniversalTrd>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedTrd)
 
-using GenericUnplacedTrd = SUnplacedTrd<TrdTypes::UniversalTrd>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #include "VecGeom/volumes/SpecializedTrd.h"

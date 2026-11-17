@@ -19,12 +19,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedParallelepiped = SpecializedVolImplHelper<ParallelepipedImplementation>;
+template <MemSpace M>
+using SpecializedParallelepipedT = SpecializedVolImplHelperT<M, ParallelepipedImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedParallelepiped)
 
-using SimpleParallelepiped = SpecializedParallelepiped;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleParallelepipedT = SpecializedParallelepipedT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleParallelepiped)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDPARALLELEPIPED_H_

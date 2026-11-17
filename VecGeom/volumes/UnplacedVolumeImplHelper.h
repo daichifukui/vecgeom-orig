@@ -17,10 +17,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
 template <MemSpace M, class Implementation, class BaseUnplVol = VUnplacedVolumeT<M>>
 class UnplacedVolumeImplHelperT;
 
@@ -139,10 +135,7 @@ public:
   virtual int MemorySize() const override { return sizeof(*this); }
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-template <class Implementation, class BaseUnplVol = VUnplacedVolume>
-using UnplacedVolumeImplHelper = UnplacedVolumeImplHelperT<MemSpace::native, Implementation, BaseUnplVol>;
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_MEMSPACE_ALIASES_1T_BASE(UnplacedVolumeImplHelper, VUnplacedVolumeT)
 } // namespace vecgeom
 
 #endif /* VOLUMES_UnplacedVolumeImplHelper_H_ */

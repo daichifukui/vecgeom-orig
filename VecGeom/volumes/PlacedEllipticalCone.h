@@ -19,10 +19,8 @@
 #include "VecGeom/volumes/UnplacedEllipticalCone.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned elliptical cone volume
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

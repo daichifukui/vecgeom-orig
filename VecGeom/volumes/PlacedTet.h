@@ -19,10 +19,8 @@
 #include "VecGeom/volumes/UnplacedTet.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned tetrahedron volume
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>

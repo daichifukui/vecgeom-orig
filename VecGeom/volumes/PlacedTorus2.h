@@ -9,9 +9,6 @@
 #include "VecGeom/volumes/UnplacedTorus2.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
@@ -61,7 +58,6 @@ public:
 #endif
 #endif
 };
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 ////  Maybe this is needed for TorusTypes specializations
 // // a placed tube knowing abouts its volume/structural specialization
@@ -74,7 +70,6 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 //   using Base::Base;
 // };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDTORUS2_H_

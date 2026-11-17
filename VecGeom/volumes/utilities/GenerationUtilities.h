@@ -2,7 +2,6 @@
 #define VECGEOM_VOLUMES_UTILITIES_GENERATION_UTILITIES_H
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <typename SpecializationT>
 VECCORE_ATT_DEVICE VPlacedVolume *CreateSpecializedWithPlacement(LogicalVolume const *const logical_volume,
@@ -29,7 +28,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *CreateSpecializedWithPlacement(LogicalVolume c
       logical_volume, transformation);
 #endif
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UTILITIES_GENERATION_UTILITIES_H

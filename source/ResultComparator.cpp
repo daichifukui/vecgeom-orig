@@ -17,8 +17,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // reusable utility function to compare distance results against ROOT/Geant4/ etc.
 namespace DistanceComparator {
 
@@ -171,5 +169,4 @@ void CompareDistanceToOut(VPlacedVolume const *vol, Precision vecgeomresult, Vec
 #endif
 }
 } // namespace DistanceComparator
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

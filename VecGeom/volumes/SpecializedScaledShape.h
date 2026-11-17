@@ -12,12 +12,13 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M>
+using SpecializedScaledShapeT = SpecializedVolImplHelperT<M, ScaledShapeImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedScaledShape)
 
-using SpecializedScaledShape = SpecializedVolImplHelper<ScaledShapeImplementation>;
-
-using SimpleScaledShape = SpecializedScaledShape;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleScaledShapeT = SpecializedScaledShapeT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleScaledShape)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDSCALEDSHAPE_H_

@@ -12,14 +12,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename hypeTypeT>
-using SpecializedHype = SpecializedVolImplHelper<HypeImplementation<hypeTypeT>>;
+template <MemSpace M, typename hypeTypeT>
+using SpecializedHypeT = SpecializedVolImplHelperT<M, HypeImplementation<hypeTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedHype, )
 
-using SimpleHype = SpecializedHype<HypeTypes::UniversalHype>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleHypeT = SpecializedHypeT<M, HypeTypes::UniversalHype>;
+VECGEOM_MEMSPACE_ALIASES(SimpleHype)
 
 template <typename Type>
 VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedHypeT<MemSpace::native, Type>::Create(
@@ -38,9 +38,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedHypeT<MemSpace::native, Type>::Create
   );
 }
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDHYPE_H_

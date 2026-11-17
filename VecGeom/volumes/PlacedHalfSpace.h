@@ -13,13 +13,11 @@
 #include "VecGeom/volumes/kernel/HalfSpaceImplementation.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Placed representation of an infinite half-space.
 /// @details Half-spaces are intended as Boolean CSG operands. They can be
 /// placed inside Boolean trees, but geometry placement guards reject direct
 /// use as world or daughter volumes.
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
