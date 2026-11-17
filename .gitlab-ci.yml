@@ -330,6 +330,24 @@ lcg_cuda_compile:
     exclude:
       - build/test/CMakeFiles/**/*
 
+# Reuse an identified CPU build to qualify the handoff before private GPU runners exist.
+lcg_cuda_artifact_test:
+  extends: .lcg_build
+  timeout: 30 minutes
+  tags:
+    - k8s-gpu
+  variables:
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+  rules:
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_artifact_test"'
+  script:
+    - bash scripts/ci/test-cuda-artifact.sh
+  artifacts:
+    reports:
+      junit: ci-logs/artifact-tests.xml
+    paths:
+      - ci-logs/
+
 lcg_cuda:
   extends: .lcg_build
   timeout: 3 hours

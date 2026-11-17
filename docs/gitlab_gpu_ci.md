@@ -83,6 +83,16 @@ qualification. Existing combined build/test jobs retain GPU discovery and
 test execution. This job is selected through pipeline variables; the comment
 bot does not yet expose this group.
 
+To test an existing build before dedicated GPU runners are available, select
+`VECGEOM_CI_GROUP=lcg_cuda_artifact_test` and set `VECGEOM_CUDA_BUILD_JOB_ID`
+to its successful CPU compilation job ID. The shared `k8s-gpu` runner downloads
+that archive, relocates the build, and runs the four initial CUDA device checks.
+It adjusts CTest paths, loads the archived libraries, and verifies that the
+binaries are unchanged after testing. Consumer-only CI changes are permitted;
+compiled sources and test inputs must match. This is a focused artifact-handoff
+check, not full-suite qualification or validation of the eventual private node.
+The selected GPU model is recorded; an A100 may use the build's embedded PTX.
+
 ### Full build and test matrix
 
 Set `VECGEOM_LCG_CI=qualify` to run three Release configurations: GCC13/default
