@@ -9,7 +9,6 @@
 #include <sstream>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 // returning a "delta" transformation that can transform
@@ -201,5 +200,4 @@ int NavStateIndex::Distance(NavStateIndex const &other) const
 }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

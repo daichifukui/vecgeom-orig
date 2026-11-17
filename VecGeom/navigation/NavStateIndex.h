@@ -19,7 +19,6 @@
 #include <string>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Navigation state represented by one touchable index.
@@ -122,9 +121,8 @@ public:
   /// @brief Resolve a compact placed-volume id to a placed-volume pointer.
   /// @details Host builds read the compact placed-volume buffer from
   /// `GeoManager`; CUDA builds read the copied device geometry buffer.
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static VPlacedVolume const *ToPlacedVolume(size_t index)
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE static VPlacedVolume const *ToPlacedVolume(size_t index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
     VECGEOM_ASSERT(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr);
@@ -263,9 +261,8 @@ public:
   /// @brief Descend to a daughter by placed-volume pointer.
   /// @details The volume child id selects an entry in the current record's
   /// daughter block. A zero state descends to the world record.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static void PushImpl(NavIndex_t &nav_ind, VPlacedVolume const *v)
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PushImpl(NavIndex_t &nav_ind, VPlacedVolume const *v)
   {
     nav_ind = (nav_ind > 0) ? NavInd(nav_ind + NavIndexTableLayout::Index::kDaughters + v->GetChildId()) : 1;
   }
@@ -293,9 +290,8 @@ public:
   /// @brief Descend to a daughter by compact placed-volume id.
   /// @details The placed-volume id is resolved through `VolumeTree` to recover
   /// the child id used by `PushDaughterImpl`.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static void PushImpl(NavIndex_t &nav_ind, int iplaced)
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PushImpl(NavIndex_t &nav_ind, int iplaced)
   {
     auto const &pv_ind = ToPlacedId(iplaced);
     PushDaughterImpl(nav_ind, pv_ind.fChildId);
@@ -303,18 +299,19 @@ public:
 
   /// @brief Resolve the top placed volume for an encoded state.
   /// @details A zero state resolves to `nullptr`.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static VPlacedVolume const *TopImpl(NavIndex_t nav_ind)
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static VPlacedVolume const *TopImpl(NavIndex_t nav_ind)
   {
     return (nav_ind > 0) ? ToPlacedVolume(NavInd(nav_ind + NavIndexTableLayout::Index::kPlacedVolume)) : nullptr;
   }
 
   /// @brief Return the placed world volume.
   /// @details The world record is stored at navigation index 1.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static VPlacedVolume const *World() { return ToPlacedVolume(NavInd(NavIndexTableLayout::Index::kPlacedVolume + 1)); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static VPlacedVolume const *World()
+  {
+    return ToPlacedVolume(NavInd(NavIndexTableLayout::Index::kPlacedVolume + 1));
+  }
 
   /// @brief Resolve the compact placed-volume id for an encoded state.
   /// @details A zero state returns -1.
@@ -330,7 +327,7 @@ public:
   /// and placed-volume transforms are multiplied until a cached transform is
   /// reached. @p trans is output only and must be an identity on entry: a
   /// cached transform is copied into it rather than multiplied.
-  template <typename Real_t>
+  template <typename Real_t, MemSpace M = MemSpace::native>
   VECCORE_ATT_HOST_DEVICE static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3DMP<Real_t> &trans)
   {
     constexpr unsigned int kOffsetHasm =
@@ -377,8 +374,8 @@ public:
   /// and placed-volume transforms are multiplied until a cached transform is
   /// reached. @p trans is output only and must be an identity on entry: a
   /// cached transform is copied into it rather than multiplied.
-  VECCORE_ATT_HOST_DEVICE
-  static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans)
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE static void TopMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans)
   {
     constexpr unsigned int kOffsetHasm =
         NavIndexTableLayout::Index::kPacked * sizeof(NavIndex_t) + NavIndexTableLayout::Index::kMatrixFlagsByte;
@@ -421,7 +418,7 @@ public:
   /// @brief Reconstruct the top transform within the active scene.
   /// @details `NavStateIndex` has no scene tuple, so this is equivalent to
   /// `TopMatrixImpl`.
-  template <typename Real_t>
+  template <typename Real_t, MemSpace M = MemSpace::native>
   VECCORE_ATT_HOST_DEVICE static void TopInSceneMatrixImpl(NavIndex_t nav_ind, Transformation3DMP<Real_t> &trans)
   {
     // Get transformation of the node in the top scene
@@ -431,8 +428,8 @@ public:
   /// @brief Reconstruct the top transform within the active scene.
   /// @details `NavStateIndex` has no scene tuple, so this is equivalent to
   /// `TopMatrixImpl`.
-  VECCORE_ATT_HOST_DEVICE
-  static void TopInSceneMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans)
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE static void TopInSceneMatrixImpl(NavIndex_t nav_ind, Transformation3D &trans)
   {
     // Get transformation of the node in the top scene
     TopMatrixImpl(nav_ind, trans);
@@ -456,7 +453,7 @@ public:
   /// @brief Transform a global point to an encoded state's local frame.
   /// @details The top transform for `nav_ind` is reconstructed and applied to
   /// `globalpoint`.
-  template <typename Real_t>
+  template <typename Real_t, MemSpace M = MemSpace::native>
   VECCORE_ATT_HOST_DEVICE static Vector3D<Real_t> GlobalToLocalImpl(NavIndex_t nav_ind,
                                                                     Vector3D<Real_t> const &globalpoint)
   {
@@ -469,8 +466,9 @@ public:
   /// @brief Transform a global point to an encoded state's local frame.
   /// @details The top transform for `nav_ind` is reconstructed and applied to
   /// `globalpoint`.
-  VECCORE_ATT_HOST_DEVICE
-  static Vector3D<Precision> GlobalToLocalImpl(NavIndex_t nav_ind, Vector3D<Precision> const &globalpoint)
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE static Vector3D<Precision> GlobalToLocalImpl(NavIndex_t nav_ind,
+                                                                       Vector3D<Precision> const &globalpoint)
   {
     Transformation3D trans;
     TopMatrixImpl(nav_ind, trans);
@@ -493,9 +491,11 @@ public:
   /// @brief Return the placed volume stored as last exited.
   /// @details The returned volume is resolved from the stored last-exited table
   /// index. A null pointer denotes that no exited volume is recorded.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume const *GetLastExited() const { return TopImpl(fLastExited); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE VPlacedVolume const *GetLastExited() const
+  {
+    return TopImpl(fLastExited);
+  }
 
   /// @brief Return the representation-specific last-exited state.
   /// @details For `NavStateIndex`, this is one encoded navigation-table index.
@@ -604,16 +604,20 @@ public:
   /// @brief Descend to a daughter volume by placed-volume pointer.
   /// @details The daughter child id is taken from the volume and resolved
   /// through the current table record.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  void Push(VPlacedVolume const *v) { PushImpl(fNavInd, v); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Push(VPlacedVolume const *v)
+  {
+    PushImpl(fNavInd, v);
+  }
 
   /// @brief Descend to a daughter volume by compact placed-volume id.
   /// @details The child id is looked up in `VolumeTree` and then resolved
   /// through the current table record.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  void Push(int iplaced) { PushImpl(fNavInd, iplaced); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Push(int iplaced)
+  {
+    PushImpl(fNavInd, iplaced);
+  }
 
   /// @brief Descend to a daughter volume by child id.
   /// @details The child id is resolved in the current table record's daughter
@@ -645,9 +649,11 @@ public:
 
   /// @brief Return the current top placed volume.
   /// @details The volume pointer is resolved from the current table record.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume const *Top() const { return TopImpl(fNavInd); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE VPlacedVolume const *Top() const
+  {
+    return TopImpl(fNavInd);
+  }
 
   /// @brief Return the compact placed-volume id of the current top volume.
   /// @details Returns -1 when the state is outside.
@@ -682,9 +688,8 @@ public:
   /// @details Parent links are followed from the current top record until the
   /// requested level is reached.
   /// @param level Zero-based level, where 0 is the world.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume const *At(int level) const
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE VPlacedVolume const *At(int level) const
   {
     auto parent = GetNavIndexImpl(fNavInd, level);
     return (parent > 0) ? ToPlacedVolume(NavInd(parent + NavIndexTableLayout::Index::kPlacedVolume)) : nullptr;
@@ -705,7 +710,7 @@ public:
   /// @brief Return the global-to-local transform of the current top volume.
   /// @details Cached table transforms are used when present; otherwise the
   /// transform is reconstructed by walking parent links.
-  template <typename Real_t>
+  template <typename Real_t, MemSpace M = MemSpace::native>
   VECCORE_ATT_HOST_DEVICE void TopMatrix(Transformation3DMP<Real_t> &trans) const
   {
     TopMatrixImpl(fNavInd, trans);
@@ -714,13 +719,16 @@ public:
   /// @brief Return the global-to-local transform of the current top volume.
   /// @details Cached table transforms are used when present; otherwise the
   /// transform is reconstructed by walking parent links.
-  VECCORE_ATT_HOST_DEVICE
-  void TopMatrix(Transformation3D &trans) const { TopMatrixImpl(fNavInd, trans); }
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE void TopMatrix(Transformation3D &trans) const
+  {
+    TopMatrixImpl(fNavInd, trans);
+  }
 
   /// @brief Return the global-to-local transform to a requested path level.
   /// @details The requested level is resolved to a table index before reading
   /// or reconstructing the transform.
-  template <typename Real_t>
+  template <typename Real_t, MemSpace M = MemSpace::native>
   VECCORE_ATT_HOST_DEVICE void TopMatrix(int tolevel, Transformation3DMP<Real_t> &trans) const
   {
     TopMatrixImpl(GetNavIndexImpl(fNavInd, tolevel), trans);
@@ -729,8 +737,8 @@ public:
   /// @brief Return the global-to-local transform to a requested path level.
   /// @details The requested level is resolved to a table index before reading
   /// or reconstructing the transform.
-  VECCORE_ATT_HOST_DEVICE
-  void TopMatrix(int tolevel, Transformation3D &trans) const
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE void TopMatrix(int tolevel, Transformation3D &trans) const
   {
     TopMatrixImpl(GetNavIndexImpl(fNavInd, tolevel), trans);
   }
@@ -738,7 +746,7 @@ public:
   /// @brief Return the transform of the current top volume within the active scene.
   /// @details For `NavStateIndex`, there is only one expanded scene, so this is
   /// equivalent to `TopMatrix`.
-  template <typename Real_t>
+  template <typename Real_t, MemSpace M = MemSpace::native>
   VECCORE_ATT_HOST_DEVICE void TopInSceneMatrix(Transformation3DMP<Real_t> &trans) const
   {
     TopInSceneMatrixImpl(fNavInd, trans);
@@ -747,8 +755,11 @@ public:
   /// @brief Return the transform of the current top volume within the active scene.
   /// @details For `NavStateIndex`, there is only one expanded scene, so this is
   /// equivalent to `TopMatrix`.
-  VECCORE_ATT_HOST_DEVICE
-  void TopInSceneMatrix(Transformation3D &trans) const { TopInSceneMatrixImpl(fNavInd, trans); }
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE void TopInSceneMatrix(Transformation3D &trans) const
+  {
+    TopInSceneMatrixImpl(fNavInd, trans);
+  }
 
   /// @brief Return the transform of the active scene.
   /// @details `NavStateIndex` has no scene tuple, so the scene transform is the
@@ -778,8 +789,8 @@ public:
 
   /// @brief Transform a global point to the current top-volume frame.
   /// @details The current state's top transform is used.
-  VECCORE_ATT_HOST_DEVICE
-  Vector3D<Precision> GlobalToLocal(Vector3D<Precision> const &localpoint) const
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE Vector3D<Precision> GlobalToLocal(Vector3D<Precision> const &localpoint) const
   {
     return GlobalToLocalImpl(fNavInd, localpoint);
   }
@@ -787,8 +798,8 @@ public:
   /// @brief Transform a global point to the frame of a requested path level.
   /// @details The requested level is resolved to a table index before applying
   /// the transform.
-  VECCORE_ATT_HOST_DEVICE
-  Vector3D<Precision> GlobalToLocal(Vector3D<Precision> const &localpoint, int tolevel) const
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE Vector3D<Precision> GlobalToLocal(Vector3D<Precision> const &localpoint, int tolevel) const
   {
     return GlobalToLocalImpl(GetNavIndexImpl(fNavInd, tolevel), localpoint);
   }
@@ -925,7 +936,6 @@ inline void NavStateIndex::printValueSequence(std::ostream &stream) const
   }
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_NAVIGATION_NAVSTATEINDEX_H_

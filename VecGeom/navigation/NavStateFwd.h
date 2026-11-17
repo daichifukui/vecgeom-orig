@@ -15,19 +15,11 @@
 #endif
 namespace vecgeom {
 
-VECGEOM_HOST_FORWARD_DECLARE(class NavigationStateImpl;);
-VECGEOM_HOST_FORWARD_DECLARE(using NavigationState = NavigationStateImpl;);
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class NavigationStateImpl;);
-VECGEOM_DEVICE_FORWARD_DECLARE(using NavigationState = NavigationStateImpl;);
-
 class NavStateTuple;
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 class NavStateIndex;
+/// Navigation state: plain data (indices only), the same type on host and device
 using NavigationState = NavigationStateImpl;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+VECGEOM_FLAVORLESS(NavigationState)
 
 } // namespace vecgeom
 
