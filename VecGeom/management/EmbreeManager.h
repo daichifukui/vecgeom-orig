@@ -18,7 +18,6 @@
 #include <embree3/rtcore.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // enumeration used to decide how to build the structure
 enum class EmbreeBuildMode {
@@ -107,7 +106,6 @@ private:
   EmbreeBuildMode fBuildMode = EmbreeBuildMode::kAABBox;
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* MANAGEMENT_EMBREEMANAGER_H_ */

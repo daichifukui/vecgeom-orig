@@ -20,7 +20,6 @@
 #include <stdexcept>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // a LevelLocator using a flat list of bounding boxes
 template <bool IsAssemblyAware = false>
@@ -203,7 +202,6 @@ inline std::string TSimpleABBoxLevelLocator<true>::GetClassName()
 {
   return "SimpleAssemblyAwareABBoxLevelLocator";
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLEABBOXLEVELLOCATOR_H_ */

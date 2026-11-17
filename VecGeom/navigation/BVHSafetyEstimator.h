@@ -9,7 +9,6 @@
 #include "VecGeom/navigation/VSafetyEstimator.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Safety estimator class using the bounding volume hierarchy of each
@@ -84,7 +83,6 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

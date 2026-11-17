@@ -14,7 +14,6 @@
 #include "VecGeom/management/ABBoxManager.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // A basic implementation of a navigator which is SIMD accelerated by using a flat aligned bounding box list
 template <bool MotherIsConvex = false>
@@ -197,7 +196,6 @@ public:
   static constexpr const char *gClassNameString = "SimpleABBoxNavigator";
   typedef SimpleABBoxSafetyEstimator SafetyEstimator_t;
 }; // end of class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLEABBOXNAVIGATOR_H_ */

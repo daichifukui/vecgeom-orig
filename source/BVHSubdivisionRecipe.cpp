@@ -18,7 +18,6 @@
 #include <unordered_set>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace bvhrecipe {
 namespace {
 
@@ -388,5 +387,4 @@ PublishResult WriteIfAbsent(std::string const &fileName, Recipe const &recipe, s
 }
 
 } // namespace bvhrecipe
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

@@ -19,7 +19,6 @@
 #include <set>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 void HybridManager2::InitStructure(LogicalVolume const *lvol)
 {
@@ -268,5 +267,4 @@ void HybridManager2::EqualizeClusters(Container_t &clusters, SOA3D<Precision> &c
 }
 
 VPlacedVolume const *HybridManager2::PrintHybrid(LogicalVolume const *lvol) const { return 0; }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

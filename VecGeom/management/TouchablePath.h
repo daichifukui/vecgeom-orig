@@ -14,7 +14,6 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Error codes returned when validating encoded navigation data against
@@ -390,7 +389,6 @@ void PrintSceneTransitionFailure(EncodedState parent_state, EncodedState child_s
          parent_id, child_id);
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_TOUCHABLEPATH_H_

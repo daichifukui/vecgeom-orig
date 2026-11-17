@@ -12,7 +12,6 @@
 // #include "VecGeom/base/Array.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //! a simple safety estimator based on a brute force (O(N)) approach
 class SimpleSafetyEstimator : public VSafetyEstimatorHelper<SimpleSafetyEstimator> {
@@ -69,7 +68,6 @@ public:
 #endif
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLESAFETYESTIMATOR_H_ */

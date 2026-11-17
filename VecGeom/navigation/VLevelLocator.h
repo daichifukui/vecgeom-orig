@@ -6,7 +6,6 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // class NavigationState;
 
@@ -92,5 +91,4 @@ public:
   virtual ~VLevelLocator() {}
 
 }; // end class declaration
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

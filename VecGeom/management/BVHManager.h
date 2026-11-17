@@ -19,7 +19,6 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 template <typename Real_t>
 inline std::vector<IndexedBVH<Real_t> *> hBVH;
 #ifdef VECGEOM_ENABLE_CUDA
@@ -294,7 +293,7 @@ public:
   static IndexedBVH<Real_t> const *GetBVH(int id)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    return &cuda::dBVH<Real_t>[id];
+    return &dBVH<Real_t>[id];
 #else
     // Init() fills the table; before it runs there is nothing to index.
     VECGEOM_ASSERT(id >= 0 && static_cast<size_t>(id) < hBVH<Real_t>.size());
@@ -313,8 +312,8 @@ public:
   VECCORE_ATT_HOST_DEVICE
   static IndexedBVH<Real_t> const *GetIndexedBVH(LogicalVolume const *v) { return GetBVH(v); }
 };
+VECGEOM_FLAVORLESS(BVHManager)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

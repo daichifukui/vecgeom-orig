@@ -17,7 +17,6 @@
 #include <vector>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // A singleton class which manages structures for fast voxelized safety lookup
 class FlatVoxelManager {
@@ -58,7 +57,6 @@ public:
   static FlatVoxelHashMap<int, false> *BuildLocateVoxels(LogicalVolume const *lvol);
   static FlatVoxelHashMap<int, false> *BuildSafetyVoxels(LogicalVolume const *lvol);
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* MANAGEMENT_FLATVOXELMANAGER_H_ */

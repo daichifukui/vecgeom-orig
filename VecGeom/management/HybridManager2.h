@@ -24,7 +24,6 @@
 #include <vector>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // a singleton class which manages a particular helper structure for voxelized navigation
 // the helper structure is a hybrid between a flat list of aligned bounding boxed and a pure boundary volume hierarchy
@@ -147,7 +146,6 @@ private:
   }
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

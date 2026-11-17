@@ -15,7 +15,6 @@
 #include <embree3/rtcore.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 double g_step;
 LogicalVolume const *g_lvol;
@@ -496,5 +495,4 @@ void EmbreeManager::AddBoxGeometryToScene(EmbreeAccelerationStructure &structure
 }
 #endif
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

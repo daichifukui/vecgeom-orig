@@ -53,6 +53,14 @@ inline IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer()
   return ptr;
 }
 
+template IndexedBVH<float> *InitializeDeviceIndexedBVHBuffer<float>(void *, size_t, size_t, size_t);
+template IndexedBVH<double> *InitializeDeviceIndexedBVHBuffer<double>(void *, size_t, size_t, size_t);
+
+template IndexedBVH<float> *GetDeviceIndexedBVHBuffer<float>();
+template IndexedBVH<double> *GetDeviceIndexedBVHBuffer<double>();
+
+} // namespace cuda
+
 // Temporary hack (used already in LogicalVolume.cpp) implementing the Instance functionality
 // on device for BVHSafetyEstimator and BVHNavigatorV in the absence of the corresponding
 // implementation files
@@ -65,12 +73,4 @@ VSafetyEstimator *BVHSafetyEstimator::Instance()
   if (gBVHSafetyEstimator == nullptr) gBVHSafetyEstimator = new BVHSafetyEstimator();
   return gBVHSafetyEstimator;
 }
-
-template IndexedBVH<float> *InitializeDeviceIndexedBVHBuffer<float>(void *, size_t, size_t, size_t);
-template IndexedBVH<double> *InitializeDeviceIndexedBVHBuffer<double>(void *, size_t, size_t, size_t);
-
-template IndexedBVH<float> *GetDeviceIndexedBVHBuffer<float>();
-template IndexedBVH<double> *GetDeviceIndexedBVHBuffer<double>();
-
-} // namespace cuda
 } // namespace vecgeom

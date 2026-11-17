@@ -16,7 +16,6 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// A visitor functor interface used when iterating over the geometry tree.
 template <typename Container>
@@ -101,7 +100,6 @@ public:
   int GetTotalNodeCount() const { return fTotalNodeCount; }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_GEOVISITOR_H_

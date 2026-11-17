@@ -13,7 +13,6 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief IndexedBVH navigator behind the virtual VNavigator interface.
@@ -98,7 +97,6 @@ public:
   }
 }; // end class declaration
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_NAVIGATION_BVHNAVIGATORV_H_

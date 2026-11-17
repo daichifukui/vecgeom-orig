@@ -13,7 +13,6 @@
 
 namespace vecgeom {
 class Transformation3D;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Convert sufficiently large union groups and subtraction cutters to MultiUnions.
@@ -55,7 +54,6 @@ public:
   VUnplacedVolume const *Create(VUnplacedVolume const *solid);
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

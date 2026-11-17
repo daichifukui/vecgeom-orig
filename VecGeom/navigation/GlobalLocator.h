@@ -16,7 +16,6 @@
 #include "VecGeom/navigation/NavigationState.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //! basic algorithms to locate a global point
 
@@ -241,7 +240,6 @@ VECCORE_ATT_HOST_DEVICE inline bool HasSamePath(Vector3D<Real_t> const &globalpo
 }
 
 } // namespace GlobalLocator
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_GLOBALLOCATOR_H_ */

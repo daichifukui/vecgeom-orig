@@ -32,9 +32,7 @@ class BVHSurfNavigator;
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 class BVHSafetyEstimator;
-}
 
 /**
  * @brief IndexedBVH-accelerated navigation for placed-volume hierarchies.
@@ -45,7 +43,9 @@ class BVHSafetyEstimator;
  * diagnostic interfaces are intended for VecGeom navigation implementations
  * and tests, not for transport applications.
  */
-class BVHNavigator {
+// Stateless: templated on the memory space so host and device instances never share a symbol
+template <MemSpace M>
+class BVHNavigatorT {
 
 public:
   /** @name Application navigation interface
@@ -244,7 +244,7 @@ private:
   using Real_t = double;
 #endif
 
-  using Self_t = BVHNavigator;
+  using Self_t = BVHNavigatorT;
 
   /// Host Safety scans up to this many boxes directly to avoid stack and internal-node overhead.
   static constexpr int kDirectSafetyBoxThreshold = 8;
@@ -1519,6 +1519,7 @@ private:
 
   /** @} */
 };
+VECGEOM_MEMSPACE_ALIASES(BVHNavigator)
 
 /// Explicit name for the navigator backed by IndexedBVH.
 using IndexedBVHNavigator = BVHNavigator;

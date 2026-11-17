@@ -10,8 +10,8 @@
 namespace bvhnavbench {
 
 struct BVHNavigatorBenchmarkAccess : vecgeom::BVHNavigator {
-  using BVHNavigator::CandidateDistanceToIn;
-  using BVHNavigator::TestCheckDaughterIntersections;
+  using vecgeom::BVHNavigator::CandidateDistanceToIn;
+  using vecgeom::BVHNavigator::TestCheckDaughterIntersections;
 };
 namespace {
 

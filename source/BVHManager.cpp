@@ -46,7 +46,6 @@ IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer();
 
 } // namespace cuda
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 #ifndef VECCORE_CUDA
 namespace {
@@ -1557,5 +1556,4 @@ cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceBVH()
 }
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

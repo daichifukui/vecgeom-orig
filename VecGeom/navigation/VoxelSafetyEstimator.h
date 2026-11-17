@@ -14,7 +14,6 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //! a safety estimator using a voxel lookup table of precomputed safety candidates
 //! (or in the extreme case of precomputed safety values)
@@ -188,7 +187,6 @@ public:
   }
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_VOXELSAFETYESTIMATOR_H_ */

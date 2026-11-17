@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace {
 
 struct Component {
@@ -150,5 +149,4 @@ VUnplacedVolume const *BooleanFactory::Create(VUnplacedVolume const *solid)
   return result;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

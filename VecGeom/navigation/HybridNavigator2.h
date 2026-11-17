@@ -26,7 +26,6 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // A navigator using a shallow tree of aligned bounding boxes (hybrid approach) to quickly exclude
 // potential hit targets.
@@ -275,7 +274,6 @@ public:
   static constexpr const char *gClassNameString = "HybridNavigator";
   typedef SimpleABBoxSafetyEstimator SafetyEstimator_t;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

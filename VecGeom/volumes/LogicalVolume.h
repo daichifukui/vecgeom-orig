@@ -24,16 +24,13 @@
 class TGeoShape;
 
 namespace vecgeom {
-VECGEOM_DEVICE_FORWARD_DECLARE(class VLevelLocator;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class VSafetyEstimator;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class VNavigator;);
 class GeoManager;
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class VLevelLocator;
 class VSafetyEstimator;
 class VNavigator;
+inline namespace VECGEOM_IMPL_NAMESPACE {
+
 typedef VPlacedVolume const *Daughter;
 
 } // namespace VECGEOM_IMPL_NAMESPACE

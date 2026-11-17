@@ -24,7 +24,6 @@ namespace vecgeom {
 template <typename T>
 class Vector3D;
 class Transformation3D;
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // some forward declarations
 // class NavigationState;
@@ -452,7 +451,6 @@ public:
 
   virtual const char *GetName() const override { return GetClassName(); }
 }; // end class VNavigatorHelper
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_VNAVIGATOR_H_ */
