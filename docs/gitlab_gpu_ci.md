@@ -96,6 +96,16 @@ The selected GPU model is recorded. The qualified T4 archive contains native
 allocation for this artifact. An A100 allocation requires an appropriate build;
 the shared tag does not guarantee a particular GPU model.
 
+Set `VECGEOM_CI_GROUP=lcg_cuda_full_suite` to run a fresh CPU compilation and
+then all registered tests serially on the shared GPU runner. The dependency
+downloads the matching build automatically. This archive also includes the
+GoogleTest runtime libraries needed beyond the four device checks, and native
+code for both T4 (`75`) and A100 (`80`) allocations. Test names
+must match the producer's complete registration list; no tests are excluded.
+The job records test start/end markers and keeps JUnit for timing analysis.
+An existing complete archive can instead be tested with the artifact-test group
+and `VECGEOM_CUDA_TEST_SCOPE=full`.
+
 ### Full build and test matrix
 
 Set `VECGEOM_LCG_CI=qualify` to run three Release configurations: GCC13/default

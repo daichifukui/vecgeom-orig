@@ -318,6 +318,9 @@ lcg_cuda_compile:
     BACKEND: scalar
     BUILD_TYPE: Release
   rules:
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_full_suite"'
+      variables:
+        CMAKE_CUDA_ARCHITECTURES: "75;80"
     - if: '$VECGEOM_CI_GROUP == "lcg_cuda_compile"'
   artifacts:
     reports: null
@@ -325,10 +328,12 @@ lcg_cuda_compile:
       - ci-logs/
       - build/CMakeCache.txt
       - build/CMakeFiles/CMakeConfigureLog.yaml
+      - build/lib/
       - build/test/
       - install/
     exclude:
       - build/test/CMakeFiles/**/*
+      - build/test/**/CMakeFiles/**/*
 
 # Reuse an identified CPU build to qualify the handoff before private GPU runners exist.
 lcg_cuda_artifact_test:
@@ -338,7 +343,14 @@ lcg_cuda_artifact_test:
     - k8s-gpu
   variables:
     NVIDIA_DRIVER_CAPABILITIES: compute,utility
+  needs:
+    - job: lcg_cuda_compile
+      artifacts: true
+      optional: true
   rules:
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_full_suite"'
+      variables:
+        VECGEOM_CUDA_TEST_SCOPE: full
     - if: '$VECGEOM_CI_GROUP == "lcg_cuda_artifact_test"'
   script:
     - bash scripts/ci/test-cuda-artifact.sh
