@@ -7,6 +7,7 @@
 #define VECGEOM_VOLUMES_KERNEL_SPHEREIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SphereStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -24,9 +25,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, SphereImplementation);
 template <typename T>
 struct SphereStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedSphere;
-class UnplacedSphere;
 
 /// @brief Implementation for full, hollow, and angular-cut spheres.
 ///

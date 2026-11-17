@@ -11,6 +11,7 @@
 #define VECGEOM_VOLUMES_KERNEL_PARALLELEPIPEDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/ParallelepipedStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -26,9 +27,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, ParallelepipedImplementation);
 template <typename T>
 struct ParallelepipedStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedParallelepiped;
-class UnplacedParallelepiped;
 
 struct ParallelepipedImplementation {
 

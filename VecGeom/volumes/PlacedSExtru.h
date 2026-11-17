@@ -2,44 +2,45 @@
 #define VECGEOM_VOLUMES_PLACEDSEXTRU_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/PlacedVolImplHelper.h"
 #include "VecGeom/volumes/UnplacedSExtruVolume.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedSExtru;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedSExtru);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedSExtru : public PlacedVolumeImplHelper<UnplacedSExtruVolume, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedSExtruT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedSExtruVolume, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedSExtruVolume, VPlacedVolume>;
 
 public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
   using Base::Base;
-  PlacedSExtru(char const *const label, LogicalVolume const *const logicalVolume,
-               Transformation3D const *const transformation)
+  PlacedSExtruT(char const *const label, LogicalVolume const *const logicalVolume,
+                Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedSExtru(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedSExtru("", logicalVolume, transformation)
+  PlacedSExtruT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedSExtruT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedSExtru(LogicalVolume const *const logicalVolume,
-                                  Transformation3D const *const transformation, const int id, const int copy_no,
-                                  const int child_id)
+  VECCORE_ATT_DEVICE PlacedSExtruT(LogicalVolume const *const logicalVolume,
+                                   Transformation3D const *const transformation, const int id, const int copy_no,
+                                   const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedSExtru() {}
+  virtual ~PlacedSExtruT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -56,8 +57,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

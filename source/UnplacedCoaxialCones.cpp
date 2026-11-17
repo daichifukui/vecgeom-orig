@@ -10,13 +10,12 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCoaxialCones::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const {}
+void UnplacedCoaxialConesT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const {}
 
-std::ostream &UnplacedCoaxialCones::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedCoaxialConesT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -33,14 +32,14 @@ std::ostream &UnplacedCoaxialCones::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCoaxialCones::Print() const { printf("CoaxialCones"); }
+void UnplacedCoaxialConesT<MemSpace::native>::Print() const { printf("CoaxialCones"); }
 
-void UnplacedCoaxialCones::Print(std::ostream &os) const { os << "CoaxialCones"; }
+void UnplacedCoaxialConesT<MemSpace::native>::Print(std::ostream &os) const { os << "CoaxialCones"; }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedCoaxialCones::Create(LogicalVolume const *const logical_volume,
-                                            Transformation3D const *const transformation,
-                                            VPlacedVolume *const placement)
+VPlacedVolume *UnplacedCoaxialConesT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                               Transformation3D const *const transformation,
+                                                               VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedCoaxialCones(logical_volume, transformation);
@@ -49,18 +48,20 @@ VPlacedVolume *UnplacedCoaxialCones::Create(LogicalVolume const *const logical_v
   return new SpecializedCoaxialCones(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedCoaxialCones::SpecializedVolume(LogicalVolume const *const volume,
-                                                       Transformation3D const *const transformation,
-                                                       VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedCoaxialConesT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                          Transformation3D const *const transformation,
+                                                                          VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedCoaxialCones>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedCoaxialConesT<MemSpace::native>>(volume, transformation,
+                                                                                        placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedCoaxialCones::Create(LogicalVolume const *const logical_volume,
-                                            Transformation3D const *const transformation, const int id,
-                                            const int copy_no, const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedCoaxialConesT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                               Transformation3D const *const transformation,
+                                                               const int id, const int copy_no, const int child_id,
+                                                               VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedCoaxialCones(logical_volume, transformation, id, copy_no, child_id);
@@ -70,20 +71,21 @@ VPlacedVolume *UnplacedCoaxialCones::Create(LogicalVolume const *const logical_v
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedCoaxialCones::SpecializedVolume(LogicalVolume const *const volume,
-                                                       Transformation3D const *const transformation, const int id,
-                                                       const int copy_no, const int child_id,
-                                                       VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedCoaxialConesT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                          Transformation3D const *const transformation,
+                                                                          const int id, const int copy_no,
+                                                                          const int child_id,
+                                                                          VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedCoaxialCones>(volume, transformation, id, copy_no, child_id,
-                                                                     placement);
+  return VolumeFactory::CreateByTransformation<UnplacedCoaxialConesT<MemSpace::native>>(volume, transformation, id,
+                                                                                        copy_no, child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialCones::CopyToGpu(
+DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialConesT<MemSpace::native>::CopyToGpu(
     DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   /* Transfer the geometry dimension arrays to the GPU and then use constructor
@@ -99,7 +101,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialCones::CopyToGpu(
   vecgeom::CopyToGpu(&fCoaxialCones.fRmin2Vect[0], rmin2_gpu_ptr, sizeof(Precision) * fCoaxialCones.fRmin2Vect.size());
   vecgeom::CopyToGpu(&fCoaxialCones.fRmax2Vect[0], rmax2_gpu_ptr, sizeof(Precision) * fCoaxialCones.fRmax2Vect.size());
 
-  DevicePtr<cuda::VUnplacedVolume> gpuCoaxialCones = CopyToGpuImpl<UnplacedCoaxialCones>(
+  DevicePtr<cuda::VUnplacedVolume> gpuCoaxialCones = CopyToGpuImpl<UnplacedCoaxialConesT<MemSpace::native>>(
       in_gpu_ptr, fCoaxialCones.fNumOfCones, rmin1_gpu_ptr, rmax1_gpu_ptr, rmin2_gpu_ptr, rmax2_gpu_ptr,
       fCoaxialCones.fDz, fCoaxialCones.fSPhi, fCoaxialCones.fDPhi);
 
@@ -111,15 +113,14 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialCones::CopyToGpu(
   return gpuCoaxialCones;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialCones::CopyToGpu() const
+DevicePtr<cuda::VUnplacedVolume> UnplacedCoaxialConesT<MemSpace::native>::CopyToGpu() const
 {
-  return CopyToGpuImpl<UnplacedCoaxialCones>();
+  return CopyToGpuImpl<UnplacedCoaxialConesT<MemSpace::native>>();
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

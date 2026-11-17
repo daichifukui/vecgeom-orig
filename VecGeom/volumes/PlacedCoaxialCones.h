@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDCOAXIALCONES_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -13,39 +14,39 @@
 #include "VecGeom/volumes/UnplacedCoaxialCones.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedCoaxialCones;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedCoaxialCones);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedCoaxialCones : public PlacedVolumeImplHelper<UnplacedCoaxialCones, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedCoaxialConesT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedCoaxialCones, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedCoaxialCones, VPlacedVolume>;
 
 public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
   using Base::Base;
-  PlacedCoaxialCones(char const *const label, LogicalVolume const *const logicalVolume,
-                     Transformation3D const *const transformation)
+  PlacedCoaxialConesT(char const *const label, LogicalVolume const *const logicalVolume,
+                      Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedCoaxialCones(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedCoaxialCones("", logicalVolume, transformation)
+  PlacedCoaxialConesT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedCoaxialConesT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedCoaxialCones(LogicalVolume const *const logicalVolume,
-                                        Transformation3D const *const transformation, const int id, const int copy_no,
-                                        const int child_id)
+  VECCORE_ATT_DEVICE PlacedCoaxialConesT(LogicalVolume const *const logicalVolume,
+                                         Transformation3D const *const transformation, const int id, const int copy_no,
+                                         const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedCoaxialCones() {}
+  virtual ~PlacedCoaxialConesT() {}
 
   /*
    * Put the Required Getters and Setters here
@@ -72,8 +73,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

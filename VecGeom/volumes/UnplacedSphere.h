@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDSPHERE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -13,13 +14,13 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedSphere;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedSphere);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedSphere : public UnplacedVolumeImplHelper<SphereImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedSphereT<MemSpace::native> : public UnplacedVolumeImplHelper<SphereImplementation>, public AlignedBase {
 
 private:
   SphereStruct<Precision> fSphere;
@@ -41,12 +42,12 @@ public:
   ThetaCone const &GetThetaCone() const { return fSphere.fThetaCone; }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSphere(Precision pRmin, Precision pRmax, Precision pSPhi = 0., Precision pDPhi = kTwoPi,
-                 Precision pSTheta = 0., Precision pDTheta = kPi);
+  UnplacedSphereT(Precision pRmin, Precision pRmax, Precision pSPhi = 0., Precision pDPhi = kTwoPi,
+                  Precision pSTheta = 0., Precision pDTheta = kPi);
 
   // specialized constructor for orb like instantiation
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSphere(Precision pR);
+  UnplacedSphereT(Precision pR);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -373,6 +374,7 @@ private:
 
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedSphere> {

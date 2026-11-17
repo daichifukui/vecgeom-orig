@@ -30,4 +30,118 @@ template <MemSpace M>
 class LogicalVolumeT;
 VECGEOM_MEMSPACE_ALIASES(LogicalVolume)
 
+template <MemSpace M>
+class UnplacedBoxT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedBox)
+template <MemSpace M>
+class PlacedBoxT;
+VECGEOM_MEMSPACE_ALIASES(PlacedBox)
+template <MemSpace M>
+class UnplacedCoaxialConesT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedCoaxialCones)
+template <MemSpace M>
+class PlacedCoaxialConesT;
+VECGEOM_MEMSPACE_ALIASES(PlacedCoaxialCones)
+template <MemSpace M>
+class UnplacedCutTubeT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedCutTube)
+template <MemSpace M>
+class PlacedCutTubeT;
+VECGEOM_MEMSPACE_ALIASES(PlacedCutTube)
+template <MemSpace M>
+class UnplacedEllipsoidT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedEllipsoid)
+template <MemSpace M>
+class PlacedEllipsoidT;
+VECGEOM_MEMSPACE_ALIASES(PlacedEllipsoid)
+template <MemSpace M>
+class UnplacedEllipticalConeT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedEllipticalCone)
+template <MemSpace M>
+class PlacedEllipticalConeT;
+VECGEOM_MEMSPACE_ALIASES(PlacedEllipticalCone)
+template <MemSpace M>
+class UnplacedEllipticalTubeT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedEllipticalTube)
+template <MemSpace M>
+class PlacedEllipticalTubeT;
+VECGEOM_MEMSPACE_ALIASES(PlacedEllipticalTube)
+template <MemSpace M>
+class UnplacedGenTrapT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedGenTrap)
+template <MemSpace M>
+class PlacedGenTrapT;
+VECGEOM_MEMSPACE_ALIASES(PlacedGenTrap)
+template <MemSpace M>
+class UnplacedHalfSpaceT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedHalfSpace)
+template <MemSpace M>
+class PlacedHalfSpaceT;
+VECGEOM_MEMSPACE_ALIASES(PlacedHalfSpace)
+template <MemSpace M>
+class UnplacedOrbT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedOrb)
+template <MemSpace M>
+class PlacedOrbT;
+VECGEOM_MEMSPACE_ALIASES(PlacedOrb)
+template <MemSpace M>
+class UnplacedParaboloidT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedParaboloid)
+template <MemSpace M>
+class PlacedParaboloidT;
+VECGEOM_MEMSPACE_ALIASES(PlacedParaboloid)
+template <MemSpace M>
+class UnplacedParallelepipedT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedParallelepiped)
+template <MemSpace M>
+class PlacedParallelepipedT;
+VECGEOM_MEMSPACE_ALIASES(PlacedParallelepiped)
+template <MemSpace M>
+class UnplacedTessellatedT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedTessellated)
+template <MemSpace M>
+class PlacedTessellatedT;
+VECGEOM_MEMSPACE_ALIASES(PlacedTessellated)
+template <MemSpace M>
+class UnplacedTetT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedTet)
+template <MemSpace M>
+class PlacedTetT;
+VECGEOM_MEMSPACE_ALIASES(PlacedTet)
+template <MemSpace M>
+class UnplacedTorus2T;
+VECGEOM_MEMSPACE_ALIASES(UnplacedTorus2)
+template <MemSpace M>
+class PlacedTorus2T;
+VECGEOM_MEMSPACE_ALIASES(PlacedTorus2)
+template <MemSpace M>
+class UnplacedMultiUnionT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedMultiUnion)
+template <MemSpace M>
+class PlacedMultiUnionT;
+VECGEOM_MEMSPACE_ALIASES(PlacedMultiUnion)
+template <MemSpace M>
+class UnplacedExtrudedT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedExtruded)
+template <MemSpace M>
+class PlacedExtrudedT;
+VECGEOM_MEMSPACE_ALIASES(PlacedExtruded)
+template <MemSpace M>
+class UnplacedSphereT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedSphere)
+template <MemSpace M>
+class PlacedSphereT;
+VECGEOM_MEMSPACE_ALIASES(PlacedSphere)
+template <MemSpace M>
+class UnplacedTrapezoidT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedTrapezoid)
+template <MemSpace M>
+class PlacedTrapezoidT;
+VECGEOM_MEMSPACE_ALIASES(PlacedTrapezoid)
+template <MemSpace M>
+class UnplacedSExtruVolumeT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedSExtruVolume)
+template <MemSpace M>
+class PlacedSExtruT;
+VECGEOM_MEMSPACE_ALIASES(PlacedSExtru)
 } // namespace vecgeom

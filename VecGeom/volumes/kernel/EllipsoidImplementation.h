@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ELLIPSOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/EllipsoidStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -26,9 +27,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, EllipsoidImplementation);
 template <typename T>
 struct EllipsoidStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedEllipsoid;
-class UnplacedEllipsoid;
 
 /// @brief Implements Ellipsoid classification, distance, safety, and normal kernels.
 ///

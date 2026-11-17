@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDEXTRUDED_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -13,13 +14,14 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedExtruded;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedExtruded);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedExtruded : public UnplacedVolumeImplHelper<ExtrudedImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedExtrudedT<MemSpace::native> : public UnplacedVolumeImplHelper<ExtrudedImplementation>,
+                                            public AlignedBase {
 
   // template <typename U>
   // using vector_t = vecgeom::Vector<U>;
@@ -32,17 +34,17 @@ private:
 public:
   /** @brief Dummy constructor */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded() : fXtru() { ComputeBBox(); }
+  UnplacedExtrudedT() : fXtru() { ComputeBBox(); }
 
   /** @brief Constructor providing polygon vertices and sections */
-  UnplacedExtruded(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
+  UnplacedExtrudedT(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
       : fXtru(nvertices, vertices, nsections, sections)
   {
     fGlobalConvexity = (nsections == 2) && fXtru.IsConvexPolygon();
     ComputeBBox();
   }
 
-  UnplacedExtruded(int nvertices, const Precision *x, const Precision *y, Precision zmin, Precision zmax)
+  UnplacedExtrudedT(int nvertices, const Precision *x, const Precision *y, Precision zmin, Precision zmax)
       : fXtru(nvertices, x, y, zmin, zmax)
   {
     fGlobalConvexity = fXtru.IsConvexPolygon();
@@ -50,7 +52,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity)
+  UnplacedExtrudedT(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity)
       : fXtru()
   {
     // CUDA copies use the compact tessellated runtime helper; host section data is not needed on device.
@@ -61,10 +63,10 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity,
-                   Precision *zplanes, XtruSection *sections, size_t nsections,
-                   TessellatedSection<Precision> **tslSections, size_t ntslSections, bool useTslSections,
-                   unsigned char *facetSupports)
+  UnplacedExtrudedT(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity,
+                    Precision *zplanes, XtruSection *sections, size_t nsections,
+                    TessellatedSection<Precision> **tslSections, size_t ntslSections, bool useTslSections,
+                    unsigned char *facetSupports)
       : fXtru(ntriangles, triangle_ptr, bvh, zplanes, sections, nsections, tslSections, ntslSections, useTslSections,
               facetSupports)
   {
@@ -73,7 +75,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz, bool globalConvexity)
+  UnplacedExtrudedT(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz, bool globalConvexity)
       : fXtru()
   {
     // Preserve the host SExtru dispatch on CUDA copies so safeties use the same helper.
@@ -193,6 +195,7 @@ private:
 #endif
                                            VPlacedVolume *const placement = NULL) const override; // final;
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <>
 struct Maker<UnplacedExtruded> {

@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_HALFSPACEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/HalfSpaceStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -17,9 +18,6 @@ VECGEOM_DEVICE_FORWARD_DECLARE(struct HalfSpaceImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, HalfSpaceImplementation);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedHalfSpace;
-class UnplacedHalfSpace;
 
 /// @brief Kernel implementation for a plane-bounded infinite half-space.
 /// @details The stored normal is a unit vector pointing outside the material

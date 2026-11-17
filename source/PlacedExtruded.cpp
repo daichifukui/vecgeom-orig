@@ -4,17 +4,16 @@
 #include "VecGeom/volumes/Extruded.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedExtruded::PrintType() const { printf("PlacedExtruded"); }
+void PlacedExtrudedT<MemSpace::native>::PrintType() const { printf("PlacedExtrudedT<MemSpace::native>"); }
 
-void PlacedExtruded::PrintType(std::ostream &s) const { s << "PlacedExtruded"; }
+void PlacedExtrudedT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedExtrudedT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedExtruded::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedExtrudedT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleExtruded(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
@@ -22,7 +21,6 @@ VPlacedVolume const *PlacedExtruded::ConvertToUnspecialized() const
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

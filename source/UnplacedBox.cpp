@@ -8,11 +8,10 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedBox::CreateMesh3D(Transformation3D const &trans, const size_t nFaces) const
+SolidMesh *UnplacedBoxT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, const size_t nFaces) const
 {
   SolidMesh *sm = new SolidMesh();
   sm->ResetMesh(8, 6);
@@ -35,8 +34,9 @@ SolidMesh *UnplacedBox::CreateMesh3D(Transformation3D const &trans, const size_t
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedBox::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                         Precision &min, Precision &max) const
+bool UnplacedBoxT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                            Transformation3D const &transform, Precision &min,
+                                                            Precision &max) const
 {
   const BoundingEnvelope envelope(-fBox.fDimensions, fBox.fDimensions);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
@@ -44,11 +44,17 @@ bool UnplacedBox::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, T
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedBox::Print() const { printf("UnplacedBox {%.2f, %.2f, %.2f}", x(), y(), z()); }
+void UnplacedBoxT<MemSpace::native>::Print() const
+{
+  printf("UnplacedBoxT<MemSpace::native> {%.2f, %.2f, %.2f}", x(), y(), z());
+}
 
-void UnplacedBox::Print(std::ostream &os) const { os << "UnplacedBox {" << x() << ", " << y() << ", " << z() << "}"; }
+void UnplacedBoxT<MemSpace::native>::Print(std::ostream &os) const
+{
+  os << "UnplacedBoxT<MemSpace::native> {" << x() << ", " << y() << ", " << z() << "}";
+}
 
-Vector3D<Precision> UnplacedBox::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedBoxT<MemSpace::native>::SamplePointOnSurface() const
 {
   Vector3D<Precision> p(dimensions());
 
@@ -78,8 +84,9 @@ Vector3D<Precision> UnplacedBox::SamplePointOnSurface() const
 }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedBox::Create(LogicalVolume const *const logical_volume,
-                                   Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedBoxT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                      Transformation3D const *const transformation,
+                                                      VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedBox(logical_volume, transformation);
@@ -88,18 +95,19 @@ VPlacedVolume *UnplacedBox::Create(LogicalVolume const *const logical_volume,
   return new SpecializedBox(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedBox::SpecializedVolume(LogicalVolume const *const volume,
-                                              Transformation3D const *const transformation,
-                                              VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedBoxT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedBox>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedBoxT<MemSpace::native>>(volume, transformation, placement);
 }
 #else
 
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBox::Create(LogicalVolume const *const logical_volume,
-                                                      Transformation3D const *const transformation, const int id,
-                                                      const int copy_no, const int child_id,
-                                                      VPlacedVolume *const placement)
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBoxT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                         Transformation3D const *const transformation,
+                                                                         const int id, const int copy_no,
+                                                                         const int child_id,
+                                                                         VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedBox(logical_volume, transformation, id, copy_no, child_id);
@@ -109,29 +117,33 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBox::Create(LogicalVolume const *const
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedBox::SpecializedVolume(LogicalVolume const *const volume,
-                                              Transformation3D const *const transformation, const int id,
-                                              const int copy_no, const int child_id,
-                                              VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedBoxT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 const int id, const int copy_no, const int child_id,
+                                                                 VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedBox>(volume, transformation, id, copy_no, child_id, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedBoxT<MemSpace::native>>(volume, transformation, id, copy_no,
+                                                                               child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedBox::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedBoxT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  return CopyToGpuImpl<UnplacedBox>(in_gpu_ptr, x(), y(), z());
+  return CopyToGpuImpl<UnplacedBoxT<MemSpace::native>>(in_gpu_ptr, x(), y(), z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedBox::CopyToGpu() const { return CopyToGpuImpl<UnplacedBox>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedBoxT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedBoxT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

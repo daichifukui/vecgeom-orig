@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDTET_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,14 +19,14 @@
 #include "VecGeom/volumes/UnplacedTet.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedTet;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedTet);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned tetrahedron volume
-class PlacedTet : public PlacedVolumeImplHelper<UnplacedTet, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedTetT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedTet, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedTet, VPlacedVolume>;
 
 public:
@@ -37,8 +38,8 @@ public:
   /// @param label Name of logical volume
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation
-  PlacedTet(char const *const label, LogicalVolume const *const logicalVolume,
-            Transformation3D const *const transformation)
+  PlacedTetT(char const *const label, LogicalVolume const *const logicalVolume,
+             Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -46,21 +47,21 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation.
-  PlacedTet(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedTet("", logicalVolume, transformation)
+  PlacedTetT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedTetT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedTet(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                               const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedTetT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                const int id, const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedTet() {}
+  virtual ~PlacedTetT() {}
 
   /// Getter for the tetrahedron vertices
   /// @param [out] p0 Point given as 3D vector
@@ -93,8 +94,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

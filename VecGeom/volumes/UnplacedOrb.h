@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDORB_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -19,13 +20,13 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedOrb;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedOrb);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedOrb : public UnplacedVolumeImplHelper<OrbImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedOrbT<MemSpace::native> : public UnplacedVolumeImplHelper<OrbImplementation>, public AlignedBase {
 
 private:
   OrbStruct<Precision> fOrb; ///< Structure holding the data for Orb
@@ -39,14 +40,14 @@ public:
 
   /// Default constructor for the unplaced orb.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedOrb();
+  UnplacedOrbT();
 
   /// Constructor for the unplaced Orb.
   /** The constructor takes 1 parameter: radius of Orb
       @param r  Radius of Orb.
   */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedOrb(const Precision r);
+  UnplacedOrbT(const Precision r);
 
   /// Setter for Radial tolerance
   VECCORE_ATT_HOST_DEVICE
@@ -121,7 +122,7 @@ public:
   void GetParametersList(int aNumber, Precision *aArray) const;
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedOrb *Clone() const;
+  UnplacedOrbT *Clone() const;
 
   std::ostream &StreamInfo(std::ostream &os) const;
 
@@ -174,7 +175,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDELLIPTICALTUBE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -19,10 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedEllipticalTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedEllipticalTube);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for elliptical tube shape primitive
@@ -33,7 +30,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///
 /// (x/dx)^2 + (y/dy)^2 = 1
 ///
-class UnplacedEllipticalTube : public UnplacedVolumeImplHelper<EllipticalTubeImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedEllipticalTubeT<MemSpace::native> : public UnplacedVolumeImplHelper<EllipticalTubeImplementation>,
+                                                  public AlignedBase {
 
 private:
   EllipticalTubeStruct<Precision> fEllipticalTube;
@@ -48,7 +50,7 @@ public:
   /// @param dy Length of y semi-axis
   /// @param dz Half length in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipticalTube(Precision dx, Precision dy, Precision dz);
+  UnplacedEllipticalTubeT(Precision dx, Precision dy, Precision dz);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -193,7 +195,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

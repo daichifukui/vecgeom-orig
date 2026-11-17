@@ -8,6 +8,7 @@
 #define VECGEOM_VOLUMES_KERNEL_EXTRUDEDIMPLEMENTATION_H_
 
 #include <cstdio>
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <VecCore/VecCore>
 #include "VecGeom/base/Config.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -25,9 +26,7 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, ExtrudedImplementation);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedExtruded;
 class ExtrudedStruct;
-class UnplacedExtruded;
 
 /// @brief Dispatches extruded-solid navigation to SExtru or tessellated helpers.
 /// @details Single-section simple extrusions use `SExtruImplementation`.

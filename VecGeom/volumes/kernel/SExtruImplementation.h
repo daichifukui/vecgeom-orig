@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_SEXTRUIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/PolygonalShell.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -16,9 +17,7 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, SExtruImplementation);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedSExtru;
 class PolygonalShell;
-class UnplacedSExtruVolume;
 
 /// @brief Implements scalar navigation for `UnplacedSExtruVolume`.
 /// @details The solid is represented by a planar polygon extruded between two

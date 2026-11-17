@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ELLIPTICALCONEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/EllipticalConeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -26,9 +27,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalConeImplementation);
 template <typename T>
 struct EllipticalConeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedEllipticalCone;
-class UnplacedEllipticalCone;
 
 /// @brief Implements classification, distance, safety, and normal queries for an elliptical cone.
 /// @details The lateral surface is evaluated in scaled cone coordinates,

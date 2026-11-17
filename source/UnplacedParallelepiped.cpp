@@ -16,11 +16,11 @@
 #include "VecGeom/base/RNG.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedParallelepiped::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedParallelepipedT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans,
+                                                                   size_t nSegments) const
 {
   SolidMesh *sm = new SolidMesh();
   sm->ResetMesh(8, 6);
@@ -63,22 +63,22 @@ SolidMesh *UnplacedParallelepiped::CreateMesh3D(Transformation3D const &trans, s
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParallelepiped::Print() const
+void UnplacedParallelepipedT<MemSpace::native>::Print() const
 {
-  printf("UnplacedParallelepiped {%.2f, %.2f, %.2f, %.2f, %.2f, %.2f}", GetX(), GetY(), GetZ(), GetTanAlpha(),
-         GetTanThetaCosPhi(), GetTanThetaSinPhi());
+  printf("UnplacedParallelepipedT<MemSpace::native> {%.2f, %.2f, %.2f, %.2f, %.2f, %.2f}", GetX(), GetY(), GetZ(),
+         GetTanAlpha(), GetTanThetaCosPhi(), GetTanThetaSinPhi());
 }
 
 //______________________________________________________________________________
-void UnplacedParallelepiped::Print(std::ostream &os) const
+void UnplacedParallelepipedT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedParallelepiped {" << GetX() << ", " << GetY() << ", " << GetZ() << ", " << GetTanAlpha() << ", "
-     << GetTanThetaCosPhi() << ", " << GetTanThetaSinPhi() << "}";
+  os << "UnplacedParallelepipedT<MemSpace::native> {" << GetX() << ", " << GetY() << ", " << GetZ() << ", "
+     << GetTanAlpha() << ", " << GetTanThetaCosPhi() << ", " << GetTanThetaSinPhi() << "}";
 }
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParallelepiped::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedParallelepipedT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // Returns the full 3D cartesian extent of the solid.
   Precision dx = fPara.fDimensions[0] + fPara.fDimensions[1] * Abs(fPara.fTanAlpha) +
@@ -90,9 +90,9 @@ void UnplacedParallelepiped::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedParallelepiped::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                    Transformation3D const &transform, Precision &min,
-                                                    Precision &max) const
+bool UnplacedParallelepipedT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                       Transformation3D const &transform,
+                                                                       Precision &min, Precision &max) const
 {
   const Precision dx                = fPara.fDimensions[0];
   const Precision dy                = fPara.fDimensions[1];
@@ -119,7 +119,7 @@ bool UnplacedParallelepiped::CalculateClippedExtent(Axis axis, VoxelLimits const
 #endif
 
 //______________________________________________________________________________
-Vector3D<Precision> UnplacedParallelepiped::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedParallelepipedT<MemSpace::native>::SamplePointOnSurface() const
 {
   // Set array for selection of facet
   Precision surf[6];
@@ -188,12 +188,12 @@ Vector3D<Precision> UnplacedParallelepiped::SamplePointOnSurface() const
 
 //______________________________________________________________________________
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedParallelepiped::Create(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation,
+VPlacedVolume *UnplacedParallelepipedT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                 Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                              const int id, const int copy_no, const int child_id,
+                                                                 const int id, const int copy_no, const int child_id,
 #endif
-                                              VPlacedVolume *const placement)
+                                                                 VPlacedVolume *const placement)
 {
 
   return CreateSpecializedWithPlacement<SpecializedParallelepiped>(
@@ -206,39 +206,39 @@ VPlacedVolume *UnplacedParallelepiped::Create(LogicalVolume const *const logical
 
 //______________________________________________________________________________
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedParallelepiped::SpecializedVolume(LogicalVolume const *const volume,
-                                                         Transformation3D const *const transformation,
+VPlacedVolume *UnplacedParallelepipedT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                         const int id, const int copy_no, const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                         VPlacedVolume *const placement) const
+    VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedParallelepiped>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedParallelepipedT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                       id, copy_no, child_id,
+                                                                                          id, copy_no, child_id,
 #endif
-                                                                       placement);
+                                                                                          placement);
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepiped::CopyToGpu(
+DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu(
     DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  return CopyToGpuImpl<UnplacedParallelepiped>(in_gpu_ptr, GetX(), GetY(), GetZ(), GetAlpha(), GetTheta(), GetPhi());
+  return CopyToGpuImpl<UnplacedParallelepipedT<MemSpace::native>>(in_gpu_ptr, GetX(), GetY(), GetZ(), GetAlpha(),
+                                                                  GetTheta(), GetPhi());
 }
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepiped::CopyToGpu() const
+DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu() const
 {
-  return CopyToGpuImpl<UnplacedParallelepiped>();
+  return CopyToGpuImpl<UnplacedParallelepipedT<MemSpace::native>>();
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

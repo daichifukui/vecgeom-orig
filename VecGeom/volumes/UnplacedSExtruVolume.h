@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_UNPLACED_SEXTRUVOLUME_H_
 
 #include "VecGeom/base/AlignedBase.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
@@ -11,13 +12,14 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedSExtruVolume;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedSExtruVolume);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedSExtruVolume : public UnplacedVolumeImplHelper<SExtruImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedSExtruVolumeT<MemSpace::native> : public UnplacedVolumeImplHelper<SExtruImplementation>,
+                                                public AlignedBase {
 
 private:
   PolygonalShell fPolyShell;
@@ -26,7 +28,7 @@ public:
   using Kernel = SExtruImplementation;
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSExtruVolume(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
+  UnplacedSExtruVolumeT(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
       : fPolyShell(nvertices, x, y, lowerz, upperz)
   {
     fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
@@ -34,7 +36,7 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSExtruVolume(UnplacedSExtruVolume const &other) : fPolyShell(other.fPolyShell)
+  UnplacedSExtruVolumeT(UnplacedSExtruVolumeT const &other) : fPolyShell(other.fPolyShell)
   {
     fGlobalConvexity = other.fGlobalConvexity;
     ComputeBBox();
@@ -110,7 +112,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

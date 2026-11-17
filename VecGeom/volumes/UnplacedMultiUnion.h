@@ -7,6 +7,7 @@
 */
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -16,13 +17,14 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedMultiUnion);
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedMultiUnion;);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedMultiUnion : public UnplacedVolumeImplHelper<MultiUnionImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedMultiUnionT<MemSpace::native> : public UnplacedVolumeImplHelper<MultiUnionImplementation>,
+                                              public AlignedBase {
 
 protected:
   mutable MultiUnionStruct fMultiUnion; ///< Structure storing multi-union parameters
@@ -30,7 +32,7 @@ protected:
 public:
   // the constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedMultiUnion() : fMultiUnion()
+  UnplacedMultiUnionT() : fMultiUnion()
   {
     fGlobalConvexity = false;
     ComputeBBox();
@@ -52,9 +54,9 @@ public:
    * @param maxZ Maximum Z extent.
    */
   VECCORE_ATT_DEVICE
-  UnplacedMultiUnion(size_t nvolumes, VPlacedVolume const **volumes, MultiUnionStruct::BVHStructure *bvh,
-                     size_t *neighbourOffsets, size_t *neighbours, Precision minX, Precision minY, Precision minZ,
-                     Precision maxX, Precision maxY, Precision maxZ)
+  UnplacedMultiUnionT(size_t nvolumes, VPlacedVolume const **volumes, MultiUnionStruct::BVHStructure *bvh,
+                      size_t *neighbourOffsets, size_t *neighbours, Precision minX, Precision minY, Precision minZ,
+                      Precision maxX, Precision maxY, Precision maxZ)
       : fMultiUnion(nvolumes, volumes, bvh, neighbourOffsets, neighbours, minX, minY, minZ, maxX, maxY, maxZ)
   {
     fGlobalConvexity = false;
@@ -149,8 +151,9 @@ private:
                                            const int id, const int copy_no, const int child_id,
 #endif
                                            VPlacedVolume *const placement = NULL) const override;
-
-}; // End class
+};
+inline namespace VECGEOM_IMPL_NAMESPACE {
+// End class
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 

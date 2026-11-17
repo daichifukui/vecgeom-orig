@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_COAXIALCONESIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/CoaxialConesStruct.h"
 #include "VecGeom/volumes/kernel/ConeImplementation.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -20,9 +21,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, CoaxialConesImplementation);
 template <typename T>
 struct CoaxialConesStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedCoaxialCones;
-class UnplacedCoaxialCones;
 
 struct CoaxialConesImplementation {
 

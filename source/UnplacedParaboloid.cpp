@@ -15,11 +15,10 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedParaboloid::UnplacedParaboloid() : fCubicVolume(0), fSurfaceArea(0)
+UnplacedParaboloidT<MemSpace::native>::UnplacedParaboloidT() : fCubicVolume(0), fSurfaceArea(0)
 {
   // default constructor
   fGlobalConvexity = true;
@@ -27,7 +26,7 @@ UnplacedParaboloid::UnplacedParaboloid() : fCubicVolume(0), fSurfaceArea(0)
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedParaboloid::UnplacedParaboloid(const Precision rlo, const Precision rhi, const Precision dz)
+UnplacedParaboloidT<MemSpace::native>::UnplacedParaboloidT(const Precision rlo, const Precision rhi, const Precision dz)
     : fParaboloid(rlo, rhi, dz)
 {
   CalcCapacity();
@@ -37,13 +36,13 @@ UnplacedParaboloid::UnplacedParaboloid(const Precision rlo, const Precision rhi,
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParaboloid::CalcCapacity()
+void UnplacedParaboloidT<MemSpace::native>::CalcCapacity()
 {
   fCubicVolume = kPi * fParaboloid.fDz * (fParaboloid.fRlo * fParaboloid.fRlo + fParaboloid.fRhi * fParaboloid.fRhi);
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParaboloid::CalcSurfaceArea()
+void UnplacedParaboloidT<MemSpace::native>::CalcSurfaceArea()
 {
 
   Precision h1, h2, A1, A2;
@@ -69,7 +68,7 @@ void UnplacedParaboloid::CalcSurfaceArea()
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParaboloid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedParaboloidT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   aMin.x() = -fParaboloid.fDx;
   aMax.x() = fParaboloid.fDx;
@@ -80,8 +79,9 @@ void UnplacedParaboloid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedParaboloid::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                                Precision &min, Precision &max) const
+bool UnplacedParaboloidT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                   Transformation3D const &transform, Precision &min,
+                                                                   Precision &max) const
 {
   const Precision rmax = Max(GetRlo(), GetRhi());
   if (rmax <= kTolerance || GetDz() <= kTolerance)
@@ -96,7 +96,7 @@ bool UnplacedParaboloid::CalculateClippedExtent(Axis axis, VoxelLimits const &li
 }
 #endif
 
-Vector3D<Precision> UnplacedParaboloid::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedParaboloidT<MemSpace::native>::SamplePointOnSurface() const
 {
   // G4 implementation
   Precision A   = SurfaceArea();
@@ -123,24 +123,24 @@ Vector3D<Precision> UnplacedParaboloid::SamplePointOnSurface() const
   }
 }
 
-std::string UnplacedParaboloid::GetEntityType() const { return "Paraboloid\n"; }
+std::string UnplacedParaboloidT<MemSpace::native>::GetEntityType() const { return "Paraboloid\n"; }
 
 /*
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParaboloid::GetParametersList(int, Precision *aArray) const
+void UnplacedParaboloidT<MemSpace::native>::GetParametersList(int, Precision *aArray) const
 {
   aArray[0] = GetRadius();
 }
 */
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedParaboloid *UnplacedParaboloid::Clone() const
+UnplacedParaboloidT<MemSpace::native> *UnplacedParaboloidT<MemSpace::native>::Clone() const
 {
-  return new UnplacedParaboloid(fParaboloid.fRlo, fParaboloid.fRhi, fParaboloid.fDz);
+  return new UnplacedParaboloidT<MemSpace::native>(fParaboloid.fRlo, fParaboloid.fRhi, fParaboloid.fDz);
 }
 
 // VECCORE_ATT_HOST_DEVICE
-std::ostream &UnplacedParaboloid::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedParaboloidT<MemSpace::native>::StreamInfo(std::ostream &os) const
 // Definition taken from UParaboloid
 {
   int oldprc = os.precision(16);
@@ -157,20 +157,22 @@ std::ostream &UnplacedParaboloid::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedParaboloid::Print() const
+void UnplacedParaboloidT<MemSpace::native>::Print() const
 {
-  // printf("UnplacedParaboloid {%.2f}", GetRadius());
-  printf("UnplacedParaboloid {%.2f, %.2f, %.2f, %.2f, %.2f}", GetRlo(), GetRhi(), GetDz(), GetA(), GetB());
+  // printf("UnplacedParaboloidT<MemSpace::native> {%.2f}", GetRadius());
+  printf("UnplacedParaboloidT<MemSpace::native> {%.2f, %.2f, %.2f, %.2f, %.2f}", GetRlo(), GetRhi(), GetDz(), GetA(),
+         GetB());
 }
 
-void UnplacedParaboloid::Print(std::ostream &os) const
+void UnplacedParaboloidT<MemSpace::native>::Print(std::ostream &os) const
 {
-  // os << "UnplacedParaboloid {" << GetRadius() << "}";
-  os << "UnplacedParaboloid {" << GetRlo() << ", " << GetRhi() << ", " << GetDz() << ", " << GetA() << ", " << GetB();
+  // os << "UnplacedParaboloidT<MemSpace::native> {" << GetRadius() << "}";
+  os << "UnplacedParaboloidT<MemSpace::native> {" << GetRlo() << ", " << GetRhi() << ", " << GetDz() << ", " << GetA()
+     << ", " << GetB();
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedParaboloid::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedParaboloidT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
   typedef Vector3D<Precision> Vec_t;
   SolidMesh *sm = new SolidMesh();
@@ -228,8 +230,9 @@ SolidMesh *UnplacedParaboloid::CreateMesh3D(Transformation3D const &trans, size_
 #endif
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedParaboloid::Create(LogicalVolume const *const logical_volume,
-                                          Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedParaboloidT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                             Transformation3D const *const transformation,
+                                                             VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedParaboloid(logical_volume, transformation);
@@ -238,18 +241,18 @@ VPlacedVolume *UnplacedParaboloid::Create(LogicalVolume const *const logical_vol
   return new SpecializedParaboloid(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedParaboloid::SpecializedVolume(LogicalVolume const *const volume,
-                                                     Transformation3D const *const transformation,
-                                                     VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedParaboloidT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                        Transformation3D const *const transformation,
+                                                                        VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedParaboloid>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedParaboloidT<MemSpace::native>>(volume, transformation,
+                                                                                      placement);
 }
 #else
 
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedParaboloid::Create(LogicalVolume const *const logical_volume,
-                                                             Transformation3D const *const transformation, const int id,
-                                                             const int copy_no, const int child_id,
-                                                             VPlacedVolume *const placement)
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedParaboloidT<MemSpace::native>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation, const int id,
+    const int copy_no, const int child_id, VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedParaboloid(logical_volume, transformation, id, copy_no, child_id);
@@ -259,30 +262,34 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedParaboloid::Create(LogicalVolume const
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedParaboloid::SpecializedVolume(LogicalVolume const *const volume,
-                                                     Transformation3D const *const transformation, const int id,
-                                                     const int copy_no, const int child_id,
-                                                     VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedParaboloidT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                        Transformation3D const *const transformation,
+                                                                        const int id, const int copy_no,
+                                                                        const int child_id,
+                                                                        VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedParaboloid>(volume, transformation, id, copy_no, child_id,
-                                                                   placement);
+  return VolumeFactory::CreateByTransformation<UnplacedParaboloidT<MemSpace::native>>(volume, transformation, id,
+                                                                                      copy_no, child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloid::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloidT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  return CopyToGpuImpl<UnplacedParaboloid>(in_gpu_ptr, GetRlo(), GetRhi(), GetDz());
+  return CopyToGpuImpl<UnplacedParaboloidT<MemSpace::native>>(in_gpu_ptr, GetRlo(), GetRhi(), GetDz());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloid::CopyToGpu() const { return CopyToGpuImpl<UnplacedParaboloid>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloidT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedParaboloidT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

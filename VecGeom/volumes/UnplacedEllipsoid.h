@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDELLIPSOID_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -19,10 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedEllipsoid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedEllipsoid);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for ellipsoid shape primitive
@@ -34,7 +31,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// where dx, dy and dz are lengths of the semi-axes. The shape is centered at the origin
 /// and and optionally may have cuts in z.
 ///
-class UnplacedEllipsoid : public UnplacedVolumeImplHelper<EllipsoidImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedEllipsoidT<MemSpace::native> : public UnplacedVolumeImplHelper<EllipsoidImplementation>,
+                                             public AlignedBase {
 
 private:
   EllipsoidStruct<Precision> fEllipsoid;
@@ -50,7 +52,7 @@ private:
 public:
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipsoid();
+  UnplacedEllipsoidT();
 
   /// Constructor
   /// @param dx Length of x semi-axis
@@ -59,7 +61,7 @@ public:
   /// @param zBottomCut Bottom cut in z, shape lies above this plane
   /// @param zTopCut Top cut in z, shape lies below this plane
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipsoid(Precision dx, Precision dy, Precision dz, Precision zBottomCut = 0., Precision zTopCut = 0.);
+  UnplacedEllipsoidT(Precision dx, Precision dy, Precision dz, Precision zBottomCut = 0., Precision zTopCut = 0.);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -199,7 +201,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

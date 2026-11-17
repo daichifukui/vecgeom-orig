@@ -2,19 +2,20 @@
 #define VECGEOM_VOLUMES_PLACEDTORUS2_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/PlacedVolImplHelper.h"
 #include "VecGeom/volumes/UnplacedTorus2.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedTorus2;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedTorus2);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedTorus2 : public PlacedVolumeImplHelper<UnplacedTorus2, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedTorus2T<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedTorus2, VPlacedVolume> {
 
   using Base = PlacedVolumeImplHelper<UnplacedTorus2, VPlacedVolume>;
 
@@ -23,26 +24,26 @@ public:
   using Base::Base;
 
 #ifndef VECCORE_CUDA
-  PlacedTorus2(char const *const label, LogicalVolume const *const logical_volume,
-               Transformation3D const *const transformation)
+  PlacedTorus2T(char const *const label, LogicalVolume const *const logical_volume,
+                Transformation3D const *const transformation)
       : Base(label, logical_volume, transformation)
   {
   }
 
-  PlacedTorus2(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
-      : PlacedTorus2("", logical_volume, transformation)
+  PlacedTorus2T(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
+      : PlacedTorus2T("", logical_volume, transformation)
   {
   }
 #else
   VECCORE_ATT_DEVICE
-  PlacedTorus2(LogicalVolume const *const logical_volume, Transformation3D const *const transformation, const int id,
-               const int copy_no, const int child_id)
+  PlacedTorus2T(LogicalVolume const *const logical_volume, Transformation3D const *const transformation, const int id,
+                const int copy_no, const int child_id)
       : Base(logical_volume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedTorus2() {}
+  virtual ~PlacedTorus2T() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -60,6 +61,7 @@ public:
 #endif
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 ////  Maybe this is needed for TorusTypes specializations
 // // a placed tube knowing abouts its volume/structural specialization

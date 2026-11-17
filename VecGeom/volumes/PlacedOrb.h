@@ -13,6 +13,7 @@
 #define VECGEOM_VOLUMES_PLACEDORB_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -21,13 +22,13 @@
 #include "VecGeom/volumes/UnplacedOrb.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedOrb;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedOrb);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedOrb : public PlacedVolumeImplHelper<UnplacedOrb, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedOrbT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedOrb, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedOrb, VPlacedVolume>;
 
 public:
@@ -37,8 +38,8 @@ public:
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation
   using Base::Base;
-  PlacedOrb(char const *const label, LogicalVolume const *const logicalVolume,
-            Transformation3D const *const transformation)
+  PlacedOrbT(char const *const label, LogicalVolume const *const logicalVolume,
+             Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -46,14 +47,14 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation.
-  PlacedOrb(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedOrb("", logicalVolume, transformation)
+  PlacedOrbT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedOrbT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedOrb(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                               const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedOrbT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                const int id, const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
@@ -61,7 +62,7 @@ public:
 
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedOrb() {}
+  virtual ~PlacedOrbT() {}
 
   /// Getter for Radius
   VECCORE_ATT_HOST_DEVICE
@@ -87,8 +88,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

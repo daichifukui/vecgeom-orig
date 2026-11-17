@@ -27,9 +27,6 @@ namespace vecgeom {
 class Transformation3D;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedBox;
-class UnplacedGenTrap;
-
 /// \brief Class allowing to construct a VecGeom geometry from a ROOT/TGeo one
 ///        and to lookup VecGeom instances from ROOT ones and vice versa.
 ///

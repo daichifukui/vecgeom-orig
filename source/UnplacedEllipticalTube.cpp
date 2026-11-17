@@ -18,11 +18,10 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedEllipticalTube::UnplacedEllipticalTube(Precision dx, Precision dy, Precision dz)
+UnplacedEllipticalTubeT<MemSpace::native>::UnplacedEllipticalTubeT(Precision dx, Precision dy, Precision dz)
 {
   SetParameters(dx, dy, dz);
   fGlobalConvexity = true;
@@ -30,7 +29,7 @@ UnplacedEllipticalTube::UnplacedEllipticalTube(Precision dx, Precision dy, Preci
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipticalTube::CheckParameters()
+void UnplacedEllipticalTubeT<MemSpace::native>::CheckParameters()
 {
   Precision tol = 2. * kTolerance;
   if (fEllipticalTube.fDx < tol || fEllipticalTube.fDy < tol || fEllipticalTube.fDy < tol) {
@@ -64,7 +63,7 @@ void UnplacedEllipticalTube::CheckParameters()
 };
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipticalTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedEllipticalTubeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Precision dx = GetDx();
   Precision dy = GetDy();
@@ -74,9 +73,9 @@ void UnplacedEllipticalTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedEllipticalTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                    Transformation3D const &transform, Precision &min,
-                                                    Precision &max) const
+bool UnplacedEllipticalTubeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                       Transformation3D const &transform,
+                                                                       Precision &min, Precision &max) const
 {
   if (GetDx() <= kTolerance || GetDy() <= kTolerance || GetDz() <= kTolerance) {
     return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
@@ -88,7 +87,7 @@ bool UnplacedEllipticalTube::CalculateClippedExtent(Axis axis, VoxelLimits const
 }
 #endif
 
-Vector3D<Precision> UnplacedEllipticalTube::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedEllipticalTubeT<MemSpace::native>::SamplePointOnSurface() const
 {
   Precision dx = GetDx();
   Precision dy = GetDy();
@@ -130,7 +129,7 @@ Vector3D<Precision> UnplacedEllipticalTube::SamplePointOnSurface() const
 }
 
 // VECCORE_ATT_HOST_DEVICE
-std::ostream &UnplacedEllipticalTube::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedEllipticalTubeT<MemSpace::native>::StreamInfo(std::ostream &os) const
 // Definition taken from UEllipticalTube
 {
   int oldprc = os.precision(16);
@@ -148,18 +147,19 @@ std::ostream &UnplacedEllipticalTube::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipticalTube::Print() const
+void UnplacedEllipticalTubeT<MemSpace::native>::Print() const
 {
   printf("EllipticalTube {%.2f, %.2f, %.2f}", fEllipticalTube.fDx, fEllipticalTube.fDy, fEllipticalTube.fDz);
 }
 
-void UnplacedEllipticalTube::Print(std::ostream &os) const
+void UnplacedEllipticalTubeT<MemSpace::native>::Print(std::ostream &os) const
 {
   os << "EllipticalTube {" << fEllipticalTube.fDx << ", " << fEllipticalTube.fDy << ", " << fEllipticalTube.fDz << "}";
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedEllipticalTube::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedEllipticalTubeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans,
+                                                                   size_t nSegments) const
 {
 
   Precision a = GetDx();
@@ -209,9 +209,9 @@ SolidMesh *UnplacedEllipticalTube::CreateMesh3D(Transformation3D const &trans, s
 #endif
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedEllipticalTube::Create(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation,
-                                              VPlacedVolume *const placement)
+VPlacedVolume *UnplacedEllipticalTubeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedEllipticalTube(logical_volume, transformation);
@@ -220,18 +220,20 @@ VPlacedVolume *UnplacedEllipticalTube::Create(LogicalVolume const *const logical
   return new SpecializedEllipticalTube(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedEllipticalTube::SpecializedVolume(LogicalVolume const *const volume,
-                                                         Transformation3D const *const transformation,
-                                                         VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedEllipticalTubeT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation,
+    VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedEllipticalTube>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedEllipticalTubeT<MemSpace::native>>(volume, transformation,
+                                                                                          placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedEllipticalTube::Create(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation, const int id,
-                                              const int copy_no, const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedEllipticalTubeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 const int id, const int copy_no, const int child_id,
+                                                                 VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedEllipticalTube(logical_volume, transformation, id, copy_no, child_id);
@@ -241,34 +243,32 @@ VPlacedVolume *UnplacedEllipticalTube::Create(LogicalVolume const *const logical
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedEllipticalTube::SpecializedVolume(LogicalVolume const *const volume,
-                                                         Transformation3D const *const transformation, const int id,
-                                                         const int copy_no, const int child_id,
-                                                         VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedEllipticalTubeT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation, const int id, const int copy_no,
+    const int child_id, VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedEllipticalTube>(volume, transformation, id, copy_no, child_id,
-                                                                       placement);
+  return VolumeFactory::CreateByTransformation<UnplacedEllipticalTubeT<MemSpace::native>>(volume, transformation, id,
+                                                                                          copy_no, child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalTube::CopyToGpu(
+DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalTubeT<MemSpace::native>::CopyToGpu(
     DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  return CopyToGpuImpl<UnplacedEllipticalTube>(in_gpu_ptr, GetDx(), GetDy(), GetDz());
+  return CopyToGpuImpl<UnplacedEllipticalTubeT<MemSpace::native>>(in_gpu_ptr, GetDx(), GetDy(), GetDz());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalTube::CopyToGpu() const
+DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalTubeT<MemSpace::native>::CopyToGpu() const
 {
-  return CopyToGpuImpl<UnplacedEllipticalTube>();
+  return CopyToGpuImpl<UnplacedEllipticalTubeT<MemSpace::native>>();
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

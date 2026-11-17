@@ -17,23 +17,22 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedCutTube::PrintType() const { printf("PlacedCutTube"); }
+void PlacedCutTubeT<MemSpace::native>::PrintType() const { printf("PlacedCutTubeT<MemSpace::native>"); }
 
-void PlacedCutTube::PrintType(std::ostream &s) const { s << "PlacedCutTube"; }
+void PlacedCutTubeT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedCutTubeT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedCutTube::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedCutTubeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleCutTube(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedCutTube::ConvertToRoot() const
+TGeoShape const *PlacedCutTubeT<MemSpace::native>::ConvertToRoot() const
 {
   UnplacedCutTube const *t = static_cast<UnplacedCutTube const *>(GetUnplacedVolume());
   return new TGeoCtub(GetLabel().c_str(), t->rmin(), t->rmax(), t->z(), t->sphi() * (180 / M_PI),
@@ -43,7 +42,7 @@ TGeoShape const *PlacedCutTube::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedCutTube::ConvertToGeant4() const
+G4VSolid const *PlacedCutTubeT<MemSpace::native>::ConvertToGeant4() const
 {
   UnplacedCutTube const *t = static_cast<UnplacedCutTube const *>(GetUnplacedVolume());
   G4ThreeVector pLowNorm(t->BottomNormal().x(), t->BottomNormal().y(), t->BottomNormal().z());
@@ -55,7 +54,6 @@ G4VSolid const *PlacedCutTube::ConvertToGeant4() const
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

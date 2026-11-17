@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDGENTRAP_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/GenTrapStruct.h"
@@ -15,17 +16,17 @@
 #include "VecGeom/management/Logger.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedGenTrap;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedGenTrap);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * A generic trap:
  * see TGeoArb8 or UGenericTrap
  */
-class UnplacedGenTrap : public UnplacedVolumeImplHelper<GenTrapImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedGenTrapT<MemSpace::native> : public UnplacedVolumeImplHelper<GenTrapImplementation>, public AlignedBase {
 
 public:
   using Vertex_t = Vector3D<Precision>;
@@ -33,17 +34,17 @@ public:
   GenTrapStruct<Precision> fGenTrap; /** The generic trapezoid structure */
 
 public:
-  /** @brief UnplacedGenTrap dummy constructor */
+  /** @brief UnplacedGenTrapT dummy constructor */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrap() : fGenTrap() {}
+  UnplacedGenTrapT() : fGenTrap() {}
 
-  /** @brief UnplacedGenTrap constructor
+  /** @brief UnplacedGenTrapT constructor
    * @param verticesx X positions of vertices in array form
    * @param verticesy Y positions of vertices in array form
    * @param halfzheight The half-height of the GenTrap
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrap(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
+  UnplacedGenTrapT(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
       : fGenTrap(verticesx, verticesy, halfzheight)
   {
     fGlobalConvexity = fGenTrap.IsPlanar();
@@ -52,8 +53,8 @@ public:
 
   /** @brief Constructor using a pre-copied tessellated section helper */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrap(const Precision verticesx[], const Precision verticesy[], Precision halfzheight,
-                  TessellatedSection<Precision> *tslHelper)
+  UnplacedGenTrapT(const Precision verticesx[], const Precision verticesy[], Precision halfzheight,
+                   TessellatedSection<Precision> *tslHelper)
       : fGenTrap(verticesx, verticesy, halfzheight)
   {
     // GPU copies cannot rebuild the helper with device-side allocation; the
@@ -63,9 +64,9 @@ public:
     ComputeBBox();
   }
 
-  /** @brief UnplacedGenTrap destructor */
+  /** @brief UnplacedGenTrapT destructor */
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedGenTrap() {}
+  virtual ~UnplacedGenTrapT() {}
 
   VECCORE_ATT_HOST_DEVICE
   bool Initialize(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
@@ -246,8 +247,9 @@ private:
                                            const int id, const int copy_no, const int child_id,
 #endif
                                            VPlacedVolume *const placement = NULL) const final;
-
-}; // end of class declaration
+};
+inline namespace VECGEOM_IMPL_NAMESPACE {
+// end of class declaration
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 

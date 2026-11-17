@@ -13,19 +13,18 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedSExtru::PrintType() const { printf("PlacedSExtru"); }
+void PlacedSExtruT<MemSpace::native>::PrintType() const { printf("PlacedSExtruT<MemSpace::native>"); }
 
-void PlacedSExtru::PrintType(std::ostream &s) const { s << "PlacedSExtru"; }
+void PlacedSExtruT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedSExtruT<MemSpace::native>"; }
 
 // Comparison specific
 #ifndef VECCORE_CUDA
-VPlacedVolume const *PlacedSExtru::ConvertToUnspecialized() const { return this; }
+VPlacedVolume const *PlacedSExtruT<MemSpace::native>::ConvertToUnspecialized() const { return this; }
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedSExtru::ConvertToRoot() const
+TGeoShape const *PlacedSExtruT<MemSpace::native>::ConvertToRoot() const
 {
   TGeoXtru *s = new TGeoXtru(2);
 
@@ -47,7 +46,7 @@ TGeoShape const *PlacedSExtru::ConvertToRoot() const
 };
 #endif
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedSExtru::ConvertToGeant4() const
+G4VSolid const *PlacedSExtruT<MemSpace::native>::ConvertToGeant4() const
 {
   std::vector<G4TwoVector> G4vertices;
   using ZSection = G4ExtrudedSolid::ZSection;
@@ -65,7 +64,6 @@ G4VSolid const *PlacedSExtru::ConvertToGeant4() const
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

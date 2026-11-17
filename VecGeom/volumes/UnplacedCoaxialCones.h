@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDCOAXIALCONES_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -14,13 +15,14 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedCoaxialCones;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedCoaxialCones);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedCoaxialCones : public UnplacedVolumeImplHelper<CoaxialConesImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedCoaxialConesT<MemSpace::native> : public UnplacedVolumeImplHelper<CoaxialConesImplementation>,
+                                                public AlignedBase {
 
 private:
   CoaxialConesStruct<Precision> fCoaxialCones;
@@ -31,15 +33,15 @@ public:
    *
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCoaxialCones()
+  UnplacedCoaxialConesT()
   {
     fGlobalConvexity = false;
     ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCoaxialCones(unsigned int numOfCones, Precision *rmin1Vect, Precision *rmax1Vect, Precision *rmin2Vect,
-                       Precision *rmax2Vect, Precision dz, Precision sphi, Precision dphi)
+  UnplacedCoaxialConesT(unsigned int numOfCones, Precision *rmin1Vect, Precision *rmax1Vect, Precision *rmin2Vect,
+                        Precision *rmax2Vect, Precision dz, Precision sphi, Precision dphi)
       : fCoaxialCones(numOfCones, rmin1Vect, rmax1Vect, rmin2Vect, rmax2Vect, dz, sphi, dphi)
   {
     fGlobalConvexity = false;
@@ -104,7 +106,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDTRAPEZOID_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/TrapezoidImplementation.h"
@@ -19,12 +20,13 @@
 namespace vecgeom {
 
 VECGEOM_DEVICE_FORWARD_DECLARE(class TGeoTrap;);
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedTrapezoid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedTrapezoid);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedTrapezoid : public PlacedVolumeImplHelper<UnplacedTrapezoid, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedTrapezoidT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedTrapezoid, VPlacedVolume> {
 
   using Base = PlacedVolumeImplHelper<UnplacedTrapezoid, VPlacedVolume>;
 
@@ -33,28 +35,28 @@ public:
   // constructor inheritance;
   using Base::Base;
 
-  PlacedTrapezoid(char const *const label, LogicalVolume const *const logicalVolume,
-                  Transformation3D const *const transformation)
+  PlacedTrapezoidT(char const *const label, LogicalVolume const *const logicalVolume,
+                   Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedTrapezoid(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedTrapezoid("", logicalVolume, transformation)
+  PlacedTrapezoidT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedTrapezoidT("", logicalVolume, transformation)
   {
   }
 
 #else
-  VECCORE_ATT_DEVICE PlacedTrapezoid(LogicalVolume const *const logicalVolume,
-                                     Transformation3D const *const transformation, const int id, const int copy_no,
-                                     const int child_id)
+  VECCORE_ATT_DEVICE PlacedTrapezoidT(LogicalVolume const *const logicalVolume,
+                                      Transformation3D const *const transformation, const int id, const int copy_no,
+                                      const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedTrapezoid() {}
+  virtual ~PlacedTrapezoidT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -73,8 +75,6 @@ public:
 
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

@@ -13,33 +13,34 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedBox::PrintType() const { printf("PlacedBox"); }
+void PlacedBoxT<MemSpace::native>::PrintType() const { printf("PlacedBoxT<MemSpace::native>"); }
 
-void PlacedBox::PrintType(std::ostream &s) const { s << "PlacedBox"; }
+void PlacedBoxT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedBoxT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedBox::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedBoxT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleBox(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedBox::ConvertToRoot() const { return new TGeoBBox(GetLabel().c_str(), x(), y(), z()); }
+TGeoShape const *PlacedBoxT<MemSpace::native>::ConvertToRoot() const
+{
+  return new TGeoBBox(GetLabel().c_str(), x(), y(), z());
+}
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedBox::ConvertToGeant4() const { return new G4Box("", x(), y(), z()); }
+G4VSolid const *PlacedBoxT<MemSpace::native>::ConvertToGeant4() const { return new G4Box("", x(), y(), z()); }
 #endif
 
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

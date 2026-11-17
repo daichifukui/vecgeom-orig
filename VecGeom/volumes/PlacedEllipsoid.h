@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDELLIPSOID_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,14 +19,14 @@
 #include "VecGeom/volumes/UnplacedEllipsoid.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedEllipsoid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedEllipsoid);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned ellipsoid volume
-class PlacedEllipsoid : public PlacedVolumeImplHelper<UnplacedEllipsoid, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedEllipsoidT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedEllipsoid, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedEllipsoid, VPlacedVolume>;
 
 public:
@@ -36,8 +37,8 @@ public:
   /// @param label Name of logical volume
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation
-  PlacedEllipsoid(char const *const label, LogicalVolume const *const logicalVolume,
-                  Transformation3D const *const transformation)
+  PlacedEllipsoidT(char const *const label, LogicalVolume const *const logicalVolume,
+                   Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -45,22 +46,22 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation.
-  PlacedEllipsoid(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedEllipsoid("", logicalVolume, transformation)
+  PlacedEllipsoidT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedEllipsoidT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedEllipsoid(LogicalVolume const *const logicalVolume,
-                                     Transformation3D const *const transformation, const int id, const int copy_no,
-                                     const int child_id)
+  VECCORE_ATT_DEVICE PlacedEllipsoidT(LogicalVolume const *const logicalVolume,
+                                      Transformation3D const *const transformation, const int id, const int copy_no,
+                                      const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedEllipsoid() {}
+  virtual ~PlacedEllipsoidT() {}
 
   /// Getter for x semi-axis
   VECCORE_ATT_HOST_DEVICE
@@ -126,7 +127,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

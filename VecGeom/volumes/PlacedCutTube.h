@@ -8,6 +8,7 @@
 #define VECGEOM_VOLUMES_PLACEDCUTTUBE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/CutTubeImplementation.h"
@@ -15,40 +16,40 @@
 #include "VecGeom/volumes/UnplacedCutTube.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedCutTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedCutTube);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedCutTube : public PlacedVolumeImplHelper<UnplacedCutTube, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedCutTubeT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedCutTube, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedCutTube, VPlacedVolume>;
 
 public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
   using Base::Base;
-  PlacedCutTube(char const *const label, LogicalVolume const *const logicalVolume,
-                Transformation3D const *const transformation)
+  PlacedCutTubeT(char const *const label, LogicalVolume const *const logicalVolume,
+                 Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedCutTube(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedCutTube("", logicalVolume, transformation)
+  PlacedCutTubeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedCutTubeT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedCutTube(LogicalVolume const *const logicalVolume,
-                                   Transformation3D const *const transformation, const int id, const int copy_no,
-                                   const int child_id)
+  VECCORE_ATT_DEVICE PlacedCutTubeT(LogicalVolume const *const logicalVolume,
+                                    Transformation3D const *const transformation, const int id, const int copy_no,
+                                    const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedCutTube() {}
+  virtual ~PlacedCutTubeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -103,8 +104,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

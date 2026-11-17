@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDSPHERE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
 #include <cmath>
@@ -16,13 +17,13 @@
 #include "VecGeom/volumes/UnplacedSphere.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedSphere;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedSphere);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedSphere : public PlacedVolumeImplHelper<UnplacedSphere, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedSphereT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedSphere, VPlacedVolume> {
 
   using Base = PlacedVolumeImplHelper<UnplacedSphere, VPlacedVolume>;
 
@@ -31,29 +32,29 @@ public:
 
 #ifndef VECCORE_CUDA
 
-  PlacedSphere(char const *const label, LogicalVolume const *const logical_volume,
-               Transformation3D const *const transformation)
+  PlacedSphereT(char const *const label, LogicalVolume const *const logical_volume,
+                Transformation3D const *const transformation)
       : Base(label, logical_volume, transformation)
   {
   }
 
-  PlacedSphere(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
-      : PlacedSphere("", logical_volume, transformation)
+  PlacedSphereT(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
+      : PlacedSphereT("", logical_volume, transformation)
   {
   }
 
 #else
 
-  VECCORE_ATT_DEVICE PlacedSphere(LogicalVolume const *const logical_volume,
-                                  Transformation3D const *const transformation, const int id, const int copy_no,
-                                  const int child_id)
+  VECCORE_ATT_DEVICE PlacedSphereT(LogicalVolume const *const logical_volume,
+                                   Transformation3D const *const transformation, const int id, const int copy_no,
+                                   const int child_id)
       : Base(logical_volume, transformation, id, copy_no, child_id)
   {
   }
 
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedSphere() {}
+  virtual ~PlacedSphereT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -264,7 +265,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDSPHERE_H_

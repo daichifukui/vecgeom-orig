@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDTESSELLATED_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/TessellatedImplementation.h"
@@ -17,14 +18,14 @@
 #include "VecGeom/volumes/UnplacedTessellated.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedTessellated;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedTessellated);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class representing a placed tessellated volume.
-class PlacedTessellated : public PlacedVolumeImplHelper<UnplacedTessellated, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedTessellatedT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedTessellated, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedTessellated, VPlacedVolume>;
 
 public:
@@ -36,8 +37,8 @@ public:
   /// @param label Name of logical volume
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation
-  PlacedTessellated(char const *const label, LogicalVolume const *const logicalVolume,
-                    Transformation3D const *const transformation)
+  PlacedTessellatedT(char const *const label, LogicalVolume const *const logicalVolume,
+                     Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -45,14 +46,14 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation.
-  PlacedTessellated(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedTessellated("", logicalVolume, transformation)
+  PlacedTessellatedT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedTessellatedT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  __device__ PlacedTessellated(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                               const int id, const int copy_no, const int child_id)
+  __device__ PlacedTessellatedT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                const int id, const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
@@ -60,7 +61,7 @@ public:
 
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedTessellated() {}
+  virtual ~PlacedTessellatedT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -87,7 +88,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDTUBE_H_

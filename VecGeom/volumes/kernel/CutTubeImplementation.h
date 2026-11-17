@@ -9,6 +9,7 @@
 #define VECGEOM_VOLUMES_KERNEL_CUTTUBEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/CutTubeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -22,9 +23,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, CutTubeImplementation);
 template <typename T>
 struct CutTubeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedCutTube;
-class UnplacedCutTube;
 
 struct CutTubeImplementation {
 

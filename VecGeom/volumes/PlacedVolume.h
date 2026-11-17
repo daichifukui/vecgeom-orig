@@ -25,8 +25,6 @@ class GeoManager;
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedBox;
-
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 /*!

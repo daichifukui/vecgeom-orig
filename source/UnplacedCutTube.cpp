@@ -18,24 +18,24 @@
 #include "VecGeom/management/VolumeFactory.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCutTube::Print() const
+void UnplacedCutTubeT<MemSpace::native>::Print() const
 {
-  printf("UnplacedCutTube {rmin=%.2f, rmax=%.2f, z=%.2f, sphi=%.2f, dphi=%.2f bottom=(%f, %f, %f)  top=(%f, %f, %f)}",
+  printf("UnplacedCutTubeT<MemSpace::native> {rmin=%.2f, rmax=%.2f, z=%.2f, sphi=%.2f, dphi=%.2f bottom=(%f, %f, %f)  "
+         "top=(%f, %f, %f)}",
          rmin(), rmax(), z(), sphi(), dphi(), BottomNormal().x(), BottomNormal().y(), BottomNormal().z(),
          TopNormal().x(), TopNormal().y(), TopNormal().z());
 }
 
-void UnplacedCutTube::Print(std::ostream &os) const
+void UnplacedCutTubeT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedCutTube { rmin=" << rmin() << ", rmax=" << rmax() << ", z=" << z() << ", sphi=" << sphi()
-     << ", dphi=" << dphi() << ", bottom=" << BottomNormal() << ", top=" << TopNormal() << "}\n";
+  os << "UnplacedCutTubeT<MemSpace::native> { rmin=" << rmin() << ", rmax=" << rmax() << ", z=" << z()
+     << ", sphi=" << sphi() << ", dphi=" << dphi() << ", bottom=" << BottomNormal() << ", top=" << TopNormal() << "}\n";
 }
 
-Precision UnplacedCutTube::volume() const
+Precision UnplacedCutTubeT<MemSpace::native>::volume() const
 {
   constexpr Precision onethird = 1. / 3.;
   Precision volNocut           = z() * dphi() * (rmax() * rmax() - rmin() * rmin());
@@ -47,7 +47,7 @@ Precision UnplacedCutTube::volume() const
   return (volNocut - vDelta);
 }
 
-Vector3D<Precision> UnplacedCutTube::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedCutTubeT<MemSpace::native>::SamplePointOnSurface() const
 {
   Precision xVal = 0., yVal = 0., zVal = 0.;
 #ifndef VECCORE_CUDA
@@ -127,7 +127,7 @@ Vector3D<Precision> UnplacedCutTube::SamplePointOnSurface() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCutTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedCutTubeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Precision dztop    = rmax() * Sqrt(1. - TopNormal().z() * TopNormal().z()) / TopNormal().z();
   Precision dzbottom = -rmax() * Sqrt(1. - BottomNormal().z() * BottomNormal().z()) / BottomNormal().z();
@@ -174,8 +174,9 @@ void UnplacedCutTube::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMa
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedCutTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                             Precision &min, Precision &max) const
+bool UnplacedCutTubeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                Transformation3D const &transform, Precision &min,
+                                                                Precision &max) const
 {
   Vector3D<Precision> local_min, local_max;
   Extent(local_min, local_max);
@@ -189,7 +190,7 @@ bool UnplacedCutTube::CalculateClippedExtent(Axis axis, VoxelLimits const &limit
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCutTube::DetectConvexity()
+void UnplacedCutTubeT<MemSpace::native>::DetectConvexity()
 {
   // Default safe convexity value
   fGlobalConvexity = false;
@@ -201,7 +202,7 @@ void UnplacedCutTube::DetectConvexity()
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedCutTube::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
+bool UnplacedCutTubeT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   bool valid;
   CutTubeImplementation::NormalKernel<Precision>(fCutTube, point, normal, valid);
@@ -209,7 +210,7 @@ bool UnplacedCutTube::Normal(Vector3D<Precision> const &point, Vector3D<Precisio
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedCutTube::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedCutTubeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   SolidMesh *sm = new SolidMesh();
@@ -273,12 +274,12 @@ SolidMesh *UnplacedCutTube::CreateMesh3D(Transformation3D const &trans, size_t n
 #endif
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedCutTube::Create(LogicalVolume const *const logical_volume,
-                                       Transformation3D const *const transformation,
+VPlacedVolume *UnplacedCutTubeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                          Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                       const int id, const int copy_no, const int child_id,
+                                                          const int id, const int copy_no, const int child_id,
 #endif
-                                       VPlacedVolume *const placement)
+                                                          VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedCutTube(logical_volume, transformation
@@ -298,35 +299,39 @@ VPlacedVolume *UnplacedCutTube::Create(LogicalVolume const *const logical_volume
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedCutTube::SpecializedVolume(LogicalVolume const *const volume,
-                                                  Transformation3D const *const transformation,
+VPlacedVolume *UnplacedCutTubeT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                     Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                  const int id, const int copy_no, const int child_id,
+                                                                     const int id, const int copy_no,
+                                                                     const int child_id,
 #endif
-                                                  VPlacedVolume *const placement) const
+                                                                     VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedCutTube>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedCutTubeT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                id, copy_no, child_id,
+                                                                                   id, copy_no, child_id,
 #endif
-                                                                placement);
+                                                                                   placement);
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCutTube::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedCutTubeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  return CopyToGpuImpl<UnplacedCutTube>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi(), BottomNormal().x(),
-                                        BottomNormal().y(), BottomNormal().z(), TopNormal().x(), TopNormal().y(),
-                                        TopNormal().z());
+  return CopyToGpuImpl<UnplacedCutTubeT<MemSpace::native>>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi(),
+                                                           BottomNormal().x(), BottomNormal().y(), BottomNormal().z(),
+                                                           TopNormal().x(), TopNormal().y(), TopNormal().z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCutTube::CopyToGpu() const { return CopyToGpuImpl<UnplacedCutTube>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedCutTubeT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedCutTubeT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

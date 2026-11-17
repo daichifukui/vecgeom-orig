@@ -5,6 +5,7 @@
 #define VECGEOM_POLYGONAL_SHELL_H
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlanarPolygon.h"
 
 namespace vecgeom {
@@ -120,7 +121,7 @@ private:
 
   friend class SimpleExtruPolygon;
   friend struct SExtruImplementation;
-  friend class UnplacedSExtruVolume;
+  friend UnplacedSExtruVolume;
 
 public:
   VECCORE_ATT_HOST_DEVICE

@@ -6,24 +6,22 @@
 #include "VecGeom/volumes/SpecializedSphere.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedSphere::PrintType() const { printf("PlacedSphere"); }
+void PlacedSphereT<MemSpace::native>::PrintType() const { printf("PlacedSphereT<MemSpace::native>"); }
 
-void PlacedSphere::PrintType(std::ostream &s) const { s << "PlacedSphere"; }
+void PlacedSphereT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedSphereT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedSphere::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedSphereT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleSphere(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

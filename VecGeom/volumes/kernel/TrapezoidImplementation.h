@@ -13,6 +13,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TRAPEZOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TrapezoidStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -26,9 +27,6 @@ VECGEOM_DEVICE_FORWARD_DECLARE(struct TrapezoidImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, TrapezoidImplementation);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedTrapezoid;
-class UnplacedTrapezoid;
 
 /// @brief Implements navigation kernels for `UnplacedTrapezoid`.
 /// @details The runtime data provides the z half-length and four cached

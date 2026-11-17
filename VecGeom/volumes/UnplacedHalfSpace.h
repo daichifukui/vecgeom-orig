@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDHALFSPACE_H_
 
 #include "VecGeom/base/AlignedBase.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
@@ -14,17 +15,18 @@
 #include "VecGeom/volumes/kernel/HalfSpaceImplementation.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedHalfSpace;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedHalfSpace);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Infinite half-space represented by a plane point and outward normal.
 /// @details The primitive is intended for Boolean CSG trees. It is infinite and
 /// must not be installed directly as a world or daughter volume. The material
 /// side is the half-space where `(p - point).Dot(normal) <= 0`.
-class UnplacedHalfSpace : public UnplacedVolumeImplHelper<HalfSpaceImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedHalfSpaceT<MemSpace::native> : public UnplacedVolumeImplHelper<HalfSpaceImplementation>,
+                                             public AlignedBase {
 private:
   HalfSpaceStruct<Precision> fHalfSpace;
 
@@ -35,12 +37,12 @@ public:
   /// @param point Point lying on the limiting plane.
   /// @param normal Non-zero normal pointing outside; normalized on storage.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedHalfSpace(Vector3D<Precision> const &point, Vector3D<Precision> const &normal);
+  UnplacedHalfSpaceT(Vector3D<Precision> const &point, Vector3D<Precision> const &normal);
 
   /// @brief Construct a half-space from scalar point and normal components.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedHalfSpace(Precision px, Precision py, Precision pz, Precision nx, Precision ny, Precision nz)
-      : UnplacedHalfSpace(Vector3D<Precision>(px, py, pz), Vector3D<Precision>(nx, ny, nz))
+  UnplacedHalfSpaceT(Precision px, Precision py, Precision pz, Precision nx, Precision ny, Precision nz)
+      : UnplacedHalfSpaceT(Vector3D<Precision>(px, py, pz), Vector3D<Precision>(nx, ny, nz))
   {
   }
 
@@ -152,6 +154,7 @@ public:
 #endif
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedHalfSpace = UnplacedHalfSpace;
 

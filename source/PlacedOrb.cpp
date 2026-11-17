@@ -10,23 +10,21 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedOrb::PrintType() const { printf("PlacedOrb"); }
+void PlacedOrbT<MemSpace::native>::PrintType() const { printf("PlacedOrbT<MemSpace::native>"); }
 
-void PlacedOrb::PrintType(std::ostream &s) const { s << "PlacedOrb"; }
+void PlacedOrbT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedOrbT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume const *PlacedOrb::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedOrbT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleOrb(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

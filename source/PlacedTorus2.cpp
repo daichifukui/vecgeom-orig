@@ -12,23 +12,22 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTorus2::PrintType() const { printf("PlacedTorus2"); }
+void PlacedTorus2T<MemSpace::native>::PrintType() const { printf("PlacedTorus2T<MemSpace::native>"); }
 
-void PlacedTorus2::PrintType(std::ostream &s) const { s << "PlacedTorus2"; }
+void PlacedTorus2T<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedTorus2T<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedTorus2::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedTorus2T<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleTorus2(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedTorus2::ConvertToRoot() const
+TGeoShape const *PlacedTorus2T<MemSpace::native>::ConvertToRoot() const
 {
   const UnplacedTorus2 &ut = *(static_cast<UnplacedTorus2 const *>(GetUnplacedVolume()));
   return new TGeoTorus(GetLabel().c_str(), ut.rtor(), ut.rmin(), ut.rmax(), ut.sphi() * kRadToDeg,
@@ -37,7 +36,7 @@ TGeoShape const *PlacedTorus2::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedTorus2::ConvertToGeant4() const
+G4VSolid const *PlacedTorus2T<MemSpace::native>::ConvertToGeant4() const
 {
   const UnplacedTorus2 &ut = *(static_cast<UnplacedTorus2 const *>(GetUnplacedVolume()));
   return new G4Torus(GetLabel().c_str(), ut.rmin(), ut.rmax(), ut.rtor(), ut.sphi(), ut.dphi());
@@ -47,7 +46,6 @@ G4VSolid const *PlacedTorus2::ConvertToGeant4() const
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

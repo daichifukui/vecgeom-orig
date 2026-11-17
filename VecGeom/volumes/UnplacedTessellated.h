@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTESSELLATED_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,11 +19,9 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTessellated;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTessellated);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 /** Class for tessellated shape primitive.
 
@@ -35,7 +34,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
   The class uses scalar navigation interfaces, but has internal vectorization on the triangle components and on
   the navigation optimizer.
 */
-class UnplacedTessellated : public UnplacedVolumeImplHelper<TessellatedImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTessellatedT<MemSpace::native> : public UnplacedVolumeImplHelper<TessellatedImplementation>,
+                                               public AlignedBase {
 protected:
   TessellatedRuntimeStruct<Precision> fTessellatedRuntime;
   mutable TessellatedStruct<3, Precision> fTessellated; ///< Structure with Tessellated parameters
@@ -65,12 +67,12 @@ public:
 
   /// Default constructor for the unplaced tessellated shape class.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellated() : fTessellated() { fGlobalConvexity = false; }
+  UnplacedTessellatedT() : fTessellated() { fGlobalConvexity = false; }
 
   /// Special constructor where we can inject existing tessellated data. Useful for GPU instanteation
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellated(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh,
-                      unsigned char *facetSupports)
+  UnplacedTessellatedT(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh,
+                       unsigned char *facetSupports)
       : fTessellatedRuntime(ntriangles, triangle_ptr, bvh, facetSupports), fTessellated()
   {
   }
@@ -141,7 +143,7 @@ public:
   bool IsClosed() const { return fTessellated.fSolidClosed; }
 
   /// static factory method returning a closed tessellated solid, constructed from an OBJ file
-  static UnplacedTessellated *CreateFromObjFile(std::string const &, bool close = true);
+  static UnplacedTessellatedT *CreateFromObjFile(std::string const &, bool close = true);
   /// fill an existing tessellated object with triangles from OBJ file --> returns number of facets filled
   size_t FillFromObjFile(std::string const &, bool close = true);
 
@@ -209,14 +211,13 @@ public:
   virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
 #endif
 
-  /// Stream the UnplacedTessellated to an ostream.
+  /// Stream the UnplacedTessellatedT to an ostream.
   std::ostream &StreamInfo(std::ostream &os) const;
 
   virtual void Print(std::ostream &os) const override;
 
 private:
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDTESSELLATED_H_

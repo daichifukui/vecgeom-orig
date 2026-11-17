@@ -34,7 +34,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
@@ -153,7 +152,7 @@ bool AddPolygonShellEnvelope(BoundingEnvelope &envelope, PolygonalShell const &s
 } // namespace
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedExtruded::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedExtrudedT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   size_t nvert = GetNVertices();
   size_t nsect = GetNSections();
@@ -180,7 +179,7 @@ TGeoShape const *UnplacedExtruded::ConvertToRoot(char const *label) const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedExtruded::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedExtrudedT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
   std::vector<G4TwoVector> polygon;
   Precision x, y;
@@ -203,8 +202,8 @@ G4VSolid const *UnplacedExtruded::ConvertToGeant4(char const *label) const
 #endif
 
 template <>
-UnplacedExtruded *Maker<UnplacedExtruded>::MakeInstance(const size_t nvertices, XtruVertex2 const *vertices,
-                                                        const int nsections, XtruSection const *sections)
+UnplacedExtrudedT<MemSpace::native> *Maker<UnplacedExtrudedT<MemSpace::native>>::MakeInstance(
+    const size_t nvertices, XtruVertex2 const *vertices, const int nsections, XtruSection const *sections)
 {
 
 #ifndef VECGEOM_NO_SPECIALIZATION
@@ -228,21 +227,21 @@ UnplacedExtruded *Maker<UnplacedExtruded>::MakeInstance(const size_t nvertices, 
     }
     Precision zmin = sections[0].fOrigin.z();
     Precision zmax = sections[nsections - 1].fOrigin.z();
-    return new SUnplacedImplAs<UnplacedExtruded, UnplacedSExtruVolume>(nvertices, x, y, zmin, zmax);
+    return new SUnplacedImplAs<UnplacedExtrudedT<MemSpace::native>, UnplacedSExtruVolume>(nvertices, x, y, zmin, zmax);
   } else {
-    return new UnplacedExtruded(nvertices, vertices, nsections, sections);
+    return new UnplacedExtrudedT<MemSpace::native>(nvertices, vertices, nsections, sections);
   }
 #else
-  return new UnplacedExtruded(nvertices, vertices, nsections, sections);
+  return new UnplacedExtrudedT<MemSpace::native>(nvertices, vertices, nsections, sections);
 #endif
 }
 
-void UnplacedExtruded::Print() const
+void UnplacedExtrudedT<MemSpace::native>::Print() const
 {
 #ifdef VECCORE_CUDA
-  printf("UnplacedExtruded");
+  printf("UnplacedExtrudedT<MemSpace::native>");
 #else
-  std::cerr << "UnplacedExtruded: vertices {";
+  std::cerr << "UnplacedExtrudedT<MemSpace::native>: vertices {";
   int nvert = GetNVertices();
   Precision x, y;
   for (int i = 0; i < nvert - 1; ++i) {
@@ -261,9 +260,9 @@ void UnplacedExtruded::Print() const
 #endif
 }
 
-void UnplacedExtruded::Print(std::ostream &os) const
+void UnplacedExtrudedT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedExtruded: vertices {";
+  os << "UnplacedExtrudedT<MemSpace::native>: vertices {";
   int nvert = GetNVertices();
   Precision x, y;
   for (int i = 0; i < nvert - 1; ++i) {
@@ -281,7 +280,7 @@ void UnplacedExtruded::Print(std::ostream &os) const
   }
 }
 
-void UnplacedExtruded::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedExtrudedT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // TODO: this differentiated treatment seems not to be needed
   if (fXtru.fIsSxtru) {
@@ -293,8 +292,9 @@ void UnplacedExtruded::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedExtruded::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                              Precision &min, Precision &max) const
+bool UnplacedExtrudedT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                 Transformation3D const &transform, Precision &min,
+                                                                 Precision &max) const
 {
   if (fXtru.fIsSxtru) {
     BoundingEnvelope envelope;
@@ -321,7 +321,7 @@ bool UnplacedSExtruVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &
 }
 #endif
 
-Precision UnplacedExtruded::Capacity() const
+Precision UnplacedExtrudedT<MemSpace::native>::Capacity() const
 {
   if (fXtru.fCubicVolume != 0.) return fXtru.fCubicVolume;
 
@@ -340,7 +340,7 @@ Precision UnplacedExtruded::Capacity() const
   return fXtru.fCubicVolume;
 }
 
-Precision UnplacedExtruded::SurfaceArea() const
+Precision UnplacedExtrudedT<MemSpace::native>::SurfaceArea() const
 {
   if (fXtru.fSurfaceArea != 0.) return fXtru.fSurfaceArea;
 
@@ -356,7 +356,7 @@ Precision UnplacedExtruded::SurfaceArea() const
   return fXtru.fSurfaceArea;
 }
 
-int UnplacedExtruded::ChooseSurface() const
+int UnplacedExtrudedT<MemSpace::native>::ChooseSurface() const
 {
   int choice       = 0; // 0 = zm, 1 = zp, 2 = ym, 3 = yp, 4 = xm, 5 = xp
   Precision Stotal = SurfaceArea();
@@ -370,7 +370,7 @@ int UnplacedExtruded::ChooseSurface() const
   return choice;
 }
 
-Vector3D<Precision> UnplacedExtruded::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedExtrudedT<MemSpace::native>::SamplePointOnSurface() const
 {
   int surface  = ChooseSurface();
   Precision r1 = RNG::Instance().uniform(0.0, 1.0);
@@ -384,7 +384,7 @@ Vector3D<Precision> UnplacedExtruded::SamplePointOnSurface() const
           r2 * (facet.fVertices[2] - facet.fVertices[0]));
 }
 
-bool UnplacedExtruded::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+bool UnplacedExtrudedT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
   // Redirect to normal implementation
   bool valid = false;
@@ -397,7 +397,7 @@ bool UnplacedExtruded::Normal(Vector3D<Precision> const &point, Vector3D<Precisi
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedExtruded::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedExtrudedT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -447,10 +447,9 @@ SolidMesh *UnplacedExtruded::CreateMesh3D(Transformation3D const &trans, size_t 
 #endif
 
 #ifdef VECCORE_CUDA
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedExtruded::Create(LogicalVolume const *const logical_volume,
-                                                           Transformation3D const *const transformation, const int id,
-                                                           const int copy_no, const int child_id,
-                                                           VPlacedVolume *const placement)
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedExtrudedT<MemSpace::native>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation, const int id,
+    const int copy_no, const int child_id, VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedExtruded(logical_volume, transformation, id, copy_no, child_id);
@@ -459,8 +458,9 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedExtruded::Create(LogicalVolume const *
   return new SpecializedExtruded(logical_volume, transformation, id, copy_no, child_id);
 }
 #else
-VPlacedVolume *UnplacedExtruded::Create(LogicalVolume const *const logical_volume,
-                                        Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedExtrudedT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                           Transformation3D const *const transformation,
+                                                           VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedExtruded(logical_volume, transformation);
@@ -471,22 +471,23 @@ VPlacedVolume *UnplacedExtruded::Create(LogicalVolume const *const logical_volum
 #endif
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedExtruded::SpecializedVolume(LogicalVolume const *const volume,
-                                                   Transformation3D const *const transformation,
+VPlacedVolume *UnplacedExtrudedT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                      Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                   const int id, const int copy_no, const int child_id,
+                                                                      const int id, const int copy_no,
+                                                                      const int child_id,
 #endif
-                                                   VPlacedVolume *const placement) const
+                                                                      VPlacedVolume *const placement) const
 {
 
-  return VolumeFactory::CreateByTransformation<UnplacedExtruded>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedExtrudedT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                 id, copy_no, child_id,
+                                                                                    id, copy_no, child_id,
 #endif
-                                                                 placement);
+                                                                                    placement);
 }
 
-std::ostream &UnplacedExtruded::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedExtrudedT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -501,7 +502,8 @@ std::ostream &UnplacedExtruded::StreamInfo(std::ostream &os) const
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   if (GetStruct().fIsSxtru) {
     auto const &shell      = GetStruct().fSxtruHelper;
@@ -514,8 +516,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
     vecgeom::CopyToGpu(x_cpu, x_gpu_ptr, sizeof(Precision) * nvertices);
     vecgeom::CopyToGpu(y_cpu, y_gpu_ptr, sizeof(Precision) * nvertices);
 
-    auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtruded>(in_gpu_ptr, static_cast<int>(nvertices), x_gpu_ptr, y_gpu_ptr,
-                                                         shell.GetLowerZ(), shell.GetUpperZ(), fGlobalConvexity);
+    auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtrudedT<MemSpace::native>>(in_gpu_ptr, static_cast<int>(nvertices),
+                                                                            x_gpu_ptr, y_gpu_ptr, shell.GetLowerZ(),
+                                                                            shell.GetUpperZ(), fGlobalConvexity);
 
     FreeFromGpu(x_gpu_ptr);
     FreeFromGpu(y_gpu_ptr);
@@ -523,8 +526,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
   }
 
   auto const &runtime = GetStruct().fTslRuntimeHelper;
-  VECGEOM_VALIDATE(runtime.fNFacets > 0 && runtime.fFacets != nullptr && runtime.fBVH != nullptr,
-                   << "Attempted to copy UnplacedExtruded without initialized tessellated runtime data");
+  VECGEOM_VALIDATE(
+      runtime.fNFacets > 0 && runtime.fFacets != nullptr && runtime.fBVH != nullptr,
+      << "Attempted to copy UnplacedExtrudedT<MemSpace::native> without initialized tessellated runtime data");
 
   // The facet hierarchy belongs to this solid rather than the manager's volume-navigation table,
   // so give it an independent device object. Use the host size because cuda::IndexedBVH is only
@@ -604,7 +608,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
                        sizeof(cuda::TessellatedSection<Precision> *) * ntsl_sections);
   }
 
-  auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtruded>(
+  auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtrudedT<MemSpace::native>>(
       in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr, fGlobalConvexity, gpu_zplanes_ptr, gpu_sections_ptr, nsections,
       gpu_tsl_section_ptrs, ntsl_sections, use_tsl_sections, gpu_supports_ptr);
 
@@ -641,12 +645,14 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu(DevicePtr<cuda::VUn
   return final_gpu_ptr;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu() const { return CopyToGpuImpl<UnplacedExtruded>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedExtrudedT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

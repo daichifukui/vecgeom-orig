@@ -33,7 +33,6 @@ XERCES_CPP_NAMESPACE_END
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
-class UnplacedTessellated;
 // class UnplacedOrb;
 // class UnplacedBox;
 } // namespace VECGEOM_IMPL_NAMESPACE

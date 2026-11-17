@@ -11,17 +11,19 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
-void UnplacedTessellated::Print() const { printf("UnplacedTessellated {%zu facets}", fTessellated.fFacets.size()); }
-
-void UnplacedTessellated::Print(std::ostream &os) const
+void UnplacedTessellatedT<MemSpace::native>::Print() const
 {
-  os << "UnplacedTessellated {" << fTessellated.fFacets.size() << " facets " << std::endl;
+  printf("UnplacedTessellatedT<MemSpace::native> {%zu facets}", fTessellated.fFacets.size());
 }
 
-Precision UnplacedTessellated::Capacity() const
+void UnplacedTessellatedT<MemSpace::native>::Print(std::ostream &os) const
+{
+  os << "UnplacedTessellatedT<MemSpace::native> {" << fTessellated.fFacets.size() << " facets " << std::endl;
+}
+
+Precision UnplacedTessellatedT<MemSpace::native>::Capacity() const
 {
   if (fTessellated.fCubicVolume != 0.) return fTessellated.fCubicVolume;
 
@@ -39,7 +41,7 @@ Precision UnplacedTessellated::Capacity() const
   return fTessellated.fCubicVolume;
 }
 
-Precision UnplacedTessellated::SurfaceArea() const
+Precision UnplacedTessellatedT<MemSpace::native>::SurfaceArea() const
 {
   if (fTessellated.fSurfaceArea != 0.) return fTessellated.fSurfaceArea;
 
@@ -51,7 +53,7 @@ Precision UnplacedTessellated::SurfaceArea() const
   return fTessellated.fSurfaceArea;
 }
 
-int UnplacedTessellated::ChooseSurface() const
+int UnplacedTessellatedT<MemSpace::native>::ChooseSurface() const
 {
   int choice       = 0; // 0 = zm, 1 = zp, 2 = ym, 3 = yp, 4 = xm, 5 = xp
   Precision Stotal = SurfaceArea();
@@ -65,7 +67,7 @@ int UnplacedTessellated::ChooseSurface() const
   return choice;
 }
 
-size_t UnplacedTessellated::FillFromObjFile(std::string const &objfilename, bool close)
+size_t UnplacedTessellatedT<MemSpace::native>::FillFromObjFile(std::string const &objfilename, bool close)
 {
   using Vec3      = vecgeom::Vector3D<double>;
   auto parseIndex = [](const std::string &token) -> int {
@@ -107,15 +109,16 @@ size_t UnplacedTessellated::FillFromObjFile(std::string const &objfilename, bool
   return nfacets;
 }
 
-UnplacedTessellated *UnplacedTessellated::CreateFromObjFile(std::string const &objfilename, bool close)
+UnplacedTessellatedT<MemSpace::native> *UnplacedTessellatedT<MemSpace::native>::CreateFromObjFile(
+    std::string const &objfilename, bool close)
 {
-  auto tsl = new UnplacedTessellated();
+  auto tsl = new UnplacedTessellatedT<MemSpace::native>();
   /*auto nfacets = */ tsl->FillFromObjFile(objfilename, close);
   // error handling?
   return tsl;
 }
 
-void UnplacedTessellated::Close()
+void UnplacedTessellatedT<MemSpace::native>::Close()
 {
   ComputeBBox();
   fTessellated.Close();
@@ -124,9 +127,9 @@ void UnplacedTessellated::Close()
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedTessellated::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                 Transformation3D const &transform, Precision &min,
-                                                 Precision &max) const
+bool UnplacedTessellatedT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                    Transformation3D const &transform, Precision &min,
+                                                                    Precision &max) const
 {
   // Geant4's production Tessellated CalculateExtent clips the full mesh bounding box;
   // keep the same conservative policy rather than using the disabled facet loop.
@@ -134,7 +137,7 @@ bool UnplacedTessellated::CalculateClippedExtent(Axis axis, VoxelLimits const &l
 }
 #endif
 
-Vector3D<Precision> UnplacedTessellated::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedTessellatedT<MemSpace::native>::SamplePointOnSurface() const
 {
   int surface  = ChooseSurface();
   Precision r1 = RNG::Instance().uniform(0.0, 1.0);
@@ -149,7 +152,7 @@ Vector3D<Precision> UnplacedTessellated::SamplePointOnSurface() const
           r2 * (facet->fVertices[2] - facet->fVertices[0]));
 }
 
-bool UnplacedTessellated::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+bool UnplacedTessellatedT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
   // Redirect to normal implementation
   bool valid = false;
@@ -158,10 +161,9 @@ bool UnplacedTessellated::Normal(Vector3D<Precision> const &point, Vector3D<Prec
 }
 
 #ifdef VECCORE_CUDA
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedTessellated::Create(LogicalVolume const *const logical_volume,
-                                                              Transformation3D const *const transformation,
-                                                              const int id, const int copy_no, const int child_id,
-                                                              VPlacedVolume *const placement)
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedTessellatedT<MemSpace::native>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation, const int id,
+    const int copy_no, const int child_id, VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedTessellated(logical_volume, transformation, id, copy_no, child_id);
@@ -170,8 +172,9 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedTessellated::Create(LogicalVolume cons
   return new SpecializedTessellated(logical_volume, transformation, id, copy_no, child_id);
 }
 #else
-VPlacedVolume *UnplacedTessellated::Create(LogicalVolume const *const logical_volume,
-                                           Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedTessellatedT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                              Transformation3D const *const transformation,
+                                                              VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedTessellated(logical_volume, transformation);
@@ -182,22 +185,23 @@ VPlacedVolume *UnplacedTessellated::Create(LogicalVolume const *const logical_vo
 #endif
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedTessellated::SpecializedVolume(LogicalVolume const *const volume,
-                                                      Transformation3D const *const transformation,
+VPlacedVolume *UnplacedTessellatedT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                         Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                      const int id, const int copy_no, const int child_id,
+                                                                         const int id, const int copy_no,
+                                                                         const int child_id,
 #endif
-                                                      VPlacedVolume *const placement) const
+                                                                         VPlacedVolume *const placement) const
 {
 
-  return VolumeFactory::CreateByTransformation<UnplacedTessellated>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedTessellatedT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                    id, copy_no, child_id,
+                                                                                       id, copy_no, child_id,
 #endif
-                                                                    placement);
+                                                                                       placement);
 }
 
-std::ostream &UnplacedTessellated::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedTessellatedT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -212,7 +216,8 @@ std::ostream &UnplacedTessellated::StreamInfo(std::ostream &os) const
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedTessellatedT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   // we need essentially: the constructed BVH, the container of triangles, and some other data from
   // tessellatedruntimestruct
@@ -234,8 +239,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::
   vecgeom::CopyToGpu(this->GetStruct().fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
 
   // construct the instance on the GPU using the pre-copied pointer data
-  auto final_gpu_ptr =
-      CopyToGpuImpl<UnplacedTessellated>(in_gpu_ptr, nfacets, gpu_facets_ptr, gpu_bvh_ptr, gpu_supports_ptr);
+  auto final_gpu_ptr = CopyToGpuImpl<UnplacedTessellatedT<MemSpace::native>>(in_gpu_ptr, nfacets, gpu_facets_ptr,
+                                                                             gpu_bvh_ptr, gpu_supports_ptr);
 
   // (c) finally copy the non-pointer data of TessellatedRuntimestruct (do not want to initialize on GPU)
   const auto *this_bytes              = reinterpret_cast<const char *>(this);
@@ -243,19 +248,21 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu(DevicePtr<cuda::
   const std::size_t tsl_struct_offset = static_cast<std::size_t>(tsl_bytes - this_bytes);
   // Copy only the non-pointer prefix so the GPU facet/BVH pointers set by Construct() stay intact.
   constexpr std::size_t first_pointer_offset_in_tsl =
-      offsetof(decltype(UnplacedTessellated::fTessellatedRuntime), fFacets);
+      offsetof(decltype(UnplacedTessellatedT<MemSpace::native>::fTessellatedRuntime), fFacets);
   vecgeom::CopyToGpu((char *)this + tsl_struct_offset, (char *)(in_gpu_ptr.GetPtr()) + tsl_struct_offset,
                      first_pointer_offset_in_tsl);
 
   return final_gpu_ptr;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu() const { return CopyToGpuImpl<UnplacedTessellated>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedTessellatedT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedTessellatedT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

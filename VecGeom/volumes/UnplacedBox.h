@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDBOX_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -11,37 +12,37 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedBox;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedBox);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class UnplacedBox : public UnplacedVolumeImplHelper<BoxImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedBoxT<MemSpace::native> : public UnplacedVolumeImplHelper<BoxImplementation>, public AlignedBase {
 
 private:
   BoxStruct<Precision> fBox;
 
 public:
   using Kernel = BoxImplementation;
-  UnplacedBox(Vector3D<Precision> const &dim) : fBox(dim)
+  UnplacedBoxT(Vector3D<Precision> const &dim) : fBox(dim)
   {
     fGlobalConvexity = true;
     ComputeBBox();
   }
-  UnplacedBox(char const *, Vector3D<Precision> const &dim) : fBox(dim)
+  UnplacedBoxT(char const *, Vector3D<Precision> const &dim) : fBox(dim)
   {
     fGlobalConvexity = true;
     ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedBox(const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
+  UnplacedBoxT(const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
   {
     fGlobalConvexity = true;
     ComputeBBox();
   }
-  UnplacedBox(char const *, const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
+  UnplacedBoxT(char const *, const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -148,7 +149,7 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
 } // namespace vecgeom
 
 #endif

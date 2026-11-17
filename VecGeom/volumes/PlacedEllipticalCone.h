@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDELLIPTICALCONE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,14 +19,14 @@
 #include "VecGeom/volumes/UnplacedEllipticalCone.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedEllipticalCone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedEllipticalCone);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for the positioned elliptical cone volume
-class PlacedEllipticalCone : public PlacedVolumeImplHelper<UnplacedEllipticalCone, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedEllipticalConeT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedEllipticalCone, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedEllipticalCone, VPlacedVolume>;
 
 public:
@@ -36,8 +37,8 @@ public:
   /// @param label Name of logical volume
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation
-  PlacedEllipticalCone(char const *const label, LogicalVolume const *const logicalVolume,
-                       Transformation3D const *const transformation)
+  PlacedEllipticalConeT(char const *const label, LogicalVolume const *const logicalVolume,
+                        Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -45,22 +46,22 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation.
-  PlacedEllipticalCone(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedEllipticalCone("", logicalVolume, transformation)
+  PlacedEllipticalConeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedEllipticalConeT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedEllipticalCone(LogicalVolume const *const logicalVolume,
-                                          Transformation3D const *const transformation, const int id, const int copy_no,
-                                          const int child_id)
+  VECCORE_ATT_DEVICE PlacedEllipticalConeT(LogicalVolume const *const logicalVolume,
+                                           Transformation3D const *const transformation, const int id,
+                                           const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedEllipticalCone() {}
+  virtual ~PlacedEllipticalConeT() {}
 
   /// Getter for the parameter that specifies inclination of the conical surface in x
   VECCORE_ATT_HOST_DEVICE
@@ -112,8 +113,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

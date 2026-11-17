@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDBOX_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -13,38 +14,38 @@
 #include "VecGeom/volumes/UnplacedBox.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedBox;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedBox);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedBox : public PlacedVolumeImplHelper<UnplacedBox, VPlacedVolume> {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedBoxT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedBox, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedBox, VPlacedVolume>;
 
 public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
   using Base::Base;
-  PlacedBox(char const *const label, LogicalVolume const *const logicalVolume,
-            Transformation3D const *const transformation)
+  PlacedBoxT(char const *const label, LogicalVolume const *const logicalVolume,
+             Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedBox(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedBox("", logicalVolume, transformation)
+  PlacedBoxT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedBoxT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedBox(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                               const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedBoxT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                const int id, const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedBox() {}
+  virtual ~PlacedBoxT() {}
 
   // Accessors -- not sure we need this ever (to be deprecated)
   VECCORE_ATT_HOST_DEVICE
@@ -79,7 +80,6 @@ public:
 #endif // VECCORE_CUDA
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

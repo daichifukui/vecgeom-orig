@@ -4,6 +4,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTORUS2_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Array.h"
@@ -15,15 +16,16 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTorus2;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTorus2);
 // VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SIMDUnplacedTorus, typename);  // maybe needed w/TorusTypes
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // Introduce Intermediate class ( so that we can do typecasting )
-class UnplacedTorus2 : public UnplacedVolumeImplHelper<TorusImplementation2>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTorus2T<MemSpace::native> : public UnplacedVolumeImplHelper<TorusImplementation2>, public AlignedBase {
 private:
   // tube defining parameters
   TorusStruct2<Precision> fTorus;
@@ -51,8 +53,8 @@ private:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTorus2(Precision const &_rmin, Precision const &_rmax, Precision const &_rtor, Precision const &_sphi,
-                 Precision const &_dphi)
+  UnplacedTorus2T(Precision const &_rmin, Precision const &_rmax, Precision const &_rtor, Precision const &_sphi,
+                  Precision const &_dphi)
       : fTorus(_rmin, _rmax, _rtor, _sphi, _dphi)
   {
     calculateCached();
@@ -239,8 +241,6 @@ private:
 
 #endif
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDTORUS2_H_

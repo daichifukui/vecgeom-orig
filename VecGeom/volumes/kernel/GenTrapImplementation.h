@@ -24,6 +24,7 @@
 #define VECGEOM_VOLUMES_KERNEL_GENTRAPIMPLEMENTATION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector2D.h"
 
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -39,9 +40,6 @@ VECGEOM_DEVICE_FORWARD_DECLARE(struct GenTrapImplementation;);
 VECGEOM_DEVICE_DECLARE_CONV(struct, GenTrapImplementation);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedGenTrap;
-class UnplacedGenTrap;
 
 template <typename T>
 struct GenTrapStruct;

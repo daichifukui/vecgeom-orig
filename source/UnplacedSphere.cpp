@@ -26,12 +26,11 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedSphere::UnplacedSphere(Precision pRmin, Precision pRmax, Precision pSPhi, Precision pDPhi, Precision pSTheta,
-                               Precision pDTheta)
+UnplacedSphereT<MemSpace::native>::UnplacedSphereT(Precision pRmin, Precision pRmax, Precision pSPhi, Precision pDPhi,
+                                                   Precision pSTheta, Precision pDTheta)
     : fSphere(pRmin, pRmax, pSPhi, pDPhi, pSTheta, pDTheta)
 {
   DetectConvexity();
@@ -40,10 +39,13 @@ UnplacedSphere::UnplacedSphere(Precision pRmin, Precision pRmax, Precision pSPhi
 
 // specialized constructor for orb like instantiation
 VECCORE_ATT_HOST_DEVICE
-UnplacedSphere::UnplacedSphere(Precision pR) : UnplacedSphere(0, pR) { ComputeBBox(); }
+UnplacedSphereT<MemSpace::native>::UnplacedSphereT(Precision pR) : UnplacedSphereT<MemSpace::native>(0, pR)
+{
+  ComputeBBox();
+}
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedSphere::DetectConvexity()
+void UnplacedSphereT<MemSpace::native>::DetectConvexity()
 {
   // Default Convexity set to false
   fGlobalConvexity = false;
@@ -60,7 +62,7 @@ void UnplacedSphere::DetectConvexity()
 #if (0)
 // Simplest Implementation of Extent
 VECCORE_ATT_HOST_DEVICE
-void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedSphereT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // Returns the full 3D cartesian extent of the solid.
   aMin.Set(-fRmax);
@@ -72,7 +74,7 @@ void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax
 #if (1)
 // Sophisticated Implementation taking into account the PHI and THETA cut also.
 VECCORE_ATT_HOST_DEVICE
-void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedSphereT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // most general case
   aMin.Set(-fSphere.fRmax);
@@ -164,8 +166,9 @@ void UnplacedSphere::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedSphere::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                            Precision &min, Precision &max) const
+bool UnplacedSphereT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                               Transformation3D const &transform, Precision &min,
+                                                               Precision &max) const
 {
   if (GetOuterRadius() <= kTolerance || !IsFullPhiSphere() || !IsFullThetaSphere()) {
     return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
@@ -179,7 +182,7 @@ bool UnplacedSphere::CalculateClippedExtent(Axis axis, VoxelLimits const &limits
 
 // #endif // !VECCORE_CUDA
 
-void UnplacedSphere::GetParametersList(int, Precision *aArray) const
+void UnplacedSphereT<MemSpace::native>::GetParametersList(int, Precision *aArray) const
 {
   aArray[0] = GetInnerRadius();
   aArray[1] = GetOuterRadius();
@@ -190,7 +193,7 @@ void UnplacedSphere::GetParametersList(int, Precision *aArray) const
 }
 
 #ifndef VECCORE_CUDA
-Vector3D<Precision> UnplacedSphere::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedSphereT<MemSpace::native>::SamplePointOnSurface() const
 {
 
   Precision zRand, aOne, aTwo, aThr, aFou, aFiv, chose, phi, sinphi, cosphi;
@@ -260,17 +263,17 @@ Vector3D<Precision> UnplacedSphere::SamplePointOnSurface() const
   }
 }
 
-std::string UnplacedSphere::GetEntityType() const { return "Sphere\n"; }
+std::string UnplacedSphereT<MemSpace::native>::GetEntityType() const { return "Sphere\n"; }
 
 #endif // !VECCORE_CUDA
 
-/*UnplacedSphere *UnplacedSphere::Clone() const
+/*UnplacedSphereT<MemSpace::native> *UnplacedSphereT<MemSpace::native>::Clone() const
 {
-  return new UnplacedSphere(fSphere.fRmin, fSphere.fRmax, fSphere.fSPhi, fSphere.fDPhi, fSphere.fSTheta,
-fSphere.fDTheta);
+  return new UnplacedSphereT<MemSpace::native>(fSphere.fRmin, fSphere.fRmax, fSphere.fSPhi, fSphere.fDPhi,
+fSphere.fSTheta, fSphere.fDTheta);
 }*/
 
-std::ostream &UnplacedSphere::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedSphereT<MemSpace::native>::StreamInfo(std::ostream &os) const
 // Definition taken from USphere
 {
 
@@ -295,33 +298,34 @@ std::ostream &UnplacedSphere::StreamInfo(std::ostream &os) const
 }
 
 template <>
-UnplacedSphere *Maker<UnplacedSphere>::MakeInstance(Precision pRmin, Precision pRmax, Precision pSPhi, Precision pDPhi,
-                                                    Precision pSTheta, Precision pDTheta)
+UnplacedSphereT<MemSpace::native> *Maker<UnplacedSphereT<MemSpace::native>>::MakeInstance(
+    Precision pRmin, Precision pRmax, Precision pSPhi, Precision pDPhi, Precision pSTheta, Precision pDTheta)
 {
 #if !defined(VECCORE_CUDA) && !defined(VECGEOM_NO_SPECIALIZATION)
   if (pRmin == 0. && pDPhi >= kTwoPi && pDTheta == kPi) {
-    return new SUnplacedImplAs<UnplacedSphere, UnplacedOrb>(pRmax);
+    return new SUnplacedImplAs<UnplacedSphereT<MemSpace::native>, UnplacedOrb>(pRmax);
   }
 #endif
-  return new UnplacedSphere(pRmin, pRmax, pSPhi, pDPhi, pSTheta, pDTheta);
+  return new UnplacedSphereT<MemSpace::native>(pRmin, pRmax, pSPhi, pDPhi, pSTheta, pDTheta);
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedSphere::Print() const
+void UnplacedSphereT<MemSpace::native>::Print() const
 {
-  printf("UnplacedSphere {%.2f , %.2f , %.2f , %.2f , %.2f , %.2f}", GetInnerRadius(), GetOuterRadius(),
-         GetStartPhiAngle(), GetDeltaPhiAngle(), GetStartThetaAngle(), GetDeltaThetaAngle());
+  printf("UnplacedSphereT<MemSpace::native> {%.2f , %.2f , %.2f , %.2f , %.2f , %.2f}", GetInnerRadius(),
+         GetOuterRadius(), GetStartPhiAngle(), GetDeltaPhiAngle(), GetStartThetaAngle(), GetDeltaThetaAngle());
 }
 
-void UnplacedSphere::Print(std::ostream &os) const
+void UnplacedSphereT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedSphere { " << GetInnerRadius() << " " << GetOuterRadius() << " " << GetStartPhiAngle() << " "
-     << GetDeltaPhiAngle() << " " << GetStartThetaAngle() << " " << GetDeltaThetaAngle() << " }";
+  os << "UnplacedSphereT<MemSpace::native> { " << GetInnerRadius() << " " << GetOuterRadius() << " "
+     << GetStartPhiAngle() << " " << GetDeltaPhiAngle() << " " << GetStartThetaAngle() << " " << GetDeltaThetaAngle()
+     << " }";
 }
 
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/SolidMesh.h"
-SolidMesh *UnplacedSphere::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedSphereT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -403,7 +407,7 @@ SolidMesh *UnplacedSphere::CreateMesh3D(Transformation3D const &trans, size_t nS
 #ifndef VECCORE_CUDA
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedSphere::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedSphereT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   return new TGeoSphere(label, GetInnerRadius(), GetOuterRadius(), GetStartThetaAngle() * kRadToDeg,
                         (GetStartThetaAngle() + GetDeltaThetaAngle()) * kRadToDeg, GetStartPhiAngle() * kRadToDeg,
@@ -412,15 +416,16 @@ TGeoShape const *UnplacedSphere::ConvertToRoot(char const *label) const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedSphere::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedSphereT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
   return new G4Sphere(label, GetInnerRadius(), GetOuterRadius(), GetStartPhiAngle(), GetDeltaPhiAngle(),
                       GetStartThetaAngle(), GetDeltaThetaAngle());
 }
 #endif
 
-VPlacedVolume *UnplacedSphere::Create(LogicalVolume const *const logical_volume,
-                                      Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedSphereT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                         Transformation3D const *const transformation,
+                                                         VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedSphere(logical_volume, transformation);
@@ -429,19 +434,20 @@ VPlacedVolume *UnplacedSphere::Create(LogicalVolume const *const logical_volume,
   return new SpecializedSphere(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedSphere::CreateSpecializedVolume(LogicalVolume const *const volume,
-                                                       Transformation3D const *const transformation,
-                                                       VPlacedVolume *const placement)
+VPlacedVolume *UnplacedSphereT<MemSpace::native>::CreateSpecializedVolume(LogicalVolume const *const volume,
+                                                                          Transformation3D const *const transformation,
+                                                                          VPlacedVolume *const placement)
 {
-  return VolumeFactory::CreateByTransformation<UnplacedSphere>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedSphereT<MemSpace::native>>(volume, transformation, placement);
 }
 
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedSphere::Create(LogicalVolume const *const logical_volume,
-                                      Transformation3D const *const transformation, const int id, const int copy_no,
-                                      const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedSphereT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                         Transformation3D const *const transformation, const int id,
+                                                         const int copy_no, const int child_id,
+                                                         VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedSphere(logical_volume, transformation, id, copy_no, child_id);
@@ -450,32 +456,34 @@ VPlacedVolume *UnplacedSphere::Create(LogicalVolume const *const logical_volume,
   return new SpecializedSphere(logical_volume, transformation, id, copy_no, child_id);
 }
 
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedSphere::CreateSpecializedVolume(LogicalVolume const *const volume,
-                                                                          Transformation3D const *const transformation,
-                                                                          const int id, const int copy_no,
-                                                                          const int child_id,
-                                                                          VPlacedVolume *const placement)
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedSphereT<MemSpace::native>::CreateSpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation, const int id, const int copy_no,
+    const int child_id, VPlacedVolume *const placement)
 {
-  return VolumeFactory::CreateByTransformation<UnplacedSphere>(volume, transformation, id, copy_no, child_id,
-                                                               placement);
+  return VolumeFactory::CreateByTransformation<UnplacedSphereT<MemSpace::native>>(volume, transformation, id, copy_no,
+                                                                                  child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSphere::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedSphereT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
-  return CopyToGpuImpl<UnplacedSphere>(in_gpu_ptr, GetInnerRadius(), GetOuterRadius(), GetStartPhiAngle(),
-                                       GetDeltaPhiAngle(), GetStartThetaAngle(), GetDeltaThetaAngle());
+  return CopyToGpuImpl<UnplacedSphereT<MemSpace::native>>(in_gpu_ptr, GetInnerRadius(), GetOuterRadius(),
+                                                          GetStartPhiAngle(), GetDeltaPhiAngle(), GetStartThetaAngle(),
+                                                          GetDeltaThetaAngle());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSphere::CopyToGpu() const { return CopyToGpuImpl<UnplacedSphere>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedSphereT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedSphereT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDPARABOLOID_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -19,10 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedParaboloid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedParaboloid);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for paraboloid shape primitive
@@ -39,7 +36,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// - dz = a * rhi^2 + b and  -dz = a * rlo^2 + b, where rhi > rlo, both >= 0
 /// - a = 2 * dz * dd and b = -dz * (rlo^2 + rhi^2) * dd, where dd = 1 / (rhi^2 - rlo^2)
 ///
-class UnplacedParaboloid : public UnplacedVolumeImplHelper<ParaboloidImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedParaboloidT<MemSpace::native> : public UnplacedVolumeImplHelper<ParaboloidImplementation>,
+                                              public AlignedBase {
 
 private:
   ParaboloidStruct<Precision> fParaboloid; ///< The paraboloid structure
@@ -50,14 +52,14 @@ private:
 public:
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedParaboloid();
+  UnplacedParaboloidT();
 
   /// Constructor
   /// @param rlo Radius of the circle at z = -dz
   /// @param rhi Radius of the circle at z = +dz
   /// @param dz Half size in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedParaboloid(const Precision rlo, const Precision rhi, const Precision dz);
+  UnplacedParaboloidT(const Precision rlo, const Precision rhi, const Precision dz);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -185,7 +187,7 @@ public:
   void GetParametersList(int aNumber, Precision *aArray) const;
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedParaboloid *Clone() const;
+  UnplacedParaboloidT *Clone() const;
 
   std::ostream &StreamInfo(std::ostream &os) const;
 
@@ -226,7 +228,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

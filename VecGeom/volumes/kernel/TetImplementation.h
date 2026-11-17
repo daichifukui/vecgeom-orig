@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TETIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TetStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -25,9 +26,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, TetImplementation);
 template <typename T>
 struct TetStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedTet;
-class UnplacedTet;
 
 /// @brief Kernel implementation for tetrahedra.
 /// @details A tetrahedron is represented as the intersection of four outward

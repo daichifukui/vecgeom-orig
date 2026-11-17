@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ELLIPTICALTUBEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/EllipticalTubeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -25,9 +26,6 @@ VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalTubeImplementation);
 template <typename T>
 struct EllipticalTubeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedEllipticalTube;
-class UnplacedEllipticalTube;
 
 /// @brief Implements scalar navigation kernels for `UnplacedEllipticalTube`.
 ///

@@ -19,10 +19,9 @@ void MaterializeIndexedBVHDeviceImages(void *arena, std::size_t count, std::size
 } // namespace cuda
 #endif
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
-Precision UnplacedMultiUnion::Capacity() const
+Precision UnplacedMultiUnionT<MemSpace::native>::Capacity() const
 {
   if (fMultiUnion.fCapacity >= 0.) {
     return fMultiUnion.fCapacity;
@@ -34,7 +33,7 @@ Precision UnplacedMultiUnion::Capacity() const
   return fMultiUnion.fCapacity;
 }
 
-Precision UnplacedMultiUnion::SurfaceArea() const
+Precision UnplacedMultiUnionT<MemSpace::native>::SurfaceArea() const
 {
   if (fMultiUnion.fSurfaceArea >= 0.) {
     return fMultiUnion.fSurfaceArea;
@@ -55,7 +54,7 @@ Precision UnplacedMultiUnion::SurfaceArea() const
   return fMultiUnion.fSurfaceArea;
 }
 
-Vector3D<Precision> UnplacedMultiUnion::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedMultiUnionT<MemSpace::native>::SamplePointOnSurface() const
 {
   // Select a random component
   auto counter                = 0;
@@ -73,7 +72,7 @@ Vector3D<Precision> UnplacedMultiUnion::SamplePointOnSurface() const
   return point;
 }
 
-bool UnplacedMultiUnion::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
+bool UnplacedMultiUnionT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal to solid in a point
   bool valid = false;
@@ -82,8 +81,9 @@ bool UnplacedMultiUnion::Normal(Vector3D<Precision> const &point, Vector3D<Preci
 }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedMultiUnion::Create(LogicalVolume const *const logical_volume,
-                                          Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedMultiUnionT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                             Transformation3D const *const transformation,
+                                                             VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedMultiUnion(logical_volume, transformation);
@@ -92,18 +92,18 @@ VPlacedVolume *UnplacedMultiUnion::Create(LogicalVolume const *const logical_vol
   return new SpecializedMultiUnion(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedMultiUnion::SpecializedVolume(LogicalVolume const *const volume,
-                                                     Transformation3D const *const transformation,
-                                                     VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedMultiUnionT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                        Transformation3D const *const transformation,
+                                                                        VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedMultiUnion>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedMultiUnionT<MemSpace::native>>(volume, transformation,
+                                                                                      placement);
 }
 #else
 
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedMultiUnion::Create(LogicalVolume const *const logical_volume,
-                                                             Transformation3D const *const transformation, const int id,
-                                                             const int copy_no, const int child_id,
-                                                             VPlacedVolume *const placement)
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedMultiUnionT<MemSpace::native>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation, const int id,
+    const int copy_no, const int child_id, VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedMultiUnion(logical_volume, transformation, id, copy_no, child_id);
@@ -113,20 +113,22 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedMultiUnion::Create(LogicalVolume const
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedMultiUnion::SpecializedVolume(LogicalVolume const *const volume,
-                                                     Transformation3D const *const transformation, const int id,
-                                                     const int copy_no, const int child_id,
-                                                     VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedMultiUnionT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                        Transformation3D const *const transformation,
+                                                                        const int id, const int copy_no,
+                                                                        const int child_id,
+                                                                        VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedMultiUnion>(volume, transformation, id, copy_no, child_id,
-                                                                   placement);
+  return VolumeFactory::CreateByTransformation<UnplacedMultiUnionT<MemSpace::native>>(volume, transformation, id,
+                                                                                      copy_no, child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGpu(
+    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   const size_t nvolumes = GetNumberOfSolids();
   VECGEOM_VALIDATE(nvolumes > 0 && fMultiUnion.fNavHelper && fMultiUnion.fNeighbourOffsets,
@@ -167,18 +169,20 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu(DevicePtr<cuda::V
   cuda::MaterializeIndexedBVHDeviceImages<MultiUnionStruct::BVHReal_t>(bvhStorage.GetPtr(), 1, sizeof(HostBVH));
   auto *gpuBVH = reinterpret_cast<cuda::IndexedBVH<MultiUnionStruct::BVHReal_t> *>(bvhStorage.GetPtr());
 
-  return CopyToGpuImpl<UnplacedMultiUnion>(in_gpu_ptr, nvolumes, gpuComponents, gpuBVH, gpuOffsets, gpuNeighbours,
-                                           fMultiUnion.fMinExtent.x(), fMultiUnion.fMinExtent.y(),
-                                           fMultiUnion.fMinExtent.z(), fMultiUnion.fMaxExtent.x(),
-                                           fMultiUnion.fMaxExtent.y(), fMultiUnion.fMaxExtent.z());
+  return CopyToGpuImpl<UnplacedMultiUnionT<MemSpace::native>>(
+      in_gpu_ptr, nvolumes, gpuComponents, gpuBVH, gpuOffsets, gpuNeighbours, fMultiUnion.fMinExtent.x(),
+      fMultiUnion.fMinExtent.y(), fMultiUnion.fMinExtent.z(), fMultiUnion.fMaxExtent.x(), fMultiUnion.fMaxExtent.y(),
+      fMultiUnion.fMaxExtent.z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu() const { return CopyToGpuImpl<UnplacedMultiUnion>(); }
+DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGpu() const
+{
+  return CopyToGpuImpl<UnplacedMultiUnionT<MemSpace::native>>();
+}
 
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

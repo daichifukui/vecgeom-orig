@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TORUSIMPLEMENTATION2_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -229,10 +230,8 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
   return ireal;
 }
 
-class PlacedTorus2;
 template <typename T>
 struct TorusStruct2;
-class UnplacedTorus2;
 
 class SIMDUnplacedTorus2;
 
