@@ -14,55 +14,61 @@
 namespace vecgeom {
 
 // putting a forward declaration by hand
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SpecializedVolImplHelper, typename);
 // VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1t_2v(class, SpecializedVolImplHelper, typename, TranslationCode,
 //                                            translation::kGeneric, RotationCode, rotation::kGeneric);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <class Specialization>
-class SpecializedVolImplHelper : public Specialization::PlacedShape_t {
+} // namespace VECGEOM_IMPL_NAMESPACE
 
-  using PlacedShape_t    = typename Specialization::PlacedShape_t;
-  using UnplacedVolume_t = typename Specialization::UnplacedVolume_t;
+template <MemSpace M, class Specialization>
+class SpecializedVolImplHelperT;
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <class Specialization>
+class SpecializedVolImplHelperT<MemSpace::native, Specialization>
+    : public Specialization::template PlacedShape_t<MemSpace::native> {
+
+  using PlacedShape_t    = typename Specialization::template PlacedShape_t<MemSpace::native>;
+  using UnplacedVolume_t = typename Specialization::template UnplacedVolume_t<MemSpace::native>;
 
 public:
 #ifndef VECCORE_CUDA
-  SpecializedVolImplHelper(VPlacedVolume const *other)
+  SpecializedVolImplHelperT(VPlacedVolume const *other)
       : PlacedShape_t(other->GetName(), other->GetLogicalVolume(), other->GetTransformation())
   {
   }
 
-  SpecializedVolImplHelper(char const *const label, LogicalVolume const *const logical_volume,
-                           Transformation3D const *const transformation)
+  SpecializedVolImplHelperT(char const *const label, LogicalVolume const *const logical_volume,
+                            Transformation3D const *const transformation)
       : PlacedShape_t(label, logical_volume, transformation)
   {
   }
 
-  SpecializedVolImplHelper(char const *const label, LogicalVolume *const logical_volume,
-                           Transformation3D const *const transformation)
+  SpecializedVolImplHelperT(char const *const label, LogicalVolume *const logical_volume,
+                            Transformation3D const *const transformation)
       : PlacedShape_t(label, logical_volume, transformation)
   {
   }
 
-  SpecializedVolImplHelper(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
-      : SpecializedVolImplHelper("", logical_volume, transformation)
+  SpecializedVolImplHelperT(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
+      : SpecializedVolImplHelperT("", logical_volume, transformation)
   {
   }
 
   // this constructor mimics the constructor from the Unplaced solid
   // it ensures that placed volumes can be constructed just like ordinary Geant4/ROOT solids
   template <typename... ArgTypes>
-  SpecializedVolImplHelper(char const *const label, ArgTypes... params)
-      : SpecializedVolImplHelper(label, new LogicalVolume(new UnplacedVolume_t(params...)),
-                                 &Transformation3D::kIdentity)
+  SpecializedVolImplHelperT(char const *const label, ArgTypes... params)
+      : SpecializedVolImplHelperT(label, new LogicalVolume(new UnplacedVolume_t(params...)),
+                                  &Transformation3D::kIdentity)
   {
   }
 
 #else // Compiling for CUDA
-  VECCORE_ATT_DEVICE SpecializedVolImplHelper(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation, const unsigned int id,
-                                              const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE SpecializedVolImplHelperT(LogicalVolume const *const logical_volume,
+                                               Transformation3D const *const transformation, const unsigned int id,
+                                               const int copy_no, const int child_id)
       : PlacedShape_t(logical_volume, transformation, id, copy_no, child_id)
   {
   }
@@ -186,7 +192,7 @@ public:
   }
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  using ThisClass_t = SpecializedVolImplHelper<Specialization>;
+  using ThisClass_t = SpecializedVolImplHelperT<MemSpace::native, Specialization>;
   virtual size_t DeviceSizeOf() const override { return DevicePtr<CudaType_t<ThisClass_t>>::SizeOf(); }
 
   DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const logical_volume,
@@ -245,5 +251,8 @@ public:
 
 }; // End class SpecializedVolImplHelper
 
+inline namespace VECGEOM_IMPL_NAMESPACE {
+template <class Specialization>
+using SpecializedVolImplHelper = SpecializedVolImplHelperT<MemSpace::native, Specialization>;
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

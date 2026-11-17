@@ -35,9 +35,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// predicates for classification, distance, safety, and normals.
 struct BoxImplementation {
 
-  using PlacedShape_t    = PlacedBox;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedBoxT<M>;
   using UnplacedStruct_t = BoxStruct<Precision>;
-  using UnplacedVolume_t = UnplacedBox;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedBoxT<M>;
 
   /// @brief Return the box half-lengths promoted to the requested real type.
   /// @param box Box runtime data.

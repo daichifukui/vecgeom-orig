@@ -35,9 +35,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// with the z-slab interval for distance queries.
 struct EllipticalTubeImplementation {
 
-  using PlacedShape_t    = PlacedEllipticalTube;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedEllipticalTubeT<M>;
   using UnplacedStruct_t = EllipticalTubeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedEllipticalTube;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedEllipticalTubeT<M>;
 
   // x/y and residual are in the auxiliary cylinder frame. Compare the
   // implicit residual with kTolerance times its physical gradient, squared.

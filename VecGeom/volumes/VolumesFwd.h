@@ -192,4 +192,62 @@ VECGEOM_MEMSPACE_ALIASES(UnplacedScaledShape)
 template <MemSpace M>
 class PlacedScaledShapeT;
 VECGEOM_MEMSPACE_ALIASES(PlacedScaledShape)
+template <MemSpace M>
+class UnplacedGenericPolyconeT;
+VECGEOM_MEMSPACE_ALIASES(UnplacedGenericPolycone)
+template <MemSpace M>
+class PlacedGenericPolyconeT;
+VECGEOM_MEMSPACE_ALIASES(PlacedGenericPolycone)
+// Solids specialized on a shape type, and the default shape types
+namespace TubeTypes {
+struct UniversalTube;
+}
+namespace ConeTypes {
+struct UniversalCone;
+}
+namespace TrdTypes {
+struct UniversalTrd;
+}
+namespace HypeTypes {
+struct UniversalHype;
+}
+template <MemSpace M, typename TubeType = TubeTypes::UniversalTube>
+class SUnplacedTubeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SUnplacedTube, = TubeTypes::UniversalTube)
+template <MemSpace M, typename UnplacedTube_t>
+class SPlacedTubeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SPlacedTube, )
+template <MemSpace M, typename ConeType = ConeTypes::UniversalCone>
+class SUnplacedConeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SUnplacedCone, = ConeTypes::UniversalCone)
+template <MemSpace M, typename UnplacedCone_t>
+class SPlacedConeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SPlacedCone, )
+template <MemSpace M, typename TrdType = TrdTypes::UniversalTrd>
+class SUnplacedTrdT;
+VECGEOM_MEMSPACE_ALIASES_1T(SUnplacedTrd, = TrdTypes::UniversalTrd)
+template <MemSpace M, typename UnplacedTrd_t>
+class SPlacedTrdT;
+VECGEOM_MEMSPACE_ALIASES_1T(SPlacedTrd, )
+template <MemSpace M, typename HypeType = HypeTypes::UniversalHype>
+class SUnplacedHypeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SUnplacedHype, = HypeTypes::UniversalHype)
+template <MemSpace M, typename UnplacedHype_t>
+class SPlacedHypeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SPlacedHype, )
+template <MemSpace M, typename PolyconeType = ConeTypes::UniversalCone>
+class SUnplacedPolyconeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SUnplacedPolycone, = ConeTypes::UniversalCone)
+template <MemSpace M, typename UnplacedPolycone_t>
+class SPlacedPolyconeT;
+VECGEOM_MEMSPACE_ALIASES_1T(SPlacedPolycone, )
+
+// Volumes implemented in terms of another volume
+template <MemSpace M, typename UnplacedBase, typename ImplementingUnplaced>
+class SUnplacedImplAsT;
+VECGEOM_MEMSPACE_ALIASES_2T(SUnplacedImplAs)
+template <MemSpace M, typename Unplaced>
+class PlacedImplAsT;
+VECGEOM_MEMSPACE_ALIASES_1T(PlacedImplAs, )
+
 } // namespace vecgeom

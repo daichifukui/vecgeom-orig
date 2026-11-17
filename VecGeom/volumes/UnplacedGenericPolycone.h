@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDGENERICPOLYCONE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -16,10 +17,6 @@
 #include "VecGeom/volumes/ReducedPolycone.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedGenericPolycone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedGenericPolycone);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Unplaced volume for generic polycones.
@@ -27,7 +24,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// decomposition used by `GenericPolyconeImplementation`. This shape supports
 /// arbitrary radial contours that cannot be represented by the specialized
 /// polycone implementation.
-class UnplacedGenericPolycone : public UnplacedVolumeImplHelper<GenericPolyconeImplementation>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedGenericPolyconeT<MemSpace::native> : public UnplacedVolumeImplHelper<GenericPolyconeImplementation>,
+                                                   public AlignedBase {
 
 private:
   GenericPolyconeStruct<Precision> fGenericPolycone;
@@ -46,7 +48,7 @@ private:
 public:
   /// @brief Construct an empty generic polycone.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenericPolycone();
+  UnplacedGenericPolyconeT();
 
   /// @brief Construct a generic polycone from an `(r,z)` contour.
   /// @param phiStart Initial phi angle.
@@ -55,7 +57,7 @@ public:
   /// @param r Radial coordinates of the contour vertices.
   /// @param z Z coordinates of the contour vertices.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenericPolycone(Precision phiStart, Precision phiTotal, int numRZ, Precision const *r, Precision const *z);
+  UnplacedGenericPolyconeT(Precision phiStart, Precision phiTotal, int numRZ, Precision const *r, Precision const *z);
 
   /// @brief Get the solid type identifier.
   /// @return `ESolidType::genericpolycone`.
@@ -219,6 +221,7 @@ public:
 
 #endif
 };
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedGenericPolycone = UnplacedGenericPolycone;
 } // namespace VECGEOM_IMPL_NAMESPACE

@@ -21,8 +21,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  */
 template <>
 struct BooleanImplementation<kIntersection> {
-  using PlacedShape_t    = PlacedBooleanVolume<kIntersection>;
-  using UnplacedVolume_t = UnplacedBooleanVolume<kIntersection>;
+  template <MemSpace M>
+  using PlacedShape_t = PlacedBooleanVolumeT<M, kIntersection>;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<M, kIntersection>;
   using UnplacedStruct_t = BooleanStruct;
 
   /**

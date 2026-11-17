@@ -14,6 +14,7 @@
 #define VECGEOM_VOLUMES_KERNEL_CONEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/shapetypes/ConeTypes.h"
 #include "VecGeom/volumes/ConeStruct.h"
@@ -26,17 +27,14 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2t(struct, ConeImplementation, typename, ty
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename T>
-class SPlacedCone;
-template <typename T>
-class SUnplacedCone;
-
 template <typename coneTypeT, typename ConeStructT = ConeStruct<Precision>>
 struct ConeImplementation {
 
   using UnplacedStruct_t = ConeStructT;
-  using UnplacedVolume_t = SUnplacedCone<coneTypeT>;
-  using PlacedShape_t    = SPlacedCone<UnplacedVolume_t>;
+  template <MemSpace M>
+  using UnplacedVolume_t = SUnplacedConeT<M, coneTypeT>;
+  template <MemSpace M>
+  using PlacedShape_t = SPlacedConeT<M, UnplacedVolume_t<M>>;
 
   enum class ExitSurface : unsigned char { kNone, kZMin, kZMax, kInner, kOuter, kPhiStart, kPhiEnd };
 

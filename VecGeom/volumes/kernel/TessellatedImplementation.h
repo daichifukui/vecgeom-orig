@@ -39,9 +39,12 @@ static constexpr bool kCheckFacetBB = true;
 /// wrong-side sentinels to the wrapper methods.
 struct TessellatedImplementation {
 
-  using PlacedShape_t    = PlacedTessellated;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedTessellatedT<M>;
   using UnplacedStruct_t = TessellatedRuntimeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedTessellated;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTessellatedT<M>;
 
   /**
    * @brief Traverse ray-intersected facet boxes near-first.

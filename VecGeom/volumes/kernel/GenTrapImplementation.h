@@ -46,10 +46,12 @@ struct GenTrapStruct;
 
 struct GenTrapImplementation {
 
-  using Vertex_t         = Vector3D<Precision>;
-  using PlacedShape_t    = PlacedGenTrap;
+  using Vertex_t = Vector3D<Precision>;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedGenTrapT<M>;
   using UnplacedStruct_t = GenTrapStruct<Precision>;
-  using UnplacedVolume_t = UnplacedGenTrap;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedGenTrapT<M>;
 
   /// Boundary selected by the existing DistanceToOut minimization.
   enum class ExitSurface : signed char { kNone = -1, kZMin, kZMax, kLateral0, kLateral1, kLateral2, kLateral3 };

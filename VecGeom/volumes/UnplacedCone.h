@@ -18,7 +18,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedCone, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -305,9 +304,12 @@ struct Maker<UnplacedCone> {
 
 // this class finishes the implementation
 
-template <typename ConeType = ConeTypes::UniversalCone>
-class SUnplacedCone : public UnplacedVolumeImplHelper<ConeImplementation<ConeType>, UnplacedCone>,
-                      public vecgeom::AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename ConeType>
+class SUnplacedConeT<MemSpace::native, ConeType>
+    : public UnplacedVolumeImplHelper<ConeImplementation<ConeType>, UnplacedCone>, public vecgeom::AlignedBase {
 public:
   using Kernel     = ConeImplementation<ConeType>;
   using BaseType_t = UnplacedVolumeImplHelper<ConeImplementation<ConeType>, UnplacedCone>;
@@ -340,6 +342,8 @@ public:
   }
 #endif
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedCone = SUnplacedCone<ConeTypes::UniversalCone>;
 

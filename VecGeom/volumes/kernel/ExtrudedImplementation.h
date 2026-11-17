@@ -34,9 +34,12 @@ class ExtrudedStruct;
 /// per-section path when `fUseTslSections` is enabled.
 struct ExtrudedImplementation {
 
-  using PlacedShape_t    = PlacedExtruded;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedExtrudedT<M>;
   using UnplacedStruct_t = ExtrudedStruct;
-  using UnplacedVolume_t = UnplacedExtruded;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedExtrudedT<M>;
 
 private:
   // Classify the rare z-plane band separately to keep ordinary section queries compact.

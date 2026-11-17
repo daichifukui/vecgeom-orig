@@ -34,9 +34,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// tolerance-scale boundary crossings to the VecGeom zero-distance convention.
 struct TetImplementation {
 
-  using PlacedShape_t    = PlacedTet;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedTetT<M>;
   using UnplacedStruct_t = TetStruct<Precision>;
-  using UnplacedVolume_t = UnplacedTet;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTetT<M>;
 
   /// @brief Test whether a point is inside or on the tolerated tet boundary.
   /// @tparam Real_v Floating-point scalar type.

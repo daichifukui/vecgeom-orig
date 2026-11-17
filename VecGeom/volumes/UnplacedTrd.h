@@ -19,7 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedTrd, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -317,8 +316,12 @@ struct Maker<UnplacedTrd> {
   static UnplacedTrd *MakeInstance(const Precision x1, const Precision x2, const Precision y1, const Precision z);
 };
 
-template <typename TrdType = TrdTypes::UniversalTrd>
-class SUnplacedTrd : public UnplacedVolumeImplHelper<TrdImplementation<TrdType>, UnplacedTrd>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename TrdType>
+class SUnplacedTrdT<MemSpace::native, TrdType>
+    : public UnplacedVolumeImplHelper<TrdImplementation<TrdType>, UnplacedTrd>, public AlignedBase {
 public:
   using Kernel     = TrdImplementation<TrdType>;
   using BaseType_t = UnplacedVolumeImplHelper<TrdImplementation<TrdType>, UnplacedTrd>;
@@ -351,6 +354,8 @@ public:
   }
 #endif
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedTrd = SUnplacedTrd<TrdTypes::UniversalTrd>;
 

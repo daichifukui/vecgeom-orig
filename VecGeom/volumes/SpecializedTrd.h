@@ -23,13 +23,15 @@ using SpecializedTrd = SpecializedVolImplHelper<TrdImplementation<TrdTypeT>>;
 
 using SimpleTrd = SpecializedTrd<TrdTypes::UniversalTrd>;
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
 template <typename Type>
-VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTrd<Type>::Create(LogicalVolume const *const logical_volume,
-                                                             Transformation3D const *const transformation,
+VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTrdT<MemSpace::native, Type>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                             const int id, const int copy_no, const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                             VPlacedVolume *const placement)
+    VPlacedVolume *const placement)
 {
   (void)placement;
   return new SpecializedTrd<Type>(logical_volume, transformation
@@ -39,6 +41,8 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTrd<Type>::Create(LogicalVolume const
 #endif
   );
 }
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

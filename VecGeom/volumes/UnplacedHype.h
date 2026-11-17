@@ -19,7 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedHype, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -373,9 +372,13 @@ struct Maker<UnplacedHype> {
                                     const Precision stOut, const Precision dz);
 };
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
 /** Specialized version of the unplaced hyperboloid, supporting universal/hollow/non-hollow types.*/
-template <typename HypeType = HypeTypes::UniversalHype>
-class SUnplacedHype : public UnplacedVolumeImplHelper<HypeImplementation<HypeType>, UnplacedHype>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename HypeType>
+class SUnplacedHypeT<MemSpace::native, HypeType>
+    : public UnplacedVolumeImplHelper<HypeImplementation<HypeType>, UnplacedHype>, public AlignedBase {
 public:
   using BaseType_t = UnplacedVolumeImplHelper<HypeImplementation<HypeType>, UnplacedHype>;
   using BaseType_t::BaseType_t;
@@ -408,6 +411,8 @@ private:
   }
 #endif
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedHype = SUnplacedHype<HypeTypes::UniversalHype>;
 

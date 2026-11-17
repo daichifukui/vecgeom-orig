@@ -88,14 +88,20 @@ public:
 inline namespace VECGEOM_IMPL_NAMESPACE {
 // end class
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedPolycone_t>
-class SPlacedPolycone : public PlacedVolumeImplHelper<UnplacedPolycone_t, PlacedPolycone> {
+class SPlacedPolyconeT<MemSpace::native, UnplacedPolycone_t>
+    : public PlacedVolumeImplHelper<UnplacedPolycone_t, PlacedPolycone> {
   using Base = PlacedVolumeImplHelper<UnplacedPolycone_t, PlacedPolycone>;
 
 public:
   typedef UnplacedPolycone UnplacedShape_t;
   using Base::Base;
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

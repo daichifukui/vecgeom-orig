@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_KERNEL_GENERICPOLYCONEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/GenericPolyconeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -24,9 +25,6 @@ template <typename T>
 struct GenericPolyconeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class PlacedGenericPolycone;
-class UnplacedGenericPolycone;
-
 /// @brief Kernel implementation for generic polycones.
 /// @details A generic polycone is represented as ordered z sections. Each
 /// section owns a shifted `CoaxialConesStruct` that describes the radial
@@ -35,9 +33,12 @@ class UnplacedGenericPolycone;
 /// and extent calculations for the full piecewise-linear `r(z)` solid.
 struct GenericPolyconeImplementation {
 
-  using PlacedShape_t    = PlacedGenericPolycone;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedGenericPolyconeT<M>;
   using UnplacedStruct_t = GenericPolyconeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedGenericPolycone;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedGenericPolyconeT<M>;
   using SectionImpl_t    = ConeImplementation<ConeTypes::UniversalCone>;
 
   /// @brief Run one coaxial section exit and optionally retain its winning cone.

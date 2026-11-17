@@ -38,9 +38,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// intersections and filter candidate roots by the z extent.
 struct ParaboloidImplementation {
 
-  using PlacedShape_t    = PlacedParaboloid;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedParaboloidT<M>;
   using UnplacedStruct_t = ParaboloidStruct<Precision>;
-  using UnplacedVolume_t = UnplacedParaboloid;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedParaboloidT<M>;
 
 private:
   // Scale the squared-radius residual by the gradient magnitude to compare

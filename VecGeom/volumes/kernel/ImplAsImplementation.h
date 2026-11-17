@@ -17,8 +17,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 template <typename UnplVol_t, typename DispatchingImplementation>
 struct IndirectImplementation {
 
-  using PlacedShape_t    = PlacedImplAs<UnplVol_t>; // typename DispatchingImplementation::PlacedShape_t;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedImplAsT<M, UnplVol_t>; // typename DispatchingImplementation::PlacedShape_t;
   using UnplacedStruct_t = typename DispatchingImplementation::UnplacedStruct_t;
+  template <MemSpace M>
   using UnplacedVolume_t = UnplVol_t;
 
   template <typename Real_v>

@@ -15,7 +15,6 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
@@ -29,7 +28,7 @@ namespace {
 /// the original visualization contour.
 ///
 /// @return True when at least one finite coaxial-cone envelope was added.
-bool AddGenericPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedGenericPolycone const &polycone)
+bool AddGenericPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedGenericPolyconeT<MemSpace::native> const &polycone)
 {
   GenericPolyconeStruct<Precision> const &storage = polycone.GetStruct();
   bool added_piece                                = false;
@@ -64,11 +63,12 @@ bool AddGenericPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedGenericPolyc
  */
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedGenericPolycone::UnplacedGenericPolycone(Precision phiStart, // initial phi starting angle
-                                                 Precision phiTotal, // total phi angle
-                                                 int numRZ, // number corners in r,z space (must be an even number)
-                                                 Precision const *r, // r coordinate of these corners
-                                                 Precision const *z)
+UnplacedGenericPolyconeT<MemSpace::native>::UnplacedGenericPolyconeT(
+    Precision phiStart, // initial phi starting angle
+    Precision phiTotal, // total phi angle
+    int numRZ,          // number corners in r,z space (must be an even number)
+    Precision const *r, // r coordinate of these corners
+    Precision const *z)
 {
   fGlobalConvexity = false;
   fSPhi            = phiStart;
@@ -97,7 +97,7 @@ UnplacedGenericPolycone::UnplacedGenericPolycone(Precision phiStart, // initial 
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedGenericPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedGenericPolyconeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   /*  Algo : Extent along Z direction will be Z[0] and Z[max]
    *         Extent along X and Y will be from the Extent of
@@ -123,7 +123,8 @@ void UnplacedGenericPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precisi
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+bool UnplacedGenericPolyconeT<MemSpace::native>::Normal(Vector3D<Precision> const &point,
+                                                        Vector3D<Precision> &norm) const
 {
   bool valid = true;
   int index  = fGenericPolycone.GetSectionIndex(point.z() - kTolerance);
@@ -202,7 +203,7 @@ bool UnplacedGenericPolycone::Normal(Vector3D<Precision> const &point, Vector3D<
   return sec.fCoaxialCones->Normal(point - Vector3D<Precision>(0, 0, sec.fShift), norm);
 }
 
-Vector3D<Precision> UnplacedGenericPolycone::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedGenericPolyconeT<MemSpace::native>::SamplePointOnSurface() const
 {
   /* Algo : First select the section
    *        From the selected section select the cone
@@ -230,9 +231,9 @@ Vector3D<Precision> UnplacedGenericPolycone::SamplePointOnSurface() const
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedGenericPolycone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                     Transformation3D const &transform, Precision &min,
-                                                     Precision &max) const
+bool UnplacedGenericPolyconeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                        Transformation3D const &transform,
+                                                                        Precision &min, Precision &max) const
 {
   BoundingEnvelope envelope;
   if (!AddGenericPolyconeEnvelope(envelope, *this))
@@ -242,11 +243,12 @@ bool UnplacedGenericPolycone::CalculateClippedExtent(Axis axis, VoxelLimits cons
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedGenericPolycone::Print() const
+void UnplacedGenericPolyconeT<MemSpace::native>::Print() const
 {
   // Provided Elliptical Cone Parameters as done for Tube below
   // printf("GenericPolycone {%.2f, %.2f, %.2f}", fGenericPolycone.fDx, fGenericPolycone.fDy, fGenericPolycone.fDz);
-  printf("UnplacedGenericPolycone:  {StartPhi: %f   DeltaPhi: %f   N_RZpoints: %d}\n", fSPhi, fDPhi, fNumRZ);
+  printf("UnplacedGenericPolyconeT<MemSpace::native>:  {StartPhi: %f   DeltaPhi: %f   N_RZpoints: %d}\n", fSPhi, fDPhi,
+         fNumRZ);
   printf("        -------------------------------------------\n");
   for (int i = 0; i < fNumRZ; i++) {
     printf("        RZpoint #%i:  %f, %f\n", i, fR[i], fZ[i]);
@@ -254,7 +256,7 @@ void UnplacedGenericPolycone::Print() const
   printf("        -------------------------------------------\n");
 }
 
-void UnplacedGenericPolycone::Print(std::ostream &os) const
+void UnplacedGenericPolyconeT<MemSpace::native>::Print(std::ostream &os) const
 {
   // Provided Elliptical Cone Parameters as done for Tube below
   // os << "GenericPolycone {" << fEllipticalTube.fDx << ", " << fEllipticalTube.fDy << ", " << fEllipticalTube.fDz <<
@@ -274,9 +276,9 @@ void UnplacedGenericPolycone::Print(std::ostream &os) const
 }
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedGenericPolycone::Create(LogicalVolume const *const logical_volume,
-                                               Transformation3D const *const transformation,
-                                               VPlacedVolume *const placement)
+VPlacedVolume *UnplacedGenericPolyconeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                  Transformation3D const *const transformation,
+                                                                  VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedGenericPolycone(logical_volume, transformation);
@@ -285,18 +287,20 @@ VPlacedVolume *UnplacedGenericPolycone::Create(LogicalVolume const *const logica
   return new SpecializedGenericPolycone(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedGenericPolycone::SpecializedVolume(LogicalVolume const *const volume,
-                                                          Transformation3D const *const transformation,
-                                                          VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedGenericPolyconeT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation,
+    VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedGenericPolycone>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedGenericPolyconeT<MemSpace::native>>(volume, transformation,
+                                                                                           placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedGenericPolycone::Create(LogicalVolume const *const logical_volume,
-                                               Transformation3D const *const transformation, const int id,
-                                               const int copy_no, const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedGenericPolyconeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                  Transformation3D const *const transformation,
+                                                                  const int id, const int copy_no, const int child_id,
+                                                                  VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedGenericPolycone(logical_volume, transformation, id, copy_no, child_id);
@@ -306,25 +310,24 @@ VPlacedVolume *UnplacedGenericPolycone::Create(LogicalVolume const *const logica
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedGenericPolycone::SpecializedVolume(LogicalVolume const *const volume,
-                                                          Transformation3D const *const transformation, const int id,
-                                                          const int copy_no, const int child_id,
-                                                          VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedGenericPolyconeT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation, const int id, const int copy_no,
+    const int child_id, VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedGenericPolycone>(volume, transformation, id, copy_no, child_id,
-                                                                        placement);
+  return VolumeFactory::CreateByTransformation<UnplacedGenericPolyconeT<MemSpace::native>>(
+      volume, transformation, id, copy_no, child_id, placement);
 }
 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolycone::CopyToGpu() const
+DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu() const
 {
-  return CopyToGpuImpl<UnplacedGenericPolycone>();
+  return CopyToGpuImpl<UnplacedGenericPolyconeT<MemSpace::native>>();
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolycone::CopyToGpu(
+DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu(
     DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
 {
   Precision *z_gpu_ptr = AllocateOnGpu<Precision>(fNumRZ * sizeof(Precision));
@@ -334,7 +337,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolycone::CopyToGpu(
   vecgeom::CopyToGpu(&fR[0], r_gpu_ptr, sizeof(Precision) * fNumRZ);
 
   DevicePtr<cuda::VUnplacedVolume> gpuGenericPolycone =
-      CopyToGpuImpl<UnplacedGenericPolycone>(in_gpu_ptr, fSPhi, fDPhi, fNumRZ, r_gpu_ptr, z_gpu_ptr);
+      CopyToGpuImpl<UnplacedGenericPolyconeT<MemSpace::native>>(in_gpu_ptr, fSPhi, fDPhi, fNumRZ, r_gpu_ptr, z_gpu_ptr);
   // remove temporary space from GPU
   FreeFromGpu(z_gpu_ptr);
   FreeFromGpu(r_gpu_ptr);
@@ -345,7 +348,6 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolycone::CopyToGpu(
 #endif // VECGEOM_CUDA_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

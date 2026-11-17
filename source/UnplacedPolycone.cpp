@@ -932,7 +932,7 @@ template void DevicePtr<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>::Cons
 // UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
 //                  Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
 //                  Precision const *rmax, size_t const buff_size, void const *buffer)
-template void vecgeom::cxx::ConstructManyOnGpu<SUnplacedPolycone<ConeTypes::UniversalCone>>(
+template void vecgeom::cxx::ConstructManyOnGpu<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>(
     std::size_t nElement, DevicePtr<cuda::VUnplacedVolume> const *gpu_ptrs, bool const *continuityOverAll_arr,
     bool const *convexityPossible_arr, bool const *equalRmax_arr, Precision const *startPhi_arr,
     Precision const *deltaPhi_arr, int const *nsections_arr, int const *nz_arr, Precision const *const *zGPUPtrs,

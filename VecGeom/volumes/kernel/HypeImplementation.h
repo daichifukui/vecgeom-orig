@@ -14,6 +14,7 @@
 #define VECGEOM_VOLUMES_KERNEL_HYPEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include "VecGeom/volumes/HypeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -34,11 +35,6 @@ template <typename T>
 struct HypeStruct;
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename T>
-class SPlacedHype;
-template <typename T>
-class SUnplacedHype;
-
 /// @brief Implements Hype navigation and classification kernels.
 /// @details The template parameter selects whether the inner hyperbolic surface
 /// is known to exist at compile time or must be checked from the runtime
@@ -47,8 +43,10 @@ template <typename hypeTypeT>
 struct HypeImplementation {
 
   using UnplacedStruct_t = HypeStruct<Precision>;
-  using UnplacedVolume_t = SUnplacedHype<hypeTypeT>;
-  using PlacedShape_t    = SPlacedHype<UnplacedVolume_t>;
+  template <MemSpace M>
+  using UnplacedVolume_t = SUnplacedHypeT<M, hypeTypeT>;
+  template <MemSpace M>
+  using PlacedShape_t = SPlacedHypeT<M, UnplacedVolume_t<M>>;
 
   /// @brief Fill the optional normal and supporting-plane result for a selected exit.
   /// @details Caps and zero-stereo outer cylinders support the complete solid.

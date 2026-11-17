@@ -69,8 +69,10 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Inside_t InsideOperand(VPlacedVolum
 
 template <BooleanOperation boolOp>
 struct BooleanImplementation {
-  using PlacedShape_t    = PlacedBooleanVolume<boolOp>;
-  using UnplacedVolume_t = UnplacedBooleanVolume<boolOp>;
+  template <MemSpace M>
+  using PlacedShape_t = PlacedBooleanVolumeT<M, boolOp>;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<M, boolOp>;
   using UnplacedStruct_t = BooleanStruct;
 
   // empty since functionality will be implemented in
@@ -86,8 +88,10 @@ struct BooleanImplementation {
  */
 template <>
 struct BooleanImplementation<kSubtraction> {
-  using PlacedShape_t    = PlacedBooleanVolume<kSubtraction>;
-  using UnplacedVolume_t = UnplacedBooleanVolume<kSubtraction>;
+  template <MemSpace M>
+  using PlacedShape_t = PlacedBooleanVolumeT<M, kSubtraction>;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<M, kSubtraction>;
   using UnplacedStruct_t = BooleanStruct;
 
   /**

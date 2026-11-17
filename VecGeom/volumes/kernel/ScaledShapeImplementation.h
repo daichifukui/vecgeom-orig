@@ -26,9 +26,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// @brief Delegate navigation to a constituent in its unscaled frame.
 struct ScaledShapeImplementation {
 
-  using PlacedShape_t    = PlacedScaledShape;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedScaledShapeT<M>;
   using UnplacedStruct_t = ScaledShapeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedScaledShape;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedScaledShapeT<M>;
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,

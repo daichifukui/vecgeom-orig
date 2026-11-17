@@ -24,9 +24,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct CoaxialConesImplementation {
 
-  using PlacedShape_t    = PlacedCoaxialCones;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedCoaxialConesT<M>;
   using UnplacedStruct_t = CoaxialConesStruct<Precision>;
-  using UnplacedVolume_t = UnplacedCoaxialCones;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedCoaxialConesT<M>;
 
   template <typename Real_v, bool ForLowerZ>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnRing(UnplacedStruct_t const &coaxialcones,

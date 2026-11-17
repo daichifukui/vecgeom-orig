@@ -44,6 +44,8 @@
   // Class template XT<MemSpace>: old cuda::X and cxx::X names are aliases of its two instances
   #define VECGEOM_MEMSPACE_ALIASES(X) inline namespace cuda { using X = ::vecgeom::X##T<::vecgeom::MemSpace::device>; } namespace cxx { using X = ::vecgeom::X##T<::vecgeom::MemSpace::host>; }
   #define VECGEOM_MEMSPACE_ALIASES_1V(X, P) inline namespace cuda { template <P V> using X = ::vecgeom::X##T<::vecgeom::MemSpace::device, V>; } namespace cxx { template <P V> using X = ::vecgeom::X##T<::vecgeom::MemSpace::host, V>; }
+  #define VECGEOM_MEMSPACE_ALIASES_1T(X, D) inline namespace cuda { template <class T D> using X = ::vecgeom::X##T<::vecgeom::MemSpace::device, T>; } namespace cxx { template <class T D> using X = ::vecgeom::X##T<::vecgeom::MemSpace::host, T>; }
+  #define VECGEOM_MEMSPACE_ALIASES_2T(X) inline namespace cuda { template <class T1, class T2> using X = ::vecgeom::X##T<::vecgeom::MemSpace::device, T1, T2>; } namespace cxx { template <class T1, class T2> using X = ::vecgeom::X##T<::vecgeom::MemSpace::host, T1, T2>; }
   #define VECGEOM_HOST_FORWARD_DECLARE(X) namespace cxx { X }
   #define VECGEOM_DEVICE_FORWARD_DECLARE(X) class __QuietSemi
   #define VECGEOM_DEVICE_DECLARE_CONV(classOrStruct,X) class __QuietSemi
@@ -110,16 +112,18 @@
        using type_t = const CudaType_t<DataType>;
      };
      // Templates on the memory space map their host instance to the device one
-     template <template <MemSpace> class X> struct kCudaType<X<MemSpace::host>> {
-       using type_t = X<MemSpace::device>;
-     };
      template <template <MemSpace, auto> class X, auto V> struct kCudaType<X<MemSpace::host, V>> {
        using type_t = X<MemSpace::device, V>;
+     };
+     template <template <MemSpace, class...> class X, class... A> struct kCudaType<X<MemSpace::host, A...>> {
+       using type_t = X<MemSpace::device, CudaType_t<A>...>;
      };
   }
   #define VECGEOM_FLAVORLESS(X) inline namespace cxx { using ::vecgeom::X; } namespace cuda { using ::vecgeom::X; }
   #define VECGEOM_MEMSPACE_ALIASES(X) inline namespace cxx { using X = ::vecgeom::X##T<::vecgeom::MemSpace::host>; } namespace cuda { using X = ::vecgeom::X##T<::vecgeom::MemSpace::device>; }
   #define VECGEOM_MEMSPACE_ALIASES_1V(X, P) inline namespace cxx { template <P V> using X = ::vecgeom::X##T<::vecgeom::MemSpace::host, V>; } namespace cuda { template <P V> using X = ::vecgeom::X##T<::vecgeom::MemSpace::device, V>; }
+  #define VECGEOM_MEMSPACE_ALIASES_1T(X, D) inline namespace cxx { template <class T D> using X = ::vecgeom::X##T<::vecgeom::MemSpace::host, T>; } namespace cuda { template <class T D> using X = ::vecgeom::X##T<::vecgeom::MemSpace::device, T>; }
+  #define VECGEOM_MEMSPACE_ALIASES_2T(X) inline namespace cxx { template <class T1, class T2> using X = ::vecgeom::X##T<::vecgeom::MemSpace::host, T1, T2>; } namespace cuda { template <class T1, class T2> using X = ::vecgeom::X##T<::vecgeom::MemSpace::device, T1, T2>; }
   #define VECGEOM_HOST_FORWARD_DECLARE(X)  class __QuietSemi
   #define VECGEOM_DEVICE_FORWARD_DECLARE(X)  namespace cuda { X }  class __QuietSemi
 

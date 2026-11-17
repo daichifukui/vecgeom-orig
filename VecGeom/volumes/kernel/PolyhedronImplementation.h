@@ -28,9 +28,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 struct PolyhedronImplementation {
 
-  using PlacedShape_t    = PlacedPolyhedron;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedPolyhedronT<M>;
   using UnplacedStruct_t = PolyhedronStruct<Precision>;
-  using UnplacedVolume_t = UnplacedPolyhedron;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedPolyhedronT<M>;
 
   /// @brief Boundary family selected by a `DistanceToOut` query.
   enum class ExitSurface { kNone, kInner, kPhi, kOuter, kZMin, kZMax };

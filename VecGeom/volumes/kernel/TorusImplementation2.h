@@ -247,9 +247,11 @@ class SIMDUnplacedTorus2;
 /// therefore favors local scalar predicates and direct access to cached wedge
 /// state in hot paths instead of broader shape classification helpers.
 struct TorusImplementation2 {
-  using PlacedShape_t    = PlacedTorus2;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedTorus2T<M>;
   using UnplacedStruct_t = TorusStruct2<Precision>;
-  using UnplacedVolume_t = UnplacedTorus2;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTorus2T<M>;
 
   enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd };
 

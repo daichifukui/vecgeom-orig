@@ -30,9 +30,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct ParallelepipedImplementation {
 
-  using PlacedShape_t    = PlacedParallelepiped;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedParallelepipedT<M>;
   using UnplacedStruct_t = ParallelepipedStruct<Precision>;
-  using UnplacedVolume_t = UnplacedParallelepiped;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedParallelepipedT<M>;
 
   /// Transform a point or direction to the oblique box frame.
   /// In this frame the parallelepiped is represented by an axis-aligned box

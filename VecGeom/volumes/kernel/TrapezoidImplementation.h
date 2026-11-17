@@ -35,9 +35,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// point according to the queried convention.
 struct TrapezoidImplementation {
 
-  using PlacedShape_t    = PlacedTrapezoid;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedTrapezoidT<M>;
   using UnplacedStruct_t = TrapezoidStruct<Precision>;
-  using UnplacedVolume_t = UnplacedTrapezoid;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTrapezoidT<M>;
 #ifndef VECGEOM_PLANESHELL
   using TrapSidePlane = TrapezoidStruct<Precision>::TrapSidePlane;
 #endif

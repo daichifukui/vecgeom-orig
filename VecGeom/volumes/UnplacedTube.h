@@ -12,7 +12,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedTube, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -188,8 +187,12 @@ struct Maker<UnplacedTube> {
 
 // this class finishes the implementation
 
-template <typename TubeType = TubeTypes::UniversalTube>
-class SUnplacedTube : public UnplacedVolumeImplHelper<TubeImplementation<TubeType>, UnplacedTube>, public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename TubeType>
+class SUnplacedTubeT<MemSpace::native, TubeType>
+    : public UnplacedVolumeImplHelper<TubeImplementation<TubeType>, UnplacedTube>, public AlignedBase {
 public:
   using Kernel     = TubeImplementation<TubeType>;
   using BaseType_t = UnplacedVolumeImplHelper<TubeImplementation<TubeType>, UnplacedTube>;
@@ -222,6 +225,8 @@ public:
   }
 #endif
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedTube = SUnplacedTube<TubeTypes::UniversalTube>;
 

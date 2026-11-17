@@ -103,14 +103,20 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 // end class
 
 // a placed cone knowing abouts its volume/structural specialization
+
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedCone_t>
-class SPlacedCone : public PlacedVolumeImplHelper<UnplacedCone_t, PlacedCone> {
+class SPlacedConeT<MemSpace::native, UnplacedCone_t> : public PlacedVolumeImplHelper<UnplacedCone_t, PlacedCone> {
   using Base = PlacedVolumeImplHelper<UnplacedCone_t, PlacedCone>;
 
 public:
   typedef UnplacedCone UnplacedShape_t;
   using Base::Base;
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 

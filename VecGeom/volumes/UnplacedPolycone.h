@@ -22,7 +22,6 @@
 #include "VecGeom/volumes/kernel/shapetypes/ConeTypes.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedPolycone, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
@@ -357,9 +356,12 @@ struct Maker<UnplacedPolycone> {
                                         Precision const *z);
 };
 
-template <typename PolyconeType = ConeTypes::UniversalCone>
-class SUnplacedPolycone : public UnplacedVolumeImplHelper<PolyconeImplementation<PolyconeType>, UnplacedPolycone>,
-                          public AlignedBase {
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename PolyconeType>
+class SUnplacedPolyconeT<MemSpace::native, PolyconeType>
+    : public UnplacedVolumeImplHelper<PolyconeImplementation<PolyconeType>, UnplacedPolycone>, public AlignedBase {
 public:
   using BaseType_t = UnplacedVolumeImplHelper<PolyconeImplementation<PolyconeType>, UnplacedPolycone>;
   using BaseType_t::BaseType_t;
@@ -391,6 +393,8 @@ public:
   }
 #endif
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 using GenericUnplacedPolycone = SUnplacedPolycone<ConeTypes::UniversalCone>;
 

@@ -188,14 +188,19 @@ public:
 };
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedHype_t>
-class SPlacedHype : public PlacedVolumeImplHelper<UnplacedHype_t, PlacedHype> {
+class SPlacedHypeT<MemSpace::native, UnplacedHype_t> : public PlacedVolumeImplHelper<UnplacedHype_t, PlacedHype> {
   using Base = PlacedVolumeImplHelper<UnplacedHype_t, PlacedHype>;
 
 public:
   typedef UnplacedHype UnplacedShape_t;
   using Base::Base;
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

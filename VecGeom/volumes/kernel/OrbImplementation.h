@@ -34,9 +34,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// @brief Implements scalar navigation kernels for `UnplacedOrb`.
 struct OrbImplementation {
 
-  using PlacedShape_t    = PlacedOrb;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedOrbT<M>;
   using UnplacedStruct_t = OrbStruct<Precision>;
-  using UnplacedVolume_t = UnplacedOrb;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedOrbT<M>;
 
   /// @brief Test whether a local point is contained in or on the orb.
   /// @tparam Real_v Floating-point scalar type.

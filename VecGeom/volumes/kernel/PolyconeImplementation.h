@@ -16,6 +16,7 @@
 #define VECGEOM_VOLUMES_KERNEL_POLYCONEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PolyconeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -31,11 +32,6 @@ VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, PolyconeImplementation, typename);
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename T>
-class SPlacedPolycone;
-template <typename T>
-class SUnplacedPolycone;
-
 template <typename polyconeTypeT>
 /**
  * @brief Kernel entry points for the classic polycone.
@@ -48,11 +44,13 @@ template <typename polyconeTypeT>
 struct PolyconeImplementation {
 
   using UnplacedStruct_t = PolyconeStruct<Precision>;
-  using UnplacedVolume_t = SUnplacedPolycone<polyconeTypeT>;
-  using PlacedShape_t    = SPlacedPolycone<UnplacedVolume_t>;
-  using SectionStruct_t  = RadialConeStruct<Precision>;
-  using SectionCone_t    = ConeTypes::UniversalConeWithoutPhi;
-  using SectionImpl_t    = ConeImplementation<SectionCone_t, SectionStruct_t>;
+  template <MemSpace M>
+  using UnplacedVolume_t = SUnplacedPolyconeT<M, polyconeTypeT>;
+  template <MemSpace M>
+  using PlacedShape_t   = SPlacedPolyconeT<M, UnplacedVolume_t<M>>;
+  using SectionStruct_t = RadialConeStruct<Precision>;
+  using SectionCone_t   = ConeTypes::UniversalConeWithoutPhi;
+  using SectionImpl_t   = ConeImplementation<SectionCone_t, SectionStruct_t>;
 
   /** Record a phi-plane exit, which supports the solid only for an opening no larger than pi. */
   template <typename Real_v>

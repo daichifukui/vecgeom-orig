@@ -26,9 +26,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct CutTubeImplementation {
 
-  using PlacedShape_t    = PlacedCutTube;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedCutTubeT<M>;
   using UnplacedStruct_t = CutTubeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedCutTube;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedCutTubeT<M>;
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,

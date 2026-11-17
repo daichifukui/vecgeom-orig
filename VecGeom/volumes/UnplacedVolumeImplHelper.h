@@ -19,6 +19,11 @@ namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+template <MemSpace M, class Implementation, class BaseUnplVol = VUnplacedVolumeT<M>>
+class UnplacedVolumeImplHelperT;
+
 /*!
  * A template class with the aim to automatically implement
  * interfaces of UnplacedVolume by connecting them to the separately
@@ -27,12 +32,13 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  * This is an application of the CRT pattern in order to reduce
  * repeating code.
  */
-template <class Implementation, class BaseUnplVol = VUnplacedVolume>
-class UnplacedVolumeImplHelper : public BaseUnplVol {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <class Implementation, class BaseUnplVol>
+class UnplacedVolumeImplHelperT<MemSpace::native, Implementation, BaseUnplVol> : public BaseUnplVol {
 
 public:
   using UnplacedStruct_t = typename Implementation::UnplacedStruct_t;
-  using UnplacedVolume_t = typename Implementation::UnplacedVolume_t;
+  using UnplacedVolume_t = typename Implementation::template UnplacedVolume_t<MemSpace::native>;
 
   // bring in constructors
   using BaseUnplVol::BaseUnplVol;
@@ -132,6 +138,10 @@ public:
 
   virtual int MemorySize() const override { return sizeof(*this); }
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
+template <class Implementation, class BaseUnplVol = VUnplacedVolume>
+using UnplacedVolumeImplHelper = UnplacedVolumeImplHelperT<MemSpace::native, Implementation, BaseUnplVol>;
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 

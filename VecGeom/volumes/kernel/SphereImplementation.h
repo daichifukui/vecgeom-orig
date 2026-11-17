@@ -32,9 +32,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// and theta boundaries. Full variants skip the corresponding angular checks.
 struct SphereImplementation {
 
-  using PlacedShape_t    = PlacedSphere;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedSphereT<M>;
   using UnplacedStruct_t = SphereStruct<Precision>;
-  using UnplacedVolume_t = UnplacedSphere;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedSphereT<M>;
 
   /// Boundary selected by the existing DistanceToOut minimization.
   enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd, kThetaStart, kThetaEnd };

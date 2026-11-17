@@ -36,9 +36,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// back to conservative local-space bounds where needed.
 struct EllipsoidImplementation {
 
-  using PlacedShape_t    = PlacedEllipsoid;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedEllipsoidT<M>;
   using UnplacedStruct_t = EllipsoidStruct<Precision>;
-  using UnplacedVolume_t = UnplacedEllipsoid;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedEllipsoidT<M>;
 
   // Coordinates and residual are in the auxiliary sphere frame. Compare the
   // implicit residual with kTolerance times its physical gradient, squared.

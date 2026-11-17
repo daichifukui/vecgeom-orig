@@ -158,14 +158,19 @@ public:
 };
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedTrd_t>
-class SPlacedTrd : public PlacedVolumeImplHelper<UnplacedTrd_t, PlacedTrd> {
+class SPlacedTrdT<MemSpace::native, UnplacedTrd_t> : public PlacedVolumeImplHelper<UnplacedTrd_t, PlacedTrd> {
   using Base = PlacedVolumeImplHelper<UnplacedTrd_t, PlacedTrd>;
 
 public:
   typedef UnplacedTrd UnplacedShape_t;
   using Base::Base;
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

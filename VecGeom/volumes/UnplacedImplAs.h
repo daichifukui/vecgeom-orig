@@ -3,6 +3,7 @@
 #define VOLUMES_SUNPLACEDVOLUME_IMPLAS_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/PlacedVolImplHelper.h"
@@ -13,21 +14,22 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2t(class, SUnplacedImplAs, typename, typename);
-
 inline namespace VECGEOM_IMPL_NAMESPACE {
+
+} // namespace VECGEOM_IMPL_NAMESPACE
 
 // A wrapper class which generically implements a specialization of UnplacedBase
 // implemented in terms of another **existing** implementing volume ImplementingUnplaced.
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedBase, typename ImplementingUnplaced>
-class SUnplacedImplAs : public UnplacedBase {
+class SUnplacedImplAsT<MemSpace::native, UnplacedBase, ImplementingUnplaced> : public UnplacedBase {
   // static VECGEOM_ASSERT(make sure UnplacedBase is an UnplacedVolume
 
 public:
   using UnplacedStruct_t = typename ImplementingUnplaced::UnplacedStruct_t;
 
   template <typename... Args>
-  SUnplacedImplAs(Args... args) : UnplacedBase(args...)
+  SUnplacedImplAsT(Args... args) : UnplacedBase(args...)
   {
     fImplPtr = new ImplementingUnplaced(args...);
   }
@@ -109,6 +111,8 @@ private:
 
   ImplementingUnplaced *fImplPtr;
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 

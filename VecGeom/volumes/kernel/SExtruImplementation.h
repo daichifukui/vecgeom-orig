@@ -26,9 +26,12 @@ class PolygonalShell;
 /// strict wrong-side starts in notches from tolerated side or cap surface starts.
 struct SExtruImplementation {
 
-  using PlacedShape_t    = PlacedSExtru;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedSExtruT<M>;
   using UnplacedStruct_t = PolygonalShell;
-  using UnplacedVolume_t = UnplacedSExtruVolume;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedSExtruVolumeT<M>;
 
   /// @brief Test whether a point is outside the cached XY extent plus tolerance.
   /// @param unplaced Runtime SExtru shell data.

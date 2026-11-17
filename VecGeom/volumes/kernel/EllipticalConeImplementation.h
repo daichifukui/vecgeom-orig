@@ -35,9 +35,12 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// interval against the z planes and the physical lower nappe.
 struct EllipticalConeImplementation {
 
-  using PlacedShape_t    = PlacedEllipticalCone;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedEllipticalConeT<M>;
   using UnplacedStruct_t = EllipticalConeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedEllipticalCone;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedEllipticalConeT<M>;
 
   // The conservative lateral safety bounds physical normal distance from below.
   // Refine only its near-zero band; at the axis the minimum-slope bound is exact.

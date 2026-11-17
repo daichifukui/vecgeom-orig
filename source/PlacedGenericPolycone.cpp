@@ -10,23 +10,25 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 #if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedGenericPolycone::PrintType() const { printf("PlacedGenericPolycone"); }
+void PlacedGenericPolyconeT<MemSpace::native>::PrintType() const { printf("PlacedGenericPolyconeT<MemSpace::native>"); }
 
-void PlacedGenericPolycone::PrintType(std::ostream &s) const { s << "PlacedGenericPolycone"; }
+void PlacedGenericPolyconeT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedGenericPolyconeT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedGenericPolycone::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedGenericPolyconeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleGenericPolycone(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedGenericPolycone::ConvertToGeant4() const
+G4VSolid const *PlacedGenericPolyconeT<MemSpace::native>::ConvertToGeant4() const
 {
   // Return the Geant4 GenericPolycone object
   return new G4GenericPolycone("", GetSPhi(), GetDPhi(), GetNumRz(), &GetR()[0], &GetZ()[0]);
@@ -36,7 +38,6 @@ G4VSolid const *PlacedGenericPolycone::ConvertToGeant4() const
 #endif // VECCORE_CUDA
 
 #endif // VECGEOM_EMIT_DEFINITIONS
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
 

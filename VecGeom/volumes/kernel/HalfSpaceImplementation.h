@@ -24,9 +24,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// side. Points with signed distance `(p - point).Dot(normal) <= 0` are in the
 /// half-space, with the usual VecGeom tolerance band classified as surface.
 struct HalfSpaceImplementation {
-  using PlacedShape_t    = PlacedHalfSpace;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedHalfSpaceT<M>;
   using UnplacedStruct_t = HalfSpaceStruct<Precision>;
-  using UnplacedVolume_t = UnplacedHalfSpace;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedHalfSpaceT<M>;
 
   /// @brief Compute signed distance to the limiting plane.
   /// @tparam Real_v Scalar floating-point type used by the kernel.

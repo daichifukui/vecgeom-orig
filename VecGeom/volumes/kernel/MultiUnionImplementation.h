@@ -27,9 +27,12 @@ struct MultiUnionStruct;
 
 struct MultiUnionImplementation {
 
-  using PlacedShape_t    = PlacedMultiUnion;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedMultiUnionT<M>;
   using UnplacedStruct_t = MultiUnionStruct;
-  using UnplacedVolume_t = UnplacedMultiUnion;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedMultiUnionT<M>;
 
   /**
    * Visit component boxes containing @p point until the visitor accepts one.

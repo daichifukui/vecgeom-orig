@@ -22,8 +22,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  */
 template <>
 struct BooleanImplementation<kUnion> {
-  using PlacedShape_t    = PlacedBooleanVolume<kUnion>;
-  using UnplacedVolume_t = UnplacedBooleanVolume<kUnion>;
+  template <MemSpace M>
+  using PlacedShape_t = PlacedBooleanVolumeT<M, kUnion>;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<M, kUnion>;
   using UnplacedStruct_t = BooleanStruct;
 
   /**

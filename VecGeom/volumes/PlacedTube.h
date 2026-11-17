@@ -67,14 +67,20 @@ public:
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // a placed tube knowing abouts its volume/structural specialization
+
+} // namespace VECGEOM_IMPL_NAMESPACE
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedTube_t>
-class SPlacedTube : public PlacedVolumeImplHelper<UnplacedTube_t, PlacedTube> {
+class SPlacedTubeT<MemSpace::native, UnplacedTube_t> : public PlacedVolumeImplHelper<UnplacedTube_t, PlacedTube> {
   using Base = PlacedVolumeImplHelper<UnplacedTube_t, PlacedTube>;
 
 public:
   typedef UnplacedTube UnplacedShape_t;
   using Base::Base;
 };
+
+inline namespace VECGEOM_IMPL_NAMESPACE {
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
