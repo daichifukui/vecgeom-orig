@@ -14,6 +14,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 const Transformation3D Transformation3D::kIdentity = Transformation3D();
 
@@ -470,6 +471,7 @@ void Transformation3D::CopyManyToGpu(const std::vector<Transformation3D const *>
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

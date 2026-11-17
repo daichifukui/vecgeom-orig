@@ -6,6 +6,7 @@
 namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 Quadrilaterals::Quadrilaterals(int size, bool convex)
@@ -163,6 +164,7 @@ std::ostream &operator<<(std::ostream &os, Quadrilaterals const &quads)
   return os;
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 } // End namespace vecgeom

@@ -8,6 +8,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 UnplacedAssembly::UnplacedAssembly() : fLogicalVolume(nullptr), fLowerCorner(-kInfLength), fUpperCorner(kInfLength)
@@ -115,6 +116,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedAssembly::CopyToGpu() const { return Co
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

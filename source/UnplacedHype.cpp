@@ -30,6 +30,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 template <>
 UnplacedHype *Maker<UnplacedHype>::MakeInstance(const Precision rMin, const Precision rMax, const Precision stIn,
@@ -355,6 +356,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedHype::CopyToGpu() const
 }
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

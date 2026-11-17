@@ -29,11 +29,18 @@
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
 
-// NOTE: This is in the wrong place (but SimpleSafetyEstimator does not yet have a source file).
 #ifdef VECCORE_CUDA
+// Device variables stay outside the definition guard: the host pass registers them.
 VECCORE_ATT_DEVICE
 SimpleSafetyEstimator *gSimpleSafetyEstimator = nullptr;
+VECCORE_ATT_DEVICE
+VNavigator *gSimpleNavigator = nullptr;
+#endif
 
+#if VECGEOM_EMIT_DEFINITIONS
+
+// NOTE: This is in the wrong place (but SimpleSafetyEstimator does not yet have a source file).
+#ifdef VECCORE_CUDA
 VECCORE_ATT_DEVICE
 VSafetyEstimator *SimpleSafetyEstimator::Instance()
 {
@@ -43,9 +50,6 @@ VSafetyEstimator *SimpleSafetyEstimator::Instance()
 #endif
 
 #ifdef VECCORE_CUDA
-VECCORE_ATT_DEVICE
-VNavigator *gSimpleNavigator = nullptr;
-
 template <>
 VECCORE_ATT_DEVICE VNavigator *NewSimpleNavigator<false>::Instance()
 {
@@ -253,6 +257,7 @@ DevicePtr<cuda::LogicalVolume> LogicalVolume::CopyToGpu(DevicePtr<cuda::VUnplace
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

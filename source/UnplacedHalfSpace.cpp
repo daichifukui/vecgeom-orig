@@ -12,6 +12,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 UnplacedHalfSpace::UnplacedHalfSpace(Vector3D<Precision> const &point, Vector3D<Precision> const &normal) : fHalfSpace()
@@ -122,6 +123,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedHalfSpace::CopyToGpu() const { return C
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

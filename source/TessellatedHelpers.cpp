@@ -6,6 +6,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> const &ts)
@@ -17,6 +18,7 @@ std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> c
   return os;
 }
 #endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

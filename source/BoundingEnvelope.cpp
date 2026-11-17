@@ -6,6 +6,7 @@
 #include <utility>
 
 namespace vecgeom {
+#if VECGEOM_EMIT_DEFINITIONS
 
 namespace {
 
@@ -395,4 +396,5 @@ ClippedBox BoundingEnvelope::CalculateClippedBox(VoxelLimits const &limits, Tran
   return combined;
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace vecgeom

@@ -19,6 +19,7 @@
 namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 using Polyhedron::EInnerRadii;
 using Polyhedron::EPhiCutout;
@@ -821,6 +822,7 @@ void UnplacedPolyhedron::CopyToGpu(std::vector<VUnplacedVolume const *> const &v
 
 #endif
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

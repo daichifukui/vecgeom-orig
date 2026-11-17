@@ -16,6 +16,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedTube::PrintType() const { printf("PlacedTube"); }
@@ -49,6 +50,7 @@ G4VSolid const *PlacedTube::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

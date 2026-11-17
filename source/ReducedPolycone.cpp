@@ -11,6 +11,7 @@
 // #include "VecGeom/volumes/CoaxialConesStruct.h"
 
 namespace vecgeom {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 ReducedPolycone::ReducedPolycone(Vector<Vector2D<Precision>> const &rzVect) { SetRZ(rzVect); }
@@ -571,4 +572,5 @@ void ReducedPolycone::GetPolyconeParameters(Vector<Vector<Precision>> &vectOfRmi
   }
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } /* namespace vecgeom */

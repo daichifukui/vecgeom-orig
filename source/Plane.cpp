@@ -2,6 +2,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 std::ostream &operator<<(std::ostream &os, Plane const &plane)
 {
@@ -9,6 +10,7 @@ std::ostream &operator<<(std::ostream &os, Plane const &plane)
   return os;
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom

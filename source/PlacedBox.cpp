@@ -14,6 +14,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedBox::PrintType() const { printf("PlacedBox"); }
@@ -37,6 +38,7 @@ G4VSolid const *PlacedBox::ConvertToGeant4() const { return new G4Box("", x(), y
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

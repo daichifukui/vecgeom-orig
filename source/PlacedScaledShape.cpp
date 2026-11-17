@@ -13,6 +13,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedScaledShape::PrintType() const { printf("PlacedScaledShape"); }
@@ -40,6 +41,7 @@ TGeoShape const *PlacedScaledShape::ConvertToRoot() const
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

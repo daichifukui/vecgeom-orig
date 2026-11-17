@@ -16,6 +16,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedPolyhedron::PrintType() const { printf("PlacedPolyhedron"); }
@@ -66,6 +67,7 @@ G4VSolid const *PlacedPolyhedron::ConvertToGeant4() const
 #endif
 #endif // !VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

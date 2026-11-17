@@ -8,6 +8,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedTrapezoid::PrintType() const { printf("PlacedTrapezoid"); }
@@ -23,6 +24,7 @@ VPlacedVolume const *PlacedTrapezoid::ConvertToUnspecialized() const
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

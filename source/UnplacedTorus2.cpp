@@ -8,6 +8,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedTorus2::Print() const
@@ -283,6 +284,7 @@ bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision
   return valid;
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

@@ -8,6 +8,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 using Vec3D  = Vector3D<Precision>;
 using Real_v = vecgeom::VectorBackend::Real_v;
@@ -242,6 +243,7 @@ void VUnplacedVolume::CopyBBoxesToGpu(const std::vector<VUnplacedVolume const *>
 }
 #endif
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 #ifdef VECCORE_CUDA
 

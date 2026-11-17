@@ -7,6 +7,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 namespace Utils3D {
 
@@ -916,5 +917,6 @@ EBodyXing_t BoxCollision(Vector3D<Precision> const &box1, Transformation3D const
 }
 
 } // namespace Utils3D
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

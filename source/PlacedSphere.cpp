@@ -7,6 +7,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedSphere::PrintType() const { printf("PlacedSphere"); }
@@ -21,6 +22,7 @@ VPlacedVolume const *PlacedSphere::ConvertToUnspecialized() const
 }
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

@@ -16,6 +16,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedEllipsoid::PrintType() const { printf("PlacedEllipsoid"); }
@@ -38,6 +39,7 @@ G4VSolid const *PlacedEllipsoid::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

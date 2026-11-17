@@ -13,6 +13,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedTorus2::PrintType() const { printf("PlacedTorus2"); }
@@ -45,6 +46,7 @@ G4VSolid const *PlacedTorus2::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

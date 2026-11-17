@@ -11,6 +11,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void PlacedOrb::PrintType() const { printf("PlacedOrb"); }
@@ -24,6 +25,7 @@ VPlacedVolume const *PlacedOrb::ConvertToUnspecialized() const
 }
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

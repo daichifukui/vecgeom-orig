@@ -35,6 +35,7 @@
 namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 namespace {
@@ -644,6 +645,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtruded::CopyToGpu() const { return Co
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

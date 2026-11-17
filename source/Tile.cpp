@@ -6,6 +6,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 std::ostream &operator<<(std::ostream &os, TriangleFacet<double> const &facet)
@@ -30,5 +31,6 @@ std::ostream &operator<<(std::ostream &os, QuadrilateralFacet<double> const &fac
   return os;
 }
 #endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

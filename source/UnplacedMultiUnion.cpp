@@ -20,6 +20,7 @@ void MaterializeIndexedBVHDeviceImages(void *arena, std::size_t count, std::size
 #endif
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 Precision UnplacedMultiUnion::Capacity() const
 {
@@ -176,6 +177,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnion::CopyToGpu() const { return 
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

@@ -34,6 +34,7 @@
 #include <iostream>
 
 namespace vecgeom {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECGEOM_GEANT4
 namespace {
@@ -232,6 +233,8 @@ G4VSolid const *PlacedBooleanVolume<kSubtraction>::ConvertToGeant4() const
                                 G4ThreeVector(rightm->Translation(0), rightm->Translation(1), rightm->Translation(2)));
 }
 #endif
+
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECCORE_CUDA
 

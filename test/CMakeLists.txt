@@ -839,6 +839,16 @@ if(NOT VECGEOM_ENABLE_CUDA)
 endif()
 
 build_executables("${TEST_EXECUTABLES_SHAPES}")
+
+# Device-compiled VecGeom sources must contain no host code duplicating the C++ build
+if(VECGEOM_ENABLE_CUDA AND CMAKE_NM)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME DeviceOnlyObjects
+      COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/scripts/check_device_only_objects.py
+              ${CMAKE_NM} "$<TARGET_OBJECTS:vecgeom_objects>")
+  endif()
+endif()
 # add unit tests
 add_test(NAME TestBox COMMAND TestBox)
 add_test(NAME TestCone COMMAND TestCons)

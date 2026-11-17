@@ -16,6 +16,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
@@ -58,6 +59,7 @@ G4VSolid const *PlacedGenTrap::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

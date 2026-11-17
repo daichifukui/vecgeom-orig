@@ -2,6 +2,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 void CutPlanes::Set(int index, Vector3D<Precision> const &normal, Vector3D<Precision> const &x0)
@@ -23,6 +24,7 @@ std::ostream &operator<<(std::ostream &os, CutPlanes const &planes)
   return os;
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom

@@ -2,6 +2,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
 Planes::Planes(int size, bool convex) : fNormals(size), fDistances(size), fConvex(convex) {}
@@ -58,6 +59,7 @@ std::ostream &operator<<(std::ostream &os, Planes const &planes)
   return os;
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom

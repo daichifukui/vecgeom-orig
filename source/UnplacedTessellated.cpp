@@ -12,6 +12,7 @@
 namespace vecgeom {
 
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 void UnplacedTessellated::Print() const { printf("UnplacedTessellated {%zu facets}", fTessellated.fFacets.size()); }
 
@@ -253,6 +254,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTessellated::CopyToGpu() const { return
 
 #endif // VECGEOM_CUDA_INTERFACE
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA

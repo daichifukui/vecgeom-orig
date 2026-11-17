@@ -16,6 +16,7 @@
 
 namespace vecgeom {
 inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 unsigned int VPlacedVolume::g_id_count = 0;
 
@@ -177,6 +178,7 @@ void VPlacedVolume::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax)
 #endif
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace VECGEOM_IMPL_NAMESPACE
 
 #ifdef VECCORE_CUDA
