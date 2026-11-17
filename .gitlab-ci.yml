@@ -303,6 +303,33 @@ lcg_cpu:
         BACKEND: [scalar, vc]
         BUILD_TYPE: [Debug, Release]
 
+# Compile CUDA on a CPU runner; select explicitly while GPU test runners are prepared.
+lcg_cuda_compile:
+  extends: .lcg_build
+  tags:
+    - cvmfs
+  variables:
+    ENABLE_CUDA: "ON"
+    VECGEOM_CI_COMPILE_ONLY: "1"
+    CMAKE_CUDA_ARCHITECTURES: "75"
+    CMAKE_CXX_STANDARD: "20"
+    COMPILER: gcc13
+    OPTION: GDML
+    BACKEND: scalar
+    BUILD_TYPE: Release
+  rules:
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_compile"'
+  artifacts:
+    reports: null
+    paths:
+      - ci-logs/
+      - build/CMakeCache.txt
+      - build/CMakeFiles/CMakeConfigureLog.yaml
+      - build/test/
+      - install/
+    exclude:
+      - build/test/CMakeFiles/**/*
+
 lcg_cuda:
   extends: .lcg_build
   timeout: 3 hours

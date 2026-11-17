@@ -2,6 +2,7 @@
 # Build one Jenkins-equivalent configuration on its assigned GitLab runner.
 set -eo pipefail
 cd "$CI_PROJECT_DIR"
+compile_only=${VECGEOM_CI_COMPILE_ONLY:-0}
 mkdir -p ci-logs
 exec > >(tee ci-logs/lcg-build.log) 2>&1
 
@@ -14,7 +15,7 @@ record_load()
   printf 'CI_LOAD %s %s\n' "$1" "$(date -u +%FT%TZ)"
   printf 'Host load average: '
   cat /proc/loadavg
-  if [[ "$ENABLE_CUDA" == ON ]]; then
+  if [[ "$ENABLE_CUDA" == ON && "$compile_only" != 1 ]]; then
     nvidia-smi
     nvidia-smi --query-gpu=index,name,uuid,utilization.gpu,memory.used,memory.total --format=csv
     if ! nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory --format=csv; then
@@ -53,8 +54,10 @@ fi
 # The LCG setup scripts use unset variables; enable nounset after sourcing them.
 unset CC CXX FC
 if [[ "$ENABLE_CUDA" == ON ]]; then
-  nvidia-smi
-  nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv
+  if [[ "$compile_only" != 1 ]]; then
+    nvidia-smi
+    nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv
+  fi
   source /cvmfs/sft.cern.ch/lcg/contrib/cuda/12.4/x86_64-el9/setup.sh
 fi
 source "$view/setup.sh"
@@ -91,7 +94,14 @@ if [[ "$BUILD_TYPE" == Debug ]]; then
 fi
 if [[ "$ENABLE_CUDA" == ON ]]; then
   "$CUDACXX" --version
-  architectures=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | tr -d '. ' | sort -u | paste -sd ';')
+  architectures=${CMAKE_CUDA_ARCHITECTURES:-}
+  if [[ -z "$architectures" ]]; then
+    if [[ "$compile_only" == 1 ]]; then
+      echo 'CUDA compilation without a GPU requires explicit CMAKE_CUDA_ARCHITECTURES.' >&2
+      exit 1
+    fi
+    architectures=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | tr -d '. ' | sort -u | paste -sd ';')
+  fi
   test -n "$architectures"
   options+=(
     -DCMAKE_CUDA_COMPILER="$CUDACXX"
@@ -112,6 +122,16 @@ fi
 printf 'CI_PHASE install %s\n' "$(date -u +%FT%TZ)"
 cmake --install build
 ctest --test-dir build --show-only=json-v1 > ci-logs/registered-tests.json
+if [[ "$compile_only" == 1 ]]; then
+  if [[ "$ENABLE_CUDA" == ON ]]; then
+    printf 'CUDA compilation only, architectures: %s\n' "$architectures"
+    echo 'NVIDIA device nodes:'
+    compgen -G '/dev/nvidia*' || true
+    "${CUDACXX%/*}/cuobjdump" --list-elf install/lib*/libvecgeom_final.so | tee ci-logs/cuda-images.txt
+  fi
+  printf 'CI_PHASE done %s\n' "$(date -u +%FT%TZ)"
+  exit 0
+fi
 record_load before-tests
 printf 'CI_PHASE test %s\n' "$(date -u +%FT%TZ)"
 ctest --test-dir build --output-on-failure --no-tests=error --timeout 900 \

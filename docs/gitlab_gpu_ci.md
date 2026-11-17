@@ -66,6 +66,25 @@ Runner selection follows [GitLab runner tags](https://docs.gitlab.com/ci/runners
 
 ## Jenkins-like LCG matrix
 
+### Compile CUDA without a GPU
+
+Set `VECGEOM_CI_GROUP=lcg_cuda_compile` to select one compilation-only job on
+the CPU `cvmfs` runner. It uses GCC13, CUDA 12.4, C++20, scalar/GDML and Release,
+with `CMAKE_CUDA_ARCHITECTURES=75` for Tesla T4. Compilation does not require
+`nvidia-smi` or a GPU: the architecture is supplied explicitly. All default
+targets are built and installed; CTest registrations are recorded without
+executing tests. The job lists the CUDA images embedded in the installed
+library and retains installed files and test binaries as artifacts.
+
+This validates compilation, not device execution. A later GPU job must use a
+compatible runtime environment and retrieve the appropriate build artifacts;
+relocation of the test paths and complete runtime packaging still need
+qualification. Existing combined build/test jobs retain GPU discovery and
+test execution. This job is selected through pipeline variables; the comment
+bot does not yet expose this group.
+
+### Full build and test matrix
+
 Set `VECGEOM_LCG_CI=qualify` to run three Release configurations: GCC13/default
 CPU with the scalar backend, and GCC13 CUDA with AVX/Vc and GDML/scalar.
 Set `VECGEOM_LCG_CI=full` to run all 20 nightly configurations below.
