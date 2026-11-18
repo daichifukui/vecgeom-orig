@@ -45,13 +45,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   SOA3D(size_t size);
 
-  /// @brief Construct aligned data using specialized allocator.
-  /// @details To allocate the full object, call this constructor with placement new.
-  /// @param size Size of the internal arrays
-  /// @param a Aligned allocator, pre-initialized to fit the content
-  VECCORE_ATT_HOST_DEVICE
-  SOA3D(size_t size, AlignedAllocator &a);
-
   SOA3D(SOA3D<T> const &other);
 
   /// Takes over the storage (owned or viewed) of other, which is left empty
@@ -72,13 +65,6 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   ~SOA3D();
-
-  /// @brief Compute size of a buffer to hold the aligned arrays fX, fY and fZ
-  /// @param initSize Number of elements
-  /// @return Size to allocate
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(size_t initSize);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -193,22 +179,6 @@ template <typename T>
 VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(T *xval, T *yval, T *zval, size_t sz)
     : fAllocated(false), fSize(sz), fCapacity(fSize), fX(xval), fY(yval), fZ(zval)
 {
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(size_t initSize, AlignedAllocator &a)
-    : fAllocated(false), fSize(initSize), fCapacity(initSize)
-{
-  fX = a.aligned_alloc<T>(initSize, kAlignmentBoundary);
-  fY = a.aligned_alloc<T>(initSize, kAlignmentBoundary);
-  fZ = a.aligned_alloc<T>(initSize, kAlignmentBoundary);
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE size_t SOA3D<T>::aligned_sizeof_data(size_t initSize)
-{
-  // Size for separate aligned arrays fX, fY and fZ
-  return 3 * AlignedAllocator::aligned_sizeof<T>(initSize, kAlignmentBoundary);
 }
 
 template <typename T>

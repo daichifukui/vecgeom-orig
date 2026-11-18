@@ -62,14 +62,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   Quadrilaterals(int size, bool convex = true);
 
-  /// @brief Construct aligned data using specialized allocator.
-  /// @details To allocate the full object, call this constructor with placement new.
-  /// @param size Size of the internal arrays
-  /// @param a Aligned allocator, pre-initialized to fit the content
-  /// @param convex Convexity of the quadrilaterals
-  VECCORE_ATT_HOST_DEVICE
-  Quadrilaterals(int size, AlignedAllocator &a, bool convex = true);
-
   /// @brief Destroy owned storage.
   VECCORE_ATT_HOST_DEVICE
   ~Quadrilaterals();
@@ -89,13 +81,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   int size() const;
-
-  /// @brief Return the aligned byte size needed for the internal arrays.
-  /// @param initSize Number of quadrilaterals to store.
-  /// @return Required aligned byte count.
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(const size_t initSize);
 
   /// @brief Return the backing plane set.
   VECCORE_ATT_HOST_DEVICE
@@ -267,13 +252,6 @@ public:
 VECCORE_ATT_HOST_DEVICE
 VECGEOM_FORCE_INLINE
 int Quadrilaterals::size() const { return fPlanes.size(); }
-
-VECCORE_ATT_HOST_DEVICE
-VECGEOM_FORCE_INLINE
-size_t Quadrilaterals::aligned_sizeof_data(const size_t initSize)
-{
-  return (5 * Planes::aligned_sizeof_data(initSize) + 4 * AOS3D<Precision>::aligned_sizeof_data(initSize));
-}
 
 VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE Planes const &Quadrilaterals::GetPlanes() const { return fPlanes; }
 

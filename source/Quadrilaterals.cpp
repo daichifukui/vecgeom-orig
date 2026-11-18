@@ -15,13 +15,6 @@ Quadrilaterals::Quadrilaterals(int size, bool convex)
 }
 
 VECCORE_ATT_HOST_DEVICE
-Quadrilaterals::Quadrilaterals(int size, AlignedAllocator &a, bool convex)
-    : fPlanes(size, a, convex), fSideVectors{{size, a}, {size, a}, {size, a}, {size, a}},
-      fCorners{{(size_t)size, a}, {(size_t)size, a}, {(size_t)size, a}, {(size_t)size, a}}
-{
-}
-
-VECCORE_ATT_HOST_DEVICE
 Quadrilaterals::~Quadrilaterals() {}
 
 VECCORE_ATT_HOST_DEVICE

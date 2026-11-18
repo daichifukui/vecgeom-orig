@@ -52,8 +52,7 @@ private:
   bool synchronized_;
   int verbose_;
 
-  using Daughter_t     = VPlacedVolume const *;
-  using CudaDaughter_t = VPlacedVolumeT<MemSpace::device> const *;
+  using Daughter_t = VPlacedVolume const *;
 
   std::set<VUnplacedVolume const *> unplaced_volumes_;
   std::set<LogicalVolume const *> logical_volumes_;
@@ -64,7 +63,6 @@ private:
   typedef DevicePtr<char> GpuAddress;
   typedef std::map<const CpuAddress, GpuAddress> MemoryMap;
   typedef std::map<GpuAddress, CpuAddress> PlacedVolumeMemoryMap;
-  typedef std::map<GpuAddress, GpuAddress> GpuMemoryMap;
 
   VPlacedVolume const *world_;
   DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> world_gpu_;
@@ -81,7 +79,6 @@ private:
    * \sa CleanGpu()
    */
   MemoryMap memory_map_;
-  GpuMemoryMap gpu_memory_map_;
   /**
    * inverse memory_map for fast GPU pointer to CPU conversion
    *
@@ -112,8 +109,8 @@ public:
   void LoadGeometry();
 
   /**
-   * Synchronizes the loaded geometry to the GPU by allocating space,
-   * creating new objects with correct pointers, then copying them to the GPU.
+   * Synchronizes the loaded geometry to the GPU: allocates the volume collections, writes the device image
+   * (DeviceImage.h) at its final addresses, copies it and constructs the volumes there (DeviceShells.h).
    * \return Pointer to top volume on the GPU.
    */
   DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Synchronize();
@@ -146,32 +143,12 @@ public:
    */
   void PrintGeometry() const;
 
-  // /**
-  //  * Launch a CUDA kernel that will locate points in the geometry
-  //  */
-  // void LocatePoints(SOA3D<Precision> const &container, const int depth,
-  //                   int *const output) const;
-
   void set_verbose(const int verbose) { verbose_ = verbose; }
 
-  template <typename Type>
-  GpuAddress Lookup(Type const *const key) const;
-
-  template <typename Type>
-  GpuAddress Lookup(DevicePtr<Type> key) const;
-
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> LookupUnplaced(VUnplacedVolume const *const host_ptr) const;
-
-  DevicePtr<LogicalVolumeT<MemSpace::device>> LookupLogical(LogicalVolume const *const host_ptr) const;
-
+  /// Device address of a placed volume
   DevicePtr<VPlacedVolumeT<MemSpace::device>> LookupPlaced(VPlacedVolume const *const host_ptr) const;
+  /// Host placed volume at a device address
   VPlacedVolume const *LookupPlacedCPUPtr(const void *address);
-
-  DevicePtr<Transformation3D> LookupTransformation(Transformation3D const *const host_ptr) const;
-
-  DevicePtr<Vector<CudaDaughter_t>> LookupDaughters(Vector<Daughter_t> *const host_ptr) const;
-
-  DevicePtr<CudaDaughter_t> LookupDaughterArray(Vector<Daughter_t> *const host_ptr) const;
 
 private:
   CudaManager();
@@ -204,7 +181,7 @@ private:
    * Helper routine allocate GPU memory for a collection of object
    */
   template <typename Coll>
-  bool AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, bool isplaced = false, size_t align = 1);
+  bool AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, size_t align = 1);
 
   /**
    * Helper routine allocate GPU memory for placed volume objects
@@ -214,27 +191,27 @@ private:
   /** Allocator method for the navigation index table */
   bool AllocateNavIndexOnCoproc();
 
-  // template <typename TrackContainer>
-  // void LocatePointsTemplate(TrackContainer const &container, const int n,
-  //                           const int depth, int *const output) const;
+  /// Device address of a geometry object in the memory map
+  template <typename Type>
+  GpuAddress Lookup(Type const *const key) const;
+
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> LookupUnplaced(VUnplacedVolume const *const host_ptr) const;
+
+  DevicePtr<LogicalVolumeT<MemSpace::device>> LookupLogical(LogicalVolume const *const host_ptr) const;
 
   /// Device size of an object: from the device layouts for shells, from the object otherwise.
   template <typename Type>
   size_t DeviceSize(Type const *const obj) const;
 
   /**
-   * Write logical volumes, daughter lists and the data of the other shells into a device image,
-   * with a construction record per shell. Addresses of daughter lists are registered if `final`.
+   * Write transformations, logical volumes, daughter lists and the data of the other shells into a device
+   * image, with a construction record per shell.
    */
-  void BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records, bool final);
+  void BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records);
 
   /// Copy the device image to the GPU and construct its shells there.
   void ConstructShells();
 };
-
-// void CudaManagerLocatePoints(VPlacedVolume const *const world,
-//                              SOA3D<Precision> const *const points,
-//                              const int n, const int depth, int *const output);
 
 inline auto CudaManager::LookupPlacedCPUPtr(const void *address) -> VPlacedVolume const *
 {

@@ -36,13 +36,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   AOS3D(size_t size);
 
-  /// @brief Construct aligned data using specialized allocator.
-  /// @details To allocate the full object, call this constructor with placement new.
-  /// @param size Size of the internal arrays
-  /// @param a Aligned allocator, pre-initialized to fit the content
-  VECCORE_ATT_HOST_DEVICE
-  AOS3D(size_t size, AlignedAllocator &a);
-
   AOS3D() = default;
 
   AOS3D(AOS3D<T> const &other);
@@ -56,13 +49,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   size_t size() const;
-
-  /// @brief Compute size of a buffer to hold the aligned vector content
-  /// @param initSize Number of elements
-  /// @return Size to allocate
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(size_t initSize);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -148,12 +134,6 @@ VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(Vector3D<T> *in_content, size_t in_size)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(size_t sz, AlignedAllocator &a) : fSize(sz), fCapacity(sz)
-{
-  fContent = a.aligned_alloc<Vector3D<T>>(sz, kAlignmentBoundary);
-}
-
-template <typename T>
 VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(size_t sz) : fSize(sz), fCapacity(sz)
 {
   if (fCapacity > 0) reserve(fCapacity);
@@ -198,12 +178,6 @@ template <typename T>
 VECCORE_ATT_HOST_DEVICE size_t AOS3D<T>::size() const
 {
   return fSize;
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE size_t AOS3D<T>::aligned_sizeof_data(size_t initSize)
-{
-  return initSize * sizeof(Vector3D<T>) + kAlignmentBoundary;
 }
 
 template <typename T>

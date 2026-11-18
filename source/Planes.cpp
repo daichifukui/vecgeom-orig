@@ -7,9 +7,6 @@ VECCORE_ATT_HOST_DEVICE
 Planes::Planes(int size, bool convex) : fNormals(size), fDistances(size), fConvex(convex) {}
 
 VECCORE_ATT_HOST_DEVICE
-Planes::Planes(int size, AlignedAllocator &a, bool convex) : fNormals(size, a), fDistances(size, a), fConvex(convex) {}
-
-VECCORE_ATT_HOST_DEVICE
 Planes::~Planes() {}
 
 VECCORE_ATT_HOST_DEVICE

@@ -90,60 +90,10 @@ void VectorTest()
   VECGEOM_ASSERT(equal_vect(container4[2], {1., 2., 3.}));
 }
 
-template <typename T, template <typename> class ContainerType>
-void AllocationTest()
-{
-  constexpr size_t nz     = 4;
-  constexpr size_t nside  = 4;
-  Precision RMINVec3[nz]  = {1., 0.5, 0., 0.};
-  Precision RMAXVec3[nz]  = {2., 1., 2., 2.};
-  Precision Z_Values3[nz] = {-1., 0., 0., 1.};
-
-  Precision sphi3 = -kPi / 4;
-  Precision dphi3 = 2 * kPi;
-
-  PolyhedronStruct<Precision> ph1(sphi3, dphi3, nside, nz, Z_Values3, RMINVec3, RMAXVec3);
-  auto buffer_size = AlignedAllocator::aligned_sizeof<PolyhedronStruct<Precision>>(1, kAlignmentBoundary, sphi3, dphi3,
-                                                                                   4, 4, Z_Values3, RMINVec3, RMAXVec3);
-  printf("PolyhedronStruct size: %lu bytes\n", buffer_size);
-  ph1.Dump();
-  char *buffer = new char[buffer_size];
-  AlignedAllocator a(buffer, buffer_size);
-  printf("Created allocator in buffer from %p to %p, size %lu bytes\n", a.address, (void *)((size_t)a.address + a.sz),
-         a.sz);
-  auto ph2 = a.aligned_alloc<PolyhedronStruct<Precision>>(1, kAlignmentBoundary, sphi3, dphi3, 4, 4, Z_Values3,
-                                                          RMINVec3, RMAXVec3, a);
-  ph2->Dump();
-  delete[] buffer;
-
-  PolyconeStruct<Precision> *pc1 = new PolyconeStruct<Precision>();
-  pc1->Init(sphi3, dphi3, 4, Z_Values3, RMINVec3, RMAXVec3);
-  pc1->Dump();
-
-  auto num_sections = pc1->fSections.size();
-  buffer_size       = AlignedAllocator::aligned_sizeof<PolyconeStruct<Precision>>(1, 0, num_sections);
-  buffer            = new char[buffer_size];
-  AlignedAllocator a1(buffer, buffer_size);
-  printf("Created allocator in buffer from %p to %p, size %lu bytes\n", a1.address,
-         (void *)((size_t)a1.address + a1.sz), a1.sz);
-  std::vector<double> z_values, rmin_values, rmax_values;
-  pc1->ReconstructSectionArrays(z_values, rmin_values, rmax_values);
-  VECGEOM_ASSERT(z_values.size() == nz);
-
-  auto pc2 = a1.aligned_alloc<PolyconeStruct<Precision>>(
-      1, 0, pc1->fEqualRmax, pc1->fContinuityOverAll, pc1->fConvexityPossible, pc1->fStartPhi, pc1->fDeltaPhi,
-      num_sections, pc1->fNz, z_values.data(), rmin_values.data(), rmax_values.data(), a1);
-  pc2->Dump();
-
-  delete pc1;
-  delete[] buffer;
-}
-
 int main()
 {
   SizeTest<Precision, AOS3D>();
   SizeTest<Precision, SOA3D>();
   VectorTest();
-  // AllocationTest<Precision, SOA3D>();
   return 0;
 }

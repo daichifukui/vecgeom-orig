@@ -107,13 +107,6 @@ public:
   VectorBase(size_t maxsize) { reserve(maxsize); }
 
   VECCORE_ATT_HOST_DEVICE
-  VectorBase(size_t maxsize, AlignedAllocator &a) : fSize(maxsize), fMemorySize(maxsize)
-  {
-    fData = a.aligned_alloc<Type>(maxsize, alignof(Type));
-    VECGEOM_VALIDATE(fData != nullptr, << "insufficient space in buffer");
-  }
-
-  VECCORE_ATT_HOST_DEVICE
   VectorBase(Type *const vec, const int sz) : fData(vec), fSize(sz), fMemorySize(sz)
   {
     // May wrap an empty list
@@ -317,20 +310,6 @@ public:
   using VectorBase<Type>::VectorBase;
   using typename VectorBase<Type>::iterator;
   using typename VectorBase<Type>::const_iterator;
-
-  /// @brief Get size of the data held by initSize elements, with specified alignment
-  /// @tparam ...Args Argument pack to pass to Type::aligned_sizeof_data in case Type is non-arithmetic
-  /// @param initSize Number of elements held ny the vector
-  /// @param alignment Alignment requirement for the data pack held by the vector. If zero, alignof(Type) is used
-  /// @param ...args Arguments to pass to Type::aligned_sizeof_data for non-arithmetic types
-  /// @return Size needed in bytes
-  template <typename... Args>
-  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE static size_t aligned_sizeof_data(const size_t numElements,
-                                                                                 const size_t alignment,
-                                                                                 const Args... args)
-  {
-    return (AlignedAllocator::aligned_sizeof<Type>(numElements, alignment, args...));
-  }
 };
 } // namespace vecgeom
 

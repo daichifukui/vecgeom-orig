@@ -147,7 +147,7 @@ size_t CudaManager::DeviceSize(Type const *const obj) const
   throw std::runtime_error(std::string(typeid(*obj).name()) + " has no device construction (see DeviceShells.h)");
 }
 
-void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records, bool final)
+void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records)
 {
   records.clear();
   auto const translate = [this](void const *host) -> void * { return host ? Lookup(host).GetPtr() : nullptr; };
@@ -157,7 +157,6 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
   for (Transformation3D const *trafo : transformations_) {
     void *const address = image.Address(image.Write(*trafo, translate));
     trafoAddress[trafo] = address;
-    if (final) memory_map_[ToCpuAddress(trafo)] = GpuAddress(address);
   }
 
   int const logicalTag = ShellTag(typeid(LogicalVolume));
@@ -166,10 +165,6 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
     size_t const array                  = image.WriteArray(daughters.begin(), daughters.size(), translate);
     size_t const vector =
         image.Emplace<Vector<Daughter_t>>(static_cast<Daughter_t *>(image.Address(array)), daughters.size());
-    if (final) {
-      memory_map_[ToCpuAddress(lv->fDaughters)]          = GpuAddress(image.Address(vector));
-      gpu_memory_map_[GpuAddress(image.Address(vector))] = GpuAddress(image.Address(array));
-    }
     LogicalShellArgs const args{LookupUnplaced(lv->GetUnplacedVolume()).GetPtr(), image.Address(vector), lv->id()};
     records.push_back({logicalTag, LookupLogical(lv).GetPtr(), image.Address(image.Write(args, translate))});
   }
@@ -212,12 +207,12 @@ void CudaManager::ConstructShells()
   std::vector<ShellRecord> records;
   auto const noTranslate = [](void const *) -> void * { return nullptr; };
   DeviceImage sizing(nullptr);
-  BuildShellImage(sizing, records, false);
+  BuildShellImage(sizing, records);
   sizing.WriteArray(records.data(), records.size(), noTranslate);
 
   GpuAddress const buffer = AllocateDeviceBuffer(sizing.Size());
   DeviceImage image(buffer.GetPtr());
-  BuildShellImage(image, records, true);
+  BuildShellImage(image, records);
   size_t const recordsAt = image.WriteArray(records.data(), records.size(), noTranslate);
   VECGEOM_VALIDATE(image.Size() == sizing.Size(), << "device image size differs between passes");
 
@@ -299,7 +294,6 @@ void CudaManager::CleanGpu()
   }
   allocated_memory_.clear();
   memory_map_.clear();
-  gpu_memory_map_.clear();
 
   world_gpu_    = vecgeom::DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>();
   synchronized_ = false;
@@ -332,8 +326,7 @@ void CudaManager::Clear()
 // allocates space to transfer a collection/container to the GPU
 // a typical collection is a set/vector of placed volume pointers etc.
 template <typename Coll>
-bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, bool isforplacedvol,
-                                             size_t min_align /* = 1*/)
+bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, size_t min_align /* = 1*/)
 {
   // NOTE: Code need to be enhanced to propagate the error correctly.
 
@@ -361,7 +354,6 @@ bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Co
     GpuAddress obj_addr = base + off;
     assert(((reinterpret_cast<size_t>(obj_addr.GetPtr()) & (min_align - 1)) == 0) && "device pointer not aligned");
     memory_map_[ToCpuAddress(i)] = obj_addr;
-    if (isforplacedvol) fGPUtoCPUmapForPlacedVolumes_[obj_addr] = i;
     off += DeviceSize(i);
   }
 
@@ -472,7 +464,7 @@ void CudaManager::AllocateGeometry()
     if (verbose_ > 2) std::cerr << " OK\n";
   }
 
-  AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_, false, ShellAlignment());
+  AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_, ShellAlignment());
   VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // the allocation for placed volumes is a bit different (due to compact buffer treatment), so we call a specialized
@@ -486,7 +478,7 @@ void CudaManager::AllocateGeometry()
 
   if (verbose_ > 2) {
     std::cerr << " geometry OK: #elems in alloc_mem=" << allocated_memory_.size() << ", mem_map=" << memory_map_.size()
-              << ", dau_gpu_c_array=" << gpu_memory_map_.size() << "\n";
+              << "\n";
   }
 
   if (verbose_ > 0) {
@@ -540,15 +532,6 @@ typename CudaManager::GpuAddress CudaManager::Lookup(Type const *const key) cons
   return iter->second;
 }
 
-template <typename Type>
-typename CudaManager::GpuAddress CudaManager::Lookup(DevicePtr<Type> key) const
-{
-  GpuAddress gpu_address(key);
-  const auto iter = gpu_memory_map_.find(gpu_address);
-  VECGEOM_ASSERT(iter != gpu_memory_map_.end());
-  return iter->second;
-}
-
 DevicePtr<VUnplacedVolumeT<MemSpace::device>> CudaManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
 {
   return DevicePtr<VUnplacedVolumeT<MemSpace::device>>(Lookup(host_ptr));
@@ -564,44 +547,6 @@ DevicePtr<VPlacedVolumeT<MemSpace::device>> CudaManager::LookupPlaced(VPlacedVol
   return DevicePtr<VPlacedVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-DevicePtr<Transformation3D> CudaManager::LookupTransformation(Transformation3D const *const host_ptr) const
-{
-  return DevicePtr<Transformation3D>(Lookup(host_ptr));
-}
-
-DevicePtr<Vector<CudaManager::CudaDaughter_t>> CudaManager::LookupDaughters(Vector<Daughter> *const host_ptr) const
-{
-  return DevicePtr<Vector<CudaManager::CudaDaughter_t>>(Lookup(host_ptr));
-}
-
-DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<Daughter> *const host_ptr) const
-{
-  GpuAddress daughters_(LookupDaughters(host_ptr));
-  return DevicePtr<CudaManager::CudaDaughter_t>(Lookup(daughters_));
-}
-
 void CudaManager::PrintGeometry() const { CudaManagerPrintGeometry(world_gpu()); }
 
-// template <typename TrackContainer>
-// void CudaManager::LocatePointsTemplate(TrackContainer const &container,
-//                                        const int n, const int depth,
-//                                        int *const output) const {
-//   CudaManagerLocatePoints(world_gpu(), container, n, depth, output);
-// }
-
-// void CudaManager::LocatePoints(SOA3D<Precision> const &container,
-//                                const int depth, int *const output) const {
-//   Precision *const x_gpu =
-//       AllocateOnGpu<Precision>(sizeof(Precision)*container.size());
-//   Precision *const y_gpu =
-//       AllocateOnGpu<Precision>(sizeof(Precision)*container.size());
-//   Precision *const z_gpu =
-//       AllocateOnGpu<Precision>(sizeof(Precision)*container.size());
-//   SOA3D<Precision> *const soa3d_gpu = container.CopyToGpu(x_gpu, y_gpu, z_gpu);
-//   LocatePointsTemplate(soa3d_gpu, container.size(), depth, output);
-//   CudaFree(x_gpu);
-//   CudaFree(y_gpu);
-//   CudaFree(z_gpu);
-//   CudaFree(soa3d_gpu);
-// }
 } // End namespace vecgeom

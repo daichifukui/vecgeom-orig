@@ -51,20 +51,7 @@ struct ZSegment {
   VECCORE_ATT_HOST_DEVICE
   bool hasInnerRadius() const { return inner.size() > 0; }
 
-  VECCORE_ATT_HOST_DEVICE
-  size_t aligned_sizeof_data(size_t nOuter, size_t nInner, size_t nPhi)
-  {
-    return Quadrilaterals::aligned_sizeof_data(nOuter) + Quadrilaterals::aligned_sizeof_data(nInner) +
-           Quadrilaterals::aligned_sizeof_data(nPhi);
-  }
-
   ZSegment() = default;
-
-  VECCORE_ATT_HOST_DEVICE
-  ZSegment(size_t nOuter, size_t nInner, size_t nPhi, AlignedAllocator &a, bool convex = true)
-      : outer(nOuter, a), phi(nPhi, a, convex), inner(nInner, a)
-  {
-  }
 };
 
 /// One phi side's cached mid-angle cos/sin, colocated so a query needs one
@@ -83,7 +70,6 @@ struct RZOutlineEntry {
 // a plain and lightweight struct to encapsulate data members of a polyhedron
 template <typename T = double>
 struct PolyhedronStruct {
-  size_t fSize{0};                  ///< Size of the buffer to hold the object, including alignment
   int fSideCount{0};                ///< Number of segments along phi.
   bool fHasInnerRadii{false};       ///< Has any Z-segments with an inner radius != 0.
   bool fHasPhiCutout{false};        ///< Has a cutout angle along phi.
@@ -222,20 +208,6 @@ struct PolyhedronStruct {
     Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[], AlignedAllocator &a)
-      : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
-        fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
-        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(zPlaneCount - 1, a),
-        fZPlanes(zPlaneCount, a), fRMin(zPlaneCount, a), fRMax(zPlaneCount, a), fSameZ(zPlaneCount, a),
-        fPhiSections(sideCount + 1), fPhiMid(sideCount), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta),
-        fContinuousInSlope(true), fConvexityPossible(true), fEqualRmax(true)
-  {
-    // initialize polyhedron internals
-    Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax, a);
-  }
-
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
                    Precision const r[], Precision const z[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
@@ -356,42 +328,6 @@ struct PolyhedronStruct {
 
   VECCORE_ATT_HOST_DEVICE
   ~PolyhedronStruct() { delete fAreaStruct; }
-
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(Precision /*phiStart*/, Precision phiDelta, const int sideCount,
-                                    const int zPlaneCount, Precision const zPlanes[], Precision const rMin[],
-                                    Precision const rMax[])
-  {
-    const bool hasPhiCutout = phiDelta < 2 * kPi;
-    size_t aligned_size     = (zPlaneCount - 1) * sizeof(ZSegment);
-    // Alignment of all Array data members, which are AlignedBase types
-    aligned_size += 5 * kAlignmentBoundary;
-    // fZsegments content
-    for (int i = 0; i < zPlaneCount - 1; ++i) {
-      // Z-planes must be monotonically increasing
-      VECGEOM_ASSERT(zPlanes[i] <= zPlanes[i + 1]);
-      bool hasInnerRadius = rMin[i] > kTolerance || rMin[i + 1] > kTolerance;
-      int multiplier      = (ApproxEqual(zPlanes[i], zPlanes[i + 1]) && ApproxEqual(rMax[i], rMax[i + 1])) ? 0 : 1;
-      aligned_size += Quadrilaterals::aligned_sizeof_data(sideCount * multiplier);
-      // no phi segment here if degenerate z;
-      if (hasPhiCutout) {
-        multiplier = (zPlanes[i] == zPlanes[i + 1]) ? 0 : 1;
-        aligned_size += Quadrilaterals::aligned_sizeof_data(2 * multiplier);
-      }
-      multiplier = (zPlanes[i] == zPlanes[i + 1] && rMin[i] == rMin[i + 1]) ? 0 : 1;
-      if (hasInnerRadius && multiplier > 0) {
-        aligned_size += Quadrilaterals::aligned_sizeof_data(sideCount * multiplier);
-      }
-    }
-    // fZplanes, fRmin, fRmax
-    aligned_size += 3 * Array<T>::aligned_sizeof_data(zPlaneCount);
-    // fSameZ
-    aligned_size += Array<bool>::aligned_sizeof_data(zPlaneCount);
-    // fPhiSections
-    aligned_size += SOA3D<T>::aligned_sizeof_data(sideCount + 1);
-    return aligned_size;
-  }
 
   VECCORE_ATT_HOST_DEVICE
   bool CheckContinuityInSlope(const Precision rOuter[], const Precision zPlane[], const unsigned int nz)
@@ -564,7 +500,6 @@ struct PolyhedronStruct {
     // Sanity check of input parameters
     VECGEOM_ASSERT(zPlaneCount > 1);
     VECGEOM_ASSERT(fSideCount > 0);
-    fSize = PolyhedronStruct<T>::aligned_sizeof_data(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
 
     for (auto i = 0; i < zPlaneCount; ++i) {
       fZPlanes[i] = 0.;
@@ -617,173 +552,6 @@ struct PolyhedronStruct {
       } else {
         new (&fZSegments[i].inner) Quadrilaterals(0);
       }
-    }
-
-    // Compute the cylindrical coordinate phi along which the corners are placed
-    if (phiDelta <= 0 || phiDelta > kTwoPi - kAngTolerance) {
-      phiDelta = kTwoPi;
-    }
-    phiStart          = NormalizeAngle(phiStart);
-    Precision sidePhi = phiDelta / sideCount;
-
-    auto getPhi = [&](int side) {
-      if (!fHasPhiCutout && side == sideCount) {
-        side = 0;
-      }
-      return NormalizeAngle(phiStart + side * sidePhi);
-    };
-
-    for (int i = 0, iMax = sideCount + 1; i < iMax; ++i) {
-      Vector3D<Precision> cornerVector = Vec_t::FromCylindrical(1., getPhi(i), 0).Normalized().FixZeroes();
-      fPhiSections.set(i, cornerVector.Normalized().Cross(Vector3D<Precision>(0, 0, -1)));
-    }
-
-    InitializeSafetyCaches(phiStart, sidePhi);
-
-    // Specified radii are to the sides, not to the corners. Change these values,
-    // as corners and not sides are used to build the structure
-    Precision cosHalfDeltaPhi = cos(0.5 * sidePhi);
-    Precision innerRadius = kInfLength, outerRadius = -kInfLength;
-    for (int i = 0; i < zPlaneCount; ++i) {
-      // Use distance to side for minimizing inner radius of bounding tube
-      if (rMin[i] < innerRadius) innerRadius = rMin[i];
-      VECGEOM_ASSERT(rMin[i] >= 0 && rMax[i] >= 0);
-      // Use distance to corner for minimizing outer radius of bounding tube
-      if (rMax[i] > outerRadius) outerRadius = rMax[i];
-    }
-    // need to convert from distance to planes to real radius in case of outerradius
-    // the inner radius of the bounding tube is given by min(rMin[])
-    outerRadius /= cosHalfDeltaPhi;
-
-    // Create bounding tube with biggest outer radius and smallest inner radius
-    Precision boundingTubeZ = 0.5 * (zPlanes[zPlaneCount - 1] - zPlanes[0]) + kTolerance;
-    // No phi range: an angular margin cannot hold the surface band near the axis, and the segments test phi anyway.
-    fBoundingTube =
-        TubeStruct<Precision>(innerRadius - kHalfTolerance, outerRadius + kHalfTolerance, boundingTubeZ, 0, kTwoPi);
-
-    // The offset has to match the middle of the polyhedron
-    fBoundingTubeOffset = 0.5 * (zPlanes[0] + zPlanes[zPlaneCount - 1]);
-
-    auto getVertexImpl = [&](Precision const r[], int i, int j) {
-      if (!fHasPhiCutout && j == sideCount) {
-        j = 0;
-      }
-      return Vec_t::FromCylindrical(r[i] / cosHalfDeltaPhi, getPhi(j), zPlanes[i]).FixZeroes();
-    };
-
-    auto getInnerVertex = [&](int i, int j) { return getVertexImpl(rMin, i, j); };
-    auto getOuterVertex = [&](int i, int j) { return getVertexImpl(rMax, i, j); };
-
-    // Build segments by drawing quadrilaterals between vertices
-    for (int iPlane = 0; iPlane < zPlaneCount - 1; ++iPlane) {
-
-      auto WrongNormal = [](Vector3D<Precision> const &normal, Vector3D<Precision> const &corner) {
-        return normal[0] * corner[0] + normal[1] * corner[1] < 0;
-      };
-
-      // Draw the regular quadrilaterals along phi
-      for (int iSide = 0; iSide < fZSegments[iPlane].outer.size(); ++iSide) {
-        fZSegments[iPlane].outer.Set(iSide, getOuterVertex(iPlane, iSide), getOuterVertex(iPlane, iSide + 1),
-                                     getOuterVertex(iPlane + 1, iSide + 1), getOuterVertex(iPlane + 1, iSide));
-        // Normal has to point away from Z-axis
-        if (WrongNormal(fZSegments[iPlane].outer.GetNormal(iSide), getOuterVertex(iPlane, iSide))) {
-          fZSegments[iPlane].outer.FlipSign(iSide);
-        }
-      }
-      for (int iSide = 0; iSide < fZSegments[iPlane].inner.size(); ++iSide) {
-        fZSegments[iPlane].inner.Set(iSide, getInnerVertex(iPlane, iSide), getInnerVertex(iPlane, iSide + 1),
-                                     getInnerVertex(iPlane + 1, iSide + 1), getInnerVertex(iPlane + 1, iSide));
-        // Normal has to point away from Z-axis
-        if (WrongNormal(fZSegments[iPlane].inner.GetNormal(iSide), getInnerVertex(iPlane, iSide))) {
-          fZSegments[iPlane].inner.FlipSign(iSide);
-        }
-      }
-
-      if (fHasPhiCutout && fZSegments[iPlane].phi.size() == 2) {
-        // If there's a phi cutout, draw two quadrilaterals connecting the four
-        // corners (two inner, two outer) of the first and last phi coordinate,
-        // respectively
-        fZSegments[iPlane].phi.Set(0, getInnerVertex(iPlane, 0), getInnerVertex(iPlane + 1, 0),
-                                   getOuterVertex(iPlane + 1, 0), getOuterVertex(iPlane, 0));
-        // Make sure normal points backwards along phi
-        if (fZSegments[iPlane].phi.GetNormal(0).Dot(fPhiSections[0]) > 0) {
-          fZSegments[iPlane].phi.FlipSign(0);
-        }
-        fZSegments[iPlane].phi.Set(1, getOuterVertex(iPlane, sideCount), getOuterVertex(iPlane + 1, sideCount),
-                                   getInnerVertex(iPlane + 1, sideCount), getInnerVertex(iPlane, sideCount));
-        // Make sure normal points forwards along phi
-        if (fZSegments[iPlane].phi.GetNormal(1).Dot(fPhiSections[fSideCount]) < 0) {
-          fZSegments[iPlane].phi.FlipSign(1);
-        }
-      }
-
-    } // End loop over segments
-    SetOuterFaceSupport();
-  }
-
-  // This method does the proper construction of planes and segments.
-  // Used by multiple constructors.
-  VECCORE_ATT_HOST_DEVICE
-  void Initialize(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                  Precision const zPlanes[], Precision const rMin[], Precision const rMax[], AlignedAllocator &a)
-  {
-    typedef Vector3D<Precision> Vec_t;
-
-    // Sanity check of input parameters
-    VECGEOM_ASSERT(zPlaneCount > 1);
-    VECGEOM_ASSERT(fSideCount > 0);
-
-    for (auto i = 0; i < zPlaneCount; ++i) {
-      fZPlanes[i] = 0.;
-      fRMin[i]    = 0.;
-      fRMax[i]    = 0.;
-      fSameZ[i]   = false;
-    }
-    copy(zPlanes, zPlanes + zPlaneCount, &fZPlanes[0]);
-    copy(rMin, rMin + zPlaneCount, &fRMin[0]);
-    copy(rMax, rMax + zPlaneCount, &fRMax[0]);
-
-    Precision startRmax = rMax[0];
-    for (int i = 0; i < zPlaneCount; i++) {
-      fConvexityPossible &= (rMin[i] < kTolerance);
-      fEqualRmax &= (ApproxEqual(startRmax, rMax[i]));
-      if (i > 0 && i < zPlaneCount - 2) {
-        if (ApproxEqual(fZPlanes[i], fZPlanes[i + 1])) fSameZ[i] = true;
-      }
-    }
-    fContinuousInSlope = CheckContinuityInSlope(rMax, zPlanes, zPlaneCount);
-    CacheThinWall(zPlaneCount);
-
-    // Initialize segments
-    // sometimes there will be no quadrilaterals: for instance when
-    // rmin jumps at some z and rmax remains continouus
-    for (int i = 0; i < zPlaneCount - 1; ++i) {
-      // Z-planes must be monotonically increasing
-      VECGEOM_ASSERT(zPlanes[i] <= zPlanes[i + 1]);
-
-      bool hasInnerRadius = rMin[i] > kTolerance || rMin[i + 1] > kTolerance;
-      bool convex         = phiDelta <= kPi;
-
-      int multiplier = (ApproxEqual(zPlanes[i], zPlanes[i + 1]) && ApproxEqual(rMax[i], rMax[i + 1])) ? 0 : 1;
-      size_t nouter  = sideCount * multiplier;
-
-      // no phi segment here if degenerate z;
-      size_t nphi = 0;
-      if (fHasPhiCutout) {
-        multiplier = (zPlanes[i] == zPlanes[i + 1]) ? 0 : 1;
-        nphi       = 2 * multiplier;
-      }
-
-      multiplier    = (zPlanes[i] == zPlanes[i + 1] && rMin[i] == rMin[i + 1]) ? 0 : 1;
-      size_t ninner = 0;
-
-      if (hasInnerRadius && multiplier > 0) {
-        ninner         = sideCount * multiplier;
-        fHasInnerRadii = true;
-      }
-
-      // Create section
-      new (&fZSegments[i]) ZSegment(nouter, ninner, nphi, a, convex);
     }
 
     // Compute the cylindrical coordinate phi along which the corners are placed
