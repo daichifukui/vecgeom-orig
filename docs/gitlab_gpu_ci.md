@@ -106,6 +106,31 @@ The job records test start/end markers and keeps JUnit for timing analysis.
 An existing complete archive can instead be tested with the artifact-test group
 and `VECGEOM_CUDA_TEST_SCOPE=full`.
 
+### Separate host and GPU testing
+
+The `cuda` CTest label identifies tests requiring GPU execution. It includes
+CUDA-only device/surface checks and the two navigation targets whose CUDA
+builds add device cases under existing CPU test names. In a CUDA-enabled build,
+use `ctest -L cuda` for this set and `ctest -LE cuda` for its host-only complement.
+Existing labels and full-suite behavior are preserved. CPU-only builds do not
+label the navigation targets as CUDA tests.
+
+Set `VECGEOM_CI_GROUP=lcg_cuda_split_suite` to compile once on a CPU runner and
+then run the two complementary sets on CPU and GPU workers in parallel. Both
+consume the same complete archive; host checks use the CPU job's four-way CTest
+parallelism, while GPU checks remain serial. Selection is verified against the
+producer's registration, preserving the complete suite across both jobs. The
+CPU worker runs the CUDA build's host checks, including surface-model cases
+absent from the LCG CPU rows (the ALICE surface rows cover their CPU variants).
+The resolved producer LCG view is
+reused for runtime setup rather than selecting a newer rolling view.
+
+When CPU-matrix coverage is sufficient, `VECGEOM_CI_GROUP=lcg_cuda_gpu_suite`
+selects just the CPU compilation and GPU-required test job. For existing
+combined LCG build/test jobs, `VECGEOM_CUDA_TEST_SCOPE=gpu` likewise restricts
+CUDA jobs to the `cuda` label while CPU-only jobs retain their full suite.
+Without the opt-in selections, full-suite behavior is unchanged.
+
 ### Full build and test matrix
 
 Set `VECGEOM_LCG_CI=qualify` to run three Release configurations: GCC13/default

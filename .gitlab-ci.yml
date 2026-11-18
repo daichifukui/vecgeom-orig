@@ -318,7 +318,7 @@ lcg_cuda_compile:
     BACKEND: scalar
     BUILD_TYPE: Release
   rules:
-    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_full_suite"'
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_full_suite" || $VECGEOM_CI_GROUP == "lcg_cuda_split_suite" || $VECGEOM_CI_GROUP == "lcg_cuda_gpu_suite"'
       variables:
         CMAKE_CUDA_ARCHITECTURES: "75;80"
     - if: '$VECGEOM_CI_GROUP == "lcg_cuda_compile"'
@@ -348,6 +348,9 @@ lcg_cuda_artifact_test:
       artifacts: true
       optional: true
   rules:
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_split_suite" || $VECGEOM_CI_GROUP == "lcg_cuda_gpu_suite"'
+      variables:
+        VECGEOM_CUDA_TEST_SCOPE: gpu
     - if: '$VECGEOM_CI_GROUP == "lcg_cuda_full_suite"'
       variables:
         VECGEOM_CUDA_TEST_SCOPE: full
@@ -359,6 +362,15 @@ lcg_cuda_artifact_test:
       junit: ci-logs/artifact-tests.xml
     paths:
       - ci-logs/
+
+lcg_cuda_host_test:
+  extends: lcg_cuda_artifact_test
+  tags:
+    - cvmfs
+  variables:
+    VECGEOM_CUDA_TEST_SCOPE: host
+  rules:
+    - if: '$VECGEOM_CI_GROUP == "lcg_cuda_split_suite"'
 
 lcg_cuda:
   extends: .lcg_build

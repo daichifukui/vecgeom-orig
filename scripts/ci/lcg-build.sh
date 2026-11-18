@@ -133,7 +133,11 @@ if [[ "$compile_only" == 1 ]]; then
   exit 0
 fi
 record_load before-tests
+selection=()
+if [[ "$ENABLE_CUDA" == ON && "${VECGEOM_CUDA_TEST_SCOPE:-full}" == gpu ]]; then
+  selection=(-L cuda)
+fi
 printf 'CI_PHASE test %s\n' "$(date -u +%FT%TZ)"
 ctest --test-dir build --output-on-failure --no-tests=error --timeout 900 \
-  --parallel "$CTEST_PARALLEL_LEVEL" --output-junit "$CI_PROJECT_DIR/build/lcg-tests.xml"
+  --parallel "$CTEST_PARALLEL_LEVEL" "${selection[@]}" --output-junit "$CI_PROJECT_DIR/build/lcg-tests.xml"
 printf 'CI_PHASE done %s\n' "$(date -u +%FT%TZ)"
