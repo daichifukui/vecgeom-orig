@@ -236,6 +236,7 @@ UnplacedExtrudedT<MemSpace::native> *Maker<UnplacedExtrudedT<MemSpace::native>>:
 #endif
 }
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedExtrudedT<MemSpace::native>::Print() const
 {
 #ifdef VECCORE_CUDA
@@ -280,6 +281,7 @@ void UnplacedExtrudedT<MemSpace::native>::Print(std::ostream &os) const
   }
 }
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedExtrudedT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // TODO: this differentiated treatment seems not to be needed
@@ -384,6 +386,7 @@ Vector3D<Precision> UnplacedExtrudedT<MemSpace::native>::SamplePointOnSurface() 
           r2 * (facet.fVertices[2] - facet.fVertices[0]));
 }
 
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedExtrudedT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
   // Redirect to normal implementation

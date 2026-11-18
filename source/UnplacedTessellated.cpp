@@ -13,6 +13,7 @@ namespace vecgeom {
 
 #if VECGEOM_EMIT_DEFINITIONS
 
+VECCORE_ATT_HOST_DEVICE
 void UnplacedTessellatedT<MemSpace::native>::Print() const
 {
   printf("UnplacedTessellatedT<MemSpace::native> {%zu facets}", fTessellated.fFacets.size());
@@ -152,6 +153,7 @@ Vector3D<Precision> UnplacedTessellatedT<MemSpace::native>::SamplePointOnSurface
           r2 * (facet->fVertices[2] - facet->fVertices[0]));
 }
 
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedTessellatedT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
   // Redirect to normal implementation

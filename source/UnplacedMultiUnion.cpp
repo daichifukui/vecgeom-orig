@@ -70,6 +70,7 @@ Vector3D<Precision> UnplacedMultiUnionT<MemSpace::native>::SamplePointOnSurface(
   return point;
 }
 
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedMultiUnionT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal to solid in a point

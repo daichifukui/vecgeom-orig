@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "VecGeom/base/Macros.h"
 #include "LoggerTypes.h"
 #include "LoggerMessage.h"
 #include "NullLoggerMessage.h"
@@ -39,8 +40,8 @@
  */
 #define VECGEOM_LOG(LEVEL) ::vecgeom::logger()(VECGEOM_CODE_PROVENANCE, ::vecgeom::LogLevel::LEVEL)
 
-// Allow VECGEOM_LOGto be present (but ignored) in device code
-#ifdef __CUDA_ARCH__
+// Allow VECGEOM_LOG to be present (but ignored) in device code (CUDA and HIP)
+#if VECGEOM_DEVICE_COMPILE
 #undef VECGEOM_LOG
 #define VECGEOM_LOG(LEVEL) ::vecgeom::detail::NullLoggerMessage()
 #undef VECGEOM_LOG_LOCAL

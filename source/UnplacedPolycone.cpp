@@ -457,6 +457,7 @@ Precision UnplacedPolyconeT<MemSpace::native>::SurfaceArea() const
   return totArea;
 }
 
+VECCORE_ATT_HOST_DEVICE
 bool UnplacedPolyconeT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
   return PolyconeImplementation<ConeTypes::UniversalCone>::SurfaceNormal(*fPolycone, point, norm);

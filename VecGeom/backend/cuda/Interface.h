@@ -6,13 +6,15 @@
 
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Global.h"
-#include <driver_types.h>
 
 #ifdef VECGEOM_ENABLE_CUDA
 
-// Include CUDA API functions for host compilers to use the cudaError_t types
-// since the host compiler (.cc) includes this file transitively
+// Runtime API declarations (error and stream types) for host compilers including this file transitively
+#if defined(VECGEOM_ENABLE_HIP)
+#include <hip/hip_runtime_api.h>
+#else
 #include <cuda_runtime_api.h>
+#endif
 
 #include <vector>
 #include <unordered_map>
@@ -140,7 +142,7 @@ protected:
     VECGEOM_DEVICE_API_CALL(Memcpy(fPtr, what, nbytes, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
   }
 
-  void MemcpyToHostAsync(void *where, unsigned long nbytes, cudaStream_t stream)
+  void MemcpyToHostAsync(void *where, unsigned long nbytes, VECGEOM_DEVICE_API_SYMBOL(Stream_t) stream)
   {
     VECGEOM_DEVICE_API_CALL(MemcpyAsync(where, fPtr, nbytes, VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost), stream));
   }
@@ -212,12 +214,12 @@ public:
   void Deallocate() { Free(); }
 
   void ToDevice(const Type *what, unsigned long nelems = 1) { MemcpyToDevice(what, nelems * Derived::SizeOf()); }
-  void FromDevice(Type *where, cudaStream_t stream)
+  void FromDevice(Type *where, VECGEOM_DEVICE_API_SYMBOL(Stream_t) stream)
   {
     // Async since we pass a stream.
     MemcpyToHostAsync(where, Derived::SizeOf(), stream);
   }
-  void FromDevice(Type *where, unsigned long nelems, cudaStream_t stream)
+  void FromDevice(Type *where, unsigned long nelems, VECGEOM_DEVICE_API_SYMBOL(Stream_t) stream)
   {
     // Async since we pass a stream.
     MemcpyToHostAsync(where, nelems * Derived::SizeOf(), stream);

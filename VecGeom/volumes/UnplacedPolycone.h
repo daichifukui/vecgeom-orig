@@ -286,6 +286,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   /// @brief Print a short human-readable summary to the default stream.
+  VECCORE_ATT_HOST_DEVICE
   virtual void Print() const final;
   /// @brief Print a short human-readable summary to `os`.
   virtual void Print(std::ostream &os) const final;

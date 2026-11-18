@@ -9,8 +9,8 @@
 // Keep compact version of the macros.
 // clang-format off
 
-#if (defined(__CUDACC__) || defined(__NVCC__))
-  // Compiling with nvcc
+#if (defined(__CUDACC__) || defined(__NVCC__) || defined(__HIP__))
+  // Compiling with a device compiler (nvcc or hip-clang)
   #define VECGEOM_IMPL_NAMESPACE cuda
   #define VECGEOM_NAMESPACE ::vecgeom
   #define VECGEOM_ALIGNED __align__((64))
