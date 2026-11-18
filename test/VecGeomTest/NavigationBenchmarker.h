@@ -21,7 +21,7 @@ namespace vecgeom {
 using VPlacedVolume_t = VPlacedVolume const *;
 
 #ifdef VECGEOM_CUDA_INTERFACE
-void GetVolumePointers(std::list<DevicePtr<cuda::VPlacedVolume>> &volumesGpu);
+void GetVolumePointers(std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu);
 #endif
 
 Precision benchmarkLocatePoint(VPlacedVolume const *top, int nPoints, int nReps, SOA3D<Precision> const &points);

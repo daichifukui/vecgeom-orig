@@ -11,10 +11,6 @@
 #include "VecGeom/backend/cuda/Interface.h"
 
 namespace vecgeom {
-#ifdef VECCORE_CUDA
-inline
-#endif
-    namespace cuda {
 
 struct kCuda {
   typedef int int_v;
@@ -89,7 +85,6 @@ struct LaunchParameters {
     }
   }
 };
-} // namespace cuda
 } // namespace vecgeom
 
 #endif // VECGEOM_BACKEND_CUDABACKEND_H_

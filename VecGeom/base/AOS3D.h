@@ -358,7 +358,6 @@ DevicePtr<AOS3D<T>> AOS3D<T>::CopyToGpu(DevicePtr<Vector3D<T>> contentGpu) const
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
-VECGEOM_FLAVORLESS(AOS3D)
 } // End namespace vecgeom
 
 #endif // VECGEOM_BASE_AOS3D_H_

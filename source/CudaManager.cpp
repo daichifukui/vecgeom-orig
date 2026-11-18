@@ -29,14 +29,6 @@
 
 namespace vecgeom {
 
-namespace cuda {
-// forward declare a global function
-extern __global__ void InitDeviceCompactPlacedVolBufferPtr(void *gpu_ptr);
-extern __global__ void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth);
-} // namespace cuda
-
-inline namespace cxx {
-
 CudaManager::CudaManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
 {
   synchronized_  = true;
@@ -51,7 +43,7 @@ VPlacedVolume const *CudaManager::world() const
   return world_;
 }
 
-vecgeom::cuda::VPlacedVolume const *CudaManager::world_gpu() const
+vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *CudaManager::world_gpu() const
 {
   // VECGEOM_ASSERT(world_gpu_ != nullptr);
   return world_gpu_;
@@ -64,14 +56,16 @@ namespace {
  * This function sorts volumes by type, and calls a specialised bulk-copy function for the slowest
  * volume types.
  */
-void CopyUnplacedVolumes(std::vector<vecgeom::cxx::VUnplacedVolume const *> &&volumesToCopy,
-                         std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::VUnplacedVolume>> &&devPtrs)
+void CopyUnplacedVolumes(
+    std::vector<vecgeom::VUnplacedVolume const *> &&volumesToCopy,
+    std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>> &&devPtrs)
 {
-  using vecgeom::cxx::VUnplacedVolume;
+  using vecgeom::VUnplacedVolume;
   VECGEOM_ASSERT(volumesToCopy.size() == devPtrs.size());
 
-  std::unordered_map<std::type_index, std::pair<std::vector<VUnplacedVolume const *>,
-                                                std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::VUnplacedVolume>>>>
+  std::unordered_map<std::type_index,
+                     std::pair<std::vector<VUnplacedVolume const *>,
+                               std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>>>>
       typesToCopy;
   for (auto i = 0u; i < volumesToCopy.size(); ++i) {
     auto *host_ptr = volumesToCopy[i];
@@ -107,7 +101,7 @@ unsigned int SizeFromHighestId(std::set<T const *> const &items)
 
 } // namespace
 
-vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize()
+vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> CudaManager::Synchronize()
 {
   Stopwatch timer, overalltimer;
   overalltimer.Start();
@@ -119,7 +113,7 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
 #endif
 
   // Will return null if no geometry is loaded
-  if (synchronized_) return vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume>(world_gpu_);
+  if (synchronized_) return vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>(world_gpu_);
 
   CleanGpu();
 
@@ -145,7 +139,7 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
   timer.Start();
   {
     std::vector<VUnplacedVolume const *> volumesToCopy;
-    std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::VUnplacedVolume>> devPtrs;
+    std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>> devPtrs;
     for (VUnplacedVolume const *vol : unplaced_volumes_) {
       volumesToCopy.emplace_back(vol);
       devPtrs.emplace_back(LookupUnplaced(vol));
@@ -159,7 +153,7 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
   timer.Start();
   {
     std::vector<Transformation3D const *> trafos;
-    std::vector<DevicePtr<cuda::Transformation3D>> devPtrs;
+    std::vector<DevicePtr<Transformation3D>> devPtrs;
     for (Transformation3D const *trafo : transformations_) {
       trafos.push_back(trafo);
       devPtrs.push_back(LookupTransformation(trafo));
@@ -208,7 +202,7 @@ vecgeom::DevicePtr<const vecgeom::cuda::VPlacedVolume> CudaManager::Synchronize(
   timer.Start();
   {
     std::vector<VUnplacedVolume const *> volumes;
-    std::vector<DevicePtr<cuda::VUnplacedVolume>> devPtrs;
+    std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> devPtrs;
     for (VUnplacedVolume const *vol : unplaced_volumes_) {
       volumes.push_back(vol);
       devPtrs.push_back(LookupUnplaced(vol));
@@ -265,7 +259,7 @@ void CudaManager::CleanGpu()
   memory_map_.clear();
   gpu_memory_map_.clear();
 
-  world_gpu_    = vecgeom::DevicePtr<vecgeom::cuda::VPlacedVolume>();
+  world_gpu_    = vecgeom::DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>();
   synchronized_ = false;
 
   if (verbose_ > 1) std::cerr << " OK\n";
@@ -353,7 +347,7 @@ bool CudaManager::AllocateNavIndexOnCoproc()
   // store this address for later access (on the host)
   fNavTableOnDevice = DevicePtr<NavIndex_t>(gpu_address);
   // this address has to be made known globally to the device side
-  vecgeom::cuda::InitDeviceNavIndexPtr(gpu_address.GetPtr(), GeoManager::Instance().getMaxDepth());
+  vecgeom::InitDeviceNavIndexPtr(gpu_address.GetPtr(), GeoManager::Instance().getMaxDepth());
 
   allocated_memory_.push_back(gpu_address);
 
@@ -390,9 +384,9 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
   VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // store this address for later access (on the host)
-  fPlacedVolumeBufferOnDevice = DevicePtr<vecgeom::cuda::VPlacedVolume>(gpu_address);
+  fPlacedVolumeBufferOnDevice = DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>(gpu_address);
   // this address has to be made known globally to the device side
-  vecgeom::cuda::InitDeviceCompactPlacedVolBufferPtr(gpu_address.GetPtr());
+  vecgeom::InitDeviceCompactPlacedVolBufferPtr(gpu_address.GetPtr());
   VECGEOM_DEVICE_API_CALL(GetLastError());
 
   allocated_memory_.push_back(gpu_address);
@@ -423,17 +417,17 @@ void CudaManager::AllocateGeometry()
     // Allocate one past the highest maximum reachable element ID
     unsigned int size = SizeFromHighestId(logical_volumes_);
 
-    DevicePtr<cuda::LogicalVolume> gpu_array;
+    DevicePtr<LogicalVolumeT<MemSpace::device>> gpu_array;
     gpu_array.Allocate(size);
     allocated_memory_.push_back(DevicePtr<char>(gpu_array));
 
-    vecgeom::cuda::InitDeviceLogicalVolumesPtr(gpu_array);
+    vecgeom::InitDeviceLogicalVolumesPtr(gpu_array);
 
     for (std::set<LogicalVolume const *>::const_iterator i = logical_volumes_.begin(); i != logical_volumes_.end();
          ++i) {
       // Assign addresses on the gpu array based on the volume id
       // This will make the volumes be copied in the correct order too
-      memory_map_[ToCpuAddress(*i)] = DevicePtr<char>(gpu_array + (*i)->id() * sizeof(cxx::LogicalVolume));
+      memory_map_[ToCpuAddress(*i)] = DevicePtr<char>(gpu_array + (*i)->id() * sizeof(LogicalVolume));
     }
 
     if (verbose_ > 2) std::cerr << " OK\n";
@@ -458,7 +452,7 @@ void CudaManager::AllocateGeometry()
   {
     if (verbose_ > 2) std::cerr << "Allocating daughter lists...";
 
-    DevicePtr<cuda::Vector<CudaDaughter_t>> daughter_gpu_array;
+    DevicePtr<Vector<CudaDaughter_t>> daughter_gpu_array;
     daughter_gpu_array.Allocate(daughters_.size());
     allocated_memory_.push_back(GpuAddress(daughter_gpu_array));
 
@@ -548,30 +542,29 @@ typename CudaManager::GpuAddress CudaManager::Lookup(DevicePtr<Type> key) const
   return iter->second;
 }
 
-DevicePtr<cuda::VUnplacedVolume> CudaManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> CudaManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
 {
-  return DevicePtr<cuda::VUnplacedVolume>(Lookup(host_ptr));
+  return DevicePtr<VUnplacedVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::LogicalVolume> CudaManager::LookupLogical(LogicalVolume const *const host_ptr) const
+DevicePtr<LogicalVolumeT<MemSpace::device>> CudaManager::LookupLogical(LogicalVolume const *const host_ptr) const
 {
-  return DevicePtr<cuda::LogicalVolume>(Lookup(host_ptr));
+  return DevicePtr<LogicalVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::VPlacedVolume> CudaManager::LookupPlaced(VPlacedVolume const *const host_ptr) const
+DevicePtr<VPlacedVolumeT<MemSpace::device>> CudaManager::LookupPlaced(VPlacedVolume const *const host_ptr) const
 {
-  return DevicePtr<cuda::VPlacedVolume>(Lookup(host_ptr));
+  return DevicePtr<VPlacedVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::Transformation3D> CudaManager::LookupTransformation(Transformation3D const *const host_ptr) const
+DevicePtr<Transformation3D> CudaManager::LookupTransformation(Transformation3D const *const host_ptr) const
 {
-  return DevicePtr<cuda::Transformation3D>(Lookup(host_ptr));
+  return DevicePtr<Transformation3D>(Lookup(host_ptr));
 }
 
-DevicePtr<cuda::Vector<CudaManager::CudaDaughter_t>> CudaManager::LookupDaughters(
-    Vector<Daughter> *const host_ptr) const
+DevicePtr<Vector<CudaManager::CudaDaughter_t>> CudaManager::LookupDaughters(Vector<Daughter> *const host_ptr) const
 {
-  return DevicePtr<cuda::Vector<CudaManager::CudaDaughter_t>>(Lookup(host_ptr));
+  return DevicePtr<Vector<CudaManager::CudaDaughter_t>>(Lookup(host_ptr));
 }
 
 DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<Daughter> *const host_ptr) const
@@ -580,7 +573,7 @@ DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<D
   return DevicePtr<CudaManager::CudaDaughter_t>(Lookup(daughters_));
 }
 
-void CudaManager::PrintGeometry() const { cuda::CudaManagerPrintGeometry(world_gpu()); }
+void CudaManager::PrintGeometry() const { CudaManagerPrintGeometry(world_gpu()); }
 
 /**
  * Sort all placed volumes by type, and bulk-copy all instances of each type to the device.
@@ -588,10 +581,10 @@ void CudaManager::PrintGeometry() const { cuda::CudaManagerPrintGeometry(world_g
 void CudaManager::CopyPlacedVolumes() const
 {
   struct TypeInfoForPlaced {
-    std::vector<vecgeom::cxx::VPlacedVolume const *> hostVol;
-    std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::LogicalVolume>> logical;
-    std::vector<vecgeom::cxx::DevicePtr<vecgeom::cuda::Transformation3D>> trafo;
-    std::vector<vecgeom::cxx::CudaManager::CudaDaughterPtr_t> gpuVol;
+    std::vector<vecgeom::VPlacedVolume const *> hostVol;
+    std::vector<vecgeom::DevicePtr<vecgeom::LogicalVolumeT<vecgeom::MemSpace::device>>> logical;
+    std::vector<vecgeom::DevicePtr<vecgeom::Transformation3D>> trafo;
+    std::vector<vecgeom::CudaManager::CudaDaughterPtr_t> gpuVol;
   };
 
   std::unordered_map<std::type_index, TypeInfoForPlaced> typesToCopy;
@@ -605,12 +598,12 @@ void CudaManager::CopyPlacedVolumes() const
     typeInfo.gpuVol.push_back(LookupPlaced(pvol));
 
     // check (assert) that everything is ok concerning the order of placed volume objects
-    // also asserts that sizeof(vecgeom::cxx::VPlacedVolume) == sizeof(vecgeom::cuda::VPlacedVolume)
-    VECGEOM_ASSERT((size_t)(pvol) == (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) +
-                                         sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
+    // also asserts that sizeof(vecgeom::VPlacedVolume) == sizeof(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>)
+    VECGEOM_ASSERT((size_t)(pvol) ==
+                   (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) + sizeof(vecgeom::VPlacedVolume) * pvol->id());
 #ifdef VECGEOM_ENABLE_CUDA
     VECGEOM_ASSERT((size_t)(LookupPlaced(pvol).GetPtr()) ==
-                   (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::cxx::VPlacedVolume) * pvol->id());
+                   (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::VPlacedVolume) * pvol->id());
 #endif
   }
 
@@ -646,5 +639,4 @@ void CudaManager::CopyPlacedVolumes() const
 //   CudaFree(z_gpu);
 //   CudaFree(soa3d_gpu);
 // }
-} // namespace cxx
 } // End namespace vecgeom

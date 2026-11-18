@@ -316,15 +316,16 @@ public:
   /// @brief Return the size of the corresponding CUDA-side unplaced object.
   virtual size_t DeviceSizeOf() const override
   {
-    return DevicePtr<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>::SizeOf();
+    return DevicePtr<SUnplacedPolyconeT<MemSpace::device, ConeTypes::UniversalCone>>::SizeOf();
   }
   /// @brief Copy this solid to GPU memory, allocating the destination object.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
   /// @brief Copy this solid to a caller-provided GPU destination object.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
   /// @brief Copy several unplaced polycones to GPU memory in one call.
   static void CopyToGpu(std::vector<VUnplacedVolume const *> const &volumes,
-                        std::vector<DevicePtr<cuda::VUnplacedVolume>> const &devicePointers);
+                        std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> const &devicePointers);
 #endif
 
 #ifndef VECCORE_CUDA

@@ -574,7 +574,6 @@ struct EllipticalConeImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(EllipticalConeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPTICALCONEIMPLEMENTATION_H_

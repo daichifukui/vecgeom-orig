@@ -40,7 +40,6 @@ struct GenericPolyconeSection {
   /// Per-cone classification of outer faces that support the complete contour.
   Vector<int> fOuterFaceSupports;
 };
-VECGEOM_FLAVORLESS(GenericPolyconeSection)
 } // namespace vecgeom
 
 #endif

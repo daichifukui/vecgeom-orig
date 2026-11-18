@@ -111,17 +111,17 @@ VPlacedVolume *UnplacedScaledShapeT<MemSpace::native>::CreateSpecializedVolume(
 #ifdef VECGEOM_CUDA_INTERFACE
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShapeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedScaledShapeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
-  DevicePtr<cuda::VPlacedVolume> gpuptr = CudaManager::Instance().LookupPlaced(fScaled.fPlaced);
-  Vector3D<Precision> const &scl        = fScaled.fScale.Scale();
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> gpuptr = CudaManager::Instance().LookupPlaced(fScaled.fPlaced);
+  Vector3D<Precision> const &scl                     = fScaled.fScale.Scale();
   return CopyToGpuImpl<UnplacedScaledShapeT<MemSpace::native>>(in_gpu_ptr, gpuptr, scl[0], scl[1], scl[2],
                                                                fGlobalConvexity);
 }
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShapeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedScaledShapeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedScaledShapeT<MemSpace::native>>();
 }
@@ -132,15 +132,12 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedScaledShapeT<MemSpace::native>::CopyToG
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedScaledShape>::SizeOf();
-// template void DevicePtr<cuda::UnplacedScaledShape>::Construct(
-//    DevicePtr<cuda::VPlacedVolume> gpuptr, Scale3D const scale) const;
-template void DevicePtr<cuda::UnplacedScaledShape>::Construct(DevicePtr<cuda::VPlacedVolume> gpuptr, Precision sx,
-                                                              Precision sy, Precision sz, bool globalConvexity) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedScaledShapeT<MemSpace::device>>::SizeOf();
+// template void DevicePtr<UnplacedScaledShapeT<MemSpace::device>>::Construct(
+//    DevicePtr<VPlacedVolumeT<MemSpace::device>> gpuptr, Scale3D const scale) const;
+template void DevicePtr<UnplacedScaledShapeT<MemSpace::device>>::Construct(
+    DevicePtr<VPlacedVolumeT<MemSpace::device>> gpuptr, Precision sx, Precision sy, Precision sz,
+    bool globalConvexity) const;
 
 #endif
 

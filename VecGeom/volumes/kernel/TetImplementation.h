@@ -287,7 +287,6 @@ struct TetImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(TetImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TETIMPLEMENTATION_H_

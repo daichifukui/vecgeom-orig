@@ -393,7 +393,6 @@ struct EllipticalTubeImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(EllipticalTubeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPTICALTUBEIMPLEMENTATION_H_

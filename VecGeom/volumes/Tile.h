@@ -585,8 +585,6 @@ struct Tile {
 std::ostream &operator<<(std::ostream &os, TriangleFacet<double> const &facet);
 std::ostream &operator<<(std::ostream &os, QuadrilateralFacet<double> const &facet);
 #endif
-VECGEOM_FLAVORLESS(Tile)
-VECGEOM_FLAVORLESS(TriangularTile)
 } // end namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_TILE_H_

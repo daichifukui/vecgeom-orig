@@ -158,8 +158,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Plane::SafetyToOut(Vector3D<Re
   distance = -DistPlane(point);
 }
 
-VECGEOM_FLAVORLESS(Plane)
-
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLANE_H_

@@ -284,13 +284,13 @@ void UnplacedTubeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTubeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTubeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<SUnplacedTube<TubeTypes::UniversalTube>>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTubeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTubeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<SUnplacedTube<TubeTypes::UniversalTube>>();
 }
@@ -301,13 +301,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTubeT<MemSpace::native>::CopyToGpu() co
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedTube<TubeTypes::UniversalTube>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedTube<TubeTypes::UniversalTube>>::Construct(
+template size_t DevicePtr<SUnplacedTubeT<MemSpace::device, TubeTypes::UniversalTube>>::SizeOf();
+template void DevicePtr<SUnplacedTubeT<MemSpace::device, TubeTypes::UniversalTube>>::Construct(
     const Precision rmin, const Precision rmax, const Precision z, const Precision sphi, const Precision dphi) const;
-
-} // namespace cxx
 
 #endif
 

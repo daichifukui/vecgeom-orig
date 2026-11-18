@@ -321,7 +321,6 @@ struct OrbImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(OrbImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_orbIMPLEMENTATION_H_

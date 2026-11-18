@@ -410,7 +410,6 @@ struct ConeStruct {
     // DetectConvexity();
   }
 };
-VECGEOM_FLAVORLESS(ConeStruct)
 } // namespace vecgeom
 
 #endif

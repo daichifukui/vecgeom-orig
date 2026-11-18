@@ -87,9 +87,10 @@ public:
   void Print(std::ostream &os) const override;
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return 0; /* DevicePtr<cuda::UnplacedRootVolume>::SizeOf(); */ }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
+  virtual size_t DeviceSizeOf() const override { return 0; /* DevicePtr<UnplacedRootVolume>::SizeOf(); */ }
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 private:

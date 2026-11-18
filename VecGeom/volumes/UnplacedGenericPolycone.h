@@ -162,16 +162,20 @@ public:
 #ifdef VECGEOM_CUDA_INTERFACE
   /// @brief Get the CUDA device object size.
   /// @return Device allocation size.
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedGenericPolycone>::SizeOf(); }
+  virtual size_t DeviceSizeOf() const override
+  {
+    return DevicePtr<UnplacedGenericPolyconeT<MemSpace::device>>::SizeOf();
+  }
 
   /// @brief Copy this unplaced volume to GPU memory.
   /// @return Device pointer to the copied volume.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
 
   /// @brief Copy this unplaced volume to an existing GPU allocation.
   /// @param gpu_ptr Destination device pointer.
   /// @return Device pointer to the copied volume.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

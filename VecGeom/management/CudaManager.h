@@ -24,23 +24,20 @@
 // Compile for vecgeom namespace to work as interface
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(void CudaManagerPrintGeometry(vecgeom::cuda::VPlacedVolume const *const world););
-VECGEOM_DEVICE_FORWARD_DECLARE(void InitDeviceCompactPlacedVolBufferPtr(void *););
-VECGEOM_DEVICE_FORWARD_DECLARE(void InitDeviceLogicalVolumesPtr(void *););
+// Defined in CudaManager.cu
+void CudaManagerPrintGeometry(VPlacedVolumeT<MemSpace::device> const *const world);
+void InitDeviceCompactPlacedVolBufferPtr(void *);
+void InitDeviceLogicalVolumesPtr(void *);
+void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth);
 
 class Transformation3D;
 template <typename Type>
 class Vector;
-#ifndef VECCORE_CUDA
-inline
-#endif
-    namespace cxx {
-
-#ifdef VECCORE_CUDA
-// Forward declarations for NVCC compilation
-#endif
-
+// Host-only: names the host and device volume types explicitly, also when included by device sources
 class CudaManager {
+  using VPlacedVolume   = VPlacedVolumeT<MemSpace::host>;
+  using VUnplacedVolume = VUnplacedVolumeT<MemSpace::host>;
+  using LogicalVolume   = LogicalVolumeT<MemSpace::host>;
 
 private:
   bool synchronized_;
@@ -48,8 +45,8 @@ private:
   int total_volumes_;
 
   using Daughter_t        = VPlacedVolume const *;
-  using CudaDaughter_t    = cuda::VPlacedVolume const *;
-  using CudaDaughterPtr_t = DevicePtr<cuda::VPlacedVolume>;
+  using CudaDaughter_t    = VPlacedVolumeT<MemSpace::device> const *;
+  using CudaDaughterPtr_t = DevicePtr<VPlacedVolumeT<MemSpace::device>>;
 
   std::set<VUnplacedVolume const *> unplaced_volumes_;
   std::set<LogicalVolume const *> logical_volumes_;
@@ -64,8 +61,8 @@ private:
   typedef std::map<GpuAddress, GpuAddress> GpuMemoryMap;
 
   VPlacedVolume const *world_;
-  DevicePtr<vecgeom::cuda::VPlacedVolume> world_gpu_;
-  DevicePtr<vecgeom::cuda::VPlacedVolume> fPlacedVolumeBufferOnDevice;
+  DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> world_gpu_;
+  DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> fPlacedVolumeBufferOnDevice;
   DevicePtr<NavIndex_t> fNavTableOnDevice;
 
 private:
@@ -99,7 +96,7 @@ public:
 
   VPlacedVolume const *world() const;
 
-  vecgeom::cuda::VPlacedVolume const *world_gpu() const;
+  vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *world_gpu() const;
 
   /**
    * Stages a new geometry to be copied to the GPU.
@@ -113,7 +110,7 @@ public:
    * creating new objects with correct pointers, then copying them to the GPU.
    * \return Pointer to top volume on the GPU.
    */
-  DevicePtr<const vecgeom::cuda::VPlacedVolume> Synchronize();
+  DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Synchronize();
 
   /**
    * @brief Allocate device storage owned by this manager.
@@ -157,16 +154,16 @@ public:
   template <typename Type>
   GpuAddress Lookup(DevicePtr<Type> key) const;
 
-  DevicePtr<cuda::VUnplacedVolume> LookupUnplaced(VUnplacedVolume const *const host_ptr) const;
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> LookupUnplaced(VUnplacedVolume const *const host_ptr) const;
 
-  DevicePtr<cuda::LogicalVolume> LookupLogical(LogicalVolume const *const host_ptr) const;
+  DevicePtr<LogicalVolumeT<MemSpace::device>> LookupLogical(LogicalVolume const *const host_ptr) const;
 
-  DevicePtr<cuda::VPlacedVolume> LookupPlaced(VPlacedVolume const *const host_ptr) const;
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> LookupPlaced(VPlacedVolume const *const host_ptr) const;
   VPlacedVolume const *LookupPlacedCPUPtr(const void *address);
 
-  DevicePtr<cuda::Transformation3D> LookupTransformation(Transformation3D const *const host_ptr) const;
+  DevicePtr<Transformation3D> LookupTransformation(Transformation3D const *const host_ptr) const;
 
-  DevicePtr<cuda::Vector<CudaDaughter_t>> LookupDaughters(Vector<Daughter_t> *const host_ptr) const;
+  DevicePtr<Vector<CudaDaughter_t>> LookupDaughters(Vector<Daughter_t> *const host_ptr) const;
 
   DevicePtr<CudaDaughter_t> LookupDaughterArray(Vector<Daughter_t> *const host_ptr) const;
 
@@ -223,14 +220,13 @@ private:
 //                              SOA3D<Precision> const *const points,
 //                              const int n, const int depth, int *const output);
 
-inline VPlacedVolume const *CudaManager::LookupPlacedCPUPtr(const void *address)
+inline auto CudaManager::LookupPlacedCPUPtr(const void *address) -> VPlacedVolume const *
 {
   const VPlacedVolume *cpu_ptr =
       (const VPlacedVolume *)fGPUtoCPUmapForPlacedVolumes_[GpuAddress(const_cast<void *>(address))];
   VECGEOM_ASSERT(cpu_ptr != NULL);
   return cpu_ptr;
 }
-} // namespace cxx
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_CUDAMANAGER_H_

@@ -409,7 +409,6 @@ struct EllipsoidImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(EllipsoidImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPSOIDIMPLEMENTATION_H_

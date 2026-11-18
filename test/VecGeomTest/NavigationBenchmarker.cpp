@@ -41,8 +41,8 @@
 namespace vecgeom {
 
 // #ifdef VECGEOM_CUDA_INTERFACE
-// void GetVolumePointers( std::list<DevicePtr<cuda::VPlacedVolume>> &volumesGpu ) {
-//   using cxx::CudaManager;
+// void GetVolumePointers( std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu ) {
+//   using CudaManager;
 //   CudaManager::Instance().LoadGeometry(CudaManager::Instance().world());
 //   CudaManager::Instance().Synchronize();
 //   for (std::list<VolumePointers>::const_iterator v = fVolumes.begin();
@@ -509,16 +509,16 @@ bool validateVecGeomNavigation(int np, SOA3D<Precision> const &points, SOA3D<Pre
   CudaManager::Instance().LoadGeometry(GeoManager::Instance().GetWorld());
   CudaManager::Instance().Synchronize();
 
-  auto *origStatesGpu = cxx::AllocateOnGpu<NavigationState>(np * sizeof(NavigationState));
-  auto *gpuStatesGpu  = cxx::AllocateOnGpu<NavigationState>(np * sizeof(NavigationState));
-  cxx::CopyToGpu(origStates.data(), origStatesGpu, np * sizeof(NavigationState));
-  cxx::CopyToGpu(gpuStates.data(), gpuStatesGpu, np * sizeof(NavigationState));
+  auto *origStatesGpu = AllocateOnGpu<NavigationState>(np * sizeof(NavigationState));
+  auto *gpuStatesGpu  = AllocateOnGpu<NavigationState>(np * sizeof(NavigationState));
+  CopyToGpu(origStates.data(), origStatesGpu, np * sizeof(NavigationState));
+  CopyToGpu(gpuStates.data(), gpuStatesGpu, np * sizeof(NavigationState));
 
   printf("Start validating GPU navigation...\n");
   runNavigationCuda(origStatesGpu, gpuStatesGpu, GeoManager::Instance().GetWorld(), np, points.x(), points.y(),
                     points.z(), dirs.x(), dirs.y(), dirs.z(), maxSteps, gpuSteps);
 
-  cxx::CopyFromGpu(gpuStatesGpu, gpuStates.data(), np * sizeof(NavigationState));
+  CopyFromGpu(gpuStatesGpu, gpuStates.data(), np * sizeof(NavigationState));
 
   //*** Comparing results from GPU against serialized navigation
   // TODO: move checks into a separate function, like e.g.:
@@ -542,8 +542,8 @@ bool validateVecGeomNavigation(int np, SOA3D<Precision> const &points, SOA3D<Pre
   }
 
   std::cout << "VecGeom navigation on the GPUs: #mismatches = " << errorCountGpu << " / " << np << "\n";
-  cxx::FreeFromGpu(origStatesGpu);
-  cxx::FreeFromGpu(gpuStatesGpu);
+  FreeFromGpu(origStatesGpu);
+  FreeFromGpu(gpuStatesGpu);
 #endif // VECGEOM_ENABLE_CUDA
 
   // if(mismatches>0) std::cout << "Navigation test failed with "<< mismatches <<" mismatches\n";

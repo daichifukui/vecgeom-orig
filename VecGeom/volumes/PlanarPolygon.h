@@ -594,7 +594,6 @@ inline Precision PlanarPolygon::SafetySqr(Vector3D<Precision> const &point, int 
 #endif
 #endif
 
-VECGEOM_FLAVORLESS(PlanarPolygon)
 } // end namespace vecgeom
 
 #endif

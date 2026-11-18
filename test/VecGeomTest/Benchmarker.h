@@ -88,7 +88,7 @@ public:
   typedef typename std::vector<std::pair<Vector3D<Precision>, Vector3D<Precision>>> RayContainer;
 
 private:
-  using VPlacedVolume_t = cxx::VPlacedVolume const *;
+  using VPlacedVolume_t = VPlacedVolumeT<MemSpace::host> const *;
 
   VPlacedVolume_t fWorld;
   unsigned fPointCount;
@@ -317,7 +317,7 @@ private:
                    Precision *distances, Precision *safeties);
   void RunToOutCuda(Precision *posX, Precision *posY, Precision *posZ, Precision *dirX, Precision *dirY,
                     Precision *dirZ, Precision *distances, Precision *safeties);
-  void GetVolumePointers(std::list<cxx::DevicePtr<cuda::VPlacedVolume>> &volumesGpu);
+  void GetVolumePointers(std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu);
 #endif
 
   template <typename Type>

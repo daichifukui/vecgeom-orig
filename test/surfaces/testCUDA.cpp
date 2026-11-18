@@ -84,7 +84,7 @@ static void CreateVecGeomWorld()
     std::cerr << "Error getting world from GDML" << std::endl;
     return;
   }
-  vecgeom::cxx::BVHManager::Init();
+  vecgeom::BVHManager::Init();
 }
 
 NavigationState Locate(Precision x, Precision y, Precision z)

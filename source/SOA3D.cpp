@@ -10,13 +10,9 @@ namespace vecgeom {
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::SOA3D<Precision>>::SizeOf();
-template void DevicePtr<cuda::SOA3D<Precision>>::Construct(DevicePtr<Precision> x, DevicePtr<Precision> y,
-                                                           DevicePtr<Precision> z, size_t size) const;
-
-} // namespace cxx
+template size_t DevicePtr<SOA3D<Precision>>::SizeOf();
+template void DevicePtr<SOA3D<Precision>>::Construct(DevicePtr<Precision> x, DevicePtr<Precision> y,
+                                                     DevicePtr<Precision> z, size_t size) const;
 
 #endif
 

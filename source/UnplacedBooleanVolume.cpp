@@ -882,8 +882,8 @@ VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolumeT<MemSpace::native, kIntersect
 
 // functions to copy data structures to GPU
 template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   // here we have our recursion:
   // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
@@ -891,22 +891,22 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kUnion
   // TODO: integrate this into CUDA MGR?
 
   // use CUDA Manager to lookup GPU pointer
-  DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
   return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore,
                                                       fBoolean.fRightScore, fBoolean.fIdentityMask);
 }
 template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>();
 }
 
 // functions to copy data structures to GPU
 template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   // here we have our recursion:
   // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
@@ -914,23 +914,23 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kInter
   // TODO: integrate this into CUDA MGR?
 
   // use CUDA Manager to lookup GPU pointer
-  DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
   return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(
       in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
 }
 
 template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>();
 }
 
 template <>
 // functions to copy data structures to GPU
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   // here we have our recursion:
   // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
@@ -938,15 +938,15 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kSubtr
   // TODO: integrate this into CUDA MGR?
 
   // use CUDA Manager to lookup GPU pointer
-  DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
 
   return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(
       in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
 }
 
 template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>();
 }
@@ -958,22 +958,21 @@ template struct BooleanStructT<MemSpace::native>;
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
-    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
-template size_t DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
-    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
-template size_t DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
-    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kUnion>>::SizeOf();
+template void DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kUnion>>::Construct(
+    BooleanOperation op, DevicePtr<VPlacedVolumeT<MemSpace::device>> left,
+    DevicePtr<VPlacedVolumeT<MemSpace::device>> right, std::uint16_t leftScore, std::uint16_t rightScore,
+    std::uint8_t identityMask) const;
+template size_t DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kIntersection>>::SizeOf();
+template void DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kIntersection>>::Construct(
+    BooleanOperation op, DevicePtr<VPlacedVolumeT<MemSpace::device>> left,
+    DevicePtr<VPlacedVolumeT<MemSpace::device>> right, std::uint16_t leftScore, std::uint16_t rightScore,
+    std::uint8_t identityMask) const;
+template size_t DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kSubtraction>>::SizeOf();
+template void DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kSubtraction>>::Construct(
+    BooleanOperation op, DevicePtr<VPlacedVolumeT<MemSpace::device>> left,
+    DevicePtr<VPlacedVolumeT<MemSpace::device>> right, std::uint16_t leftScore, std::uint16_t rightScore,
+    std::uint8_t identityMask) const;
 
 #endif
 

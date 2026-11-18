@@ -286,7 +286,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector2D<T> Max(Vector2D<T> const &
   return result;
 }
 
-VECGEOM_FLAVORLESS(Vector2D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_VECTOR2D_H_

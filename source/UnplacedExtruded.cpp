@@ -502,8 +502,8 @@ std::ostream &UnplacedExtrudedT<MemSpace::native>::StreamInfo(std::ostream &os) 
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   if (GetStruct().fIsSxtru) {
     auto const &shell      = GetStruct().fSxtruHelper;
@@ -531,31 +531,31 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
       << "Attempted to copy UnplacedExtrudedT<MemSpace::native> without initialized tessellated runtime data");
 
   // The facet hierarchy belongs to this solid rather than the manager's volume-navigation table,
-  // so give it an independent device object. Use the host size because cuda::IndexedBVH is only
+  // so give it an independent device object. Use the host size because IndexedBVH is only
   // forward-declared here and both namespace variants have the same layout.
-  auto gpu_bvh_ptr = AllocateOnGpu<cuda::IndexedBVH<float>>(sizeof(IndexedBVH<float>));
+  auto gpu_bvh_ptr = AllocateOnGpu<IndexedBVH<float>>(sizeof(IndexedBVH<float>));
   runtime.fBVH->CopyToGpu(gpu_bvh_ptr);
 
   size_t nfacets      = runtime.fNFacets;
-  auto gpu_facets_ptr = AllocateOnGpu<cuda::TriangularTile<Precision>>(sizeof(TriangularTile<Precision>) * nfacets);
+  auto gpu_facets_ptr = AllocateOnGpu<TriangularTile<Precision>>(sizeof(TriangularTile<Precision>) * nfacets);
   vecgeom::CopyToGpu((char *)runtime.fFacets, (char *)gpu_facets_ptr, sizeof(TriangularTile<Precision>) * nfacets);
 
   auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
   vecgeom::CopyToGpu(runtime.fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
 
-  const bool use_tsl_sections         = GetStruct().fUseTslSections;
-  const bool use_projection           = GetStruct().fProjectionSafetySqr > 0.;
-  const size_t nsections              = (use_tsl_sections || use_projection) ? GetStruct().fSections.size() : 0;
-  const size_t ntsl_sections          = use_tsl_sections ? GetStruct().fTslSections.size() : 0;
-  Precision *gpu_zplanes_ptr          = nullptr;
-  cuda::XtruSection *gpu_sections_ptr = nullptr;
-  cuda::TessellatedSection<Precision> **gpu_tsl_section_ptrs = nullptr;
+  const bool use_tsl_sections   = GetStruct().fUseTslSections;
+  const bool use_projection     = GetStruct().fProjectionSafetySqr > 0.;
+  const size_t nsections        = (use_tsl_sections || use_projection) ? GetStruct().fSections.size() : 0;
+  const size_t ntsl_sections    = use_tsl_sections ? GetStruct().fTslSections.size() : 0;
+  Precision *gpu_zplanes_ptr    = nullptr;
+  XtruSection *gpu_sections_ptr = nullptr;
+  TessellatedSection<Precision> **gpu_tsl_section_ptrs = nullptr;
 
   if (nsections > 0) {
     gpu_zplanes_ptr = AllocateOnGpu<Precision>(sizeof(Precision) * nsections);
     vecgeom::CopyToGpu(GetStruct().fZPlanes, gpu_zplanes_ptr, sizeof(Precision) * nsections);
 
-    gpu_sections_ptr = AllocateOnGpu<cuda::XtruSection>(sizeof(XtruSection) * nsections);
+    gpu_sections_ptr = AllocateOnGpu<XtruSection>(sizeof(XtruSection) * nsections);
     vecgeom::CopyToGpu((char *)GetStruct().fSections.begin(), (char *)gpu_sections_ptr,
                        sizeof(XtruSection) * nsections);
   }
@@ -577,35 +577,35 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
     }
 
     auto gpu_section_facets_ptr =
-        AllocateOnGpu<cuda::Tile<4, Precision>>(total_section_facets * sizeof(QuadrilateralFacet<Precision>));
+        AllocateOnGpu<Tile<4, Precision>>(total_section_facets * sizeof(QuadrilateralFacet<Precision>));
     vecgeom::CopyToGpu((char *)section_facets.data(), (char *)gpu_section_facets_ptr,
                        total_section_facets * sizeof(QuadrilateralFacet<Precision>));
 
-    const size_t section_size = DevicePtr<cuda::TessellatedSection<Precision>>::SizeOf();
-    auto gpu_tsl_sections_ptr = AllocateOnGpu<cuda::TessellatedSection<Precision>>(ntsl_sections * section_size);
-    std::vector<cuda::TessellatedSection<Precision> *> section_ptrs(ntsl_sections);
+    const size_t section_size = DevicePtr<TessellatedSection<Precision>>::SizeOf();
+    auto gpu_tsl_sections_ptr = AllocateOnGpu<TessellatedSection<Precision>>(ntsl_sections * section_size);
+    std::vector<TessellatedSection<Precision> *> section_ptrs(ntsl_sections);
 
     size_t facet_offset = 0;
     for (size_t isect = 0; isect < ntsl_sections; ++isect) {
       auto const *section = GetStruct().fTslSections[isect];
       const size_t nquad  = section->GetNfacets();
 
-      auto *facet_slice = reinterpret_cast<cuda::Tile<4, Precision> *>(
-          reinterpret_cast<char *>(gpu_section_facets_ptr) + facet_offset * sizeof(QuadrilateralFacet<Precision>));
-      auto *section_ptr = reinterpret_cast<cuda::TessellatedSection<Precision> *>(
+      auto *facet_slice = reinterpret_cast<Tile<4, Precision> *>(reinterpret_cast<char *>(gpu_section_facets_ptr) +
+                                                                 facet_offset * sizeof(QuadrilateralFacet<Precision>));
+      auto *section_ptr = reinterpret_cast<TessellatedSection<Precision> *>(
           reinterpret_cast<char *>(gpu_tsl_sections_ptr) + isect * section_size);
       section_ptrs[isect] = section_ptr;
 
-      DevicePtr<cuda::TessellatedSection<Precision>> gpu_section(section_ptr);
+      DevicePtr<TessellatedSection<Precision>> gpu_section(section_ptr);
       // Device sections wrap pre-copied facet slices; no section helper is rebuilt on device.
       gpu_section.Construct(facet_slice, nquad, GetStruct().fZPlanes[isect], GetStruct().fZPlanes[isect + 1]);
       facet_offset += nquad;
     }
 
-    gpu_tsl_section_ptrs = AllocateOnGpu<cuda::TessellatedSection<Precision> *>(
-        sizeof(cuda::TessellatedSection<Precision> *) * ntsl_sections);
+    gpu_tsl_section_ptrs =
+        AllocateOnGpu<TessellatedSection<Precision> *>(sizeof(TessellatedSection<Precision> *) * ntsl_sections);
     vecgeom::CopyToGpu((char *)section_ptrs.data(), (char *)gpu_tsl_section_ptrs,
-                       sizeof(cuda::TessellatedSection<Precision> *) * ntsl_sections);
+                       sizeof(TessellatedSection<Precision> *) * ntsl_sections);
   }
 
   auto final_gpu_ptr = CopyToGpuImpl<UnplacedExtrudedT<MemSpace::native>>(
@@ -624,7 +624,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
     const auto *host_bytes    = reinterpret_cast<const char *>(this);
     auto *device_bytes        = reinterpret_cast<char *>(in_gpu_ptr.GetPtr());
     const auto polygon_offset = reinterpret_cast<const char *>(&GetStruct().fPolygon) - host_bytes;
-    DevicePtr<cuda::PlanarPolygon> gpu_polygon(static_cast<void *>(device_bytes + polygon_offset));
+    DevicePtr<PlanarPolygon> gpu_polygon(static_cast<void *>(device_bytes + polygon_offset));
     gpu_polygon.Construct(polygon_size, polygon_x, polygon_y);
     const auto safety_offset = reinterpret_cast<const char *>(&GetStruct().fProjectionSafetySqr) - host_bytes;
     const auto z_offset      = reinterpret_cast<const char *>(&GetStruct().fProjectionZTolerance) - host_bytes;
@@ -645,7 +645,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
   return final_gpu_ptr;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedExtrudedT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedExtrudedT<MemSpace::native>>();
 }
@@ -656,21 +656,18 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedExtrudedT<MemSpace::native>::CopyToGpu(
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedExtruded>::SizeOf();
-template void DevicePtr<cuda::UnplacedExtruded>::Construct() const;
-template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<Precision> *, IndexedBVH<float> *,
-                                                           bool) const;
-template void DevicePtr<cuda::UnplacedExtruded>::Construct(size_t, TriangularTile<Precision> *, IndexedBVH<float> *,
-                                                           bool, Precision *, cuda::XtruSection *, size_t,
-                                                           cuda::TessellatedSection<Precision> **, size_t, bool,
-                                                           unsigned char *) const;
-template void DevicePtr<cuda::PlanarPolygon>::Construct(int, Precision *, Precision *) const;
-template void DevicePtr<cuda::UnplacedExtruded>::Construct(int, Precision *, Precision *, Precision, Precision,
-                                                           bool) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedExtrudedT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedExtrudedT<MemSpace::device>>::Construct() const;
+template void DevicePtr<UnplacedExtrudedT<MemSpace::device>>::Construct(size_t, TriangularTile<Precision> *,
+                                                                        IndexedBVH<float> *, bool) const;
+template void DevicePtr<UnplacedExtrudedT<MemSpace::device>>::Construct(size_t, TriangularTile<Precision> *,
+                                                                        IndexedBVH<float> *, bool, Precision *,
+                                                                        XtruSection *, size_t,
+                                                                        TessellatedSection<Precision> **, size_t, bool,
+                                                                        unsigned char *) const;
+template void DevicePtr<PlanarPolygon>::Construct(int, Precision *, Precision *) const;
+template void DevicePtr<UnplacedExtrudedT<MemSpace::device>>::Construct(int, Precision *, Precision *, Precision,
+                                                                        Precision, bool) const;
 
 #endif
 

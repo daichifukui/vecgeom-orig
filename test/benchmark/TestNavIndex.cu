@@ -112,7 +112,8 @@ int visitAllPlacedVolumesPassNavTuple(VPlacedVolume const *currentvolume, Toucha
 
 } // namespace visitorcuda
 
-__global__ void TestNavIndexGPUKernel(vecgeom::cuda::VPlacedVolume const *const gpu_world, int *ierr)
+__global__ void TestNavIndexGPUKernel(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const gpu_world,
+                                      int *ierr)
 {
   using namespace visitorcuda;
   auto reference     = TouchablePath::MakeWorld(gpu_world);
@@ -126,15 +127,15 @@ __global__ void TestNavIndexGPUKernel(vecgeom::cuda::VPlacedVolume const *const 
 #endif
 }
 
-int TestNavIndexGPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth)
+int TestNavIndexGPU(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::host> const *const world, int maxdepth)
 {
   // Load and synchronize the geometry on the GPU
   (void)maxdepth;
 
-  vecgeom::cxx::CudaManager::Instance().LoadGeometry(world);
-  vecgeom::cxx::CudaManager::Instance().Synchronize();
+  vecgeom::CudaManager::Instance().LoadGeometry(world);
+  vecgeom::CudaManager::Instance().Synchronize();
 
-  auto gpu_world = vecgeom::cxx::CudaManager::Instance().world_gpu();
+  auto gpu_world = vecgeom::CudaManager::Instance().world_gpu();
   VECGEOM_VALIDATE(gpu_world, << "GPU world volume is a null pointer");
 
   int ierr;

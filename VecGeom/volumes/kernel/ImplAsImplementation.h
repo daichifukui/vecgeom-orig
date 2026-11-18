@@ -74,7 +74,6 @@ struct IndirectImplementation {
   }
 };
 
-VECGEOM_FLAVORLESS(IndirectImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_INDIRECTIMPLEMENTATION_H_

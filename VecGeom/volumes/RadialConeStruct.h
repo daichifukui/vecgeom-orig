@@ -202,7 +202,6 @@ struct RadialConeStruct {
   }
 };
 
-VECGEOM_FLAVORLESS(RadialConeStruct)
 } // namespace vecgeom
 
 #endif

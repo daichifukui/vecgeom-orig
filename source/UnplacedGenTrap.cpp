@@ -333,8 +333,8 @@ VPlacedVolume *UnplacedGenTrapT<MemSpace::native>::Create(LogicalVolume const *c
 #ifdef VECGEOM_CUDA_INTERFACE
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrapT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedGenTrapT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   // Copy vertices on GPU, then create the object
   Precision *xv_gpu_ptr = AllocateOnGpu<Precision>(8 * sizeof(Precision));
@@ -348,11 +348,11 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrapT<MemSpace::native>::CopyToGpu(
   vecgeom::CopyToGpu(verticesx, xv_gpu_ptr, 8 * sizeof(Precision));
   vecgeom::CopyToGpu(verticesy, yv_gpu_ptr, 8 * sizeof(Precision));
 
-  cuda::TessellatedSection<Precision> *tsl_helper_gpu_ptr = nullptr;
-  DevicePtr<cuda::TessellatedSection<Precision>> gpu_tsl_helper;
+  TessellatedSection<Precision> *tsl_helper_gpu_ptr = nullptr;
+  DevicePtr<TessellatedSection<Precision>> gpu_tsl_helper;
   if (fGenTrap.fTslHelper != nullptr) {
     auto nfacets        = fGenTrap.fTslHelper->GetNfacets();
-    auto gpu_facets_ptr = AllocateOnGpu<cuda::Tile<4, Precision>>(nfacets * sizeof(QuadrilateralFacet<Precision>));
+    auto gpu_facets_ptr = AllocateOnGpu<Tile<4, Precision>>(nfacets * sizeof(QuadrilateralFacet<Precision>));
     auto const *facets  = fGenTrap.fTslHelper->GetFacetData();
     vecgeom::CopyToGpu((char *)facets, (char *)gpu_facets_ptr, nfacets * sizeof(QuadrilateralFacet<Precision>));
 
@@ -363,7 +363,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrapT<MemSpace::native>::CopyToGpu(
     tsl_helper_gpu_ptr = gpu_tsl_helper.GetPtr();
   }
 
-  DevicePtr<cuda::VUnplacedVolume> gpugentrap = CopyToGpuImpl<UnplacedGenTrapT<MemSpace::native>>(
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpugentrap = CopyToGpuImpl<UnplacedGenTrapT<MemSpace::native>>(
       in_gpu_ptr, xv_gpu_ptr, yv_gpu_ptr, GetDZ(), tsl_helper_gpu_ptr);
   FreeFromGpu(xv_gpu_ptr);
   FreeFromGpu(yv_gpu_ptr);
@@ -371,7 +371,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrapT<MemSpace::native>::CopyToGpu(
 }
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrapT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedGenTrapT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedGenTrapT<MemSpace::native>>();
 }
@@ -382,14 +382,10 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrapT<MemSpace::native>::CopyToGpu()
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedGenTrap>::SizeOf();
-template void DevicePtr<cuda::UnplacedGenTrap>::Construct(Precision *, Precision *, Precision) const;
-template void DevicePtr<cuda::UnplacedGenTrap>::Construct(Precision *, Precision *, Precision,
-                                                          cuda::TessellatedSection<Precision> *) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedGenTrapT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedGenTrapT<MemSpace::device>>::Construct(Precision *, Precision *, Precision) const;
+template void DevicePtr<UnplacedGenTrapT<MemSpace::device>>::Construct(Precision *, Precision *, Precision,
+                                                                       TessellatedSection<Precision> *) const;
 
 #endif
 

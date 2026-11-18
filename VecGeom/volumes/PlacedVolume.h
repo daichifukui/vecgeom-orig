@@ -368,12 +368,13 @@ public:
 
 public:
 #ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const                                                                       = 0;
-  virtual DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                                   DevicePtr<cuda::Transformation3D> const transform,
-                                                   DevicePtr<cuda::VPlacedVolume> const gpu_ptr) const      = 0;
-  virtual DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                                   DevicePtr<cuda::Transformation3D> const transform) const = 0;
+  virtual size_t DeviceSizeOf() const = 0;
+  virtual DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume, DevicePtr<Transformation3D> const transform,
+      DevicePtr<VPlacedVolumeT<MemSpace::device>> const gpu_ptr) const = 0;
+  virtual DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume,
+      DevicePtr<Transformation3D> const transform) const = 0;
   /**
    * Copy many instances of this class to the GPU.
    * \param host_volumes Host volumes to be copied. These should all be of the same type as the class that this function is called with.
@@ -384,14 +385,14 @@ public:
    * \see VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL
    */
   virtual void CopyManyToGpu(std::vector<VPlacedVolumeT const *> const &host_volumes,
-                             std::vector<DevicePtr<cuda::LogicalVolume>> const &logical_volumes,
-                             std::vector<DevicePtr<cuda::Transformation3D>> const &transforms,
-                             std::vector<DevicePtr<cuda::VPlacedVolume>> const &in_gpu_ptrs) const = 0;
+                             std::vector<DevicePtr<LogicalVolumeT<MemSpace::device>>> const &logical_volumes,
+                             std::vector<DevicePtr<Transformation3D>> const &transforms,
+                             std::vector<DevicePtr<VPlacedVolumeT<MemSpace::device>>> const &in_gpu_ptrs) const = 0;
 
   template <typename Derived>
-  DevicePtr<cuda::VPlacedVolume> CopyToGpuImpl(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                               DevicePtr<cuda::Transformation3D> const transform,
-                                               DevicePtr<cuda::VPlacedVolume> const in_gpu_ptr) const
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpuImpl(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume, DevicePtr<Transformation3D> const transform,
+      DevicePtr<VPlacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
   {
     DevicePtr<CudaType_t<Derived>> gpu_ptr(in_gpu_ptr);
     gpu_ptr.Construct(logical_volume, transform, nullptr, this->id(), this->GetCopyNo(), this->GetChildId());
@@ -399,15 +400,17 @@ public:
     // Need to go via the void* because the regular c++ compilation
     // does not actually see the declaration for the cuda version
     // (and thus can not determine the inheritance).
-    return DevicePtr<cuda::VPlacedVolume>((void *)gpu_ptr);
+    return DevicePtr<VPlacedVolumeT<MemSpace::device>>((void *)gpu_ptr);
   }
   template <typename Derived>
-  DevicePtr<cuda::VPlacedVolume> CopyToGpuImpl(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                               DevicePtr<cuda::Transformation3D> const transform) const
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpuImpl(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume,
+      DevicePtr<Transformation3D> const transform) const
   {
     DevicePtr<CudaType_t<Derived>> gpu_ptr;
     gpu_ptr.Allocate();
-    return this->CopyToGpuImpl<Derived>(logical_volume, transform, DevicePtr<cuda::VPlacedVolume>((void *)gpu_ptr));
+    return this->CopyToGpuImpl<Derived>(logical_volume, transform,
+                                        DevicePtr<VPlacedVolumeT<MemSpace::device>>((void *)gpu_ptr));
   }
 
 #endif
@@ -437,39 +440,32 @@ std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<M> const &vol);
 
 /**
  * Trigger template instantiations of DevicePtr<Type>::SizeOf() and DevicePtr<Type>::Construct.
+ * Device sources only: the volume names resolve to the device types there.
  */
-#define VECGEOM_DEVICE_INST_PLACED_VOLUME(PlacedVol)                                                       \
-  namespace cxx {                                                                                          \
-  template size_t DevicePtr<cuda::PlacedVol>::SizeOf();                                                    \
-  template void DevicePtr<cuda::PlacedVol>::Construct(DevicePtr<cuda::LogicalVolume> const logical_volume, \
-                                                      DevicePtr<cuda::Transformation3D> const transform,   \
-                                                      const unsigned int id, const int copy_no,            \
-                                                      const int child_id) const;                           \
-  template void ConstructManyOnGpu<cuda::PlacedVol>(                                                       \
-      std::size_t nElement, DevicePtr<cuda::VPlacedVolume> const *gpu_ptrs,                                \
-      DevicePtr<cuda::LogicalVolume> const *logical, DevicePtr<cuda::Transformation3D> const *trafo,       \
-      decltype(std::declval<cuda::VPlacedVolume>().id()) const *ids,                                       \
-      decltype(std::declval<cuda::VPlacedVolume>().GetCopyNo()) const *copyNos,                            \
-      decltype(std::declval<cuda::VPlacedVolume>().GetChildId()) const *childIds);                         \
-  }
+#define VECGEOM_DEVICE_INST_PLACED_VOLUME(PlacedVol)                                                                \
+  template size_t DevicePtr<PlacedVol>::SizeOf();                                                                   \
+  template void DevicePtr<PlacedVol>::Construct(DevicePtr<LogicalVolume> const logical_volume,                      \
+                                                DevicePtr<Transformation3D> const transform, const unsigned int id, \
+                                                const int copy_no, const int child_id) const;                       \
+  template void ConstructManyOnGpu<PlacedVol>(                                                                      \
+      std::size_t nElement, DevicePtr<VPlacedVolume> const *gpu_ptrs, DevicePtr<LogicalVolume> const *logical,      \
+      DevicePtr<Transformation3D> const *trafo, decltype(std::declval<VPlacedVolume>().id()) const *ids,            \
+      decltype(std::declval<VPlacedVolume>().GetCopyNo()) const *copyNos,                                           \
+      decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds);
 
 /**
  * Trigger template instantiations of DevicePtr<Type>::SizeOf() and DevicePtr<Type>::Construct.
  */
-#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL(PlacedVol, Extra)                                                  \
-  namespace cxx {                                                                                                 \
-  template size_t DevicePtr<cuda::PlacedVol, Extra>::SizeOf();                                                    \
-  template void DevicePtr<cuda::PlacedVol, Extra>::Construct(DevicePtr<cuda::LogicalVolume> const logical_volume, \
-                                                             DevicePtr<cuda::Transformation3D> const transform,   \
-                                                             const unsigned int id, const int copy_no,            \
-                                                             const int child_id) const;                           \
-  template void ConstructManyOnGpu<cuda::PlacedVol, Extra>(                                                       \
-      std::size_t nElement, DevicePtr<cuda::VPlacedVolume> const *gpu_ptrs,                                       \
-      DevicePtr<cuda::LogicalVolume> const *logical, DevicePtr<cuda::Transformation3D> const *trafo,              \
-      decltype(std::declval<cuda::VPlacedVolume>().id()) const *ids,                                              \
-      decltype(std::declval<cuda::VPlacedVolume>().GetCopyNo()) const *copyNos,                                   \
-      decltype(std::declval<cuda::VPlacedVolume>().GetChildId()) const *childIds);                                \
-  }
+#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL(PlacedVol, Extra)                                               \
+  template size_t DevicePtr<PlacedVol, Extra>::SizeOf();                                                       \
+  template void DevicePtr<PlacedVol, Extra>::Construct(                                                        \
+      DevicePtr<LogicalVolume> const logical_volume, DevicePtr<Transformation3D> const transform,              \
+      const unsigned int id, const int copy_no, const int child_id) const;                                     \
+  template void ConstructManyOnGpu<PlacedVol, Extra>(                                                          \
+      std::size_t nElement, DevicePtr<VPlacedVolume> const *gpu_ptrs, DevicePtr<LogicalVolume> const *logical, \
+      DevicePtr<Transformation3D> const *trafo, decltype(std::declval<VPlacedVolume>().id()) const *ids,       \
+      decltype(std::declval<VPlacedVolume>().GetCopyNo()) const *copyNos,                                      \
+      decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds);
 
 #define VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(PlacedVol) VECGEOM_DEVICE_INST_PLACED_VOLUME(PlacedVol)
 
@@ -496,39 +492,31 @@ std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<M> const &vol);
 
 #endif // VECGEOM_NO_SPECIALIZATION
 
-#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_3(PlacedVol, Type)                                                \
-  namespace cxx {                                                                                                \
-  template size_t DevicePtr<cuda::PlacedVol<Type>>::SizeOf();                                                    \
-  template void DevicePtr<cuda::PlacedVol<Type>>::Construct(DevicePtr<cuda::LogicalVolume> const logical_volume, \
-                                                            DevicePtr<cuda::Transformation3D> const transform,   \
-                                                            const unsigned int id, const int copy_no,            \
-                                                            const int child_id) const;                           \
-  template void ConstructManyOnGpu<cuda::PlacedVol<Type>>(                                                       \
-      std::size_t nElement, DevicePtr<cuda::VPlacedVolume> const *gpu_ptrs,                                      \
-      DevicePtr<cuda::LogicalVolume> const *logical, DevicePtr<cuda::Transformation3D> const *trafo,             \
-      decltype(std::declval<cuda::VPlacedVolume>().id()) const *ids,                                             \
-      decltype(std::declval<cuda::VPlacedVolume>().GetCopyNo()) const *copyNos,                                  \
-      decltype(std::declval<cuda::VPlacedVolume>().GetChildId()) const *childIds);                               \
-  }
+#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_3(PlacedVol, Type)                                              \
+  template size_t DevicePtr<PlacedVol<Type>>::SizeOf();                                                        \
+  template void DevicePtr<PlacedVol<Type>>::Construct(                                                         \
+      DevicePtr<LogicalVolume> const logical_volume, DevicePtr<Transformation3D> const transform,              \
+      const unsigned int id, const int copy_no, const int child_id) const;                                     \
+  template void ConstructManyOnGpu<PlacedVol<Type>>(                                                           \
+      std::size_t nElement, DevicePtr<VPlacedVolume> const *gpu_ptrs, DevicePtr<LogicalVolume> const *logical, \
+      DevicePtr<Transformation3D> const *trafo, decltype(std::declval<VPlacedVolume>().id()) const *ids,       \
+      decltype(std::declval<VPlacedVolume>().GetCopyNo()) const *copyNos,                                      \
+      decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds);
 
 #define VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_3(PlacedVol, Type) \
   VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_3(PlacedVol, Type)
 
 // This serves only the polyhedron specializations
-#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_4(PlacedVol, radii, phi)                                                \
-  namespace cxx {                                                                                                      \
-  template size_t DevicePtr<cuda::PlacedVol<radii, phi>>::SizeOf();                                                    \
-  template void DevicePtr<cuda::PlacedVol<radii, phi>>::Construct(DevicePtr<cuda::LogicalVolume> const logical_volume, \
-                                                                  DevicePtr<cuda::Transformation3D> const transform,   \
-                                                                  const unsigned int id, const int copy_no,            \
-                                                                  const int child_id) const;                           \
-  template void ConstructManyOnGpu<cuda::PlacedVol<radii, phi>>(                                                       \
-      std::size_t nElement, DevicePtr<cuda::VPlacedVolume> const *gpu_ptrs,                                            \
-      DevicePtr<cuda::LogicalVolume> const *logical, DevicePtr<cuda::Transformation3D> const *trafo,                   \
-      decltype(std::declval<cuda::VPlacedVolume>().id()) const *ids,                                                   \
-      decltype(std::declval<cuda::VPlacedVolume>().GetCopyNo()) const *copyNos,                                        \
-      decltype(std::declval<cuda::VPlacedVolume>().GetChildId()) const *childIds);                                     \
-  }
+#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_4(PlacedVol, radii, phi)                                        \
+  template size_t DevicePtr<PlacedVol<radii, phi>>::SizeOf();                                                  \
+  template void DevicePtr<PlacedVol<radii, phi>>::Construct(                                                   \
+      DevicePtr<LogicalVolume> const logical_volume, DevicePtr<Transformation3D> const transform,              \
+      const unsigned int id, const int copy_no, const int child_id) const;                                     \
+  template void ConstructManyOnGpu<PlacedVol<radii, phi>>(                                                     \
+      std::size_t nElement, DevicePtr<VPlacedVolume> const *gpu_ptrs, DevicePtr<LogicalVolume> const *logical, \
+      DevicePtr<Transformation3D> const *trafo, decltype(std::declval<VPlacedVolume>().id()) const *ids,       \
+      decltype(std::declval<VPlacedVolume>().GetCopyNo()) const *copyNos,                                      \
+      decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds);
 
 #if defined(VECGEOM_NO_SPECIALIZATION) || !defined(VECGEOM_CUDA_VOLUME_SPECIALIZATION)
 
@@ -551,20 +539,16 @@ std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<M> const &vol);
 
 #endif
 
-#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_BOOLEAN(PlacedVol)                                          \
-  namespace cxx {                                                                                          \
-  template size_t DevicePtr<cuda::PlacedVol>::SizeOf();                                                    \
-  template void DevicePtr<cuda::PlacedVol>::Construct(DevicePtr<cuda::LogicalVolume> const logical_volume, \
-                                                      DevicePtr<cuda::Transformation3D> const transform,   \
-                                                      const unsigned int id, const int copy_no,            \
-                                                      const int child_id) const;                           \
-  template void ConstructManyOnGpu<cuda::PlacedVol>(                                                       \
-      std::size_t nElement, DevicePtr<cuda::VPlacedVolume> const *gpu_ptrs,                                \
-      DevicePtr<cuda::LogicalVolume> const *logical, DevicePtr<cuda::Transformation3D> const *trafo,       \
-      decltype(std::declval<cuda::VPlacedVolume>().id()) const *ids,                                       \
-      decltype(std::declval<cuda::VPlacedVolume>().GetCopyNo()) const *copyNos,                            \
-      decltype(std::declval<cuda::VPlacedVolume>().GetChildId()) const *childIds);                         \
-  }
+#define VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_BOOLEAN(PlacedVol)                                                   \
+  template size_t DevicePtr<PlacedVol>::SizeOf();                                                                   \
+  template void DevicePtr<PlacedVol>::Construct(DevicePtr<LogicalVolume> const logical_volume,                      \
+                                                DevicePtr<Transformation3D> const transform, const unsigned int id, \
+                                                const int copy_no, const int child_id) const;                       \
+  template void ConstructManyOnGpu<PlacedVol>(                                                                      \
+      std::size_t nElement, DevicePtr<VPlacedVolume> const *gpu_ptrs, DevicePtr<LogicalVolume> const *logical,      \
+      DevicePtr<Transformation3D> const *trafo, decltype(std::declval<VPlacedVolume>().id()) const *ids,            \
+      decltype(std::declval<VPlacedVolume>().GetCopyNo()) const *copyNos,                                           \
+      decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds);
 
 #define VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_BOOLEAN(PlacedVol, Op) \
   VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL_BOOLEAN(PlacedVol<Op>)

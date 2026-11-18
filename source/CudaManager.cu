@@ -9,12 +9,11 @@
 #include "VecGeom/backend/cuda/Backend.h"
 
 namespace vecgeom {
-inline namespace cuda {
 
 __global__ void InitDeviceCompactPlacedVolBufferPtrCudaKernel(void *gpu_ptr)
 {
   // gpu_ptr is some pointer on the device that was allocated by some other means
-  globaldevicegeomdata::gCompactPlacedVolBuffer = (vecgeom::cuda::VPlacedVolume *)gpu_ptr;
+  globaldevicegeomdata::gCompactPlacedVolBuffer = (vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> *)gpu_ptr;
 }
 
 void InitDeviceCompactPlacedVolBufferPtr(void *gpu_ptr)
@@ -26,7 +25,7 @@ void InitDeviceCompactPlacedVolBufferPtr(void *gpu_ptr)
 __global__ void InitDeviceLogicalVolumesPtrCudaKernel(void *gpu_ptr)
 {
   // gpu_ptr is some pointer on the device that was allocated by some other means
-  globaldevicegeomdata::gDeviceLogicalVolumes = (vecgeom::cuda::LogicalVolume *)gpu_ptr;
+  globaldevicegeomdata::gDeviceLogicalVolumes = (vecgeom::LogicalVolumeT<vecgeom::MemSpace::device> *)gpu_ptr;
 }
 
 void InitDeviceLogicalVolumesPtr(void *gpu_ptr)
@@ -47,17 +46,16 @@ void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth)
   InitDeviceNavIndexPtrCudaKernel<<<1, 1>>>(gpu_ptr, maxdepth);
 }
 
-__global__ void CudaManagerPrintGeometryKernel(vecgeom::cuda::VPlacedVolume const *const world)
+__global__ void CudaManagerPrintGeometryKernel(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
 {
   printf("Geometry loaded on GPU:\n");
   world->PrintContent();
 }
 
-void CudaManagerPrintGeometry(vecgeom::cuda::VPlacedVolume const *const world)
+void CudaManagerPrintGeometry(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
 {
   CudaManagerPrintGeometryKernel<<<1, 1>>>(world);
   VECGEOM_DEVICE_API_SYMBOL(GetLastError)();
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 }
-} // namespace cuda
 } // End namespace vecgeom

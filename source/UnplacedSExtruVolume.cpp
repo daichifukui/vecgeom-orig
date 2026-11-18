@@ -129,8 +129,8 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedSExtruVolumeT<MemSpace::native>::Speci
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSExtruVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedSExtruVolumeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const
 {
   auto &vertices         = fPolyShell.fPolygon.GetVertices();
   Precision const *x_cpu = vertices.x();
@@ -143,7 +143,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedSExtruVolumeT<MemSpace::native>::CopyTo
   vecgeom::CopyToGpu(x_cpu, x_gpu_ptr, sizeof(Precision) * Nvert);
   vecgeom::CopyToGpu(y_cpu, y_gpu_ptr, sizeof(Precision) * Nvert);
 
-  DevicePtr<cuda::VUnplacedVolume> gpusextru = CopyToGpuImpl<UnplacedSExtruVolumeT<MemSpace::native>>(
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpusextru = CopyToGpuImpl<UnplacedSExtruVolumeT<MemSpace::native>>(
       gpu_ptr, (int)Nvert, x_gpu_ptr, y_gpu_ptr, fPolyShell.fLowerZ, fPolyShell.fUpperZ);
 
   // remove temporary space from GPU
@@ -153,7 +153,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedSExtruVolumeT<MemSpace::native>::CopyTo
   return gpusextru;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSExtruVolumeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedSExtruVolumeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedSExtruVolumeT<MemSpace::native>>();
 }
@@ -164,13 +164,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedSExtruVolumeT<MemSpace::native>::CopyTo
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedSExtruVolume>::SizeOf();
-template void DevicePtr<cuda::UnplacedSExtruVolume>::Construct(int, Precision *, Precision *, Precision,
-                                                               Precision) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedSExtruVolumeT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedSExtruVolumeT<MemSpace::device>>::Construct(int, Precision *, Precision *, Precision,
+                                                                            Precision) const;
 
 #endif
 

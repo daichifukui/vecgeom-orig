@@ -506,7 +506,6 @@ struct TrapezoidImplementation {
   }
 };
 
-VECGEOM_FLAVORLESS(TrapezoidImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TRAPEZOIDIMPLEMENTATION_H_

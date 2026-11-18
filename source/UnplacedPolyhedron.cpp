@@ -713,8 +713,8 @@ SolidMesh *UnplacedPolyhedronT<MemSpace::native>::CreateMesh3D(Transformation3D 
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const gpuPtr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpuPtr) const
 {
 
   // idea: reconstruct defining arrays: copy them to GPU; then construct the UnplacedPolycon object from scratch
@@ -732,7 +732,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGp
   rmaxGpu.Allocate(fPoly->fZPlanes.size());
   rmaxGpu.ToDevice(&fPoly->fRMax[0], fPoly->fZPlanes.size());
 
-  DevicePtr<cuda::VUnplacedVolume> gpupolyhedra = CopyToGpuImpl<UnplacedPolyhedronT<MemSpace::native>>(
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpupolyhedra = CopyToGpuImpl<UnplacedPolyhedronT<MemSpace::native>>(
       gpuPtr, fPoly->fPhiStart, fPoly->fPhiDelta, fPoly->fSideCount, fPoly->fZPlanes.size(), zPlanesGpu, rminGpu,
       rmaxGpu);
 
@@ -744,7 +744,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGp
   return gpupolyhedra;
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedPolyhedronT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedPolyhedronT<MemSpace::native>>();
 }
@@ -758,7 +758,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedPolyhedronT<MemSpace::native>::CopyToGp
  */
 void UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
     std::vector<VUnplacedVolume const *> const &volumes,
-    std::vector<DevicePtr<cuda::VUnplacedVolume>> const &devicePointers)
+    std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> const &devicePointers)
 {
   const auto size = volumes.size();
   size_t size_buff{0};
@@ -799,7 +799,7 @@ void UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
     size_buff += sizes_buff[i];
 
     int offsetCounter = 0;
-    for (vecgeom::cxx::Array<Precision> const *array :
+    for (vecgeom::Array<Precision> const *array :
          {&volume.fPoly->fZPlanes, &volume.fPoly->fRMin, &volume.fPoly->fRMax}) {
       vld.offsets[offsetCounter++].push_back(vld.data.size());
       for (int j = 0; j < array->size(); ++j) {
@@ -826,12 +826,13 @@ void UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
   // zPlaneCount,
   //                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[], size_t const
   //                   buff_size, void const *buffer);
-  ConstructManyOnGpu<vecgeom::cuda::UnplacedPolyhedron>(size, devicePointers.data(), floatData.data(),
-                                                        floatData.data() + size, // phiStart, phiDelta
-                                                        intData.data(),
-                                                        intData.data() + size, // sideCount, zPlaneCount
-                                                        zPlanesGpuPtr.data(), rMinGpuPtr.data(), rMaxGpuPtr.data(),
-                                                        sizes_buff.data(), (void const *const *)bufferGpuPtr.data());
+  ConstructManyOnGpu<vecgeom::UnplacedPolyhedronT<vecgeom::MemSpace::device>>(
+      size, devicePointers.data(), floatData.data(),
+      floatData.data() + size, // phiStart, phiDelta
+      intData.data(),
+      intData.data() + size, // sideCount, zPlaneCount
+      zPlanesGpuPtr.data(), rMinGpuPtr.data(), rMaxGpuPtr.data(), sizes_buff.data(),
+      (void const *const *)bufferGpuPtr.data());
 }
 
 #endif
@@ -840,19 +841,16 @@ void UnplacedPolyhedronT<MemSpace::native>::CopyToGpu(
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedPolyhedron>::SizeOf();
-template void DevicePtr<cuda::UnplacedPolyhedron>::Construct(Precision phiStart, Precision phiDelta, int sideCount,
-                                                             int zPlaneCount, DevicePtr<Precision> zPlanes,
-                                                             DevicePtr<Precision> rMin,
-                                                             DevicePtr<Precision> rMax) const;
-template void ConstructManyOnGpu<cuda::UnplacedPolyhedron>(
-    std::size_t nElement, DevicePtr<cuda::VUnplacedVolume> const *gpu_ptrs, Precision const *phiStart,
+template size_t DevicePtr<UnplacedPolyhedronT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedPolyhedronT<MemSpace::device>>::Construct(Precision phiStart, Precision phiDelta,
+                                                                          int sideCount, int zPlaneCount,
+                                                                          DevicePtr<Precision> zPlanes,
+                                                                          DevicePtr<Precision> rMin,
+                                                                          DevicePtr<Precision> rMax) const;
+template void ConstructManyOnGpu<UnplacedPolyhedronT<MemSpace::device>>(
+    std::size_t nElement, DevicePtr<VUnplacedVolumeT<MemSpace::device>> const *gpu_ptrs, Precision const *phiStart,
     Precision const *phiDelta, int const *sideCount, int const *zPlaneCount, Precision const *const *zPlanes,
     Precision const *const *rMin, Precision const *const *rMax, size_t const *buff_size, void const *const *buffer);
-
-} // namespace cxx
 
 #endif
 

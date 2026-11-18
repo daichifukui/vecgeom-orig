@@ -358,8 +358,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v Planes::Distance(Vector3D<Re
   return bestDistance;
 }
 
-VECGEOM_FLAVORLESS(Planes)
-
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLANES_H_

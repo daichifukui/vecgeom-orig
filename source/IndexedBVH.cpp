@@ -14,12 +14,10 @@
 #endif
 
 namespace vecgeom {
-namespace cuda {
 template <typename Real_t>
 void MaterializeIndexedBVHDeviceImage(void *arena, IndexedBVH<Real_t> *target);
 template <typename Real_t>
 void MaterializeIndexedBVHDeviceImages(void *arena, std::size_t count, std::size_t objectStride);
-} // namespace cuda
 #if VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECGEOM_CUDA_INTERFACE
@@ -81,7 +79,7 @@ void IndexedBVH<Real_t>::PackDeviceImage(char *arena, std::size_t arenaSize, std
 }
 
 template <typename Real_t>
-DevicePtr<cuda::IndexedBVH<Real_t>> IndexedBVH<Real_t>::CopyToGpu(void *addr) const
+DevicePtr<IndexedBVH<Real_t>> IndexedBVH<Real_t>::CopyToGpu(void *addr) const
 {
   if (!addr) throw std::logic_error("Cannot copy IndexedBVH into a null pointer!");
 
@@ -94,13 +92,13 @@ DevicePtr<cuda::IndexedBVH<Real_t>> IndexedBVH<Real_t>::CopyToGpu(void *addr) co
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&deviceArena, arenaSize));
   VECGEOM_DEVICE_API_CALL(
       Memcpy(deviceArena, hostArena.data(), arenaSize, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-  auto *target = reinterpret_cast<cuda::IndexedBVH<Real_t> *>(addr);
-  cuda::MaterializeIndexedBVHDeviceImage<Real_t>(deviceArena, target);
-  return DevicePtr<cuda::IndexedBVH<Real_t>>(target);
+  auto *target = reinterpret_cast<IndexedBVH<Real_t> *>(addr);
+  MaterializeIndexedBVHDeviceImage<Real_t>(deviceArena, target);
+  return DevicePtr<IndexedBVH<Real_t>>(target);
 }
 
-template DevicePtr<cuda::IndexedBVH<float>> IndexedBVH<float>::CopyToGpu(void *) const;
-template DevicePtr<cuda::IndexedBVH<double>> IndexedBVH<double>::CopyToGpu(void *) const;
+template DevicePtr<IndexedBVH<float>> IndexedBVH<float>::CopyToGpu(void *) const;
+template DevicePtr<IndexedBVH<double>> IndexedBVH<double>::CopyToGpu(void *) const;
 template IndexedBVH<float>::DeviceImageLayout IndexedBVH<float>::MakeDeviceImageLayout(std::size_t &) const;
 template IndexedBVH<double>::DeviceImageLayout IndexedBVH<double>::MakeDeviceImageLayout(std::size_t &) const;
 template void IndexedBVH<float>::PackDeviceImage(char *, std::size_t, std::size_t, DeviceImageLayout const &) const;
@@ -111,9 +109,9 @@ template void IndexedBVH<double>::PackDeviceImage(char *, std::size_t, std::size
 
 #ifdef VECGEOM_CUDA_INTERFACE
 template <typename Real_t>
-cuda::IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *rawHostBVHs, std::size_t count)
+IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *rawHostBVHs, std::size_t count)
 {
-  using HostBVH = cxx::IndexedBVH<Real_t>;
+  using HostBVH = IndexedBVH<Real_t>;
   if (count == 0) return nullptr;
   if (!rawHostBVHs) throw std::logic_error("Cannot copy a null IndexedBVH array to the GPU!");
 
@@ -131,16 +129,15 @@ cuda::IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *rawHostBVHs, std::
   VECGEOM_DEVICE_API_CALL(Malloc((void **)&deviceArena, arenaSize));
   VECGEOM_DEVICE_API_CALL(
       Memcpy(deviceArena, hostArena.data(), arenaSize, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
-  cuda::MaterializeIndexedBVHDeviceImages<Real_t>(deviceArena, count, sizeof(HostBVH));
-  return reinterpret_cast<cuda::IndexedBVH<Real_t> *>(deviceArena);
+  MaterializeIndexedBVHDeviceImages<Real_t>(deviceArena, count, sizeof(HostBVH));
+  return reinterpret_cast<IndexedBVH<Real_t> *>(deviceArena);
 }
 
-template cuda::IndexedBVH<float> *CopyManyIndexedBVHToGpu<float>(void const *, std::size_t);
-template cuda::IndexedBVH<double> *CopyManyIndexedBVHToGpu<double>(void const *, std::size_t);
+template IndexedBVH<float> *CopyManyIndexedBVHToGpu<float>(void const *, std::size_t);
+template IndexedBVH<double> *CopyManyIndexedBVHToGpu<double>(void const *, std::size_t);
 #endif
 
 #ifdef VECCORE_CUDA
-namespace cuda {
 
 template <typename Real_t>
 __global__ void MaterializeIndexedBVHDeviceImageKernel(char *arena, IndexedBVH<Real_t> *target)
@@ -180,7 +177,6 @@ template void MaterializeIndexedBVHDeviceImage<double>(void *, IndexedBVH<double
 template void MaterializeIndexedBVHDeviceImages<float>(void *, std::size_t, std::size_t);
 template void MaterializeIndexedBVHDeviceImages<double>(void *, std::size_t, std::size_t);
 
-} // namespace cuda
 #endif
 
 } // namespace vecgeom

@@ -7,12 +7,12 @@
 
 __managed__ std::size_t g_volumesVisited;
 struct VolumeData {
-  vecgeom::cuda::VPlacedVolume const *vol;
+  vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *vol;
   unsigned int depth;
 };
 
-__global__ void kernel_visitDeviceGeometry(const vecgeom::cuda::VPlacedVolume *volume, GeometryInfo *geoData,
-                                           const std::size_t nGeoData, VolumeData *volumeStack,
+__global__ void kernel_visitDeviceGeometry(const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> *volume,
+                                           GeometryInfo *geoData, const std::size_t nGeoData, VolumeData *volumeStack,
                                            const std::size_t stackCapacity)
 {
   g_volumesVisited = 0;
@@ -36,8 +36,8 @@ __global__ void kernel_visitDeviceGeometry(const vecgeom::cuda::VPlacedVolume *v
   }
 }
 
-std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::cuda::VPlacedVolume *volume, std::size_t maxElem,
-                                              std::size_t stackCapacity)
+std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> *volume,
+                                              std::size_t maxElem, std::size_t stackCapacity)
 {
   auto err = cudaDeviceSynchronize();
   if (err != cudaSuccess) {

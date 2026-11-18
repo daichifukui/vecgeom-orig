@@ -135,7 +135,7 @@ public:
 
   /// A factory for unplaced scaled shapes
   template <typename BaseShape_t, typename... ArgTypes>
-  static VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape *MakeScaledInstance(const Scale3D &scale, ArgTypes... args)
+  static UnplacedScaledShape *MakeScaledInstance(const Scale3D &scale, ArgTypes... args)
   {
     return Maker<UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
   }

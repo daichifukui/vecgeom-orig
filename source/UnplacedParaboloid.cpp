@@ -276,13 +276,13 @@ VPlacedVolume *UnplacedParaboloidT<MemSpace::native>::SpecializedVolume(LogicalV
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloidT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParaboloidT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedParaboloidT<MemSpace::native>>(in_gpu_ptr, GetRlo(), GetRhi(), GetDz());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloidT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParaboloidT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedParaboloidT<MemSpace::native>>();
 }
@@ -293,13 +293,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedParaboloidT<MemSpace::native>::CopyToGp
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedParaboloid>::SizeOf();
-template void DevicePtr<cuda::UnplacedParaboloid>::Construct(const Precision rlo, const Precision rhi,
-                                                             const Precision dz) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedParaboloidT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedParaboloidT<MemSpace::device>>::Construct(const Precision rlo, const Precision rhi,
+                                                                          const Precision dz) const;
 
 #endif
 } // namespace vecgeom

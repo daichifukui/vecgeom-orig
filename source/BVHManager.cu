@@ -8,7 +8,6 @@
 #include "VecGeom/base/Assert.h"
 
 namespace vecgeom {
-inline namespace cuda {
 template <typename Real_t>
 __global__ void InitializeDeviceIndexedBVHs(char *arena, size_t n)
 {
@@ -58,8 +57,6 @@ template IndexedBVH<double> *InitializeDeviceIndexedBVHBuffer<double>(void *, si
 
 template IndexedBVH<float> *GetDeviceIndexedBVHBuffer<float>();
 template IndexedBVH<double> *GetDeviceIndexedBVHBuffer<double>();
-
-} // namespace cuda
 
 // Temporary hack (used already in LogicalVolume.cpp) implementing the Instance functionality
 // on device for BVHSafetyEstimator and BVHNavigatorV in the absence of the corresponding

@@ -22,7 +22,7 @@ import sys
 # Host code that device-compiled objects may still contain: memory transfer and
 # kernel launch helpers of the device copy mechanism.
 ALLOWED = re.compile(
-    r"vecgeom::(cxx|cuda)::("
+    r"vecgeom::("
     r"DevicePtr|ConstructOnGpu|ConstructArrayOnGpu|ConstructManyOnGpu|ConstructManyOnGpu_kernel|"
     r"AllocateOnGpu|FreeFromGpu|CopyToGpu|CopyFromGpu|CudaInterfaceHelpers|"
     r"MaterializeIndexedBVHDeviceImage|MaterializeIndexedBVHDeviceImages|"

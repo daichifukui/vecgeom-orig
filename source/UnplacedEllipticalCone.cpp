@@ -324,14 +324,14 @@ VPlacedVolume *UnplacedEllipticalConeT<MemSpace::native>::SpecializedVolume(
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalConeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedEllipticalConeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedEllipticalConeT<MemSpace::native>>(in_gpu_ptr, GetSemiAxisX(), GetSemiAxisY(), GetZMax(),
                                                                   GetZTopCut());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalConeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedEllipticalConeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedEllipticalConeT<MemSpace::native>>();
 }
@@ -342,13 +342,10 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalConeT<MemSpace::native>::Copy
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedEllipticalCone>::SizeOf();
-template void DevicePtr<cuda::UnplacedEllipticalCone>::Construct(const Precision a, const Precision b,
-                                                                 const Precision h, const Precision zcut) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedEllipticalConeT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedEllipticalConeT<MemSpace::device>>::Construct(const Precision a, const Precision b,
+                                                                              const Precision h,
+                                                                              const Precision zcut) const;
 
 #endif
 } // namespace vecgeom

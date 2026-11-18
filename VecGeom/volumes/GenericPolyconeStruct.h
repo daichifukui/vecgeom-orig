@@ -239,7 +239,6 @@ struct GenericPolyconeStruct {
   }
 };
 
-VECGEOM_FLAVORLESS(GenericPolyconeStruct)
 } // namespace vecgeom
 
 #endif

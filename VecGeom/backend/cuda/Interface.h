@@ -22,8 +22,6 @@ namespace vecgeom {
 
 #ifdef VECCORE_CUDA
 
-inline namespace cuda {
-
 template <typename DataClass, typename... ArgsTypes>
 __global__ void ConstructOnGpu(DataClass *gpu_ptr, ArgsTypes... params)
 {
@@ -71,14 +69,6 @@ __global__ void CopyBBoxesToGpu(size_t nElements, DataClass **raw_ptrs, Precisio
   }
 }
 
-} // namespace cuda
-
-#endif
-
-#ifdef VECCORE_CUDA
-namespace cxx {
-#else
-inline namespace cxx {
 #endif
 
 template <typename Type>
@@ -476,8 +466,6 @@ void CopyBBoxesToGpuImpl(std::size_t nElement, const DevPtr_t *gpu_ptrs, Precisi
 #else
     ;
 #endif
-
-} // End cxx namespace
 
 } // namespace vecgeom
 

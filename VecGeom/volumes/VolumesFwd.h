@@ -12,13 +12,7 @@
 
 namespace vecgeom {
 
-#ifdef VECCORE_CUDA
-namespace cxx {
-#else
-inline namespace cxx {
-#endif
 class CudaManager;
-} // namespace cxx
 
 template <MemSpace M>
 class VUnplacedVolumeT;

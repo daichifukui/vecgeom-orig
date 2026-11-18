@@ -185,18 +185,14 @@ template std::ostream &operator<<(std::ostream &os, VPlacedVolumeT<MemSpace::nat
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::VPlacedVolume const *>::SizeOf();
+template size_t DevicePtr<VPlacedVolumeT<MemSpace::device> const *>::SizeOf();
 template size_t DevicePtr<char>::SizeOf();
 template size_t DevicePtr<float>::SizeOf();
 template size_t DevicePtr<double>::SizeOf();
-// template void DevicePtr<cuda::PlacedBox>::Construct(
-//    DevicePtr<cuda::LogicalVolume> const logical_volume,
-//    DevicePtr<cuda::Transformation3D> const transform,
+// template void DevicePtr<PlacedBoxT<MemSpace::device>>::Construct(
+//    DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume,
+//    DevicePtr<Transformation3D> const transform,
 //    const int id) const;
-
-} // namespace cxx
 
 #endif // VECCORE_CUDA
 

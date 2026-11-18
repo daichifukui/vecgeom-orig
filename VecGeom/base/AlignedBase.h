@@ -91,7 +91,6 @@ public:
 #else
 class AlignedBase {};
 #endif
-VECGEOM_FLAVORLESS(AlignedBase)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_ALIGNEDBASE_H_

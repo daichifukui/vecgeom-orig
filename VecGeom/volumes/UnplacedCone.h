@@ -212,10 +212,11 @@ public:
 #ifdef VECGEOM_CUDA_INTERFACE
   virtual size_t DeviceSizeOf() const override
   {
-    return DevicePtr<cuda::SUnplacedCone<ConeTypes::UniversalCone>>::SizeOf();
+    return DevicePtr<SUnplacedConeT<MemSpace::device, ConeTypes::UniversalCone>>::SizeOf();
   }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
   Precision Capacity() const override

@@ -391,14 +391,14 @@ VPlacedVolume *UnplacedEllipsoidT<MemSpace::native>::SpecializedVolume(LogicalVo
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoidT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedEllipsoidT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedEllipsoidT<MemSpace::native>>(in_gpu_ptr, GetDx(), GetDy(), GetDz(), GetZBottomCut(),
                                                              GetZTopCut());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoidT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedEllipsoidT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedEllipsoidT<MemSpace::native>>();
 }
@@ -409,13 +409,10 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoidT<MemSpace::native>::CopyToGpu
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedEllipsoid>::SizeOf();
-template void DevicePtr<cuda::UnplacedEllipsoid>::Construct(const Precision dx, const Precision dy, const Precision dz,
-                                                            const Precision zBottomCut, const Precision zTopCut) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedEllipsoidT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedEllipsoidT<MemSpace::device>>::Construct(const Precision dx, const Precision dy,
+                                                                         const Precision dz, const Precision zBottomCut,
+                                                                         const Precision zTopCut) const;
 
 #endif
 } // namespace vecgeom

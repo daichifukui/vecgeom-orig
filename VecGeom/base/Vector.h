@@ -330,7 +330,6 @@ public:
   }
 #endif
 };
-VECGEOM_FLAVORLESS(Vector)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_CONTAINER_H_

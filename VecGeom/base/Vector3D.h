@@ -528,7 +528,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<T> Max(Vector3D<T> const &
   Vector3D<T> result(Max(v1.x(), v2.x()), Max(v1.y(), v2.y()), Max(v1.z(), v2.z()));
   return result;
 }
-VECGEOM_FLAVORLESS(Vector3D)
 } // namespace vecgeom
 
 // for use in GEANT4

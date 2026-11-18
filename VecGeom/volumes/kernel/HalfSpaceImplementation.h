@@ -191,7 +191,6 @@ struct HalfSpaceImplementation {
   }
 };
 
-VECGEOM_FLAVORLESS(HalfSpaceImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_HALFSPACEIMPLEMENTATION_H_

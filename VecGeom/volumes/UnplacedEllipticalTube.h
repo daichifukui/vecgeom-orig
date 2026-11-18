@@ -169,9 +169,13 @@ public:
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedEllipticalTube>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
+  virtual size_t DeviceSizeOf() const override
+  {
+    return DevicePtr<UnplacedEllipticalTubeT<MemSpace::device>>::SizeOf();
+  }
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
   /// Templated factory for creating a placed volume

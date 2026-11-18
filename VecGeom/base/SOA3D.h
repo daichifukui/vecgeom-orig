@@ -517,7 +517,6 @@ DevicePtr<SOA3D<T>> SOA3D<T>::CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, De
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
-VECGEOM_FLAVORLESS(SOA3D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SOA3D_H_

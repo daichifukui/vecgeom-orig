@@ -194,14 +194,14 @@ VPlacedVolume *UnplacedTorus2T<MemSpace::native>::Create(LogicalVolume const *co
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2T<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTorus2T<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedTorus2T<MemSpace::native>>(in_gpu_ptr, fTorus.fRmin, fTorus.fRmax, fTorus.fRtor,
                                                           fTorus.fSphi, fTorus.fDphi);
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2T<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTorus2T<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedTorus2T<MemSpace::native>>();
 }
@@ -292,14 +292,10 @@ bool UnplacedTorus2T<MemSpace::native>::Normal(Vector3D<Precision> const &point,
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedTorus2>::SizeOf();
-template void DevicePtr<cuda::UnplacedTorus2>::Construct(const Precision rmin, const Precision rmax,
-                                                         const Precision rtor, const Precision sphi,
-                                                         const Precision dphi) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedTorus2T<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedTorus2T<MemSpace::device>>::Construct(const Precision rmin, const Precision rmax,
+                                                                      const Precision rtor, const Precision sphi,
+                                                                      const Precision dphi) const;
 
 #endif
 

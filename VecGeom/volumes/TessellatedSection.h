@@ -953,7 +953,6 @@ public:
 
 std::ostream &operator<<(std::ostream &os, TessellatedSection<double> const &ts);
 
-VECGEOM_FLAVORLESS(TessellatedSection)
 } // end namespace vecgeom
 
 #endif

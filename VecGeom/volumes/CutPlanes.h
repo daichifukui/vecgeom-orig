@@ -151,8 +151,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void CutPlanes::SafetyToOut(Vector3
   distance = Min(d0, d1);
 }
 
-VECGEOM_FLAVORLESS(CutPlanes)
-
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_CUTPLANES_H_

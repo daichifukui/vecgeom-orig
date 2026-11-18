@@ -370,7 +370,6 @@ VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::NormalKernel(UnplacedStruct_
 //*****************************
 //**** Implementations end here
 //*****************************
-VECGEOM_FLAVORLESS(CutTubeImplementation)
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_KERNEL_CUTTUBEIMPLEMENTATION_H_ */

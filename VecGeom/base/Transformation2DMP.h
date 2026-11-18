@@ -656,7 +656,6 @@ std::ostream &operator<<(std::ostream &os, Transformation2DMP<Real_s> const &tra
      << "); rotation(" << trans.HasRotation() << ")";
   return os;
 }
-VECGEOM_FLAVORLESS(Transformation2DMP)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TRANSFORMATION2DMP_H_

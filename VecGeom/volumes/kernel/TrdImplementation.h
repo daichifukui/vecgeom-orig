@@ -494,7 +494,6 @@ struct TrdImplementation {
     Safety<Real_v, trdTypeT, true>(trd, point, safety);
   }
 };
-VECGEOM_FLAVORLESS(TrdImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TRDIMPLEMENTATION_H_

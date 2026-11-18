@@ -560,7 +560,6 @@ public:
 
 }; // end ExtrudedImplementation
 
-VECGEOM_FLAVORLESS(ExtrudedImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_EXTRUDEDIMPLEMENTATION_H_

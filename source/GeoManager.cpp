@@ -75,7 +75,7 @@ void GeoManager::DeregisterPlacedVolume(const int id)
 
 void GeoManager::CompactifyMemory()
 {
-  using UnplacedScaledShape = cxx::UnplacedScaledShape;
+  using UnplacedScaledShape = UnplacedScaledShape;
   // this function will compactify the memory a-posteriori
   // it might be worth investigating other methods that do this directly
   // ( for instance via specialized allocators )

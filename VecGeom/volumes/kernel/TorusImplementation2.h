@@ -1211,7 +1211,6 @@ struct TorusImplementation2 {
   }
 
 }; // end struct
-VECGEOM_FLAVORLESS(TorusImplementation2)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TORUSIMPLEMENTATION2_H_

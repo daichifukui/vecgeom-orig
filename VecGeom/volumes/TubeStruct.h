@@ -178,7 +178,6 @@ public:
     // DetectConvexity();
   }
 };
-VECGEOM_FLAVORLESS(TubeStruct)
 } // namespace vecgeom
 
 #endif

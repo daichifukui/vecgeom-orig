@@ -316,15 +316,15 @@ VPlacedVolume *UnplacedCutTubeT<MemSpace::native>::SpecializedVolume(LogicalVolu
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCutTubeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedCutTubeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedCutTubeT<MemSpace::native>>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi(),
                                                            BottomNormal().x(), BottomNormal().y(), BottomNormal().z(),
                                                            TopNormal().x(), TopNormal().y(), TopNormal().z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedCutTubeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedCutTubeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedCutTubeT<MemSpace::native>>();
 }
@@ -335,16 +335,13 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedCutTubeT<MemSpace::native>::CopyToGpu()
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedCutTube>::SizeOf();
-template void DevicePtr<cuda::UnplacedCutTube>::Construct(const Precision rmin, const Precision rmax, const Precision z,
-                                                          const Precision sphi, const Precision dphi,
-                                                          const Precision bx, const Precision by, const Precision bz,
-                                                          const Precision tx, const Precision ty,
-                                                          const Precision tz) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedCutTubeT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedCutTubeT<MemSpace::device>>::Construct(const Precision rmin, const Precision rmax,
+                                                                       const Precision z, const Precision sphi,
+                                                                       const Precision dphi, const Precision bx,
+                                                                       const Precision by, const Precision bz,
+                                                                       const Precision tx, const Precision ty,
+                                                                       const Precision tz) const;
 
 #endif
 

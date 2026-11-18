@@ -71,5 +71,5 @@ struct GeometryInfo {
   }
 };
 
-std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::cuda::VPlacedVolume *volume, std::size_t numVols,
-                                              std::size_t stackCapacity);
+std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> *volume,
+                                              std::size_t numVols, std::size_t stackCapacity);

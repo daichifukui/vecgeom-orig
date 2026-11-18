@@ -191,10 +191,6 @@ public:
                              Vector<Precision> &zS, Vector3D<Precision> &aMin, Vector3D<Precision> &aMax);
 };
 
-VECGEOM_FLAVORLESS(IndexStruct)
-VECGEOM_FLAVORLESS(Line2D)
-VECGEOM_FLAVORLESS(ReducedPolycone)
-VECGEOM_FLAVORLESS(Section)
 } /* namespace vecgeom */
 
 #endif /* VOLUMES_REDUCEDPOLYCONE_H_ */

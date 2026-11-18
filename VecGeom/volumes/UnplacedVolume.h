@@ -38,7 +38,7 @@ template <>
 class VUnplacedVolumeT<MemSpace::native> {
 
 private:
-  friend class cxx::CudaManager;
+  friend class CudaManager;
   Vector3D<Precision> fBBox[2]; ///< bounding box corners
 
 protected:
@@ -287,12 +287,13 @@ public:
    * Constructs the deriving class on the GPU and returns a pointer to GPU
    * memory where the object has been instantiated.
    */
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const                                               = 0;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const = 0;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const = 0;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const = 0;
 
   template <typename Derived, typename... ArgsTypes>
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpuImpl(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr,
-                                                 ArgsTypes... params) const
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpuImpl(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr, ArgsTypes... params) const
   {
     DevicePtr<CudaType_t<Derived>> gpu_ptr(in_gpu_ptr);
     gpu_ptr.Construct(params...);
@@ -300,18 +301,18 @@ public:
     // Need to go via the void* because the regular c++ compilation
     // does not actually see the declaration for the cuda version
     // (and thus can not determine the inheritance).
-    return DevicePtr<cuda::VUnplacedVolume>((void *)gpu_ptr);
+    return DevicePtr<VUnplacedVolumeT<MemSpace::device>>((void *)gpu_ptr);
   }
   template <typename Derived>
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpuImpl() const
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpuImpl() const
   {
     DevicePtr<CudaType_t<Derived>> gpu_ptr;
     gpu_ptr.Allocate();
-    return this->CopyToGpu(DevicePtr<cuda::VUnplacedVolume>((void *)gpu_ptr));
+    return this->CopyToGpu(DevicePtr<VUnplacedVolumeT<MemSpace::device>>((void *)gpu_ptr));
   }
 
   static void CopyBBoxesToGpu(const std::vector<VUnplacedVolumeT const *> &volumes,
-                              const std::vector<DevicePtr<cuda::VUnplacedVolume>> &gpu_ptrs);
+                              const std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> &gpu_ptrs);
 
 #endif
 

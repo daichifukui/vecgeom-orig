@@ -1319,7 +1319,6 @@ struct PolyconeImplementation {
     }
   }
 };
-VECGEOM_FLAVORLESS(PolyconeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_polyconeIMPLEMENTATION_H_

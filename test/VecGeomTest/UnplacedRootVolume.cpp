@@ -24,15 +24,16 @@ VPlacedVolume *UnplacedRootVolume::SpecializedVolume(LogicalVolume const *const 
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<cuda::VUnplacedVolume> UnplacedRootVolume::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedRootVolume::CopyToGpu() const
 {
   VECGEOM_VALIDATE(0, << "Attempted to copy unsupported ROOT volume to GPU.");
-  return DevicePtr<cuda::VUnplacedVolume>(nullptr);
+  return DevicePtr<VUnplacedVolumeT<MemSpace::device>>(nullptr);
 }
-DevicePtr<cuda::VUnplacedVolume> UnplacedRootVolume::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> /* gpu_ptr */) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedRootVolume::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> /* gpu_ptr */) const
 {
   VECGEOM_VALIDATE(0, << "Attempted to copy unsupported ROOT volume to GPU.");
-  return DevicePtr<cuda::VUnplacedVolume>(nullptr);
+  return DevicePtr<VUnplacedVolumeT<MemSpace::device>>(nullptr);
 }
 #endif
 

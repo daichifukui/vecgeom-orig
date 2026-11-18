@@ -814,7 +814,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<InputType> Transformation3
 }
 
 std::ostream &operator<<(std::ostream &os, Transformation3D const &trans);
-VECGEOM_FLAVORLESS(Transformation3D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TRANSFORMATION3D_H_

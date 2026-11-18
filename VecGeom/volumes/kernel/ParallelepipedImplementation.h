@@ -263,7 +263,6 @@ struct ParallelepipedImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(ParallelepipedImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_PARALLELEPIPEDIMPLEMENTATION_H_

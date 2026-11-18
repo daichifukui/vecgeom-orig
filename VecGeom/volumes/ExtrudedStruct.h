@@ -532,9 +532,6 @@ inline void ExtrudedStruct::ExtrudedMeshHelper::GetFacetVertices(size_t ifacet, 
   indices[2]        = MeshVertexIndex(facet.ind2, nsections - 1);
 }
 
-VECGEOM_FLAVORLESS(ExtrudedStruct)
-VECGEOM_FLAVORLESS(XtruSection)
-VECGEOM_FLAVORLESS(XtruVertex2)
 } // namespace vecgeom
 
 #endif

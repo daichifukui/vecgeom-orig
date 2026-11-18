@@ -339,7 +339,6 @@ struct BoxImplementation {
   }
 
 }; // End struct BoxImplementation
-VECGEOM_FLAVORLESS(BoxImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_H_

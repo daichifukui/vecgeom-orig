@@ -241,19 +241,20 @@ size_t LogicalVolumeT<MemSpace::native>::GetNTotal() const
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::LogicalVolume> LogicalVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id, DevicePtr<cuda::Vector<CudaDaughter_t>> GetDaughter,
-    DevicePtr<cuda::LogicalVolume> const gpu_ptr) const
+DevicePtr<LogicalVolumeT<MemSpace::device>> LogicalVolumeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
+    DevicePtr<Vector<CudaDaughter_t>> GetDaughter, DevicePtr<LogicalVolumeT<MemSpace::device>> const gpu_ptr) const
 {
   gpu_ptr.Construct(unplaced_vol, id, GetDaughter);
   VECGEOM_DEVICE_API_CALL(GetLastError());
   return gpu_ptr;
 }
 
-DevicePtr<cuda::LogicalVolume> LogicalVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id, DevicePtr<cuda::Vector<CudaDaughter_t>> daughter) const
+DevicePtr<LogicalVolumeT<MemSpace::device>> LogicalVolumeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
+    DevicePtr<Vector<CudaDaughter_t>> daughter) const
 {
-  DevicePtr<cuda::LogicalVolume> gpu_ptr;
+  DevicePtr<LogicalVolumeT<MemSpace::device>> gpu_ptr;
   gpu_ptr.Allocate();
   return this->CopyToGpu(unplaced_vol, id, daughter, gpu_ptr);
 }
@@ -265,12 +266,10 @@ template std::ostream &operator<<(std::ostream &os, LogicalVolumeT<MemSpace::nat
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::LogicalVolume>::SizeOf();
-template void DevicePtr<cuda::LogicalVolume>::Construct(DevicePtr<cuda::VUnplacedVolume> const, int,
-                                                        DevicePtr<cuda::Vector<cuda::VPlacedVolume const *>>) const;
-} // namespace cxx
+template size_t DevicePtr<LogicalVolumeT<MemSpace::device>>::SizeOf();
+template void DevicePtr<LogicalVolumeT<MemSpace::device>>::Construct(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const, int,
+    DevicePtr<Vector<VPlacedVolumeT<MemSpace::device> const *>>) const;
 
 #endif // VECCORE_CUDA
 

@@ -84,7 +84,6 @@ public:
 
   inline double CpuElapsed() const { return fCpuStop - fCpuStart; }
 };
-VECGEOM_FLAVORLESS(Stopwatch)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_STOPWATCH_H_

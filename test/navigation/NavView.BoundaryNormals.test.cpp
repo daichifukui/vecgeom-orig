@@ -28,7 +28,7 @@ bool CheckBoundaryNormalsOnDevice(NavParams<MemSpace::device> setup)
 
 // Additional shapes exercise frames, coincident exits, and concave faces.
 class BoundaryNormals : public CustomTestBase {
-  cxx::VPlacedVolume *MakeWorld() final
+  VPlacedVolume *MakeWorld() final
   {
     auto world    = new LogicalVolume("world", new UnplacedBox(100, 100, 100));
     auto envelope = new LogicalVolume("envelope", new UnplacedBox(10, 10, 10));

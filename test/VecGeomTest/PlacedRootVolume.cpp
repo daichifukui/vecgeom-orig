@@ -45,19 +45,20 @@ VPlacedVolume const *PlacedRootVolume::ConvertToUnspecialized() const
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<cuda::VPlacedVolume> PlacedRootVolume::CopyToGpu(DevicePtr<cuda::LogicalVolume> const /* logical_volume */,
-                                                           DevicePtr<cuda::Transformation3D> const /* transform */,
-                                                           DevicePtr<cuda::VPlacedVolume> const /* in_gpu_ptr */) const
+DevicePtr<VPlacedVolumeT<MemSpace::device>> PlacedRootVolume::CopyToGpu(
+    DevicePtr<LogicalVolumeT<MemSpace::device>> const /* logical_volume */,
+    DevicePtr<Transformation3D> const /* transform */,
+    DevicePtr<VPlacedVolumeT<MemSpace::device>> const /* in_gpu_ptr */) const
 {
   VECGEOM_VALIDATE(0, << "Attempted to copy unsupported ROOT volume to GPU.");
-  return DevicePtr<cuda::VPlacedVolume>(nullptr);
+  return DevicePtr<VPlacedVolumeT<MemSpace::device>>(nullptr);
 }
-DevicePtr<cuda::VPlacedVolume> PlacedRootVolume::CopyToGpu(
-    DevicePtr<cuda::LogicalVolume> const /*logical_volume*/,
-    DevicePtr<cuda::Transformation3D> const /* transform */) const
+DevicePtr<VPlacedVolumeT<MemSpace::device>> PlacedRootVolume::CopyToGpu(
+    DevicePtr<LogicalVolumeT<MemSpace::device>> const /*logical_volume*/,
+    DevicePtr<Transformation3D> const /* transform */) const
 {
   VECGEOM_VALIDATE(0, << "Attempted to copy unsupported ROOT volume to GPU.");
-  return DevicePtr<cuda::VPlacedVolume>(nullptr);
+  return DevicePtr<VPlacedVolumeT<MemSpace::device>>(nullptr);
 }
 #endif
 

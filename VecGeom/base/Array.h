@@ -174,7 +174,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type> &Array<Type>::operator=
 #endif
   return *this;
 }
-VECGEOM_FLAVORLESS(Array)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_ARRAY_H_

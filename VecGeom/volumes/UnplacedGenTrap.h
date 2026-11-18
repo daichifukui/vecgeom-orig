@@ -194,11 +194,12 @@ public:
 
 #ifdef VECGEOM_CUDA_INTERFACE
   /** @brief Size of object on the device */
-  size_t DeviceSizeOf() const final { return DevicePtr<cuda::UnplacedGenTrap>::SizeOf(); }
+  size_t DeviceSizeOf() const final { return DevicePtr<UnplacedGenTrapT<MemSpace::device>>::SizeOf(); }
   /** @brief Copy to GPU interface function */
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const final;
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const final;
   /** @brief Copy to GPU implementation */
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const final;
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const final;
 #endif
 
   /** @brief Interface method for computing capacity */

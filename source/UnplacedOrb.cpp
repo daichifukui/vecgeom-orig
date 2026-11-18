@@ -234,13 +234,13 @@ VPlacedVolume *UnplacedOrbT<MemSpace::native>::SpecializedVolume(LogicalVolume c
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedOrbT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedOrbT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedOrbT<MemSpace::native>>(in_gpu_ptr, GetRadius());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedOrbT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedOrbT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedOrbT<MemSpace::native>>();
 }
@@ -251,12 +251,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedOrbT<MemSpace::native>::CopyToGpu() con
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedOrb>::SizeOf();
-template void DevicePtr<cuda::UnplacedOrb>::Construct(const Precision r) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedOrbT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedOrbT<MemSpace::device>>::Construct(const Precision r) const;
 
 #endif
 } // namespace vecgeom

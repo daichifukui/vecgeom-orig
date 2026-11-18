@@ -121,14 +121,14 @@ VPlacedVolume *UnplacedHalfSpaceT<MemSpace::native>::SpecializedVolume(LogicalVo
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedHalfSpaceT<MemSpace::native>>(in_gpu_ptr, GetPoint().x(), GetPoint().y(), GetPoint().z(),
                                                              GetNormal().x(), GetNormal().y(), GetNormal().z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedHalfSpaceT<MemSpace::native>>();
 }
@@ -139,13 +139,10 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedHalfSpace>::SizeOf();
-template void DevicePtr<cuda::UnplacedHalfSpace>::Construct(Precision px, Precision py, Precision pz, Precision nx,
-                                                            Precision ny, Precision nz) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedHalfSpaceT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedHalfSpaceT<MemSpace::device>>::Construct(Precision px, Precision py, Precision pz,
+                                                                         Precision nx, Precision ny,
+                                                                         Precision nz) const;
 
 #endif
 

@@ -413,7 +413,7 @@ std::ostream &operator<<(std::ostream &os, Transformation3D const &transformatio
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::Transformation3D> Transformation3D::CopyToGpu(DevicePtr<cuda::Transformation3D> const gpu_ptr) const
+DevicePtr<Transformation3D> Transformation3D::CopyToGpu(DevicePtr<Transformation3D> const gpu_ptr) const
 {
 
   gpu_ptr.Construct(tx_, ty_, tz_, rxx_, ryx_, rzx_, rxy_, ryy_, rzy_, rxz_, ryz_, rzz_);
@@ -421,10 +421,10 @@ DevicePtr<cuda::Transformation3D> Transformation3D::CopyToGpu(DevicePtr<cuda::Tr
   return gpu_ptr;
 }
 
-DevicePtr<cuda::Transformation3D> Transformation3D::CopyToGpu() const
+DevicePtr<Transformation3D> Transformation3D::CopyToGpu() const
 {
 
-  DevicePtr<cuda::Transformation3D> gpu_ptr;
+  DevicePtr<Transformation3D> gpu_ptr;
   gpu_ptr.Allocate();
   return this->CopyToGpu(gpu_ptr);
 }
@@ -436,7 +436,7 @@ DevicePtr<cuda::Transformation3D> Transformation3D::CopyToGpu() const
  * The device memory must have been allocated before copying.
  */
 void Transformation3D::CopyManyToGpu(const std::vector<Transformation3D const *> &trafos,
-                                     const std::vector<DevicePtr<cuda::Transformation3D>> &gpu_ptrs)
+                                     const std::vector<DevicePtr<Transformation3D>> &gpu_ptrs)
 {
   VECGEOM_ASSERT(trafos.size() == gpu_ptrs.size());
 
@@ -458,14 +458,14 @@ void Transformation3D::CopyManyToGpu(const std::vector<Transformation3D const *>
     ++trafoCounter;
   }
 
-  ConstructManyOnGpu<cuda::Transformation3D>(
-      trafos.size(), gpu_ptrs.data(), trafoData.data(), trafoData.data() + 1 * trafos.size(),
-      trafoData.data() + 2 * trafos.size(), // translations
-      trafoData.data() + 3 * trafos.size(), trafoData.data() + 4 * trafos.size(),
-      trafoData.data() + 5 * trafos.size(), // rotations
-      trafoData.data() + 6 * trafos.size(), trafoData.data() + 7 * trafos.size(), trafoData.data() + 8 * trafos.size(),
-      trafoData.data() + 9 * trafos.size(), trafoData.data() + 10 * trafos.size(),
-      trafoData.data() + 11 * trafos.size());
+  ConstructManyOnGpu<Transformation3D>(trafos.size(), gpu_ptrs.data(), trafoData.data(),
+                                       trafoData.data() + 1 * trafos.size(),
+                                       trafoData.data() + 2 * trafos.size(), // translations
+                                       trafoData.data() + 3 * trafos.size(), trafoData.data() + 4 * trafos.size(),
+                                       trafoData.data() + 5 * trafos.size(), // rotations
+                                       trafoData.data() + 6 * trafos.size(), trafoData.data() + 7 * trafos.size(),
+                                       trafoData.data() + 8 * trafos.size(), trafoData.data() + 9 * trafos.size(),
+                                       trafoData.data() + 10 * trafos.size(), trafoData.data() + 11 * trafos.size());
 }
 
 #endif // VECGEOM_CUDA_INTERFACE
@@ -474,21 +474,16 @@ void Transformation3D::CopyManyToGpu(const std::vector<Transformation3D const *>
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::Transformation3D>::SizeOf();
-template void DevicePtr<cuda::Transformation3D>::Construct(const Precision tx, const Precision ty, const Precision tz,
-                                                           const Precision r0, const Precision r1, const Precision r2,
-                                                           const Precision r3, const Precision r4, const Precision r5,
-                                                           const Precision r6, const Precision r7,
-                                                           const Precision r8) const;
-template void ConstructManyOnGpu<Transformation3D>(std::size_t, DevicePtr<cuda::Transformation3D> const *,
+template size_t DevicePtr<Transformation3D>::SizeOf();
+template void DevicePtr<Transformation3D>::Construct(const Precision tx, const Precision ty, const Precision tz,
+                                                     const Precision r0, const Precision r1, const Precision r2,
+                                                     const Precision r3, const Precision r4, const Precision r5,
+                                                     const Precision r6, const Precision r7, const Precision r8) const;
+template void ConstructManyOnGpu<Transformation3D>(std::size_t, DevicePtr<Transformation3D> const *,
                                                    Precision const *tx, Precision const *ty, Precision const *tz,
                                                    Precision const *r0, Precision const *r1, Precision const *r2,
                                                    Precision const *r3, Precision const *r4, Precision const *r5,
                                                    Precision const *r6, Precision const *r7, Precision const *r8);
-
-} // namespace cxx
 
 #endif // VECCORE_CUDA
 

@@ -19,10 +19,10 @@
 
 using namespace vecgeom;
 
-int TestNavIndexCPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth);
+int TestNavIndexCPU(vecgeom::VPlacedVolume const *const world, int maxdepth);
 
 #ifdef VECGEOM_ENABLE_CUDA
-int TestNavIndexGPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth);
+int TestNavIndexGPU(vecgeom::VPlacedVolume const *const world, int maxdepth);
 #endif
 
 namespace visitorcxx {
@@ -101,7 +101,7 @@ int visitAllPlacedVolumesPassNavTuple(VPlacedVolume const *currentvolume, Toucha
 
 } // namespace visitorcxx
 
-int TestNavIndexCPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth)
+int TestNavIndexCPU(vecgeom::VPlacedVolume const *const world, int maxdepth)
 {
   // Check performance
   using namespace visitorcxx;

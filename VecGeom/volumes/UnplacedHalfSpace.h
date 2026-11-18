@@ -116,11 +116,12 @@ public:
 
 #ifdef VECGEOM_CUDA_INTERFACE
   /// @brief Return the CUDA-side allocation size for this unplaced volume.
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedHalfSpace>::SizeOf(); }
+  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedHalfSpaceT<MemSpace::device>>::SizeOf(); }
   /// @brief Copy this half-space to newly allocated GPU memory.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
   /// @brief Construct this half-space at an existing GPU allocation.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

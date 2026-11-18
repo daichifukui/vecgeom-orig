@@ -281,13 +281,13 @@ public:
   static void Init();
 
   /** Initializes bounding volume hierarchies on the GPU. */
-  static cuda::IndexedBVH<Real_t> const *DeviceInit();
+  static IndexedBVH<Real_t> const *DeviceInit();
 
   /** Access the device BVH pointer if CUDA is enabled. **/
-  static cuda::IndexedBVH<Real_t> const *GetDeviceBVH();
+  static IndexedBVH<Real_t> const *GetDeviceBVH();
 
   /** Compatibility name for the IndexedBVH device array. */
-  static cuda::IndexedBVH<Real_t> const *GetDeviceIndexedBVH() { return GetDeviceBVH(); }
+  static IndexedBVH<Real_t> const *GetDeviceIndexedBVH() { return GetDeviceBVH(); }
 
   VECCORE_ATT_HOST_DEVICE
   static IndexedBVH<Real_t> const *GetBVH(int id)
@@ -312,7 +312,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   static IndexedBVH<Real_t> const *GetIndexedBVH(LogicalVolume const *v) { return GetBVH(v); }
 };
-VECGEOM_FLAVORLESS(BVHManager)
 
 } // namespace vecgeom
 

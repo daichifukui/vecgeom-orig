@@ -251,7 +251,6 @@ public:
 }; // End class Scale3D
 
 std::ostream &operator<<(std::ostream &os, Scale3D const &scale);
-VECGEOM_FLAVORLESS(Scale3D)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SCALE3D_H_

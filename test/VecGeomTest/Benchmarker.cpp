@@ -2155,7 +2155,7 @@ void Benchmarker::FreeAligned(Type *const distance)
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
-void Benchmarker::GetVolumePointers(std::list<DevicePtr<cuda::VPlacedVolume>> &volumesGpu)
+void Benchmarker::GetVolumePointers(std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu)
 {
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
   CudaManager::Instance().LoadGeometry(GetWorld());

@@ -34,17 +34,11 @@
 #include <vector>
 
 namespace vecgeom {
-#ifdef VECCORE_CUDA
-inline
-#endif
-    namespace cuda {
 
 template <typename Real_t>
 IndexedBVH<Real_t> *InitializeDeviceIndexedBVHBuffer(void *arena, size_t n, size_t objectStride, size_t layoutSize);
 template <typename Real_t>
 IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer();
-
-} // namespace cuda
 
 #if VECGEOM_EMIT_DEFINITIONS
 #ifndef VECCORE_CUDA
@@ -1492,7 +1486,7 @@ void BVHManager::Init()
 #endif
 }
 
-cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
+IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 {
 #ifdef VECGEOM_CUDA_INTERFACE
 #ifndef VECCORE_CUDA
@@ -1526,10 +1520,10 @@ cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
     hostBVH->PackDeviceImage(hostArena.data(), hostArena.size(), id * sizeof(HostBVH), layouts[id]);
   }
 
-  auto deviceArena = vecgeom::cxx::CudaManager::Instance().AllocateDeviceBuffer(arenaSize);
+  auto deviceArena = vecgeom::CudaManager::Instance().AllocateDeviceBuffer(arenaSize);
   deviceArena.ToDevice(hostArena.data(), arenaSize);
   auto *ptr =
-      vecgeom::cuda::InitializeDeviceIndexedBVHBuffer<Real_t>(deviceArena.GetPtr(), n, sizeof(HostBVH), sizeof(Layout));
+      vecgeom::InitializeDeviceIndexedBVHBuffer<Real_t>(deviceArena.GetPtr(), n, sizeof(HostBVH), sizeof(Layout));
 
 #ifndef VECCORE_CUDA
   gBuildStats.deviceAllocatedBytes        = arenaSize;
@@ -1546,10 +1540,10 @@ cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 #endif
 }
 
-cuda::IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceBVH()
+IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceBVH()
 {
 #ifdef VECGEOM_CUDA_INTERFACE
-  return cuda::GetDeviceIndexedBVHBuffer<Real_t>();
+  return GetDeviceIndexedBVHBuffer<Real_t>();
 #else
   return nullptr;
 #endif

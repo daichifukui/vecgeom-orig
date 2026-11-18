@@ -981,9 +981,6 @@ private:
   }
 };
 
-VECGEOM_FLAVORLESS(IndexedBVH)
-VECGEOM_FLAVORLESS(IndexedBVHNode)
-
 #ifdef VECGEOM_ENABLE_CUDA
 /**
  * @brief Copy a contiguous host array of IndexedBVHs into one device arena.

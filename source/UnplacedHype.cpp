@@ -345,14 +345,14 @@ SolidMesh *UnplacedHypeT<MemSpace::native>::CreateMesh3D(Transformation3D const 
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<cuda::VUnplacedVolume> UnplacedHypeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHypeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<SUnplacedHype<HypeTypes::UniversalHype>>(in_gpu_ptr, fHype.fRmin, fHype.fRmax, fHype.fStIn,
                                                                 fHype.fStOut, fHype.fDz);
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedHypeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHypeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<SUnplacedHype<HypeTypes::UniversalHype>>();
 }
@@ -362,13 +362,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedHypeT<MemSpace::native>::CopyToGpu() co
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedHype<HypeTypes::UniversalHype>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedHype<HypeTypes::UniversalHype>>::Construct(
+template size_t DevicePtr<SUnplacedHypeT<MemSpace::device, HypeTypes::UniversalHype>>::SizeOf();
+template void DevicePtr<SUnplacedHypeT<MemSpace::device, HypeTypes::UniversalHype>>::Construct(
     const Precision rmin, const Precision rmax, const Precision stIn, const Precision stOut, const Precision z) const;
-
-} // namespace cxx
 
 #endif
 } // namespace vecgeom

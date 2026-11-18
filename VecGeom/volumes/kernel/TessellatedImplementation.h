@@ -1150,7 +1150,6 @@ struct TessellatedImplementation {
   }
 }; // end TessellatedImplementation
 
-VECGEOM_FLAVORLESS(TessellatedImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TESSELLATEDIMPLEMENTATION_H_

@@ -191,9 +191,9 @@ public:
   using ThisClass_t = SpecializedVolImplHelperT<MemSpace::native, Specialization>;
   virtual size_t DeviceSizeOf() const override { return DevicePtr<CudaType_t<ThisClass_t>>::SizeOf(); }
 
-  DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                           DevicePtr<cuda::Transformation3D> const transform,
-                                           DevicePtr<cuda::VPlacedVolume> const in_gpu_ptr) const override
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume, DevicePtr<Transformation3D> const transform,
+      DevicePtr<VPlacedVolumeT<MemSpace::device>> const in_gpu_ptr) const override
   {
     DevicePtr<CudaType_t<ThisClass_t>> gpu_ptr(in_gpu_ptr);
     gpu_ptr.Construct(logical_volume, transform, this->id(), this->GetCopyNo(), this->GetChildId());
@@ -201,15 +201,16 @@ public:
     // Need to go via the void* because the regular c++ compilation
     // does not actually see the declaration for the cuda version
     // (and thus can not determine the inheritance).
-    return DevicePtr<cuda::VPlacedVolume>((void *)gpu_ptr);
+    return DevicePtr<VPlacedVolumeT<MemSpace::device>>((void *)gpu_ptr);
   }
 
-  DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                           DevicePtr<cuda::Transformation3D> const transform) const override
+  DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume,
+      DevicePtr<Transformation3D> const transform) const override
   {
     DevicePtr<CudaType_t<ThisClass_t>> gpu_ptr;
     gpu_ptr.Allocate();
-    return CopyToGpu(logical_volume, transform, DevicePtr<cuda::VPlacedVolume>((void *)gpu_ptr));
+    return CopyToGpu(logical_volume, transform, DevicePtr<VPlacedVolumeT<MemSpace::device>>((void *)gpu_ptr));
   }
 
   /**
@@ -222,9 +223,9 @@ public:
    * \see VECGEOM_DEVICE_INST_PLACED_VOLUME_IMPL and its multi-argument versions.
    */
   void CopyManyToGpu(std::vector<VPlacedVolume const *> const &host_volumes,
-                     std::vector<DevicePtr<cuda::LogicalVolume>> const &logical_volumes,
-                     std::vector<DevicePtr<cuda::Transformation3D>> const &transforms,
-                     std::vector<DevicePtr<cuda::VPlacedVolume>> const &in_gpu_ptrs) const override
+                     std::vector<DevicePtr<LogicalVolumeT<MemSpace::device>>> const &logical_volumes,
+                     std::vector<DevicePtr<Transformation3D>> const &transforms,
+                     std::vector<DevicePtr<VPlacedVolumeT<MemSpace::device>>> const &in_gpu_ptrs) const override
   {
     VECGEOM_ASSERT(host_volumes.size() == logical_volumes.size());
     VECGEOM_ASSERT(host_volumes.size() == transforms.size());

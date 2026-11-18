@@ -245,9 +245,10 @@ public:
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const final { return DevicePtr<cuda::UnplacedCutTube>::SizeOf(); }
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const final;
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const final;
+  size_t DeviceSizeOf() const final { return DevicePtr<UnplacedCutTubeT<MemSpace::device>>::SizeOf(); }
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const final;
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const final;
 #endif
 
   VECCORE_ATT_DEVICE

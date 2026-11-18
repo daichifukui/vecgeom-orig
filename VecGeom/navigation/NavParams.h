@@ -15,7 +15,8 @@ namespace vecgeom {
 
 // Placed volumes are different types on host and device
 template <MemSpace M>
-using PlacedVolume = MemSpaceCond_t<M, vecgeom::cxx::VPlacedVolume, vecgeom::cuda::VPlacedVolume>;
+using PlacedVolume = MemSpaceCond_t<M, vecgeom::VPlacedVolumeT<vecgeom::MemSpace::host>,
+                                    vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>;
 
 //! NavView setup for host or device code
 template <MemSpace M>

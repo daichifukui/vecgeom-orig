@@ -1906,7 +1906,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   safety = Sqrt(Min(rzResult, phiSquared));
 }
 
-VECGEOM_FLAVORLESS(PolyhedronImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_POLYHEDRONIMPLEMENTATION_H_

@@ -476,7 +476,6 @@ public:
     safety           = Min(safety, distZ);
   }
 };
-VECGEOM_FLAVORLESS(HypeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_HYPEIMPLEMENTATION_H_

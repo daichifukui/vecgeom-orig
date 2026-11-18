@@ -805,8 +805,6 @@ Precision Quadrilaterals::ScalarDistanceSquared(int i, Vector3D<Precision> const
 
 std::ostream &operator<<(std::ostream &os, Quadrilaterals const &quads);
 
-VECGEOM_FLAVORLESS(Quadrilaterals)
-
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_QUADRILATERALS_H_

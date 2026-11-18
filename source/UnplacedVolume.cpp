@@ -224,7 +224,7 @@ VPlacedVolume *VUnplacedVolumeT<MemSpace::native>::PlaceVolume(char const *const
 #ifdef VECGEOM_CUDA_INTERFACE
 void VUnplacedVolumeT<MemSpace::native>::CopyBBoxesToGpu(
     const std::vector<VUnplacedVolumeT<MemSpace::native> const *> &volumes,
-    const std::vector<DevicePtr<cuda::VUnplacedVolume>> &gpu_ptrs)
+    const std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> &gpu_ptrs)
 {
   VECGEOM_VALIDATE(volumes.size() == gpu_ptrs.size(), << "Unequal CPU/GPU vectors for copying bounding boxes.");
   // Copy boxes data in a contiguous array, box icrt starting at index 6*icrt
@@ -241,8 +241,8 @@ void VUnplacedVolumeT<MemSpace::native>::CopyBBoxesToGpu(
     icrt++;
   }
   // Dispatch to the GPU interface helper
-  CopyBBoxesToGpuImpl<cuda::VUnplacedVolume, DevicePtr<cuda::VUnplacedVolume>>(gpu_ptrs.size(), gpu_ptrs.data(),
-                                                                               boxesData.data());
+  CopyBBoxesToGpuImpl<VUnplacedVolumeT<MemSpace::device>, DevicePtr<VUnplacedVolumeT<MemSpace::device>>>(
+      gpu_ptrs.size(), gpu_ptrs.data(), boxesData.data());
 }
 #endif
 
@@ -250,12 +250,8 @@ template std::ostream &operator<<(std::ostream &os, VUnplacedVolumeT<MemSpace::n
 #endif // VECGEOM_EMIT_DEFINITIONS
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template void CopyBBoxesToGpuImpl<cuda::VUnplacedVolume, DevicePtr<cuda::VUnplacedVolume>>(
-    std::size_t, DevicePtr<cuda::VUnplacedVolume> const *, Precision *);
-
-} // namespace cxx
+template void CopyBBoxesToGpuImpl<VUnplacedVolumeT<MemSpace::device>, DevicePtr<VUnplacedVolumeT<MemSpace::device>>>(
+    std::size_t, DevicePtr<VUnplacedVolumeT<MemSpace::device>> const *, Precision *);
 
 #endif // VECCORE_CUDA
 

@@ -1425,7 +1425,6 @@ public:
 
 }; // End of struct TubeImplementation
 
-VECGEOM_FLAVORLESS(TubeImplementation)
 } // namespace vecgeom
 
 #endif

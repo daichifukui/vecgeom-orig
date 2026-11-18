@@ -157,24 +157,26 @@ public:
 
 #ifdef VECGEOM_CUDA_INTERFACE
   // TBD properly
-  virtual size_t DeviceSizeOf() const override { return 0; /*DevicePtr<cuda::PlacedAssembly>::SizeOf();*/ }
-  virtual DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const /*logical_volume*/,
-                                                   DevicePtr<cuda::Transformation3D> const /*transform*/,
-                                                   DevicePtr<cuda::VPlacedVolume> const /*gpu_ptr*/) const override
+  virtual size_t DeviceSizeOf() const override { return 0; /*DevicePtr<PlacedAssemblyT<MemSpace::device>>::SizeOf();*/ }
+  virtual DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const /*logical_volume*/,
+      DevicePtr<Transformation3D> const /*transform*/,
+      DevicePtr<VPlacedVolumeT<MemSpace::device>> const /*gpu_ptr*/) const override
   {
-    return DevicePtr<cuda::VPlacedVolume>(nullptr);
+    return DevicePtr<VPlacedVolumeT<MemSpace::device>>(nullptr);
   }
-  virtual DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const /*logical_volume*/,
-                                                   DevicePtr<cuda::Transformation3D> const /*transform*/) const override
+  virtual DevicePtr<VPlacedVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<LogicalVolumeT<MemSpace::device>> const /*logical_volume*/,
+      DevicePtr<Transformation3D> const /*transform*/) const override
   {
-    return DevicePtr<cuda::VPlacedVolume>(nullptr);
+    return DevicePtr<VPlacedVolumeT<MemSpace::device>>(nullptr);
   }
 
   /// Not implemented.
   virtual void CopyManyToGpu(std::vector<VPlacedVolume const *> const &host_volumes,
-                             std::vector<DevicePtr<cuda::LogicalVolume>> const &logical_volumes,
-                             std::vector<DevicePtr<cuda::Transformation3D>> const &transforms,
-                             std::vector<DevicePtr<cuda::VPlacedVolume>> const &in_gpu_ptrs) const override
+                             std::vector<DevicePtr<LogicalVolumeT<MemSpace::device>>> const &logical_volumes,
+                             std::vector<DevicePtr<Transformation3D>> const &transforms,
+                             std::vector<DevicePtr<VPlacedVolumeT<MemSpace::device>>> const &in_gpu_ptrs) const override
   {
   }
 #endif

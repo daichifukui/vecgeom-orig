@@ -130,13 +130,13 @@ VPlacedVolume *UnplacedBoxT<MemSpace::native>::SpecializedVolume(LogicalVolume c
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedBoxT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBoxT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedBoxT<MemSpace::native>>(in_gpu_ptr, x(), y(), z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedBoxT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBoxT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedBoxT<MemSpace::native>>();
 }
@@ -147,12 +147,9 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedBoxT<MemSpace::native>::CopyToGpu() con
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedBox>::SizeOf();
-template void DevicePtr<cuda::UnplacedBox>::Construct(const Precision x, const Precision y, const Precision z) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedBoxT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedBoxT<MemSpace::device>>::Construct(const Precision x, const Precision y,
+                                                                   const Precision z) const;
 
 #endif
 

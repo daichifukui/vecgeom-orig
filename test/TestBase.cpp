@@ -89,7 +89,7 @@ std::string TestBase::GetBasename() const
 void TestBase::SetUpVolumeTracking()
 {
   using ABBoxManager_t = ABBoxManager<Precision>;
-  using BVHManager_t   = cxx::BVHManager;
+  using BVHManager_t   = BVHManager;
 
   ABBoxManager_t::Instance().InitABBoxesForCompleteGeometry();
   BVHManager_t::Init();
@@ -134,14 +134,14 @@ std::string TestBase::PathStr(NavView const &nav) const
   return std::move(ss).str();
 }
 
-cxx::VPlacedVolume const &TestBase::GetHostWorld() const
+VPlacedVolume const &TestBase::GetHostWorld() const
 {
   auto const *world = GeoManager::Instance().GetWorld();
   VECGEOM_VALIDATE(world, << "world was not loaded");
   return *world;
 }
 
-cuda::VPlacedVolume const &TestBase::GetDeviceWorld() const
+VPlacedVolumeT<MemSpace::device> const &TestBase::GetDeviceWorld() const
 {
 #if VECGEOM_USE_CUDA
   auto &manager   = CudaManager::Instance();

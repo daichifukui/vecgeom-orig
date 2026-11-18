@@ -1471,7 +1471,6 @@ struct GenericPolyconeImplementation {
     return;
   }
 };
-VECGEOM_FLAVORLESS(GenericPolyconeImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_GENERICPOLYCONEIMPLEMENTATION_H_

@@ -20,10 +20,8 @@ std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> c
 #endif // VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECCORE_CUDA
-namespace cxx {
-template size_t DevicePtr<cuda::TessellatedSection<Precision>>::SizeOf();
-template void DevicePtr<cuda::TessellatedSection<Precision>>::Construct(cuda::Tile<4, Precision> *, size_t, Precision,
-                                                                        Precision) const;
-} // namespace cxx
+template size_t DevicePtr<TessellatedSection<Precision>>::SizeOf();
+template void DevicePtr<TessellatedSection<Precision>>::Construct(Tile<4, Precision> *, size_t, Precision,
+                                                                  Precision) const;
 #endif
 } // namespace vecgeom

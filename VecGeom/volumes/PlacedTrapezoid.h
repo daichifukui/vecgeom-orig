@@ -19,8 +19,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class TGeoTrap;);
-
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <>
 class PlacedTrapezoidT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedTrapezoid, VPlacedVolume> {

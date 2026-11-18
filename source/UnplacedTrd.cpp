@@ -373,13 +373,13 @@ std::ostream &UnplacedTrdT<MemSpace::native>::StreamInfo(std::ostream &os) const
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTrdT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTrdT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<SUnplacedTrd<TrdTypes::UniversalTrd>>(in_gpu_ptr, dx1(), dx2(), dy1(), dy2(), dz());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTrdT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTrdT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<SUnplacedTrd<TrdTypes::UniversalTrd>>();
 }
@@ -390,17 +390,13 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedTrdT<MemSpace::native>::CopyToGpu() con
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::Construct(const Precision dx1, const Precision dx2,
-                                                                               const Precision dy1, const Precision dy2,
-                                                                               const Precision z) const;
-template void DevicePtr<cuda::SUnplacedTrd<TrdTypes::UniversalTrd>>::Construct(const Precision dx1, const Precision dx2,
-                                                                               const Precision dy1,
-                                                                               const Precision z) const;
-
-} // namespace cxx
+template size_t DevicePtr<SUnplacedTrdT<MemSpace::device, TrdTypes::UniversalTrd>>::SizeOf();
+template void DevicePtr<SUnplacedTrdT<MemSpace::device, TrdTypes::UniversalTrd>>::Construct(
+    const Precision dx1, const Precision dx2, const Precision dy1, const Precision dy2, const Precision z) const;
+template void DevicePtr<SUnplacedTrdT<MemSpace::device, TrdTypes::UniversalTrd>>::Construct(const Precision dx1,
+                                                                                            const Precision dx2,
+                                                                                            const Precision dy1,
+                                                                                            const Precision z) const;
 
 #endif
 

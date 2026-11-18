@@ -569,7 +569,6 @@ public:
     return normal.Normalized();
   }
 };
-VECGEOM_FLAVORLESS(ParaboloidImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_PARABOLOIDIMPLEMENTATION_H_

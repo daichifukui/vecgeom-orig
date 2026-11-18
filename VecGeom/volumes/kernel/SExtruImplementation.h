@@ -510,7 +510,6 @@ struct SExtruImplementation {
   }
 
 }; // End struct SExtruImplementation
-VECGEOM_FLAVORLESS(SExtruImplementation)
 } // namespace vecgeom
 
 #endif

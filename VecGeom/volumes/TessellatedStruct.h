@@ -634,7 +634,6 @@ public:
   }
 };
 
-VECGEOM_FLAVORLESS(TessellatedStruct)
 } // namespace vecgeom
 
 #endif

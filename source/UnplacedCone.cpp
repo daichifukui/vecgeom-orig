@@ -561,14 +561,14 @@ UnplacedConeT<MemSpace::native> *Maker<UnplacedConeT<MemSpace::native>>::MakeIns
 }
 
 #ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<cuda::VUnplacedVolume> UnplacedConeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedConeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<SUnplacedCone<ConeTypes::UniversalCone>>(in_gpu_ptr, GetRmin1(), GetRmax1(), GetRmin2(),
                                                                 GetRmax2(), GetDz(), GetSPhi(), GetDPhi());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedConeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedConeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<SUnplacedCone<ConeTypes::UniversalCone>>();
 }
@@ -579,14 +579,10 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedConeT<MemSpace::native>::CopyToGpu() co
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedCone<ConeTypes::UniversalCone>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedCone<ConeTypes::UniversalCone>>::Construct(
+template size_t DevicePtr<SUnplacedConeT<MemSpace::device, ConeTypes::UniversalCone>>::SizeOf();
+template void DevicePtr<SUnplacedConeT<MemSpace::device, ConeTypes::UniversalCone>>::Construct(
     const Precision rmin1, const Precision rmax1, const Precision rmin2, const Precision rmax2, const Precision z,
     const Precision sphi, const Precision dphi) const;
-
-} // namespace cxx
 
 #endif
 

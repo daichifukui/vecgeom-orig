@@ -69,8 +69,8 @@ private:
   /// The container of daughter (placed) volumes which are placed inside this logical volume
   Vector<Daughter> *fDaughters;
 
-  using CudaDaughter_t = cuda::VPlacedVolume const *;
-  friend class cxx::CudaManager;
+  using CudaDaughter_t = VPlacedVolumeT<MemSpace::device> const *;
+  friend class CudaManager;
 
   // possibility to change pointer of daughter volumes ( can be used by GeoManager )
   //  void SetDaughter(unsigned int i, VPlacedVolume const *pvol);
@@ -230,11 +230,12 @@ public:
   bool ContainsAssembly() const;
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<cuda::LogicalVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id,
-                                           DevicePtr<cuda::Vector<CudaDaughter_t>> GetDaughter) const;
-  DevicePtr<cuda::LogicalVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id,
-                                           DevicePtr<cuda::Vector<CudaDaughter_t>> GetDaughter,
-                                           DevicePtr<cuda::LogicalVolume> const gpu_ptr) const;
+  DevicePtr<LogicalVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
+      DevicePtr<Vector<CudaDaughter_t>> GetDaughter) const;
+  DevicePtr<LogicalVolumeT<MemSpace::device>> CopyToGpu(
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
+      DevicePtr<Vector<CudaDaughter_t>> GetDaughter, DevicePtr<LogicalVolumeT<MemSpace::device>> const gpu_ptr) const;
 #endif
 
 private:

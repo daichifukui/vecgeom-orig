@@ -291,7 +291,6 @@ public:
   }
 };
 
-VECGEOM_FLAVORLESS(AABB)
 } // namespace vecgeom
 
 #endif

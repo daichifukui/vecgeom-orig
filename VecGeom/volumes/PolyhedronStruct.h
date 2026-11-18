@@ -864,7 +864,6 @@ struct PolyhedronStruct {
     SetOuterFaceSupport();
   }
 };
-VECGEOM_FLAVORLESS(ZSegment)
 } // namespace vecgeom
 
 #endif

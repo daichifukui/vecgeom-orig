@@ -13,10 +13,8 @@
 namespace vecgeom {
 
 #ifdef VECGEOM_CUDA_INTERFACE
-namespace cuda {
 template <typename Real_t>
 void MaterializeIndexedBVHDeviceImages(void *arena, std::size_t count, std::size_t objectStride);
-} // namespace cuda
 #endif
 
 #if VECGEOM_EMIT_DEFINITIONS
@@ -127,8 +125,8 @@ VPlacedVolume *UnplacedMultiUnionT<MemSpace::native>::SpecializedVolume(LogicalV
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedMultiUnionT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   const size_t nvolumes = GetNumberOfSolids();
   VECGEOM_VALIDATE(nvolumes > 0 && fMultiUnion.fNavHelper && fMultiUnion.fNeighbourOffsets,
@@ -136,13 +134,13 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGp
 
   auto &manager = CudaManager::Instance();
 
-  std::vector<cuda::VPlacedVolume const *> componentPointers(nvolumes);
+  std::vector<VPlacedVolumeT<MemSpace::device> const *> componentPointers(nvolumes);
   for (size_t i = 0; i < nvolumes; ++i)
     componentPointers[i] = manager.LookupPlaced(GetNode(i)).GetPtr();
   auto componentStorage = manager.AllocateDeviceBuffer(nvolumes * sizeof(componentPointers[0]));
   vecgeom::CopyToGpu(reinterpret_cast<char const *>(componentPointers.data()), componentStorage.GetPtr(),
                      nvolumes * sizeof(componentPointers[0]));
-  auto **gpuComponents = reinterpret_cast<cuda::VPlacedVolume const **>(componentStorage.GetPtr());
+  auto **gpuComponents = reinterpret_cast<VPlacedVolumeT<MemSpace::device> const **>(componentStorage.GetPtr());
 
   const size_t noffsets = nvolumes + 1;
   auto offsetStorage    = manager.AllocateDeviceBuffer(noffsets * sizeof(size_t));
@@ -166,8 +164,8 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGp
   fMultiUnion.fNavHelper->PackDeviceImage(hostBVHArena.data(), hostBVHArena.size(), 0, bvhLayout);
   auto bvhStorage = manager.AllocateDeviceBuffer(bvhArenaSize);
   vecgeom::CopyToGpu(hostBVHArena.data(), bvhStorage.GetPtr(), bvhArenaSize);
-  cuda::MaterializeIndexedBVHDeviceImages<MultiUnionStruct::BVHReal_t>(bvhStorage.GetPtr(), 1, sizeof(HostBVH));
-  auto *gpuBVH = reinterpret_cast<cuda::IndexedBVH<MultiUnionStruct::BVHReal_t> *>(bvhStorage.GetPtr());
+  MaterializeIndexedBVHDeviceImages<MultiUnionStruct::BVHReal_t>(bvhStorage.GetPtr(), 1, sizeof(HostBVH));
+  auto *gpuBVH = reinterpret_cast<IndexedBVH<MultiUnionStruct::BVHReal_t> *>(bvhStorage.GetPtr());
 
   return CopyToGpuImpl<UnplacedMultiUnionT<MemSpace::native>>(
       in_gpu_ptr, nvolumes, gpuComponents, gpuBVH, gpuOffsets, gpuNeighbours, fMultiUnion.fMinExtent.x(),
@@ -175,7 +173,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGp
       fMultiUnion.fMaxExtent.z());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedMultiUnionT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedMultiUnionT<MemSpace::native>>();
 }
@@ -186,16 +184,14 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedMultiUnionT<MemSpace::native>::CopyToGp
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
+template size_t DevicePtr<UnplacedMultiUnionT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedMultiUnionT<MemSpace::device>>::Construct() const;
+template void DevicePtr<UnplacedMultiUnionT<MemSpace::device>>::Construct(size_t,
+                                                                          VPlacedVolumeT<MemSpace::device> const **,
+                                                                          IndexedBVH<float> *, size_t *, size_t *,
+                                                                          Precision, Precision, Precision, Precision,
+                                                                          Precision, Precision) const;
 
-template size_t DevicePtr<cuda::UnplacedMultiUnion>::SizeOf();
-template void DevicePtr<cuda::UnplacedMultiUnion>::Construct() const;
-template void DevicePtr<cuda::UnplacedMultiUnion>::Construct(size_t, cuda::VPlacedVolume const **,
-                                                             cuda::IndexedBVH<float> *, size_t *, size_t *, Precision,
-                                                             Precision, Precision, Precision, Precision,
-                                                             Precision) const;
-
-} // namespace cxx
 #endif
 
 } // namespace vecgeom

@@ -1141,7 +1141,6 @@ struct SphereImplementation {
     return normal;
   }
 };
-VECGEOM_FLAVORLESS(SphereImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_sphereIMPLEMENTATION_H_

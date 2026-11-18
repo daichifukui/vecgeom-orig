@@ -169,7 +169,6 @@ struct CoaxialConesImplementation {
     }
   }
 };
-VECGEOM_FLAVORLESS(CoaxialConesImplementation)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_COAXIALCONESIMPLEMENTATION_H_

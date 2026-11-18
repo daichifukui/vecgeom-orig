@@ -223,15 +223,15 @@ VPlacedVolume *UnplacedParallelepipedT<MemSpace::native>::SpecializedVolume(
 #ifdef VECGEOM_CUDA_INTERFACE
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedParallelepipedT<MemSpace::native>>(in_gpu_ptr, GetX(), GetY(), GetZ(), GetAlpha(),
                                                                   GetTheta(), GetPhi());
 }
 
 //______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedParallelepipedT<MemSpace::native>>();
 }
@@ -242,14 +242,11 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedParallelepipedT<MemSpace::native>::Copy
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedParallelepiped>::SizeOf();
-template void DevicePtr<cuda::UnplacedParallelepiped>::Construct(const Precision x, const Precision y,
-                                                                 const Precision z, const Precision alpha,
-                                                                 const Precision theta, const Precision phi) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedParallelepipedT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedParallelepipedT<MemSpace::device>>::Construct(const Precision x, const Precision y,
+                                                                              const Precision z, const Precision alpha,
+                                                                              const Precision theta,
+                                                                              const Precision phi) const;
 
 #endif
 

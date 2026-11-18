@@ -1709,7 +1709,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Safet
   return (inside) ? -safety : safety;
 }
 
-VECGEOM_FLAVORLESS(GenTrapImplementation)
 } // namespace vecgeom
 
 #endif /* GENTRAPIMPLEMENTATION_H_ */

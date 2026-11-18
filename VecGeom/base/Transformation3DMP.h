@@ -1166,7 +1166,6 @@ std::ostream &operator<<(std::ostream &os, Transformation3DMP<Real_s> const &tra
      << trans.IsIdentity() << "); rotation(" << trans.HasRotation() << ")";
   return os;
 }
-VECGEOM_FLAVORLESS(Transformation3DMP)
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TRANSFORMATION3DMP_H_

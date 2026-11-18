@@ -322,13 +322,13 @@ VPlacedVolume *UnplacedGenericPolyconeT<MemSpace::native>::SpecializedVolume(
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedGenericPolyconeT<MemSpace::native>>();
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   Precision *z_gpu_ptr = AllocateOnGpu<Precision>(fNumRZ * sizeof(Precision));
   Precision *r_gpu_ptr = AllocateOnGpu<Precision>(fNumRZ * sizeof(Precision));
@@ -336,7 +336,7 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolyconeT<MemSpace::native>::Cop
   vecgeom::CopyToGpu(&fZ[0], z_gpu_ptr, sizeof(Precision) * fNumRZ);
   vecgeom::CopyToGpu(&fR[0], r_gpu_ptr, sizeof(Precision) * fNumRZ);
 
-  DevicePtr<cuda::VUnplacedVolume> gpuGenericPolycone =
+  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpuGenericPolycone =
       CopyToGpuImpl<UnplacedGenericPolyconeT<MemSpace::native>>(in_gpu_ptr, fSPhi, fDPhi, fNumRZ, r_gpu_ptr, z_gpu_ptr);
   // remove temporary space from GPU
   FreeFromGpu(z_gpu_ptr);
@@ -351,13 +351,10 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedGenericPolyconeT<MemSpace::native>::Cop
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedGenericPolycone>::SizeOf();
-template void DevicePtr<cuda::UnplacedGenericPolycone>::Construct(Precision phiStart, Precision phiTotal, int numRZ,
-                                                                  Precision *r, Precision *z) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedGenericPolyconeT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedGenericPolyconeT<MemSpace::device>>::Construct(Precision phiStart, Precision phiTotal,
+                                                                               int numRZ, Precision *r,
+                                                                               Precision *z) const;
 
 #endif
 } // namespace vecgeom

@@ -11,21 +11,16 @@
 #pragma once
 namespace vecgeom {
 
-namespace cuda {
-} // namespace cuda
-
-VECGEOM_DEVICE_FORWARD_DECLARE(struct VolumeTree;);
-
 struct VolumeTree;
 
 // we put some global data into a separate namespace
 // this is done since CUDA does not support static const members in class definitions
 namespace globaldevicegeomdata {
-inline VECCORE_ATT_DEVICE VolumeTree *gVolumeTree                      = nullptr;
-inline VECCORE_ATT_DEVICE cuda::VPlacedVolume *gCompactPlacedVolBuffer = nullptr;
-inline VECCORE_ATT_DEVICE cuda::LogicalVolume *gDeviceLogicalVolumes   = nullptr;
-inline VECCORE_ATT_DEVICE NavIndex_t *gNavIndex                        = nullptr; // address of navigation index table
-inline VECCORE_ATT_DEVICE int gMaxDepth                                = 0;
+inline VECCORE_ATT_DEVICE VolumeTree *gVolumeTree                                   = nullptr;
+inline VECCORE_ATT_DEVICE VPlacedVolumeT<MemSpace::device> *gCompactPlacedVolBuffer = nullptr;
+inline VECCORE_ATT_DEVICE LogicalVolumeT<MemSpace::device> *gDeviceLogicalVolumes   = nullptr;
+inline VECCORE_ATT_DEVICE NavIndex_t *gNavIndex = nullptr; // address of navigation index table
+inline VECCORE_ATT_DEVICE int gMaxDepth         = 0;
 } // namespace globaldevicegeomdata
 } // namespace vecgeom
 #endif

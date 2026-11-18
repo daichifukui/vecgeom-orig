@@ -49,7 +49,7 @@ int LoadGDML(const char *gdml_name, bool ongpu, int min_per_scene, double mmunit
 
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
-  vecgeom::cxx::BVHManager::Init();
+  vecgeom::BVHManager::Init();
   return 0;
 }
 
@@ -64,13 +64,13 @@ int LoadOnGPU(bool only_surf)
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
   // set higher heap limit to allow solid model to dynamically allocate on GPU during init for large geometries
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitMallocHeapSize), 512 * 1024 * 1024));
-  auto &cudaManager = vecgeom::cxx::CudaManager::Instance();
+  auto &cudaManager = vecgeom::CudaManager::Instance();
   if (only_surf) {
     cudaManager.SynchronizeNavigationTable();
   } else {
     cudaManager.LoadGeometry(world);
     if (!cudaManager.Synchronize()) return 4;
-    vecgeom::cxx::BVHManager::DeviceInit();
+    vecgeom::BVHManager::DeviceInit();
   }
 #endif
   return 0;

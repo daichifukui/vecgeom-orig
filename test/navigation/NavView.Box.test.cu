@@ -50,12 +50,12 @@ __global__ void CheckBoxNormalsKernel(NavParams<MemSpace::device> setup, bool *p
 
 bool CheckBoxNormalsOnDevice(NavParams<MemSpace::device> setup)
 {
-  bool *device_passed = cxx::AllocateOnGpu<bool>();
+  bool *device_passed = AllocateOnGpu<bool>();
   CheckBoxNormalsKernel<<<1, 1>>>(setup, device_passed);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   bool passed = false;
-  cxx::CopyFromGpu(device_passed, &passed, sizeof(passed));
-  cxx::FreeFromGpu(device_passed);
+  CopyFromGpu(device_passed, &passed, sizeof(passed));
+  FreeFromGpu(device_passed);
   return passed;
 }
 

@@ -1392,34 +1392,34 @@ bool TestCons()
   // Tests for Specialized Cones
   Precision sRmin1 = 0., sRmax1 = 5., sRmin2 = 0., sRmax2 = 5., sDz = 5., sSphi = 0., sDphi = vecgeom::kTwoPi;
   auto nonHollowTubeLikeCone =
-      vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
   sRmin1 = 2.;
   sRmin2 = 2.;
   auto hollowTubeLikeCone =
-      vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
   sDphi = vecgeom::kPi;
   auto hollowTubeLikeConeWithPiSector =
-      vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
   sDphi = vecgeom::kPi / 3.;
   auto hollowTubeLikeConeWithSmallerThanPiSector =
-      vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
   sDphi = 4 * vecgeom::kPi / 3.;
   auto hollowTubeLikeConeWithBiggerThanPiSector =
-      vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
+      vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedCone>(sRmin1, sRmax1, sRmin2, sRmax2, sDz, sSphi, sDphi);
 
-  using NonHollowTubeLikeCone = vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::NonHollowCone>,
-                                                         vecgeom::cxx::SUnplacedTube<TubeTypes::NonHollowTube>>;
-  using HollowTubeLikeCone    = vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowCone>,
-                                                         vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTube>>;
+  using NonHollowTubeLikeCone = vecgeom::SUnplacedImplAs<vecgeom::SUnplacedCone<ConeTypes::NonHollowCone>,
+                                                         vecgeom::SUnplacedTube<TubeTypes::NonHollowTube>>;
+  using HollowTubeLikeCone    = vecgeom::SUnplacedImplAs<vecgeom::SUnplacedCone<ConeTypes::HollowCone>,
+                                                         vecgeom::SUnplacedTube<TubeTypes::HollowTube>>;
   using HollowTubeLikeConeWithPiSector =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowConeWithPiSector>,
-                               vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTubeWithPiSector>>;
+      vecgeom::SUnplacedImplAs<vecgeom::SUnplacedCone<ConeTypes::HollowConeWithPiSector>,
+                               vecgeom::SUnplacedTube<TubeTypes::HollowTubeWithPiSector>>;
   using HollowTubeLikeConeWithSmallerThanPiSector =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowConeWithSmallerThanPiSector>,
-                               vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTubeWithSmallerThanPiSector>>;
+      vecgeom::SUnplacedImplAs<vecgeom::SUnplacedCone<ConeTypes::HollowConeWithSmallerThanPiSector>,
+                               vecgeom::SUnplacedTube<TubeTypes::HollowTubeWithSmallerThanPiSector>>;
   using HollowTubeLikeConeWithBiggerThanPiSector =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::SUnplacedCone<ConeTypes::HollowConeWithBiggerThanPiSector>,
-                               vecgeom::cxx::SUnplacedTube<TubeTypes::HollowTubeWithBiggerThanPiSector>>;
+      vecgeom::SUnplacedImplAs<vecgeom::SUnplacedCone<ConeTypes::HollowConeWithBiggerThanPiSector>,
+                               vecgeom::SUnplacedTube<TubeTypes::HollowTubeWithBiggerThanPiSector>>;
 
   // Checking type of TubeLikeCone, it should return true with pointer of TubeLikeCone
   VECGEOM_ASSERT(dynamic_cast<NonHollowTubeLikeCone *>(nonHollowTubeLikeCone));

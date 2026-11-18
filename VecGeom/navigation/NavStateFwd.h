@@ -19,7 +19,6 @@ class NavStateTuple;
 class NavStateIndex;
 /// Navigation state: plain data (indices only), the same type on host and device
 using NavigationState = NavigationStateImpl;
-VECGEOM_FLAVORLESS(NavigationState)
 
 } // namespace vecgeom
 

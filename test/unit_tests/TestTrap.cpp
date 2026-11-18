@@ -132,7 +132,7 @@ bool TestTrap()
   // std::cout<<"Trd Surface Area : " << trap5.SurfaceArea()<<std::endl;
   VECGEOM_ASSERT(trap5.SurfaceArea() == 20800);
 
-  // vecgeom::cxx::SimpleTrapezoid const* ptrap1 = dynamic_cast<vecgeom::cxx::SimpleTrapezoid*>(&trap1);
+  // vecgeom::SimpleTrapezoid const* ptrap1 = dynamic_cast<vecgeom::SimpleTrapezoid*>(&trap1);
   // if(ptrap1 != NULL) {
   // ptrap1->Print();
   // // ptrap1->PrintType(std::cout);
@@ -666,35 +666,32 @@ bool TestTrap()
   Precision tdz = 5., ttheta = 0., tphi = 0., tdy1 = 4., tdx1 = 3., tdx2 = 3., tAlpha1 = 0., tdy2 = 4., tdx3 = 3.,
             tdx4 = 3., tAlpha2 = 0.;
 
-  auto boxLikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedTrapezoid>(
-      tdz, ttheta, tphi, tdy1, tdx1, tdx2, tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
-  tdx3 = 3.5;
-  tdx4 = 3.5;
+  auto boxLikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTrapezoid>(tdz, ttheta, tphi, tdy1, tdx1, tdx2,
+                                                                                   tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
+  tdx3             = 3.5;
+  tdx4             = 3.5;
 
-  auto trd1LikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedTrapezoid>(
-      tdz, ttheta, tphi, tdy1, tdx1, tdx2, tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
-  tdy2 = 4.5;
+  auto trd1LikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTrapezoid>(tdz, ttheta, tphi, tdy1, tdx1, tdx2,
+                                                                                    tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
+  tdy2              = 4.5;
 
-  auto trd2LikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedTrapezoid>(
-      tdz, ttheta, tphi, tdy1, tdx1, tdx2, tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
-  tdx3    = 3.;
-  tdx4    = 3.;
-  tdy2    = 4.;
-  tAlpha1 = 30;
-  tAlpha2 = 30;
-  ttheta  = 30;
-  tphi    = 45;
+  auto trd2LikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTrapezoid>(tdz, ttheta, tphi, tdy1, tdx1, tdx2,
+                                                                                    tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
+  tdx3              = 3.;
+  tdx4              = 3.;
+  tdy2              = 4.;
+  tAlpha1           = 30;
+  tAlpha2           = 30;
+  ttheta            = 30;
+  tphi              = 45;
 
-  auto parallelpipedLikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::cxx::UnplacedTrapezoid>(
+  auto parallelpipedLikeTrap = vecgeom::GeoManager::MakeInstance<vecgeom::UnplacedTrapezoid>(
       tdz, ttheta, tphi, tdy1, tdx1, tdx2, tAlpha1, tdy2, tdx3, tdx4, tAlpha2);
 
-  using BoxLikeTrap = vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::UnplacedBox>;
-  using Trd1LikeTrap =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::SUnplacedTrd<TrdTypes::Trd1>>;
-  using Trd2LikeTrap =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::SUnplacedTrd<TrdTypes::Trd2>>;
-  using ParallelepipedLikeTrap =
-      vecgeom::SUnplacedImplAs<vecgeom::cxx::UnplacedTrapezoid, vecgeom::cxx::UnplacedParallelepiped>;
+  using BoxLikeTrap  = vecgeom::SUnplacedImplAs<vecgeom::UnplacedTrapezoid, vecgeom::UnplacedBox>;
+  using Trd1LikeTrap = vecgeom::SUnplacedImplAs<vecgeom::UnplacedTrapezoid, vecgeom::SUnplacedTrd<TrdTypes::Trd1>>;
+  using Trd2LikeTrap = vecgeom::SUnplacedImplAs<vecgeom::UnplacedTrapezoid, vecgeom::SUnplacedTrd<TrdTypes::Trd2>>;
+  using ParallelepipedLikeTrap = vecgeom::SUnplacedImplAs<vecgeom::UnplacedTrapezoid, vecgeom::UnplacedParallelepiped>;
   // Checking type of boxLikeTrap, it should return true with pointer of BoxLikeTrap
   VECGEOM_ASSERT(dynamic_cast<BoxLikeTrap *>(boxLikeTrap));
   VECGEOM_ASSERT(dynamic_cast<Trd1LikeTrap *>(trd1LikeTrap));

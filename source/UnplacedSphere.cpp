@@ -468,15 +468,15 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedSphereT<MemSpace::native>::CreateSpeci
 
 #ifdef VECGEOM_CUDA_INTERFACE
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSphereT<MemSpace::native>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedSphereT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
 {
   return CopyToGpuImpl<UnplacedSphereT<MemSpace::native>>(in_gpu_ptr, GetInnerRadius(), GetOuterRadius(),
                                                           GetStartPhiAngle(), GetDeltaPhiAngle(), GetStartThetaAngle(),
                                                           GetDeltaThetaAngle());
 }
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedSphereT<MemSpace::native>::CopyToGpu() const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedSphereT<MemSpace::native>::CopyToGpu() const
 {
   return CopyToGpuImpl<UnplacedSphereT<MemSpace::native>>();
 }
@@ -487,14 +487,11 @@ DevicePtr<cuda::VUnplacedVolume> UnplacedSphereT<MemSpace::native>::CopyToGpu() 
 
 #ifdef VECCORE_CUDA
 
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedSphere>::SizeOf();
-template void DevicePtr<cuda::UnplacedSphere>::Construct(const Precision rmin, const Precision rmax,
-                                                         const Precision sphi, const Precision dphi,
-                                                         const Precision stheta, const Precision dtheta) const;
-
-} // namespace cxx
+template size_t DevicePtr<UnplacedSphereT<MemSpace::device>>::SizeOf();
+template void DevicePtr<UnplacedSphereT<MemSpace::device>>::Construct(const Precision rmin, const Precision rmax,
+                                                                      const Precision sphi, const Precision dphi,
+                                                                      const Precision stheta,
+                                                                      const Precision dtheta) const;
 
 #endif
 

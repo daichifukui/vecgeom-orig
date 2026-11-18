@@ -25,7 +25,6 @@ struct PolyconeSection {
   bool fTubular;
   bool fConvex; // True when the outer face supports the complete polycone RZ contour.
 };
-VECGEOM_FLAVORLESS(PolyconeSection)
 } // namespace vecgeom
 
 #endif

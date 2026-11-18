@@ -541,7 +541,6 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToInConvex(Vect
 
 #endif
 
-VECGEOM_FLAVORLESS(PolygonalShell)
 } // namespace vecgeom
 
 #endif

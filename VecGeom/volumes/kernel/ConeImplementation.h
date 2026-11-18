@@ -868,7 +868,6 @@ struct ConeImplementation {
     return SafeDistanceToConicalSurface<Real_v, ForInnerSurface>(cone, point, point.Perp());
   }
 };
-VECGEOM_FLAVORLESS(ConeImplementation)
 } // namespace vecgeom
 
 #endif
