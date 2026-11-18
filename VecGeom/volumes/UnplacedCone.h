@@ -60,6 +60,14 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the cone data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedConeT(ConeStruct<Precision> const &data) : fCone(data)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::cone; }
@@ -208,16 +216,6 @@ public:
                                const int id, const int copy_no, const int child_id,
 #endif
                                VPlacedVolume *const placement = NULL);
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<SUnplacedConeT<MemSpace::device, ConeTypes::UniversalCone>>::SizeOf();
-  }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
   Precision Capacity() const override
   {

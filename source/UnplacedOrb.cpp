@@ -33,7 +33,10 @@ UnplacedOrbT<MemSpace::native>::UnplacedOrbT() : fCubicVolume(0), fSurfaceArea(0
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedOrbT<MemSpace::native>::UnplacedOrbT(const Precision r) : fOrb(r), fEpsilon(2.e-11)
+UnplacedOrbT<MemSpace::native>::UnplacedOrbT(const Precision r) : UnplacedOrbT(OrbStruct<Precision>(r)) {}
+
+VECCORE_ATT_HOST_DEVICE
+UnplacedOrbT<MemSpace::native>::UnplacedOrbT(OrbStruct<Precision> const &data) : fOrb(data), fEpsilon(2.e-11)
 {
   fCubicVolume     = (4 * kPi / 3) * fOrb.fR * fOrb.fR * fOrb.fR;
   fSurfaceArea     = (4 * kPi) * fOrb.fR * fOrb.fR;
@@ -232,27 +235,6 @@ VPlacedVolume *UnplacedOrbT<MemSpace::native>::SpecializedVolume(LogicalVolume c
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedOrbT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedOrbT<MemSpace::native>>(in_gpu_ptr, GetRadius());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedOrbT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedOrbT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedOrbT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedOrbT<MemSpace::device>>::Construct(const Precision r) const;
-
-#endif
 } // namespace vecgeom

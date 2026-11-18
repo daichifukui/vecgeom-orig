@@ -260,47 +260,6 @@ VPlacedVolume *UnplacedTetT<MemSpace::native>::SpecializedVolume(LogicalVolume c
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTetT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  // Copy vertices on GPU, then create the object
-
-  Precision *p0 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-  Precision *p1 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-  Precision *p2 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-  Precision *p3 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-
-  vecgeom::CopyToGpu(&fTet.fVertex[0].x(), p0, 3 * sizeof(Precision));
-  vecgeom::CopyToGpu(&fTet.fVertex[1].x(), p1, 3 * sizeof(Precision));
-  vecgeom::CopyToGpu(&fTet.fVertex[2].x(), p2, 3 * sizeof(Precision));
-  vecgeom::CopyToGpu(&fTet.fVertex[3].x(), p3, 3 * sizeof(Precision));
-
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpugentet =
-      CopyToGpuImpl<UnplacedTetT<MemSpace::native>>(in_gpu_ptr, p0, p1, p2, p3);
-  FreeFromGpu(p0);
-  FreeFromGpu(p1);
-  FreeFromGpu(p2);
-  FreeFromGpu(p3);
-
-  return gpugentet;
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTetT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedTetT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedTetT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedTetT<MemSpace::device>>::Construct(Precision *, Precision *, Precision *,
-                                                                   Precision *) const;
-
-#endif
 } // namespace vecgeom

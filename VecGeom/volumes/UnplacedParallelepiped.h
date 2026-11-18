@@ -69,6 +69,14 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the parallelepiped data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedParallelepipedT(ParallelepipedStruct<Precision> const &data) : fPara(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
   UnplacedParallelepipedT() : fPara(0., 0., 0., 0., 0., 0.) { fGlobalConvexity = true; }
@@ -247,16 +255,6 @@ public:
                                const int id, const int copy_no, const int child_id,
 #endif
                                VPlacedVolume *const placement = NULL);
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<UnplacedParallelepipedT<MemSpace::device>>::SizeOf();
-  }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
 #ifdef VECCORE_CUDA
   VECCORE_ATT_DEVICE

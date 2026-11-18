@@ -61,6 +61,14 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedEllipsoidT(Precision dx, Precision dy, Precision dz, Precision zBottomCut = 0., Precision zTopCut = 0.);
 
+  /// @brief Construct from the ellipsoid data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedEllipsoidT(EllipsoidStruct<Precision> const &data) : fEllipsoid(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::ellipsoid; }
@@ -172,13 +180,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedEllipsoidT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
   /// Templated factory for creating a placed volume

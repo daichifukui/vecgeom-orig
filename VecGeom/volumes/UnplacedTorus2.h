@@ -60,6 +60,14 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the torus data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTorus2T(TorusStruct2<Precision> const &data) : fTorus(data)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::torus; }
@@ -221,13 +229,6 @@ public:
                                const int id, const int copy_no, const int child_id,
 #endif
                                VPlacedVolume *const placement = NULL);
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedTorus2T<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
 private:
 #ifndef VECCORE_CUDA

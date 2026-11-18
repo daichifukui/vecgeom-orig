@@ -27,7 +27,12 @@ UnplacedParaboloidT<MemSpace::native>::UnplacedParaboloidT() : fCubicVolume(0), 
 
 VECCORE_ATT_HOST_DEVICE
 UnplacedParaboloidT<MemSpace::native>::UnplacedParaboloidT(const Precision rlo, const Precision rhi, const Precision dz)
-    : fParaboloid(rlo, rhi, dz)
+    : UnplacedParaboloidT(ParaboloidStruct<Precision>(rlo, rhi, dz))
+{
+}
+
+VECCORE_ATT_HOST_DEVICE
+UnplacedParaboloidT<MemSpace::native>::UnplacedParaboloidT(ParaboloidStruct<Precision> const &data) : fParaboloid(data)
 {
   CalcCapacity();
   CalcSurfaceArea();
@@ -274,28 +279,6 @@ VPlacedVolume *UnplacedParaboloidT<MemSpace::native>::SpecializedVolume(LogicalV
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParaboloidT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedParaboloidT<MemSpace::native>>(in_gpu_ptr, GetRlo(), GetRhi(), GetDz());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParaboloidT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedParaboloidT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedParaboloidT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedParaboloidT<MemSpace::device>>::Construct(const Precision rlo, const Precision rhi,
-                                                                          const Precision dz) const;
-
-#endif
 } // namespace vecgeom

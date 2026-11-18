@@ -44,6 +44,14 @@ public:
   {
   }
 
+  /// @brief Construct from the half-space data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedHalfSpaceT(HalfSpaceStruct<Precision> const &data) : fHalfSpace(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::halfspace; }
@@ -112,16 +120,6 @@ public:
 #ifndef VECCORE_CUDA
   /// @brief Return an empty mesh because the primitive is unbounded.
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  /// @brief Return the CUDA-side allocation size for this unplaced volume.
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedHalfSpaceT<MemSpace::device>>::SizeOf(); }
-  /// @brief Copy this half-space to newly allocated GPU memory.
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  /// @brief Construct this half-space at an existing GPU allocation.
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

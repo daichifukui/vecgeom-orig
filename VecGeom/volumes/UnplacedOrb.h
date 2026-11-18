@@ -46,6 +46,10 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedOrbT(const Precision r);
 
+  /// @brief Construct from the orb data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedOrbT(OrbStruct<Precision> const &data);
+
   /// Setter for Radial tolerance
   VECCORE_ATT_HOST_DEVICE
   void SetRadialTolerance();
@@ -133,13 +137,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedOrbT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

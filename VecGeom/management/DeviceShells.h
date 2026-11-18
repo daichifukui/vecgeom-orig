@@ -5,10 +5,21 @@
 #define VECGEOM_MANAGEMENT_DEVICESHELLS_H_
 
 #include "VecGeom/volumes/LogicalVolume.h"
-#include "VecGeom/volumes/UnplacedBox.h"
 #include "VecGeom/volumes/SpecializedBox.h"
-#include "VecGeom/volumes/UnplacedTube.h"
-#include "VecGeom/volumes/UnplacedPolycone.h"
+#include "VecGeom/volumes/SpecializedCone.h"
+#include "VecGeom/volumes/SpecializedEllipsoid.h"
+#include "VecGeom/volumes/SpecializedEllipticalCone.h"
+#include "VecGeom/volumes/SpecializedEllipticalTube.h"
+#include "VecGeom/volumes/SpecializedHalfSpace.h"
+#include "VecGeom/volumes/SpecializedHype.h"
+#include "VecGeom/volumes/SpecializedOrb.h"
+#include "VecGeom/volumes/SpecializedParaboloid.h"
+#include "VecGeom/volumes/SpecializedParallelepiped.h"
+#include "VecGeom/volumes/SpecializedPolycone.h"
+#include "VecGeom/volumes/SpecializedTet.h"
+#include "VecGeom/volumes/SpecializedTorus2.h"
+#include "VecGeom/volumes/SpecializedTrd.h"
+#include "VecGeom/volumes/SpecializedTube.h"
 #include "VecGeom/volumes/SpecializedBooleanVolume.h"
 
 #include <cstddef>
@@ -30,12 +41,23 @@ struct TypeList {
  */
 template <MemSpace M>
 using DeviceShellTypes =
-    TypeList<LogicalVolumeT<M>, UnplacedBoxT<M>, SUnplacedTubeT<M, TubeTypes::UniversalTube>,
-             SUnplacedPolyconeT<M, ConeTypes::UniversalCone>, UnplacedBooleanVolumeT<M, kUnion>,
-             UnplacedBooleanVolumeT<M, kIntersection>, UnplacedBooleanVolumeT<M, kSubtraction>, SpecializedBoxT<M>,
-             SpecializedTubeT<M, TubeTypes::UniversalTube>, SpecializedPolyconeT<M, ConeTypes::UniversalCone>,
-             SpecializedBooleanVolumeT<M, kUnion>, SpecializedBooleanVolumeT<M, kIntersection>,
-             SpecializedBooleanVolumeT<M, kSubtraction>>;
+    TypeList<LogicalVolumeT<M>,
+             // Unplaced volumes, the types their device copy has always used (universal variants)
+             UnplacedBoxT<M>, SUnplacedConeT<M, ConeTypes::UniversalCone>, UnplacedEllipsoidT<M>,
+             UnplacedEllipticalConeT<M>, UnplacedEllipticalTubeT<M>, UnplacedHalfSpaceT<M>,
+             SUnplacedHypeT<M, HypeTypes::UniversalHype>, UnplacedOrbT<M>, UnplacedParaboloidT<M>,
+             UnplacedParallelepipedT<M>, SUnplacedPolyconeT<M, ConeTypes::UniversalCone>, UnplacedTetT<M>,
+             UnplacedTorus2T<M>, SUnplacedTrdT<M, TrdTypes::UniversalTrd>, SUnplacedTubeT<M, TubeTypes::UniversalTube>,
+             UnplacedBooleanVolumeT<M, kUnion>, UnplacedBooleanVolumeT<M, kIntersection>,
+             UnplacedBooleanVolumeT<M, kSubtraction>,
+             // Placed volumes (CUDA builds force VECGEOM_NO_SPECIALIZATION: universal variants only)
+             SpecializedBoxT<M>, SpecializedConeT<M, ConeTypes::UniversalCone>, SpecializedEllipsoidT<M>,
+             SpecializedEllipticalConeT<M>, SpecializedEllipticalTubeT<M>, SpecializedHalfSpaceT<M>,
+             SpecializedHypeT<M, HypeTypes::UniversalHype>, SpecializedOrbT<M>, SpecializedParaboloidT<M>,
+             SpecializedParallelepipedT<M>, SpecializedPolyconeT<M, ConeTypes::UniversalCone>, SpecializedTetT<M>,
+             SpecializedTorus2T<M>, SpecializedTrdT<M, TrdTypes::UniversalTrd>,
+             SpecializedTubeT<M, TubeTypes::UniversalTube>, SpecializedBooleanVolumeT<M, kUnion>,
+             SpecializedBooleanVolumeT<M, kIntersection>, SpecializedBooleanVolumeT<M, kSubtraction>>;
 
 /// Constructor arguments of a logical volume; pointers are device addresses
 struct LogicalShellArgs {

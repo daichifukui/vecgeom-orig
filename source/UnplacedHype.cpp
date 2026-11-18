@@ -344,27 +344,6 @@ SolidMesh *UnplacedHypeT<MemSpace::native>::CreateMesh3D(Transformation3D const 
 }
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHypeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<SUnplacedHype<HypeTypes::UniversalHype>>(in_gpu_ptr, fHype.fRmin, fHype.fRmax, fHype.fStIn,
-                                                                fHype.fStOut, fHype.fDz);
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHypeT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<SUnplacedHype<HypeTypes::UniversalHype>>();
-}
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<SUnplacedHypeT<MemSpace::device, HypeTypes::UniversalHype>>::SizeOf();
-template void DevicePtr<SUnplacedHypeT<MemSpace::device, HypeTypes::UniversalHype>>::Construct(
-    const Precision rmin, const Precision rmax, const Precision stIn, const Precision stOut, const Precision z) const;
-
-#endif
 } // namespace vecgeom

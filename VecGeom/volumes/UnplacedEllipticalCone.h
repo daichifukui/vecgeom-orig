@@ -62,6 +62,14 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedEllipticalConeT(Precision a, Precision b, Precision h, Precision zcut);
 
+  /// @brief Construct from the elliptical cone data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedEllipticalConeT(EllipticalConeStruct<Precision> const &data) : fEllipticalCone(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::ellipticalcone; }
@@ -158,16 +166,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<UnplacedEllipticalConeT<MemSpace::device>>::SizeOf();
-  }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

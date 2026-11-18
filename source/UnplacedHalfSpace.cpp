@@ -119,31 +119,6 @@ VPlacedVolume *UnplacedHalfSpaceT<MemSpace::native>::SpecializedVolume(LogicalVo
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedHalfSpaceT<MemSpace::native>>(in_gpu_ptr, GetPoint().x(), GetPoint().y(), GetPoint().z(),
-                                                             GetNormal().x(), GetNormal().y(), GetNormal().z());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedHalfSpaceT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedHalfSpaceT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedHalfSpaceT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedHalfSpaceT<MemSpace::device>>::Construct(Precision px, Precision py, Precision pz,
-                                                                         Precision nx, Precision ny,
-                                                                         Precision nz) const;
-
-#endif
 
 } // namespace vecgeom

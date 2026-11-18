@@ -9,6 +9,18 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/Polycone.h"
 #include "VecGeom/volumes/Tube.h"
+#include "VecGeom/volumes/Cone.h"
+#include "VecGeom/volumes/Ellipsoid.h"
+#include "VecGeom/volumes/EllipticalCone.h"
+#include "VecGeom/volumes/EllipticalTube.h"
+#include "VecGeom/volumes/UnplacedHalfSpace.h"
+#include "VecGeom/volumes/Hype.h"
+#include "VecGeom/volumes/Orb.h"
+#include "VecGeom/volumes/Paraboloid.h"
+#include "VecGeom/volumes/Parallelepiped.h"
+#include "VecGeom/volumes/Tet.h"
+#include "VecGeom/volumes/Torus2.h"
+#include "VecGeom/volumes/Trd.h"
 
 #include <gtest/gtest.h>
 
@@ -85,6 +97,15 @@ void ExpectSameAnswers(VUnplacedVolume const &a, VUnplacedVolume const &b)
   }
 }
 
+/// Rebuild a solid from the image of its data and compare
+template <class T>
+void ExpectRoundTrip(T const &solid)
+{
+  HostImage<typename T::UnplacedStruct_t> image(solid.GetStruct());
+  T const copy(image.Data());
+  ExpectSameAnswers(solid, copy);
+}
+
 } // namespace
 
 TEST(DeviceImage, Box)
@@ -142,4 +163,34 @@ TEST(DeviceImage, BooleanSubtraction)
   EXPECT_EQ(image.Data().fRightVolume, right);
   UnplacedBooleanVolume<kSubtraction> const copy(image.Data());
   ExpectSameAnswers(subtraction, copy);
+}
+
+TEST(DeviceImage, PlainSolids)
+{
+  ExpectRoundTrip(GenericUnplacedCone(0.5, 2., 1., 3., 2., 0.2, 4.));
+  ExpectRoundTrip(UnplacedEllipsoid(2., 3., 4., -3., 2.5));
+  ExpectRoundTrip(UnplacedEllipticalCone(0.5, 0.8, 4., 2.));
+  ExpectRoundTrip(UnplacedEllipticalTube(2., 3., 4.));
+  ExpectRoundTrip(GenericUnplacedHype(1., 3., 0.4, 0.6, 4.));
+  ExpectRoundTrip(UnplacedOrb(3.));
+  ExpectRoundTrip(UnplacedParaboloid(1., 3., 2.));
+  ExpectRoundTrip(UnplacedParallelepiped(2., 3., 4., 0.2, 0.3, 0.4));
+  ExpectRoundTrip(UnplacedTet(Vec3D(0., 0., 2.), Vec3D(0., 2., -1.), Vec3D(-2., -1., -1.), Vec3D(2., -1., -1.)));
+  ExpectRoundTrip(UnplacedTorus2(0.5, 1., 4., 0.3, 4.));
+  ExpectRoundTrip(GenericUnplacedTrd(1., 2., 1.5, 2.5, 3.));
+}
+
+TEST(DeviceImage, HalfSpace)
+{
+  // Unbounded: compared at points only, since its extent is infinite
+  UnplacedHalfSpace const halfSpace(Vec3D(0., 0., 1.), Vec3D(0., 0.6, 0.8));
+  HostImage<HalfSpaceStruct<Precision>> image(halfSpace.GetStruct());
+  UnplacedHalfSpace const copy(image.Data());
+  std::mt19937_64 rng(7);
+  std::uniform_real_distribution<Precision> unit(-5., 5.);
+  for (int i = 0; i < 1000; ++i) {
+    Vec3D const p(unit(rng), unit(rng), unit(rng));
+    ASSERT_EQ(halfSpace.Inside(p), copy.Inside(p));
+    ASSERT_EQ(halfSpace.SafetyToIn(p), copy.SafetyToIn(p));
+  }
 }

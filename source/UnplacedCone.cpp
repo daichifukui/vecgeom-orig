@@ -560,30 +560,6 @@ UnplacedConeT<MemSpace::native> *Maker<UnplacedConeT<MemSpace::native>>::MakeIns
 #endif
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedConeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<SUnplacedCone<ConeTypes::UniversalCone>>(in_gpu_ptr, GetRmin1(), GetRmax1(), GetRmin2(),
-                                                                GetRmax2(), GetDz(), GetSPhi(), GetDPhi());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedConeT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<SUnplacedCone<ConeTypes::UniversalCone>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<SUnplacedConeT<MemSpace::device, ConeTypes::UniversalCone>>::SizeOf();
-template void DevicePtr<SUnplacedConeT<MemSpace::device, ConeTypes::UniversalCone>>::Construct(
-    const Precision rmin1, const Precision rmax1, const Precision rmin2, const Precision rmax2, const Precision z,
-    const Precision sphi, const Precision dphi) const;
-
-#endif
 
 } // End namespace vecgeom

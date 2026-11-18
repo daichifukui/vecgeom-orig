@@ -220,34 +220,6 @@ VPlacedVolume *UnplacedParallelepipedT<MemSpace::native>::SpecializedVolume(
                                                                                           placement);
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-//______________________________________________________________________________
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedParallelepipedT<MemSpace::native>>(in_gpu_ptr, GetX(), GetY(), GetZ(), GetAlpha(),
-                                                                  GetTheta(), GetPhi());
-}
-
-//______________________________________________________________________________
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedParallelepipedT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedParallelepipedT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedParallelepipedT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedParallelepipedT<MemSpace::device>>::Construct(const Precision x, const Precision y,
-                                                                              const Precision z, const Precision alpha,
-                                                                              const Precision theta,
-                                                                              const Precision phi) const;
-
-#endif
 
 } // namespace vecgeom
