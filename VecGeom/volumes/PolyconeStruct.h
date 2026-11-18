@@ -40,6 +40,18 @@ struct PolyconeStruct {
   Vector<Vector3D<Precision>> fTwoDVec;
   Precision fOuterBoundSquared{0.}; ///< Squared outer radius including section entry tolerance envelopes.
 
+  /// Members a device image rewrites (see DeviceImage); the historical parameters stay on the host
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fSections);
+    v(fZs);
+    v(fRMinTwoDVec);
+    v(fRMaxTwoDVec);
+    v(fTwoDVec);
+    v.HostOnly(fOriginal_parameters);
+  }
+
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
   static bool ApproxEqual(const Precision &x, const Precision &y) { return Abs(x - y) < kTolerance; }
@@ -78,78 +90,6 @@ struct PolyconeStruct {
   }
 
   PolyconeStruct() = default;
-
-  VECCORE_ATT_HOST_DEVICE
-  PolyconeStruct(bool equalRmax, bool continuityOverAll, bool convexityPossible, Precision phiStart, Precision phiTotal,
-                 unsigned int numSections, unsigned int numZPlanes, const Precision zPlaneR[],
-                 const Precision rInnerR[], const Precision rOuterR[], AlignedAllocator &a)
-      : fEqualRmax(equalRmax), fContinuityOverAll(continuityOverAll), fConvexityPossible(convexityPossible),
-        fNz(numZPlanes), fSections(numSections, a), fZs(numSections + 1, a), fRMinTwoDVec(2 * numSections, a),
-        fRMaxTwoDVec(2 * numSections, a), fTwoDVec(4 * numSections, a)
-  {
-    // These will set fStartPhi, fDeltaPhi and fPhiWedge
-    SetAndCheckStartAndDeltaPhi(phiStart, phiTotal);
-
-    // Create the sections
-
-    Precision prevZ = zPlaneR[0], prevRmax = 0., prevRmin = 0.;
-    int dirZ = 1.;
-    if (zPlaneR[1] < zPlaneR[0]) dirZ = -1.;
-
-    size_t isection = 0, iz = 0;
-    for (unsigned int i = 0; i < numZPlanes; ++i) {
-      Precision rMin = rInnerR[i];
-      Precision rMax = rOuterR[i];
-      Precision z    = zPlaneR[i];
-
-      // i has to be at least one to complete a section
-      if (i > 0) {
-        if (((z > prevZ + kTolerance) && (dirZ > 0)) || ((z < prevZ - kTolerance) && (dirZ < 0))) {
-          Precision dz    = 0.5 * (z - prevZ);
-          fZs[iz++]       = z;
-          Precision shift = prevZ + dz;
-
-          PolyconeSection &section = fSections[isection];
-          section.fShift           = shift;
-          section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
-
-          fRMinTwoDVec[2 * isection + 0].Set(prevRmin, prevZ, 0.);
-          fRMinTwoDVec[2 * isection + 1].Set(rMin, z, 0);
-          fRMaxTwoDVec[2 * isection + 0].Set(prevRmax, prevZ, 0);
-          fRMaxTwoDVec[2 * isection + 1].Set(rMax, z, 0.);
-          isection++;
-        }
-      } else {
-        fZs[iz++] = z;
-      }
-      prevZ    = z;
-      prevRmin = rMin;
-      prevRmax = rMax;
-    }
-    size_t counter = 0;
-    for (auto val : fRMaxTwoDVec)
-      fTwoDVec[counter++] = val;
-
-    for (int k = fRMinTwoDVec.size() - 1; k >= 0; k--) {
-      fTwoDVec[counter++] = fRMinTwoDVec[k];
-    }
-    SetOuterFaceSupport();
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(size_t numSections)
-  {
-    // Sections data
-    size_t aligned_size = AlignedAllocator::aligned_sizeof<PolyconeSection>(numSections, 0);
-    // fZs
-    aligned_size += AlignedAllocator::aligned_sizeof<Precision>(numSections + 1, 0);
-    // fRMinTwoDVec, fRMaxTwoDVec
-    aligned_size += 2 * AlignedAllocator::aligned_sizeof<Vector3D<Precision>>(2 * numSections, 0);
-    // fTwoDVec
-    aligned_size += AlignedAllocator::aligned_sizeof<Vector3D<Precision>>(4 * numSections, 0);
-    return aligned_size;
-  }
 
   VECCORE_ATT_HOST_DEVICE
   bool CheckContinuity(unsigned int numZPlanes, const Precision rOuter[], const Precision rInner[],

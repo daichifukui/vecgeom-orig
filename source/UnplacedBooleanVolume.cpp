@@ -25,10 +25,6 @@
 #include "VecGeom/volumes/UnplacedPolycone.h"
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
-#endif
-
 #include <algorithm>
 #include <cmath>
 #include <array>
@@ -878,102 +874,7 @@ VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolumeT<MemSpace::native, kIntersect
   return valid;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-// functions to copy data structures to GPU
-template <>
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  // here we have our recursion:
-  // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
-  // very brute force; because this might have been copied already
-  // TODO: integrate this into CUDA MGR?
-
-  // use CUDA Manager to lookup GPU pointer
-  DevicePtr<VPlacedVolumeT<MemSpace::device>> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<VPlacedVolumeT<MemSpace::device>> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
-
-  return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore,
-                                                      fBoolean.fRightScore, fBoolean.fIdentityMask);
-}
-template <>
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>();
-}
-
-// functions to copy data structures to GPU
-template <>
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  // here we have our recursion:
-  // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
-  // very brute force; because this might have been copied already
-  // TODO: integrate this into CUDA MGR?
-
-  // use CUDA Manager to lookup GPU pointer
-  DevicePtr<VPlacedVolumeT<MemSpace::device>> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<VPlacedVolumeT<MemSpace::device>> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
-
-  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(
-      in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
-}
-
-template <>
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>();
-}
-
-template <>
-// functions to copy data structures to GPU
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  // here we have our recursion:
-  // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
-  // very brute force; because this might have been copied already
-  // TODO: integrate this into CUDA MGR?
-
-  // use CUDA Manager to lookup GPU pointer
-  DevicePtr<VPlacedVolumeT<MemSpace::device>> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<VPlacedVolumeT<MemSpace::device>> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
-
-  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(
-      in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
-}
-
-template <>
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 template struct BooleanStructT<MemSpace::native>;
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kUnion>>::SizeOf();
-template void DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kUnion>>::Construct(
-    BooleanOperation op, DevicePtr<VPlacedVolumeT<MemSpace::device>> left,
-    DevicePtr<VPlacedVolumeT<MemSpace::device>> right, std::uint16_t leftScore, std::uint16_t rightScore,
-    std::uint8_t identityMask) const;
-template size_t DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kIntersection>>::SizeOf();
-template void DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kIntersection>>::Construct(
-    BooleanOperation op, DevicePtr<VPlacedVolumeT<MemSpace::device>> left,
-    DevicePtr<VPlacedVolumeT<MemSpace::device>> right, std::uint16_t leftScore, std::uint16_t rightScore,
-    std::uint8_t identityMask) const;
-template size_t DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kSubtraction>>::SizeOf();
-template void DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, kSubtraction>>::Construct(
-    BooleanOperation op, DevicePtr<VPlacedVolumeT<MemSpace::device>> left,
-    DevicePtr<VPlacedVolumeT<MemSpace::device>> right, std::uint16_t leftScore, std::uint16_t rightScore,
-    std::uint8_t identityMask) const;
-
-#endif
 
 } // End namespace vecgeom

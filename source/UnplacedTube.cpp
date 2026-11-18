@@ -282,29 +282,6 @@ void UnplacedTubeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D
   return;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTubeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<SUnplacedTube<TubeTypes::UniversalTube>>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTubeT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<SUnplacedTube<TubeTypes::UniversalTube>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<SUnplacedTubeT<MemSpace::device, TubeTypes::UniversalTube>>::SizeOf();
-template void DevicePtr<SUnplacedTubeT<MemSpace::device, TubeTypes::UniversalTube>>::Construct(
-    const Precision rmin, const Precision rmax, const Precision z, const Precision sphi, const Precision dphi) const;
-
-#endif
 
 } // namespace vecgeom

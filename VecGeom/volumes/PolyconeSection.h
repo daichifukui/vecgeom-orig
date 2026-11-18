@@ -17,9 +17,6 @@ struct PolyconeSection {
   VECCORE_ATT_HOST_DEVICE
   PolyconeSection() : fShift(0.0), fTubular(0), fConvex(0) {}
 
-  VECCORE_ATT_HOST_DEVICE
-  ~PolyconeSection() {}
-
   RadialConeStruct<Precision> fSolid;
   Precision fShift;
   bool fTubular;

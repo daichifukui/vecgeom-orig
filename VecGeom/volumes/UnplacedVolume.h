@@ -281,15 +281,19 @@ public:
   virtual int MemorySize() const = 0;
 
 #ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const = 0;
+  /*!
+   * Device size and copy of classes that construct themselves on the GPU. Classes the device manager
+   * builds from a device image (DeviceShells.h) do not override them; the defaults throw.
+   */
+  virtual size_t DeviceSizeOf() const;
 
   /*!
    * Constructs the deriving class on the GPU and returns a pointer to GPU
    * memory where the object has been instantiated.
    */
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const = 0;
+  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const;
   virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const = 0;
+      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const;
 
   template <typename Derived, typename... ArgsTypes>
   DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpuImpl(

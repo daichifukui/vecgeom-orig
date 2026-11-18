@@ -2,6 +2,7 @@
 /// \author Johannes de Fine Licht (johannes.definelicht@cern.ch)
 
 #include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceShells.h"
 #include "VecGeom/base/Assert.h"
 
 #include <stdio.h>
@@ -51,6 +52,32 @@ __global__ void CudaManagerPrintGeometryKernel(vecgeom::VPlacedVolumeT<vecgeom::
   printf("Geometry loaded on GPU:\n");
   world->PrintContent();
 }
+
+__global__ void ConstructShellsKernel(ShellRecord const *records, std::size_t n)
+{
+  for (std::size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += blockDim.x * gridDim.x)
+    ConstructShellRecord(records[i], DeviceShellTypes<MemSpace::device>{});
+}
+
+void ConstructDeviceShells(void const *records, std::size_t n)
+{
+  if (n == 0) return;
+  constexpr unsigned int kThreads = 128;
+  ConstructShellsKernel<<<(n + kThreads - 1) / kThreads, kThreads>>>(static_cast<ShellRecord const *>(records), n);
+  VECGEOM_DEVICE_API_CALL(GetLastError());
+  VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+}
+
+namespace {
+template <class... T>
+void FillShellLayouts(ShellLayout *layouts, TypeList<T...>)
+{
+  int i = 0;
+  ((layouts[i++] = ShellLayout{sizeof(T), alignof(T), ShellArgsSize<T>()}), ...);
+}
+} // namespace
+
+void DeviceShellLayouts(ShellLayout *layouts) { FillShellLayouts(layouts, DeviceShellTypes<MemSpace::device>{}); }
 
 void CudaManagerPrintGeometry(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
 {

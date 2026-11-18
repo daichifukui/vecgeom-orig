@@ -20,15 +20,24 @@
 #include <list>
 #include <map>
 #include <set>
+#include <vector>
 
 // Compile for vecgeom namespace to work as interface
 namespace vecgeom {
+
+class DeviceImage;
+struct ShellLayout;
+struct ShellRecord;
 
 // Defined in CudaManager.cu
 void CudaManagerPrintGeometry(VPlacedVolumeT<MemSpace::device> const *const world);
 void InitDeviceCompactPlacedVolBufferPtr(void *);
 void InitDeviceLogicalVolumesPtr(void *);
 void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth);
+/// Construct the shells of `n` records (DeviceShells.h) stored on the device
+void ConstructDeviceShells(void const *records, std::size_t n);
+/// Device layouts of the shell types, indexed by tag
+void DeviceShellLayouts(ShellLayout *layouts);
 
 class Transformation3D;
 template <typename Type>
@@ -42,7 +51,6 @@ class CudaManager {
 private:
   bool synchronized_;
   int verbose_;
-  int total_volumes_;
 
   using Daughter_t        = VPlacedVolume const *;
   using CudaDaughter_t    = VPlacedVolumeT<MemSpace::device> const *;
@@ -52,7 +60,6 @@ private:
   std::set<LogicalVolume const *> logical_volumes_;
   std::set<VPlacedVolume const *> placed_volumes_;
   std::set<Transformation3D const *> transformations_;
-  std::set<Vector<Daughter_t> *> daughters_;
 
   typedef void const *CpuAddress;
   typedef DevicePtr<char> GpuAddress;
@@ -212,8 +219,21 @@ private:
   // void LocatePointsTemplate(TrackContainer const &container, const int n,
   //                           const int depth, int *const output) const;
 
-  /// Copy all placed volumes to the device.
+  /// Copy all placed volumes to the device, except those built from the device image.
   void CopyPlacedVolumes() const;
+
+  /// Device size of an object: from the device layouts for shells, from the object otherwise.
+  template <typename Type>
+  size_t DeviceSize(Type const *const obj) const;
+
+  /**
+   * Write logical volumes, daughter lists and the data of the other shells into a device image,
+   * with a construction record per shell. Addresses of daughter lists are registered if `final`.
+   */
+  void BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records, bool final);
+
+  /// Copy the device image to the GPU and construct its shells there.
+  void ConstructShells();
 };
 
 // void CudaManagerLocatePoints(VPlacedVolume const *const world,

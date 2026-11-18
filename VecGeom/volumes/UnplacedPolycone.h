@@ -44,8 +44,6 @@ class UnplacedPolyconeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
   PolyconeStruct<Precision> *fPolycone{nullptr};
-  bool fAllocated{false};
-  const void *fBuffer{nullptr};
 
 public:
   /// @brief Construct a two-plane polycone equivalent to one cone section.
@@ -118,22 +116,12 @@ public:
   }
 
   /**
-   * @brief GPU-side constructor using a preallocated aligned buffer.
-   *
-   * This constructor is used when the polycone data model must be built in a
-   * caller-provided buffer instead of normal host allocation.
+   * @brief Construct around existing polycone data, as the device manager does in a device image.
+   * @details The data is neither copied nor owned.
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolyconeT(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
-                    Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
-                    Precision const *rmax, size_t const buff_size, void const *buffer)
+  explicit UnplacedPolyconeT(PolyconeStruct<Precision> &polycone) : fPolycone(&polycone)
   {
-    fAllocated = (buffer == nullptr);
-    fBuffer    = fAllocated ? new char[buff_size] : buffer;
-    AlignedAllocator a((void *)fBuffer, buff_size);
-    fPolycone = a.aligned_alloc<PolyconeStruct<Precision>>(1, 0, continuityOverAll, convexityPossible, equalRmax,
-                                                           phistart, deltaphi, nsections, nz, z, rmin, rmax, a);
-
     DetectConvexity();
     ComputeBBox();
   }
@@ -311,22 +299,6 @@ public:
   std::ostream &StreamInfo(std::ostream &os) const;
   /// @brief Return the logical solid type name.
   std::string GetEntityType() const { return "Polycone"; }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  /// @brief Return the size of the corresponding CUDA-side unplaced object.
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<SUnplacedPolyconeT<MemSpace::device, ConeTypes::UniversalCone>>::SizeOf();
-  }
-  /// @brief Copy this solid to GPU memory, allocating the destination object.
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  /// @brief Copy this solid to a caller-provided GPU destination object.
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-  /// @brief Copy several unplaced polycones to GPU memory in one call.
-  static void CopyToGpu(std::vector<VUnplacedVolume const *> const &volumes,
-                        std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> const &devicePointers);
-#endif
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT

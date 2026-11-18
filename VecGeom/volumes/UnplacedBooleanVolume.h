@@ -64,28 +64,25 @@ public:
 
   // the constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedBooleanVolumeT(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right
-#ifdef VECCORE_CUDA
-                         ,
-                         std::uint16_t leftScore = 1, std::uint16_t rightScore = 1, std::uint8_t identityMask = 0
-#endif
-                         )
+  UnplacedBooleanVolumeT(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right)
       : fBoolean(op, left, right)
   {
     fGlobalConvexity = false;
-#ifndef VECCORE_CUDA
     VUnplacedVolume::ComputeBBox();
+#ifndef VECCORE_CUDA
     if (fBoolean.fLeftVolume->IsAssembly() || fBoolean.fRightVolume->IsAssembly()) {
       throw std::runtime_error("Trying to make boolean out of assembly which is not supported\n");
     }
-#else
-    // Copy host metadata without inspecting device children during construction.
-    // Direct device construction defaults to unscreened, fully transformed queries.
-    fBoolean.fLeftScore    = leftScore;
-    fBoolean.fRightScore   = rightScore;
-    fBoolean.fIdentityMask = identityMask;
-    VUnplacedVolume::ComputeBBox();
 #endif
+  }
+
+  /// @brief Construct from the Boolean data, as the device manager does from a device image.
+  /// @details Keeps the cached operand scores; on the device the operands may not be constructed yet.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedBooleanVolumeT(BooleanStruct const &boolean) : fBoolean(boolean)
+  {
+    fGlobalConvexity = false;
+    VUnplacedVolume::ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -94,16 +91,6 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   virtual ESolidType GetType() const override { return ESolidType::boolean; }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<UnplacedBooleanVolumeT<MemSpace::device, Op>>::SizeOf();
-  }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE

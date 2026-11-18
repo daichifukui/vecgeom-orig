@@ -32,6 +32,14 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the tube data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTubeT(TubeStruct<Precision> const &tube) : fTube(tube)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::tube; }
@@ -163,16 +171,6 @@ public:
 #endif
 
   std::string GetEntityType() const { return "Tube"; }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<SUnplacedTubeT<MemSpace::device, TubeTypes::UniversalTube>>::SizeOf();
-  }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 };
 
 template <>

@@ -61,9 +61,6 @@ public:
   Wedge() {}
 
   VECCORE_ATT_HOST_DEVICE
-  ~Wedge() {}
-
-  VECCORE_ATT_HOST_DEVICE
   void Init(Precision const &dphi, Precision const &sphi)
   {
     Set(dphi, sphi);

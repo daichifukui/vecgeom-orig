@@ -37,6 +37,14 @@ struct BooleanStructT {
   mutable Precision fCapacity    = -1;
   mutable Precision fSurfaceArea = -1;
 
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fLeftVolume);
+    v(fRightVolume);
+  }
+
   VECCORE_ATT_HOST_DEVICE
   BooleanStructT(BooleanOperation op, VPlacedVolumeT<M> const *left, VPlacedVolumeT<M> const *right)
       : fLeftVolume(left), fRightVolume(right), fOp(op)

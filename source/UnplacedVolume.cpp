@@ -6,6 +6,10 @@
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
+#include <stdexcept>
+#include <string>
+#include <typeinfo>
+
 namespace vecgeom {
 #if VECGEOM_EMIT_DEFINITIONS
 
@@ -222,6 +226,22 @@ VPlacedVolume *VUnplacedVolumeT<MemSpace::native>::PlaceVolume(char const *const
 #endif
 
 #ifdef VECGEOM_CUDA_INTERFACE
+size_t VUnplacedVolumeT<MemSpace::native>::DeviceSizeOf() const
+{
+  throw std::logic_error(std::string(typeid(*this).name()) + " is constructed by the device manager");
+}
+
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> VUnplacedVolumeT<MemSpace::native>::CopyToGpu() const
+{
+  throw std::logic_error(std::string(typeid(*this).name()) + " is constructed by the device manager");
+}
+
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> VUnplacedVolumeT<MemSpace::native>::CopyToGpu(
+    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const) const
+{
+  throw std::logic_error(std::string(typeid(*this).name()) + " is constructed by the device manager");
+}
+
 void VUnplacedVolumeT<MemSpace::native>::CopyBBoxesToGpu(
     const std::vector<VUnplacedVolumeT<MemSpace::native> const *> &volumes,
     const std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> &gpu_ptrs)

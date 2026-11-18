@@ -1,0 +1,125 @@
+/// \file DeviceShells.h
+/// \brief Geometry classes the device manager constructs on the device from a host-built image.
+
+#ifndef VECGEOM_MANAGEMENT_DEVICESHELLS_H_
+#define VECGEOM_MANAGEMENT_DEVICESHELLS_H_
+
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/volumes/UnplacedBox.h"
+#include "VecGeom/volumes/SpecializedBox.h"
+#include "VecGeom/volumes/UnplacedTube.h"
+#include "VecGeom/volumes/UnplacedPolycone.h"
+#include "VecGeom/volumes/SpecializedBooleanVolume.h"
+
+#include <cstddef>
+#include <new>
+#include <type_traits>
+
+namespace vecgeom {
+
+template <class... T>
+struct TypeList {
+  static constexpr int kSize = sizeof...(T);
+};
+
+/**
+ * Shell types, in tag order. A shell is an object with a vtable or class invariants: the device builds it
+ * with placement new from arguments the host wrote into the device image. Unplaced volumes take their
+ * `UnplacedStruct_t`, placed and logical volumes the records below. The same list serves the host
+ * (classification, image) and device (construction) compilations.
+ */
+template <MemSpace M>
+using DeviceShellTypes =
+    TypeList<LogicalVolumeT<M>, UnplacedBoxT<M>, SUnplacedTubeT<M, TubeTypes::UniversalTube>,
+             SUnplacedPolyconeT<M, ConeTypes::UniversalCone>, UnplacedBooleanVolumeT<M, kUnion>,
+             UnplacedBooleanVolumeT<M, kIntersection>, UnplacedBooleanVolumeT<M, kSubtraction>, SpecializedBoxT<M>,
+             SpecializedTubeT<M, TubeTypes::UniversalTube>, SpecializedPolyconeT<M, ConeTypes::UniversalCone>,
+             SpecializedBooleanVolumeT<M, kUnion>, SpecializedBooleanVolumeT<M, kIntersection>,
+             SpecializedBooleanVolumeT<M, kSubtraction>>;
+
+/// Constructor arguments of a logical volume; pointers are device addresses
+struct LogicalShellArgs {
+  void const *fUnplaced;
+  void *fDaughters;
+  unsigned int fId;
+};
+
+/// Constructor arguments of a placed volume; pointers are device addresses
+struct PlacedShellArgs {
+  void const *fLogical;
+  void const *fTransformation;
+  unsigned int fId;
+  int fCopyNo;
+  int fChildId;
+};
+
+/// One shell to construct: type tag, device address of the object and of its arguments
+struct ShellRecord {
+  int fTag;
+  void *fSlot;
+  void *fArgs;
+};
+
+/// Device size and alignment of a shell type and size of its arguments, from the device compilation
+struct ShellLayout {
+  std::size_t fSize;
+  std::size_t fAlign;
+  std::size_t fArgsSize;
+};
+
+/// Shell kinds: logical volume, placed volume or unplaced volume
+template <class T>
+constexpr bool IsLogicalShell = std::is_same<T, LogicalVolumeT<MemSpace::native>>::value;
+template <class T>
+constexpr bool IsPlacedShell = std::is_base_of<VPlacedVolumeT<MemSpace::native>, T>::value;
+
+/// Size of the constructor arguments of a shell type
+template <class T>
+constexpr std::size_t ShellArgsSize()
+{
+  if constexpr (IsLogicalShell<T>)
+    return sizeof(LogicalShellArgs);
+  else if constexpr (IsPlacedShell<T>)
+    return sizeof(PlacedShellArgs);
+  else
+    return sizeof(typename T::UnplacedStruct_t);
+}
+
+/// Call f(T *) with a null pointer of the shell type of a tag; false for an unknown tag
+template <class F, class... T>
+bool ForShellType(int tag, F &&f, TypeList<T...>)
+{
+  int i = 0;
+  return ((tag == i++ ? (f(static_cast<T *>(nullptr)), true) : false) || ...);
+}
+
+#ifdef VECCORE_CUDA
+/// Construct the shell of type T at slot from its arguments
+template <class T>
+VECCORE_ATT_DEVICE void ConstructShell(void *slot, void *args)
+{
+  if constexpr (IsLogicalShell<T>) {
+    auto const &a = *static_cast<LogicalShellArgs const *>(args);
+    new (slot) T(static_cast<VUnplacedVolume const *>(a.fUnplaced), a.fId,
+                 static_cast<Vector<VPlacedVolume const *> *>(a.fDaughters));
+  } else if constexpr (IsPlacedShell<T>) {
+    auto const &a = *static_cast<PlacedShellArgs const *>(args);
+    new (slot) T(static_cast<LogicalVolume const *>(a.fLogical),
+                 static_cast<Transformation3D const *>(a.fTransformation), a.fId, a.fCopyNo, a.fChildId);
+  } else {
+    new (slot) T(*static_cast<typename T::UnplacedStruct_t *>(args));
+  }
+}
+
+/// Construct the shell of a record, dispatching on its tag
+template <class... T>
+VECCORE_ATT_DEVICE void ConstructShellRecord(ShellRecord const &record, TypeList<T...>)
+{
+  int i = 0;
+  (void)((record.fTag == i++ ? (ConstructShell<T>(record.fSlot, record.fArgs), true) : false) || ...);
+}
+#endif
+
+} // namespace vecgeom
+
+#endif // VECGEOM_MANAGEMENT_DEVICESHELLS_H_

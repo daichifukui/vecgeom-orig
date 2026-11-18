@@ -4,6 +4,8 @@
 #include "VecGeom/management/CudaManager.h"
 
 #include "VecGeom/base/Assert.h"
+#include "VecGeom/management/DeviceImage.h"
+#include "VecGeom/management/DeviceShells.h"
 #include "VecGeom/backend/cuda/Interface.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Stopwatch.h"
@@ -25,16 +27,18 @@
 #include <iostream>
 #include <vector>
 #include <set>
+#include <stdexcept>
+#include <string>
+#include <typeindex>
 #include <unordered_map>
 
 namespace vecgeom {
 
 CudaManager::CudaManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
 {
-  synchronized_  = true;
-  world_         = NULL;
-  verbose_       = 0;
-  total_volumes_ = 0;
+  synchronized_ = true;
+  world_        = NULL;
+  verbose_      = 0;
 }
 
 VPlacedVolume const *CudaManager::world() const
@@ -80,14 +84,61 @@ void CopyUnplacedVolumes(
 
     if (tid == std::type_index(typeid(UnplacedPolyhedron))) {
       UnplacedPolyhedron::CopyToGpu(volumeData.first, volumeData.second);
-    } else if (tid == typeid(UnplacedPolycone) || tid == typeid(GenericUnplacedPolycone)) {
-      UnplacedPolycone::CopyToGpu(volumeData.first, volumeData.second);
     } else {
       for (auto i = 0u; i < volumeData.first.size(); ++i) {
         volumeData.first[i]->CopyToGpu(volumeData.second[i]);
       }
     }
   }
+}
+
+using HostShellTypes = DeviceShellTypes<MemSpace::host>;
+
+/// Shell tag of a dynamic type; -1 for classes that copy themselves
+template <class... T>
+int ShellTagImpl(std::type_info const &type, TypeList<T...>)
+{
+  static std::unordered_map<std::type_index, int> const tags = [] {
+    std::unordered_map<std::type_index, int> map;
+    int i = 0;
+    (map.emplace(typeid(T), i++), ...);
+    return map;
+  }();
+  auto const it = tags.find(type);
+  return it == tags.end() ? -1 : it->second;
+}
+
+int ShellTag(std::type_info const &type) { return ShellTagImpl(type, HostShellTypes{}); }
+
+/// Device layouts of the shell types, checked against the host data the image holds
+std::vector<ShellLayout> const &ShellLayouts()
+{
+  static std::vector<ShellLayout> const layouts = [] {
+    std::vector<ShellLayout> l(HostShellTypes::kSize);
+    DeviceShellLayouts(l.data());
+    for (int tag = 0; tag < HostShellTypes::kSize; ++tag) {
+      ForShellType(
+          tag,
+          [&](auto *type) {
+            using T = std::remove_pointer_t<decltype(type)>;
+            if (l[tag].fArgsSize != ShellArgsSize<T>())
+              throw std::runtime_error(std::string("device layout of ") + typeid(T).name() +
+                                       " does not match the host image");
+          },
+          HostShellTypes{});
+    }
+    return l;
+  }();
+  return layouts;
+}
+
+/// Alignment of the unplaced volume collection: at least 16 bytes, and that of every shell
+size_t ShellAlignment()
+{
+  size_t align = 16;
+  for (ShellLayout const &layout : ShellLayouts())
+    align = std::max(align, layout.fAlign);
+  return align;
 }
 
 template <class T>
@@ -100,6 +151,76 @@ unsigned int SizeFromHighestId(std::set<T const *> const &items)
 }
 
 } // namespace
+
+template <typename Type>
+size_t CudaManager::DeviceSize(Type const *const obj) const
+{
+  int const tag = ShellTag(typeid(*obj));
+  return tag < 0 ? obj->DeviceSizeOf() : ShellLayouts()[tag].fSize;
+}
+
+void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records, bool final)
+{
+  records.clear();
+  auto const translate = [this](void const *host) -> void * { return host ? Lookup(host).GetPtr() : nullptr; };
+
+  int const logicalTag = ShellTag(typeid(LogicalVolume));
+  for (LogicalVolume const *lv : logical_volumes_) {
+    Vector<Daughter_t> const &daughters = *lv->fDaughters;
+    size_t const array                  = image.WriteArray(daughters.begin(), daughters.size(), translate);
+    size_t const vector =
+        image.Emplace<Vector<Daughter_t>>(static_cast<Daughter_t *>(image.Address(array)), daughters.size());
+    if (final) {
+      memory_map_[ToCpuAddress(lv->fDaughters)]          = GpuAddress(image.Address(vector));
+      gpu_memory_map_[GpuAddress(image.Address(vector))] = GpuAddress(image.Address(array));
+    }
+    LogicalShellArgs const args{LookupUnplaced(lv->GetUnplacedVolume()).GetPtr(), image.Address(vector), lv->id()};
+    records.push_back({logicalTag, LookupLogical(lv).GetPtr(), image.Address(image.Write(args, translate))});
+  }
+
+  for (VUnplacedVolume const *vol : unplaced_volumes_) {
+    int const tag = ShellTag(typeid(*vol));
+    if (tag < 0) continue;
+    ForShellType(
+        tag,
+        [&](auto *type) {
+          using T = std::remove_pointer_t<decltype(type)>;
+          if constexpr (!IsLogicalShell<T> && !IsPlacedShell<T>) {
+            typename T::UnplacedStruct_t const &data = static_cast<T const *>(vol)->GetStruct();
+            records.push_back({tag, LookupUnplaced(vol).GetPtr(), image.Address(image.Write(data, translate))});
+          }
+        },
+        HostShellTypes{});
+  }
+
+  for (VPlacedVolume const *pvol : placed_volumes_) {
+    int const tag = ShellTag(typeid(*pvol));
+    if (tag < 0) continue;
+    PlacedShellArgs const args{LookupLogical(pvol->GetLogicalVolume()).GetPtr(),
+                               LookupTransformation(pvol->GetTransformation()).GetPtr(), pvol->id(), pvol->GetCopyNo(),
+                               pvol->GetChildId()};
+    records.push_back({tag, LookupPlaced(pvol).GetPtr(), image.Address(image.Write(args, translate))});
+  }
+}
+
+void CudaManager::ConstructShells()
+{
+  // Size the image with a null base, then build it at the device address of its allocation
+  std::vector<ShellRecord> records;
+  auto const noTranslate = [](void const *) -> void * { return nullptr; };
+  DeviceImage sizing(nullptr);
+  BuildShellImage(sizing, records, false);
+  sizing.WriteArray(records.data(), records.size(), noTranslate);
+
+  GpuAddress const buffer = AllocateDeviceBuffer(sizing.Size());
+  DeviceImage image(buffer.GetPtr());
+  BuildShellImage(image, records, true);
+  size_t const recordsAt = image.WriteArray(records.data(), records.size(), noTranslate);
+  VECGEOM_VALIDATE(image.Size() == sizing.Size(), << "device image size differs between passes");
+
+  vecgeom::CopyToGpu(image.Bytes(), static_cast<char *>(buffer.GetPtr()), image.Size());
+  ConstructDeviceShells(image.Address(recordsAt), records.size());
+}
 
 vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> CudaManager::Synchronize()
 {
@@ -126,21 +247,13 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
 
   if (verbose_ > 1) std::cerr << "Copying geometry to GPU..." << std::endl;
 
-  if (verbose_ > 2) std::cerr << "\nCopying logical volumes...";
-  timer.Start();
-  for (std::set<LogicalVolume const *>::const_iterator i = logical_volumes_.begin(); i != logical_volumes_.end(); ++i) {
-    (*i)->CopyToGpu(LookupUnplaced((*i)->GetUnplacedVolume()), (*i)->id(), LookupDaughters((*i)->fDaughters),
-                    LookupLogical(*i));
-  }
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
-
-  if (verbose_ > 2) std::cerr << "Copying unplaced volumes...";
+  if (verbose_ > 2) std::cerr << "\nCopying unplaced volumes...";
   timer.Start();
   {
     std::vector<VUnplacedVolume const *> volumesToCopy;
     std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>> devPtrs;
     for (VUnplacedVolume const *vol : unplaced_volumes_) {
+      if (ShellTag(typeid(*vol)) >= 0) continue;
       volumesToCopy.emplace_back(vol);
       devPtrs.emplace_back(LookupUnplaced(vol));
     }
@@ -172,29 +285,9 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
   timer.Stop();
   if (verbose_ > 2) std::cerr << (verbose_ > 3 ? "\n\t" : " ") << "OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
-  if (verbose_ > 2) std::cerr << "Copying daughter arrays...";
+  if (verbose_ > 2) std::cerr << "Constructing logical volumes and image-built volumes...";
   timer.Start();
-  std::vector<CudaDaughter_t> daughter_array;
-  for (std::set<Vector<Daughter_t> *>::const_iterator i = daughters_.begin(); i != daughters_.end(); ++i) {
-
-    // First handle C arrays that must now point to GPU locations
-    const int daughter_count = (*i)->size();
-    daughter_array.resize(daughter_count);
-    int j = 0;
-    for (Daughter_t *k = (*i)->begin(); k != (*i)->end(); ++k) {
-      daughter_array[j] = LookupPlaced(*k);
-      j++;
-    }
-    DevicePtr<CudaDaughter_t> daughter_array_gpu(LookupDaughterArray(*i));
-    // daughter_array_gpu.Allocate( daughter_count );
-    daughter_array_gpu.ToDevice(&(daughter_array[0]), daughter_count);
-    // vecgeom::CopyToGpu(
-    //    daughter_array_gpu, LookupDaughterArray(*i), daughter_count*sizeof(Daughter)
-    // );
-
-    // Create array object wrapping newly copied C arrays
-    (*i)->CopyToGpu(LookupDaughterArray(*i), LookupDaughters(*i));
-  }
+  ConstructShells();
   timer.Stop();
   if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
@@ -234,7 +327,6 @@ void CudaManager::LoadGeometry(VPlacedVolume const *const volume)
   unplaced_volumes_.clear();
   placed_volumes_.clear();
   transformations_.clear();
-  daughters_.clear();
 
   world_ = volume;
   ScanGeometry(volume);
@@ -278,15 +370,13 @@ void CudaManager::Clear()
 {
   CleanGpu();
 
-  world_         = nullptr;
-  synchronized_  = false;
-  total_volumes_ = 0;
+  world_        = nullptr;
+  synchronized_ = false;
 
   logical_volumes_.clear();
   unplaced_volumes_.clear();
   placed_volumes_.clear();
   transformations_.clear();
-  daughters_.clear();
 }
 
 // allocates space to transfer a collection/container to the GPU
@@ -306,7 +396,7 @@ bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Co
   size_t off = 0;
   for (auto i : data) {
     off = AlignUp(off, min_align); // align start of this object
-    off += i->DeviceSizeOf();      // advance by its size
+    off += DeviceSize(i);          // advance by its size
   }
 
   const size_t totalSize = off;
@@ -322,7 +412,7 @@ bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Co
     assert(((reinterpret_cast<size_t>(obj_addr.GetPtr()) & (min_align - 1)) == 0) && "device pointer not aligned");
     memory_map_[ToCpuAddress(i)] = obj_addr;
     if (isforplacedvol) fGPUtoCPUmapForPlacedVolumes_[obj_addr] = i;
-    off += i->DeviceSizeOf();
+    off += DeviceSize(i);
   }
 
   if (verbose_ > 2) {
@@ -376,7 +466,7 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
   // calculate total size of buffer on GPU to hold the GPU copies of the collection
   for (unsigned int i = 0; i < size; ++i) {
     VECGEOM_ASSERT(&GeoManager::gCompactPlacedVolBuffer[i] != nullptr);
-    totalSize += (&GeoManager::gCompactPlacedVolBuffer[i])->DeviceSizeOf();
+    totalSize += DeviceSize(&GeoManager::gCompactPlacedVolBuffer[i]);
   }
 
   GpuAddress gpu_address;
@@ -398,7 +488,7 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
     VPlacedVolume const *ptr                   = &GeoManager::gCompactPlacedVolBuffer[i];
     memory_map_[ToCpuAddress(ptr)]             = gpu_address;
     fGPUtoCPUmapForPlacedVolumes_[gpu_address] = ptr;
-    gpu_address += ptr->DeviceSizeOf();
+    gpu_address += DeviceSize(ptr);
   }
 
   if (verbose_ > 2) std::cerr << " OK\n";
@@ -417,23 +507,22 @@ void CudaManager::AllocateGeometry()
     // Allocate one past the highest maximum reachable element ID
     unsigned int size = SizeFromHighestId(logical_volumes_);
 
-    DevicePtr<LogicalVolumeT<MemSpace::device>> gpu_array;
-    gpu_array.Allocate(size);
-    allocated_memory_.push_back(DevicePtr<char>(gpu_array));
+    size_t const logicalSize = ShellLayouts()[ShellTag(typeid(LogicalVolume))].fSize;
+    GpuAddress gpu_array;
+    gpu_array.Allocate(size * logicalSize);
+    allocated_memory_.push_back(gpu_array);
 
-    vecgeom::InitDeviceLogicalVolumesPtr(gpu_array);
+    vecgeom::InitDeviceLogicalVolumesPtr(gpu_array.GetPtr());
 
-    for (std::set<LogicalVolume const *>::const_iterator i = logical_volumes_.begin(); i != logical_volumes_.end();
-         ++i) {
+    for (LogicalVolume const *lv : logical_volumes_) {
       // Assign addresses on the gpu array based on the volume id
-      // This will make the volumes be copied in the correct order too
-      memory_map_[ToCpuAddress(*i)] = DevicePtr<char>(gpu_array + (*i)->id() * sizeof(LogicalVolume));
+      memory_map_[ToCpuAddress(lv)] = gpu_array + lv->id() * logicalSize;
     }
 
     if (verbose_ > 2) std::cerr << " OK\n";
   }
 
-  AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_, false, 16);
+  AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_, false, ShellAlignment());
   VECGEOM_DEVICE_API_CALL(GetLastError());
 
   // the allocation for placed volumes is a bit different (due to compact buffer treatment), so we call a specialized
@@ -448,29 +537,6 @@ void CudaManager::AllocateGeometry()
   // this we should only do if not using inplace transformations
   AllocateCollectionOnCoproc("transformations", transformations_);
   VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  {
-    if (verbose_ > 2) std::cerr << "Allocating daughter lists...";
-
-    DevicePtr<Vector<CudaDaughter_t>> daughter_gpu_array;
-    daughter_gpu_array.Allocate(daughters_.size());
-    allocated_memory_.push_back(GpuAddress(daughter_gpu_array));
-
-    DevicePtr<CudaDaughter_t> daughter_gpu_c_array;
-    daughter_gpu_c_array.Allocate(total_volumes_);
-    allocated_memory_.push_back(GpuAddress(daughter_gpu_c_array));
-
-    for (std::set<Vector<Daughter> *>::const_iterator i = daughters_.begin(); i != daughters_.end(); ++i) {
-
-      memory_map_[ToCpuAddress(*i)]                   = GpuAddress(daughter_gpu_array);
-      gpu_memory_map_[GpuAddress(daughter_gpu_array)] = GpuAddress(daughter_gpu_c_array);
-
-      ++daughter_gpu_array;
-      daughter_gpu_c_array += (*i)->size();
-    }
-
-    if (verbose_ > 2) std::cerr << " OK\n";
-  }
 
   VECGEOM_DEVICE_API_CALL(GetLastError());
 
@@ -492,7 +558,6 @@ void CudaManager::ScanGeometry(VPlacedVolume const *const volume)
   logical_volumes_.insert(volume->GetLogicalVolume());
   transformations_.insert(volume->GetTransformation());
   unplaced_volumes_.insert(volume->GetUnplacedVolume());
-  daughters_.insert(volume->GetLogicalVolume()->fDaughters);
 
   if (auto v = dynamic_cast<PlacedBooleanVolume<kUnion> const *>(volume)) {
     ScanGeometry(v->GetUnplacedVolume()->GetLeft());
@@ -520,8 +585,6 @@ void CudaManager::ScanGeometry(VPlacedVolume const *const volume)
   for (Daughter_t *i = volume->GetDaughters().begin(); i != volume->GetDaughters().end(); ++i) {
     ScanGeometry(*i);
   }
-
-  total_volumes_++;
 }
 
 template <typename Type>
@@ -589,6 +652,7 @@ void CudaManager::CopyPlacedVolumes() const
 
   std::unordered_map<std::type_index, TypeInfoForPlaced> typesToCopy;
   for (VPlacedVolume const *pvol : placed_volumes_) {
+    if (ShellTag(typeid(*pvol)) >= 0) continue;
     const std::type_index tidx{typeid(*pvol)};
 
     auto &typeInfo = typesToCopy[std::type_index(typeid(*pvol))];

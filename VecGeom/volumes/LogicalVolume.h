@@ -69,7 +69,6 @@ private:
   /// The container of daughter (placed) volumes which are placed inside this logical volume
   Vector<Daughter> *fDaughters;
 
-  using CudaDaughter_t = VPlacedVolumeT<MemSpace::device> const *;
   friend class CudaManager;
 
   // possibility to change pointer of daughter volumes ( can be used by GeoManager )
@@ -228,15 +227,6 @@ public:
 
   /// Returns true of at least one of the daughters is an assembly.
   bool ContainsAssembly() const;
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<LogicalVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
-      DevicePtr<Vector<CudaDaughter_t>> GetDaughter) const;
-  DevicePtr<LogicalVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
-      DevicePtr<Vector<CudaDaughter_t>> GetDaughter, DevicePtr<LogicalVolumeT<MemSpace::device>> const gpu_ptr) const;
-#endif
 
 private:
   std::set<LogicalVolumeT *> GetSetOfDaughterLogicalVolumes() const;

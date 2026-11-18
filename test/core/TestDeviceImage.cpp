@@ -1,0 +1,145 @@
+// Purpose: host round trip of the device image (DeviceImage.h). The data of a solid is written into an
+// image at host addresses, the solid is rebuilt around the image with the constructor the device manager
+// uses, and both must answer identically. A member missing from a Visit list makes the image share or
+// lose data and fails here.
+
+#include "VecGeom/management/DeviceImage.h"
+#include "VecGeom/volumes/BooleanVolume.h"
+#include "VecGeom/volumes/Box.h"
+#include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/volumes/Polycone.h"
+#include "VecGeom/volumes/Tube.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <cstring>
+#include <random>
+#include <vector>
+
+using namespace vecgeom;
+using Vec3D = Vector3D<Precision>;
+
+namespace {
+
+/// Image of one data struct, copied to the host addresses it was built for
+template <class Struct>
+class HostImage {
+public:
+  explicit HostImage(Struct const &data)
+  {
+    auto const identity = [](void const *p) { return const_cast<void *>(p); };
+    DeviceImage sizing(nullptr);
+    sizing.Write(data, identity);
+    fBuffer.resize(sizing.Size() + kAlign);
+    auto const raw   = reinterpret_cast<std::uintptr_t>(fBuffer.data());
+    char *const base = fBuffer.data() + (kAlign - raw % kAlign) % kAlign;
+    DeviceImage image(base);
+    std::size_t const at = image.Write(data, identity);
+    EXPECT_EQ(image.Size(), sizing.Size());
+    std::memcpy(base, image.Bytes(), image.Size());
+    fBegin = base;
+    fEnd   = base + image.Size();
+    // As on the device: the image bytes are used as the object
+    fData = reinterpret_cast<Struct *>(base + at);
+  }
+
+  Struct &Data() { return *fData; }
+  bool Holds(void const *p) const { return p >= fBegin && p < fEnd; }
+
+private:
+  static constexpr std::size_t kAlign = 64;
+  std::vector<char> fBuffer;
+  char const *fBegin = nullptr;
+  char const *fEnd   = nullptr;
+  Struct *fData      = nullptr;
+};
+
+/// Compare the answers of two solids at random points and directions around a bounding box
+void ExpectSameAnswers(VUnplacedVolume const &a, VUnplacedVolume const &b)
+{
+  Vec3D amin, amax, bmin, bmax;
+  a.Extent(amin, amax);
+  b.Extent(bmin, bmax);
+  EXPECT_EQ(amin, bmin);
+  EXPECT_EQ(amax, bmax);
+  EXPECT_EQ(a.IsConvex(), b.IsConvex());
+
+  std::mt19937_64 rng(12345);
+  std::uniform_real_distribution<Precision> unit(-1., 1.);
+  Vec3D const center = 0.5 * (amin + amax), half = 0.6 * (amax - amin);
+  for (int i = 0; i < 20000; ++i) {
+    Vec3D const p(center.x() + half.x() * unit(rng), center.y() + half.y() * unit(rng),
+                  center.z() + half.z() * unit(rng));
+    Vec3D const d           = Vec3D(unit(rng), unit(rng), unit(rng)).Unit();
+    EnumInside const inside = a.Inside(p);
+    ASSERT_EQ(inside, b.Inside(p)) << "point " << p;
+    if (inside != EInside::kInside) {
+      ASSERT_EQ(a.DistanceToIn(p, d), b.DistanceToIn(p, d)) << "point " << p << " direction " << d;
+      ASSERT_EQ(a.SafetyToIn(p), b.SafetyToIn(p)) << "point " << p;
+    }
+    if (inside != EInside::kOutside) {
+      ASSERT_EQ(a.DistanceToOut(p, d), b.DistanceToOut(p, d)) << "point " << p << " direction " << d;
+      ASSERT_EQ(a.SafetyToOut(p), b.SafetyToOut(p)) << "point " << p;
+    }
+  }
+}
+
+} // namespace
+
+TEST(DeviceImage, Box)
+{
+  UnplacedBox const box(1., 2., 3.);
+  HostImage<BoxStruct<Precision>> image(box.GetStruct());
+  UnplacedBox const copy(image.Data());
+  ExpectSameAnswers(box, copy);
+}
+
+TEST(DeviceImage, TubeSection)
+{
+  GenericUnplacedTube const tube(0.5, 2., 3., 0.3, 4.);
+  HostImage<TubeStruct<Precision>> image(tube.GetStruct());
+  GenericUnplacedTube const copy(image.Data());
+  ExpectSameAnswers(tube, copy);
+}
+
+TEST(DeviceImage, Polycone)
+{
+  Precision const z[]    = {-3., -1., -1., 2., 4.};
+  Precision const rmin[] = {0., 0.5, 1., 1., 0.2};
+  Precision const rmax[] = {2., 2.5, 3., 2., 1.};
+  GenericUnplacedPolycone const polycone(0.2, 5., 5, z, rmin, rmax);
+  PolyconeStruct<Precision> const &original = polycone.GetStruct();
+  HostImage<PolyconeStruct<Precision>> image(original);
+  PolyconeStruct<Precision> &data = image.Data();
+
+  // Arrays are copied into the image, never shared with the original
+  ASSERT_EQ(data.fSections.size(), original.fSections.size());
+  EXPECT_TRUE(image.Holds(data.fSections.begin()));
+  EXPECT_TRUE(image.Holds(data.fZs.begin()));
+  EXPECT_TRUE(image.Holds(data.fRMinTwoDVec.begin()));
+  EXPECT_TRUE(image.Holds(data.fRMaxTwoDVec.begin()));
+  EXPECT_TRUE(image.Holds(data.fTwoDVec.begin()));
+  EXPECT_EQ(data.fOriginal_parameters, nullptr);
+
+  GenericUnplacedPolycone const copy(data);
+  ExpectSameAnswers(polycone, copy);
+}
+
+TEST(DeviceImage, BooleanSubtraction)
+{
+  UnplacedBox const box(3., 3., 3.);
+  GenericUnplacedTube const tube(0., 1., 4., 0., kTwoPi);
+  LogicalVolume const boxLogical("box", &box), tubeLogical("tube", &tube);
+  Transformation3D const shift(1., 0.5, 0.);
+  VPlacedVolume const *left  = boxLogical.Place();
+  VPlacedVolume const *right = tubeLogical.Place(&shift);
+  UnplacedBooleanVolume<kSubtraction> const subtraction(kSubtraction, left, right);
+
+  // Operands are translated like any geometry pointer; the identity keeps the host placements
+  HostImage<BooleanStruct> image(subtraction.GetStruct());
+  EXPECT_EQ(image.Data().fLeftVolume, left);
+  EXPECT_EQ(image.Data().fRightVolume, right);
+  UnplacedBooleanVolume<kSubtraction> const copy(image.Data());
+  ExpectSameAnswers(subtraction, copy);
+}

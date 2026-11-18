@@ -128,29 +128,6 @@ VPlacedVolume *UnplacedBoxT<MemSpace::native>::SpecializedVolume(LogicalVolume c
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBoxT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedBoxT<MemSpace::native>>(in_gpu_ptr, x(), y(), z());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedBoxT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBoxT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedBoxT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedBoxT<MemSpace::device>>::Construct(const Precision x, const Precision y,
-                                                                   const Precision z) const;
-
-#endif
 
 } // namespace vecgeom

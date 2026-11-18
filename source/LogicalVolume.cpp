@@ -7,9 +7,6 @@
 
 #include "VecGeom/volumes/LogicalVolume.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
-#include "VecGeom/backend/cuda/Interface.h"
-#endif
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Transformation3D.h"
@@ -239,38 +236,7 @@ size_t LogicalVolumeT<MemSpace::native>::GetNTotal() const
   return accum;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<LogicalVolumeT<MemSpace::device>> LogicalVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
-    DevicePtr<Vector<CudaDaughter_t>> GetDaughter, DevicePtr<LogicalVolumeT<MemSpace::device>> const gpu_ptr) const
-{
-  gpu_ptr.Construct(unplaced_vol, id, GetDaughter);
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-  return gpu_ptr;
-}
-
-DevicePtr<LogicalVolumeT<MemSpace::device>> LogicalVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const unplaced_vol, int id,
-    DevicePtr<Vector<CudaDaughter_t>> daughter) const
-{
-  DevicePtr<LogicalVolumeT<MemSpace::device>> gpu_ptr;
-  gpu_ptr.Allocate();
-  return this->CopyToGpu(unplaced_vol, id, daughter, gpu_ptr);
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 template std::ostream &operator<<(std::ostream &os, LogicalVolumeT<MemSpace::native> const &vol);
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<LogicalVolumeT<MemSpace::device>>::SizeOf();
-template void DevicePtr<LogicalVolumeT<MemSpace::device>>::Construct(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const, int,
-    DevicePtr<Vector<VPlacedVolumeT<MemSpace::device> const *>>) const;
-
-#endif // VECCORE_CUDA
 
 } // namespace vecgeom
