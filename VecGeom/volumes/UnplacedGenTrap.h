@@ -48,16 +48,12 @@ public:
     ComputeBBox();
   }
 
-  /** @brief Constructor using a pre-copied tessellated section helper */
+  /// @brief Construct from the generic trapezoid data, as the device manager does from a device image.
+  /// @details The tessellated section helper of a planar GenTrap lives in the image.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrapT(const Precision verticesx[], const Precision verticesy[], Precision halfzheight,
-                   TessellatedSection<Precision> *tslHelper)
-      : fGenTrap(verticesx, verticesy, halfzheight)
+  explicit UnplacedGenTrapT(GenTrapStruct<Precision> const &data) : fGenTrap(data)
   {
-    // GPU copies cannot rebuild the helper with device-side allocation; the
-    // copied pointer preserves the host dispatch choice.
-    fGenTrap.fTslHelper = tslHelper;
-    fGlobalConvexity    = fGenTrap.IsPlanar();
+    fGlobalConvexity = fGenTrap.IsPlanar();
     ComputeBBox();
   }
 
@@ -190,16 +186,6 @@ public:
   /// @return True when the transformed GenericTrap envelope intersects `limits`.
   bool CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min,
                               Precision &max) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  /** @brief Size of object on the device */
-  size_t DeviceSizeOf() const final { return DevicePtr<UnplacedGenTrapT<MemSpace::device>>::SizeOf(); }
-  /** @brief Copy to GPU interface function */
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const final;
-  /** @brief Copy to GPU implementation */
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const final;
 #endif
 
   /** @brief Interface method for computing capacity */

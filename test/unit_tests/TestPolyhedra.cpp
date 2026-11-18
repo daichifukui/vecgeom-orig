@@ -528,14 +528,6 @@ bool TestPolyhedra()
   VECGEOM_ASSERT(
       ApproxEqual<Precision>(steppedTerminal.SafetyToIn(Vec_t(-400., 0., 700.)), Precision(308.84799290263288)));
 
-  auto bufferSize = vecgeom::AlignedAllocator::aligned_sizeof<vecgeom::PolyhedronStruct<Precision>>(
-      1, vecgeom::kAlignmentBoundary, 25. * vecgeom::kDegToRad, 270. * vecgeom::kDegToRad, 12, steppedNz, steppedZ,
-      steppedRmin, steppedRmax);
-  vecgeom::UnplacedPolyhedron alignedPolyhedron(25. * vecgeom::kDegToRad, 270. * vecgeom::kDegToRad, 12, steppedNz,
-                                                steppedZ, steppedRmin, steppedRmax, bufferSize, nullptr);
-  VECGEOM_ASSERT(alignedPolyhedron.GetZPlanes().size() == 6);
-  VECGEOM_ASSERT(alignedPolyhedron.GetZSegmentCount() == 5);
-
   // Check Cubic volume
   // Precision vol;
   // vol = MyPGon->Capacity();

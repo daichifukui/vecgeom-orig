@@ -35,6 +35,19 @@ private:
                                 ///  for bounds checking.
 
 public:
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fPlanes);
+    for (int i = 0; i < 4; ++i) {
+      v(fSideVectors[i]);
+      v(fCorners[i]);
+    }
+  }
+
+private:
+public:
   /// @brief Alias for the four supporting side-plane arrays.
   typedef Planes Sides_t[4];
   /// @brief Alias for the four corner coordinate arrays.

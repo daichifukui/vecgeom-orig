@@ -83,8 +83,6 @@ class UnplacedPolyhedronT<MemSpace::native>
 
 private:
   PolyhedronStruct<Precision> *fPoly{nullptr}; ///< Structure holding polyhedron data
-  bool fAllocated{false};
-  const void *fBuffer{nullptr};
 
 public:
   UnplacedPolyhedronT() = default;
@@ -118,29 +116,6 @@ public:
   UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                       Precision const zPlanes[], Precision const rMin[], Precision const rMax[]);
 
-  /// @brief CPU constructor, constructing the PolyhedronStruct in a preallocated buffer
-  /// \param phiStart Angle in phi of first corner. This will be one phi angle
-  ///                 of the phi cutout, if any cutout is specified. Specified
-  ///                 in radians.
-  /// \param phiDelta Total angle in phi over which the sides of each segment
-  ///                 will be drawn. When added to the starting angle, this will
-  ///                 mark one of the angles of the phi cutout, if any cutout is
-  ///                 specified.
-  /// \param sideCount Number of sides along phi in each Z-segment.
-  /// \param zPlaneCount Number of Z-planes to draw segments between. The number
-  ///                    of segments will always be this number minus one.
-  /// \param zPlanes Z-coordinates of each Z-plane to draw segments between.
-  /// \param rMin Radius to the sides (not to the corners!) of the inner shell
-  ///             for the corresponding Z-plane.
-  /// \param rMax Radius to the sides (not to the corners!) of the outer shell
-  ///             for the corresponding Z-plane.
-  /// @param buff_size Size of the buffer to hold the PolyhedronStruct
-  /// @param buffer Buffer on GPU already pre-allocated
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                      Precision const zPlanes[], Precision const rMin[], Precision const rMax[], size_t const buff_size,
-                      void const *buffer);
-
   /// Alternative constructor, required for integration with Geant4.
   /// This constructor mirrors one in UnplacedPolycone(), for which the r[],z[] idea makes more sense.
   /// Input must be such that r[i],z[i] arrays describe the outer,inner or inner,outer envelope of the
@@ -160,11 +135,19 @@ public:
   UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
                       Precision const r[], Precision const z[]);
 
+  /**
+   * @brief Construct around existing polyhedron data, as the device manager does in a device image.
+   * @details The data is neither copied nor owned.
+   */
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedPolyhedronT()
+  explicit UnplacedPolyhedronT(PolyhedronStruct<Precision> &polyhedron) : fPoly(&polyhedron)
   {
-    if (fAllocated) delete[] (char *)fBuffer;
+    DetectConvexity();
+    ComputeBBox();
   }
+
+  VECCORE_ATT_HOST_DEVICE
+  virtual ~UnplacedPolyhedronT() {}
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -389,15 +372,6 @@ public:
                                            VPlacedVolume *const placement = NULL) const final;
   VECGEOM_FORCE_INLINE
   virtual int MemorySize() const final { return sizeof(*this); }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedPolyhedronT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-  static void CopyToGpu(std::vector<VUnplacedVolume const *> const &volumes,
-                        std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> const &devPtrs);
-#endif
 
 private:
   // This method does the proper construction of planes and segments.

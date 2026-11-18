@@ -4,6 +4,7 @@
 #ifndef VECGEOM_MANAGEMENT_DEVICEIMAGE_H_
 #define VECGEOM_MANAGEMENT_DEVICEIMAGE_H_
 
+#include "VecGeom/base/AOS3D.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Vector.h"
@@ -28,6 +29,8 @@ template <class T>
 struct IsImageContainer<Array<T>> : std::true_type {};
 template <class T>
 struct IsImageContainer<SOA3D<T>> : std::true_type {};
+template <class T>
+struct IsImageContainer<AOS3D<T>> : std::true_type {};
 
 template <class T, class = void>
 struct HasVisit : std::false_type {};
@@ -40,7 +43,7 @@ struct HasVisit<T, std::void_t<decltype(std::declval<T const &>().Visit(std::dec
  * Objects are appended at offsets from the image start, and pointers stored in the image are target
  * addresses (`base` + offset), so the image is copied to the target as is. An object is copied byte-wise;
  * the `Visit` member of its type lists the members the copy must rewrite:
- *  - `v(container)` for a `Vector`, `Array` or `SOA3D` member: its elements are written into the image and
+ *  - `v(container)` for a `Vector`, `Array`, `SOA3D` or `AOS3D` member: its elements are written into the image and
  *    the copy becomes a non-owning view of them;
  *  - `v(member)` for a member struct with its own `Visit`: patched in place;
  *  - `v(pointer)` for a pointer to another geometry object: replaced by the translated address;
@@ -146,6 +149,14 @@ public:
     std::size_t const z = fImage.WriteArray(member.z(), n, fTranslate);
     new (Slot(member)) SOA3D<T>(static_cast<T *>(fImage.Address(x)), static_cast<T *>(fImage.Address(y)),
                                 static_cast<T *>(fImage.Address(z)), n);
+  }
+
+  template <class T>
+  void operator()(AOS3D<T> const &member)
+  {
+    std::size_t const n     = member.size();
+    std::size_t const array = fImage.WriteArray(member.content(), n, fTranslate);
+    new (Slot(member)) AOS3D<T>(static_cast<Vector3D<T> *>(fImage.Address(array)), n);
   }
 
   template <class T, std::enable_if_t<HasVisit<T>::value, int> = 0>

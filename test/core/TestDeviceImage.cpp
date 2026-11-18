@@ -25,6 +25,8 @@
 #include "VecGeom/volumes/CoaxialCones.h"
 #include "VecGeom/volumes/GenericPolycone.h"
 #include "VecGeom/volumes/SExtru.h"
+#include "VecGeom/volumes/Polyhedron.h"
+#include "VecGeom/volumes/GenTrap.h"
 #include "VecGeom/volumes/CutTube.h"
 #include "VecGeom/volumes/Sphere.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
@@ -237,6 +239,45 @@ TEST(DeviceImage, SExtru)
   UnplacedSExtruVolume copy(image.Data());
   copy.SetBaseState(extru.GetBaseState());
   ExpectSameAnswers(extru, copy);
+}
+
+TEST(DeviceImage, Polyhedron)
+{
+  // Inner radii and a phi cutout: all quadrilateral sets are populated
+  Precision const z[]    = {-3., -1., 1., 3.};
+  Precision const rmin[] = {0.5, 1., 1., 0.5};
+  Precision const rmax[] = {2., 3., 3., 2.5};
+  UnplacedPolyhedron const polyhedron(0.3, 4., 5, 4, z, rmin, rmax);
+  PolyhedronStruct<Precision> const &original = polyhedron.GetStruct();
+  HostImage<PolyhedronStruct<Precision>> image(original);
+  PolyhedronStruct<Precision> &data = image.Data();
+  EXPECT_TRUE(image.Holds(&data.fZSegments[0]));
+  EXPECT_TRUE(image.Holds(data.fPhiSections.x()));
+  EXPECT_EQ(data.fAreaStruct, nullptr);
+  UnplacedPolyhedron copy(data);
+  copy.SetBaseState(polyhedron.GetBaseState());
+  ExpectSameAnswers(polyhedron, copy);
+}
+
+TEST(DeviceImage, GenTrap)
+{
+  // Planar (owns a tessellated section helper) and twisted
+  Precision const px[] = {-3., -3., 3., 3., -2., -2., 2., 2.}, py[] = {-3., 3., 3., -3., -2., 2., 2., -2.};
+  Precision const tx[] = {-3., -3., 3., 3., -2., -2.5, 2., 2.5}, ty[] = {-3., 3., 3., -3., -2.5, 2., 2.5, -2.};
+  for (auto const *x : {px, tx}) {
+    Precision const *y = (x == px) ? py : ty;
+    UnplacedGenTrap const trap(x, y, 4.);
+    GenTrapStruct<Precision> const &original = trap.GetStruct();
+    HostImage<GenTrapStruct<Precision>> image(original);
+    if (original.fTslHelper) {
+      EXPECT_TRUE(image.Holds(image.Data().fTslHelper));
+    } else {
+      EXPECT_EQ(image.Data().fTslHelper, nullptr);
+    }
+    UnplacedGenTrap copy(image.Data());
+    copy.SetBaseState(trap.GetBaseState());
+    ExpectSameAnswers(trap, copy);
+  }
 }
 
 TEST(DeviceImage, ScaledShape)

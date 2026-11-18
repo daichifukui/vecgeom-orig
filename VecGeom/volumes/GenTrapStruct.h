@@ -494,6 +494,13 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
 
   TessellatedSection<T> *fTslHelper = nullptr; ///< Section helper for the planar case
 
+  /// Members a device image rewrites (see DeviceImage); the section helper is owned
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fTslHelper);
+  }
+
   GenTrapStruct() = default;
 
   /**

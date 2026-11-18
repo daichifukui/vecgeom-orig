@@ -21,6 +21,16 @@ private:
   bool fConvex{true};          ///< Convexity of the planes array (drives the inside reduction)
 
 public:
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fNormals);
+    v(fDistances);
+  }
+
+private:
+public:
   Planes() = default;
 
   VECCORE_ATT_HOST_DEVICE

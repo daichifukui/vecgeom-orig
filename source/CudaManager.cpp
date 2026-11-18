@@ -54,42 +54,14 @@ vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *CudaManager::world_gpu
 }
 
 namespace {
-/**
- * Bulk-copy unplaced volume instances to the GPU.
- * Some of these volumes have very costly copy functions that have to allocate memory.
- * This function sorts volumes by type, and calls a specialised bulk-copy function for the slowest
- * volume types.
- */
+/// Copy the unplaced volumes that construct themselves on the GPU (the others come from the device image).
 void CopyUnplacedVolumes(
     std::vector<vecgeom::VUnplacedVolume const *> &&volumesToCopy,
     std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>> &&devPtrs)
 {
-  using vecgeom::VUnplacedVolume;
   VECGEOM_ASSERT(volumesToCopy.size() == devPtrs.size());
-
-  std::unordered_map<std::type_index,
-                     std::pair<std::vector<VUnplacedVolume const *>,
-                               std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>>>>
-      typesToCopy;
-  for (auto i = 0u; i < volumesToCopy.size(); ++i) {
-    auto *host_ptr = volumesToCopy[i];
-    const std::type_index tidx{typeid(*host_ptr)};
-    typesToCopy[tidx].first.push_back(host_ptr);
-    typesToCopy[tidx].second.push_back(std::move(devPtrs[i]));
-  }
-
-  for (auto const &typeAndVolumes : typesToCopy) {
-    const std::type_index &tid = typeAndVolumes.first;
-    const auto &volumeData     = typeAndVolumes.second;
-
-    if (tid == std::type_index(typeid(UnplacedPolyhedron))) {
-      UnplacedPolyhedron::CopyToGpu(volumeData.first, volumeData.second);
-    } else {
-      for (auto i = 0u; i < volumeData.first.size(); ++i) {
-        volumeData.first[i]->CopyToGpu(volumeData.second[i]);
-      }
-    }
-  }
+  for (auto i = 0u; i < volumesToCopy.size(); ++i)
+    volumesToCopy[i]->CopyToGpu(devPtrs[i]);
 }
 
 using HostShellTypes = DeviceShellTypes<MemSpace::host>;

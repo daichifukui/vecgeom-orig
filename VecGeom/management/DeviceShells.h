@@ -5,29 +5,31 @@
 #define VECGEOM_MANAGEMENT_DEVICESHELLS_H_
 
 #include "VecGeom/volumes/LogicalVolume.h"
-#include "VecGeom/volumes/SpecializedBox.h"
-#include "VecGeom/volumes/SpecializedCoaxialCones.h"
-#include "VecGeom/volumes/SpecializedCone.h"
-#include "VecGeom/volumes/SpecializedCutTube.h"
-#include "VecGeom/volumes/SpecializedEllipsoid.h"
-#include "VecGeom/volumes/SpecializedEllipticalCone.h"
-#include "VecGeom/volumes/SpecializedEllipticalTube.h"
-#include "VecGeom/volumes/SpecializedGenericPolycone.h"
-#include "VecGeom/volumes/SpecializedHalfSpace.h"
-#include "VecGeom/volumes/SpecializedHype.h"
-#include "VecGeom/volumes/SpecializedOrb.h"
-#include "VecGeom/volumes/SpecializedParaboloid.h"
-#include "VecGeom/volumes/SpecializedParallelepiped.h"
-#include "VecGeom/volumes/SpecializedPolycone.h"
-#include "VecGeom/volumes/SpecializedSExtru.h"
-#include "VecGeom/volumes/SpecializedScaledShape.h"
-#include "VecGeom/volumes/SpecializedSphere.h"
-#include "VecGeom/volumes/SpecializedTet.h"
-#include "VecGeom/volumes/SpecializedTorus2.h"
-#include "VecGeom/volumes/SpecializedTrapezoid.h"
-#include "VecGeom/volumes/SpecializedTrd.h"
-#include "VecGeom/volumes/SpecializedTube.h"
-#include "VecGeom/volumes/SpecializedBooleanVolume.h"
+#include "VecGeom/volumes/BooleanVolume.h"
+#include "VecGeom/volumes/Box.h"
+#include "VecGeom/volumes/CoaxialCones.h"
+#include "VecGeom/volumes/Cone.h"
+#include "VecGeom/volumes/CutTube.h"
+#include "VecGeom/volumes/Ellipsoid.h"
+#include "VecGeom/volumes/EllipticalCone.h"
+#include "VecGeom/volumes/EllipticalTube.h"
+#include "VecGeom/volumes/GenTrap.h"
+#include "VecGeom/volumes/GenericPolycone.h"
+#include "VecGeom/volumes/HalfSpace.h"
+#include "VecGeom/volumes/Hype.h"
+#include "VecGeom/volumes/Orb.h"
+#include "VecGeom/volumes/Paraboloid.h"
+#include "VecGeom/volumes/Parallelepiped.h"
+#include "VecGeom/volumes/Polycone.h"
+#include "VecGeom/volumes/Polyhedron.h"
+#include "VecGeom/volumes/SExtru.h"
+#include "VecGeom/volumes/ScaledShape.h"
+#include "VecGeom/volumes/Sphere.h"
+#include "VecGeom/volumes/Tet.h"
+#include "VecGeom/volumes/Torus2.h"
+#include "VecGeom/volumes/Trapezoid.h"
+#include "VecGeom/volumes/Trd.h"
+#include "VecGeom/volumes/Tube.h"
 
 #include <cstddef>
 #include <new>
@@ -59,6 +61,7 @@ using DeviceShellTypes = TypeList<
     UnplacedEllipsoidT<M>,
     UnplacedEllipticalConeT<M>,
     UnplacedEllipticalTubeT<M>,
+    UnplacedGenTrapT<M>,
     UnplacedGenericPolyconeT<M>,
     UnplacedHalfSpaceT<M>,
     SUnplacedHypeT<M, HypeTypes::UniversalHype>,
@@ -66,6 +69,7 @@ using DeviceShellTypes = TypeList<
     UnplacedParaboloidT<M>,
     UnplacedParallelepipedT<M>,
     SUnplacedPolyconeT<M, ConeTypes::UniversalCone>,
+    UnplacedPolyhedronT<M>,
     UnplacedSExtruVolumeT<M>,
     UnplacedScaledShapeT<M>,
     UnplacedSphereT<M>,
@@ -85,6 +89,7 @@ using DeviceShellTypes = TypeList<
     SpecializedEllipsoidT<M>,
     SpecializedEllipticalConeT<M>,
     SpecializedEllipticalTubeT<M>,
+    SpecializedGenTrapT<M>,
     SpecializedGenericPolyconeT<M>,
     SpecializedHalfSpaceT<M>,
     SpecializedHypeT<M, HypeTypes::UniversalHype>,
@@ -92,6 +97,7 @@ using DeviceShellTypes = TypeList<
     SpecializedParaboloidT<M>,
     SpecializedParallelepipedT<M>,
     SpecializedPolyconeT<M, ConeTypes::UniversalCone>,
+    SimplePolyhedronT<M>,
     SpecializedSExtruT<M>,
     SpecializedScaledShapeT<M>,
     SpecializedSphereT<M>,

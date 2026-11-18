@@ -47,6 +47,16 @@ private:
   struct HostSimdCache;
   HostSimdCache *fHostCache = nullptr;
 
+public:
+  /// Members a device image rewrites (see DeviceImage); the Vc cache stays on the host
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fFacets);
+    v.HostOnly(fHostCache);
+  }
+
+private:
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
   using HostReal_v                     = vecgeom::VectorBackend::Real_v;
   using HostBool_v                     = vecCore::Mask<HostReal_v>;

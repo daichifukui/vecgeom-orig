@@ -39,6 +39,15 @@ struct ZSegment {
   Quadrilaterals inner;      ///< Is empty hasInnerRadius is false.
   bool outerSupports{false}; ///< Whether each rotated outer face supports the complete solid.
 
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(outer);
+    v(phi);
+    v(inner);
+  }
+
   VECCORE_ATT_HOST_DEVICE
   bool hasInnerRadius() const { return inner.size() > 0; }
 
@@ -135,6 +144,21 @@ struct PolyhedronStruct {
   bool fContinuousInSlope;
   bool fConvexityPossible;
   bool fEqualRmax;
+
+  /// Members a device image rewrites (see DeviceImage); the cached surface areas stay on the host
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fZSegments);
+    v(fZPlanes);
+    v(fRMin);
+    v(fRMax);
+    v(fSameZ);
+    v(fPhiMid);
+    v(fRZOutline);
+    v(fPhiSections);
+    v.HostOnly(fAreaStruct);
+  }
 
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
