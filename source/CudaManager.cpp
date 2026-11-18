@@ -136,6 +136,14 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
   records.clear();
   auto const translate = [this](void const *host) -> void * { return host ? Lookup(host).GetPtr() : nullptr; };
 
+  // Transformations: plain values, referenced by the placed volume records
+  std::unordered_map<Transformation3D const *, void *> trafoAddress;
+  for (Transformation3D const *trafo : transformations_) {
+    void *const address = image.Address(image.Write(*trafo, translate));
+    trafoAddress[trafo] = address;
+    if (final) memory_map_[ToCpuAddress(trafo)] = GpuAddress(address);
+  }
+
   int const logicalTag = ShellTag(typeid(LogicalVolume));
   for (LogicalVolume const *lv : logical_volumes_) {
     Vector<Daughter_t> const &daughters = *lv->fDaughters;
@@ -158,8 +166,10 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
         [&](auto *type) {
           using T = std::remove_pointer_t<decltype(type)>;
           if constexpr (!IsLogicalShell<T> && !IsPlacedShell<T>) {
-            typename T::UnplacedStruct_t const &data = static_cast<T const *>(vol)->GetStruct();
-            UnplacedShellArgs const args{image.Address(image.Write(data, translate)), vol->GetBaseState()};
+            void *dataAddress = nullptr;
+            if constexpr (HasUnplacedStruct<T>::value)
+              dataAddress = image.Address(image.Write(static_cast<T const *>(vol)->GetStruct(), translate));
+            UnplacedShellArgs const args{dataAddress, vol->GetBaseState()};
             records.push_back({tag, LookupUnplaced(vol).GetPtr(), image.Address(image.Write(args, translate))});
           }
         },
@@ -170,7 +180,7 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
     int const tag = ShellTag(typeid(*pvol));
     if (tag < 0) continue;
     PlacedShellArgs const args{LookupLogical(pvol->GetLogicalVolume()).GetPtr(),
-                               LookupTransformation(pvol->GetTransformation()).GetPtr(), pvol->id(), pvol->GetCopyNo(),
+                               trafoAddress.at(pvol->GetTransformation()), pvol->id(), pvol->GetCopyNo(),
                                pvol->GetChildId()};
     records.push_back({tag, LookupPlaced(pvol).GetPtr(), image.Address(image.Write(args, translate))});
   }
@@ -220,7 +230,13 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
 
   if (verbose_ > 1) std::cerr << "Copying geometry to GPU..." << std::endl;
 
-  if (verbose_ > 2) std::cerr << "\nCopying unplaced volumes...";
+  if (verbose_ > 2) std::cerr << "\nBuilding the device image and constructing its volumes...";
+  timer.Start();
+  ConstructShells();
+  timer.Stop();
+  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
+
+  if (verbose_ > 2) std::cerr << "Copying other unplaced volumes...";
   timer.Start();
   {
     std::vector<VUnplacedVolume const *> volumesToCopy;
@@ -235,22 +251,7 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
   timer.Stop();
   if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
-  if (verbose_ > 2) std::cerr << "Copying transformations_...";
-  timer.Start();
-  {
-    std::vector<Transformation3D const *> trafos;
-    std::vector<DevicePtr<Transformation3D>> devPtrs;
-    for (Transformation3D const *trafo : transformations_) {
-      trafos.push_back(trafo);
-      devPtrs.push_back(LookupTransformation(trafo));
-    }
-
-    Transformation3D::CopyManyToGpu(trafos, devPtrs);
-  }
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
-
-  if (verbose_ > 2) std::cerr << "Copying placed volumes...";
+  if (verbose_ > 2) std::cerr << "Copying other placed volumes...";
   timer.Start();
 
   CopyPlacedVolumes();
@@ -258,18 +259,13 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
   timer.Stop();
   if (verbose_ > 2) std::cerr << (verbose_ > 3 ? "\n\t" : " ") << "OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
-  if (verbose_ > 2) std::cerr << "Constructing logical volumes and image-built volumes...";
-  timer.Start();
-  ConstructShells();
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
-
   if (verbose_ > 2) std::cerr << "Copying bounding boxes...";
   timer.Start();
   {
     std::vector<VUnplacedVolume const *> volumes;
     std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> devPtrs;
     for (VUnplacedVolume const *vol : unplaced_volumes_) {
+      if (ShellTag(typeid(*vol)) >= 0) continue; // the image carries their base state
       volumes.push_back(vol);
       devPtrs.push_back(LookupUnplaced(vol));
     }
@@ -505,12 +501,6 @@ void CudaManager::AllocateGeometry()
 
   // allocate the navigation index table (if any) on the coprocessor
   AllocateNavIndexOnCoproc();
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  // this we should only do if not using inplace transformations
-  AllocateCollectionOnCoproc("transformations", transformations_);
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
   VECGEOM_DEVICE_API_CALL(GetLastError());
 
   if (verbose_ > 2) {

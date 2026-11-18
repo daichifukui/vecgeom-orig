@@ -27,8 +27,6 @@ int main(int argc, char *argv[])
   auto hypeUnplaced         = GeoManager::MakeInstance<UnplacedHype>(rmin, rmax, sin, sout, dz);
   LogicalVolume world("w0rld", &worldUnplaced);
   LogicalVolume hype("p4r4", hypeUnplaced);
-  Transformation3D placement = Transformation3D(5, 5, 5);
-  // world.PlaceDaughter(&hype, &placement);
   world.PlaceDaughter(&hype, &Transformation3D::kIdentity);
   VPlacedVolume *worldPlaced = world.Place();
   GeoManager::Instance().SetWorldAndClose(worldPlaced);

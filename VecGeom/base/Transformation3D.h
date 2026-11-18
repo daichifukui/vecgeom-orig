@@ -141,9 +141,6 @@ public:
   Transformation3D const &operator*=(Transformation3D const &rhs);
 
   VECCORE_ATT_HOST_DEVICE
-  ~Transformation3D() {}
-
-  VECCORE_ATT_HOST_DEVICE
   void ApplyScale(const Precision sx, const Precision sy, const Precision sz)
   {
     rxx_ *= sx;

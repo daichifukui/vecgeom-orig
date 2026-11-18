@@ -5,6 +5,7 @@
 #define VECGEOM_MANAGEMENT_DEVICESHELLS_H_
 
 #include "VecGeom/volumes/LogicalVolume.h"
+#include "VecGeom/volumes/UnplacedAssembly.h"
 #include "VecGeom/volumes/BooleanVolume.h"
 #include "VecGeom/volumes/Box.h"
 #include "VecGeom/volumes/CoaxialCones.h"
@@ -56,6 +57,7 @@ struct TypeList {
 template <MemSpace M>
 using DeviceShellTypes = TypeList<
     LogicalVolumeT<M>,
+    UnplacedAssemblyT<M>,
     // Unplaced volumes: the types their device copy has always used (universal variants)
     UnplacedBoxT<M>,
     UnplacedCoaxialConesT<M>,
@@ -162,6 +164,12 @@ constexpr bool IsLogicalShell = std::is_same<T, LogicalVolumeT<MemSpace::native>
 template <class T>
 constexpr bool IsPlacedShell = std::is_base_of<VPlacedVolumeT<MemSpace::native>, T>::value;
 
+/// Unplaced volumes with a data struct; the others (Assembly) are default-constructed on the device
+template <class T, class = void>
+struct HasUnplacedStruct : std::false_type {};
+template <class T>
+struct HasUnplacedStruct<T, std::void_t<typename T::UnplacedStruct_t>> : std::true_type {};
+
 /// Size of the constructor arguments of a shell type
 template <class T>
 constexpr std::size_t ShellArgsSize()
@@ -170,8 +178,10 @@ constexpr std::size_t ShellArgsSize()
     return sizeof(LogicalShellArgs);
   else if constexpr (IsPlacedShell<T>)
     return sizeof(PlacedShellArgs);
-  else
+  else if constexpr (HasUnplacedStruct<T>::value)
     return sizeof(typename T::UnplacedStruct_t);
+  else
+    return 0;
 }
 
 /// Call f(T *) with a null pointer of the shell type of a tag; false for an unknown tag
@@ -197,7 +207,11 @@ VECCORE_ATT_DEVICE void ConstructShell(void *slot, void *args)
                  static_cast<Transformation3D const *>(a.fTransformation), a.fId, a.fCopyNo, a.fChildId);
   } else {
     auto const &a = *static_cast<UnplacedShellArgs const *>(args);
-    auto *volume  = new (slot) T(*static_cast<typename T::UnplacedStruct_t *>(a.fData));
+    T *volume     = nullptr;
+    if constexpr (HasUnplacedStruct<T>::value)
+      volume = new (slot) T(*static_cast<typename T::UnplacedStruct_t *>(a.fData));
+    else
+      volume = new (slot) T();
     volume->SetBaseState(a.fBase);
   }
 }
