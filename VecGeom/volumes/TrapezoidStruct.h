@@ -79,10 +79,6 @@ public:
   TrapezoidStruct() : TrapezoidStruct(0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.) {}
   /// @}
 
-  /// \brief Destructor
-  VECCORE_ATT_HOST_DEVICE
-  virtual ~TrapezoidStruct() {}
-
   VECCORE_ATT_HOST_DEVICE
   void CalculateCached()
   {

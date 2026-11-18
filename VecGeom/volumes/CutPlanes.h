@@ -17,9 +17,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   CutPlanes() {}
 
-  VECCORE_ATT_HOST_DEVICE
-  ~CutPlanes() {}
-
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
   Plane const &GetCutPlane(int i) const;

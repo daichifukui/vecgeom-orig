@@ -56,24 +56,12 @@ public:
   /**
    * Copy constructor.
    */
-  VECCORE_ATT_HOST_DEVICE
-  Scale3D(Scale3D const &other)
-      : fScale(other.fScale), fInvScale(other.fInvScale), fSclLocal(other.fSclLocal), fSclMaster(other.fSclMaster)
-  {
-  }
+  Scale3D(Scale3D const &other) = default;
 
   /**
    * Assignment operator
    */
-  VECCORE_ATT_HOST_DEVICE
-  Scale3D &operator=(Scale3D const &other)
-  {
-    fScale     = other.fScale;
-    fInvScale  = other.fInvScale;
-    fSclLocal  = other.fSclLocal;
-    fSclMaster = other.fSclMaster;
-    return *this;
-  }
+  Scale3D &operator=(Scale3D const &other) = default;
 
   /**
    * Update the backed-up inverse scale and special conversion factors based

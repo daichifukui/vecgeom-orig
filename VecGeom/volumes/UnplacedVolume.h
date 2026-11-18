@@ -34,6 +34,13 @@ namespace vecgeom {
  * system of coordinates.
  */
 // Defined for the native memory space only: the other instance stays incomplete in this compilation
+/// Base-class state of an unplaced volume as computed on the host; device images restore it
+struct UnplacedBaseState {
+  Vector3D<Precision> fBBox[2];
+  bool fGlobalConvexity;
+  bool fIsAssembly;
+};
+
 template <>
 class VUnplacedVolumeT<MemSpace::native> {
 
@@ -62,6 +69,18 @@ public:
   {
     fBBox[0] = amin;
     fBBox[1] = amax;
+  }
+
+  /// Base-class state (bounding box, convexity, assembly flag), for copies to another memory space
+  VECCORE_ATT_HOST_DEVICE
+  UnplacedBaseState GetBaseState() const { return {{fBBox[0], fBBox[1]}, fGlobalConvexity, fIsAssembly}; }
+
+  VECCORE_ATT_HOST_DEVICE
+  void SetBaseState(UnplacedBaseState const &state)
+  {
+    SetBBox(state.fBBox[0], state.fBBox[1]);
+    fGlobalConvexity = state.fGlobalConvexity;
+    fIsAssembly      = state.fIsAssembly;
   }
 
   VECGEOM_FORCE_INLINE

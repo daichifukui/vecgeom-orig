@@ -71,22 +71,13 @@ public:
     ComputeBBox();
   }
 
-#if defined(VECCORE_CUDA)
-  /// Constructor based on placed volume
+  /**
+   * @brief Construct from the scaled-shape data, as the device manager does from a device image.
+   * @details Convexity and bounding box come with the host base-class state: on the device the
+   * scaled operand may not be constructed yet.
+   */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedScaledShapeT(VPlacedVolume const *placed, Precision sx, Precision sy, Precision sz, bool globalConvexity)
-      : fScaled(placed, sx, sy, sz)
-  {
-    /* VECGEOM_ASSERT(placed->GetTransformation()->IsIdentity());*/
-    fGlobalConvexity = globalConvexity;
-    /* We must have
-         VECGEOM_ASSERT(globalConvexity == fPlaced->GetUnplacedVolume()->IsConvex())
-       However due to the order we create the geometry on the GPU (i.e. all Unplaced *then* all
-       Placed volume, we can not use this information (i.e. 'placed' points to uninitialized memory
-       at time this constructor is called.
-    */
-  }
-#endif
+  explicit UnplacedScaledShapeT(ScaledShapeStruct<Precision> const &data) : fScaled(data) {}
 
 /// Constructor based on unplaced volume
 #if !defined(VECCORE_CUDA)
@@ -145,13 +136,6 @@ public:
   ScaledShapeStruct<Precision> const &GetStruct() const { return fScaled; }
 
   virtual int MemorySize() const final { return (sizeof(*this) + fScaled.fPlaced->MemorySize()); }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedScaledShapeT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
   VECGEOM_FORCE_INLINE
   const VUnplacedVolume *UnscaledShape() const { return fScaled.fPlaced->GetLogicalVolume()->GetUnplacedVolume(); }

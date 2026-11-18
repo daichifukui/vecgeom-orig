@@ -46,6 +46,14 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedSphereT(Precision pR);
 
+  /// @brief Construct from the sphere data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedSphereT(SphereStruct<Precision> const &data) : fSphere(data)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Precision GetInsideRadius() const { return fSphere.fRmin; }
@@ -341,13 +349,6 @@ public:
                                                                    const int id, const int copy_no, const int child_id,
                                                                    VPlacedVolume *const placement = NULL);
 
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedSphereT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 private:

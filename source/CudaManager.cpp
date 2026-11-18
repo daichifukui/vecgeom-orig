@@ -187,7 +187,8 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
           using T = std::remove_pointer_t<decltype(type)>;
           if constexpr (!IsLogicalShell<T> && !IsPlacedShell<T>) {
             typename T::UnplacedStruct_t const &data = static_cast<T const *>(vol)->GetStruct();
-            records.push_back({tag, LookupUnplaced(vol).GetPtr(), image.Address(image.Write(data, translate))});
+            UnplacedShellArgs const args{image.Address(image.Write(data, translate)), vol->GetBaseState()};
+            records.push_back({tag, LookupUnplaced(vol).GetPtr(), image.Address(image.Write(args, translate))});
           }
         },
         HostShellTypes{});

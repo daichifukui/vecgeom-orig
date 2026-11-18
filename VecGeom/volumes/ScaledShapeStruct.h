@@ -22,6 +22,13 @@ struct ScaledShapeStructT {
   VPlacedVolumeT<M> const *fPlaced; /// Need a placed volume for the navigation interface
   Scale3D fScale;                   /// Scale object
 
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fPlaced);
+  }
+
   VECCORE_ATT_HOST_DEVICE
   ScaledShapeStructT() : fPlaced(nullptr), fScale() {}
 

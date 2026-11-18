@@ -25,9 +25,6 @@ public:
   Plane() : fNormal(), fDistance(0.) {}
 
   VECCORE_ATT_HOST_DEVICE
-  ~Plane() {}
-
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Vector3D<Precision> const &GetNormal() const { return fNormal; }
 

@@ -43,12 +43,7 @@ public:
     vec[1] = a;
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  Vector2D(Vector2D const &other)
-  {
-    vec[0] = other[0];
-    vec[1] = other[1];
-  }
+  Vector2D(Vector2D const &other) = default;
 
   template <typename Real_i>
   VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE Vector2D(const Vector2D<Real_i> &other)
@@ -57,12 +52,7 @@ public:
     vec[1] = static_cast<Type>(other.y());
   }
 
-  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE VecType operator=(VecType const &other)
-  {
-    vec[0] = other.vec[0];
-    vec[1] = other.vec[1];
-    return *this;
-  }
+  Vector2D &operator=(Vector2D const &other) = default;
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE

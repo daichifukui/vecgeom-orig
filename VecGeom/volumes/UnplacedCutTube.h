@@ -68,6 +68,14 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the cut tube data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedCutTubeT(CutTubeStruct<Precision> const &data) : fCutTube(data)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   virtual ~UnplacedCutTubeT() {}
 
@@ -242,13 +250,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const final { return DevicePtr<UnplacedCutTubeT<MemSpace::device>>::SizeOf(); }
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const final;
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const final;
 #endif
 
   VECCORE_ATT_DEVICE

@@ -314,35 +314,6 @@ VPlacedVolume *UnplacedCutTubeT<MemSpace::native>::SpecializedVolume(LogicalVolu
                                                                                    placement);
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedCutTubeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedCutTubeT<MemSpace::native>>(in_gpu_ptr, rmin(), rmax(), z(), sphi(), dphi(),
-                                                           BottomNormal().x(), BottomNormal().y(), BottomNormal().z(),
-                                                           TopNormal().x(), TopNormal().y(), TopNormal().z());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedCutTubeT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedCutTubeT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedCutTubeT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedCutTubeT<MemSpace::device>>::Construct(const Precision rmin, const Precision rmax,
-                                                                       const Precision z, const Precision sphi,
-                                                                       const Precision dphi, const Precision bx,
-                                                                       const Precision by, const Precision bz,
-                                                                       const Precision tx, const Precision ty,
-                                                                       const Precision tz) const;
-
-#endif
 
 } // namespace vecgeom

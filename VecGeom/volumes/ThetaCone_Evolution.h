@@ -85,9 +85,6 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  ~ThetaCone() {}
-
-  VECCORE_ATT_HOST_DEVICE
   Precision GetSlope1() const { return slope1; }
 
   VECCORE_ATT_HOST_DEVICE

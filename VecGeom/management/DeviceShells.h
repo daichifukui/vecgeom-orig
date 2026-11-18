@@ -7,6 +7,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/SpecializedBox.h"
 #include "VecGeom/volumes/SpecializedCone.h"
+#include "VecGeom/volumes/SpecializedCutTube.h"
 #include "VecGeom/volumes/SpecializedEllipsoid.h"
 #include "VecGeom/volumes/SpecializedEllipticalCone.h"
 #include "VecGeom/volumes/SpecializedEllipticalTube.h"
@@ -16,6 +17,8 @@
 #include "VecGeom/volumes/SpecializedParaboloid.h"
 #include "VecGeom/volumes/SpecializedParallelepiped.h"
 #include "VecGeom/volumes/SpecializedPolycone.h"
+#include "VecGeom/volumes/SpecializedScaledShape.h"
+#include "VecGeom/volumes/SpecializedSphere.h"
 #include "VecGeom/volumes/SpecializedTet.h"
 #include "VecGeom/volumes/SpecializedTorus2.h"
 #include "VecGeom/volumes/SpecializedTrd.h"
@@ -36,28 +39,65 @@ struct TypeList {
 /**
  * Shell types, in tag order. A shell is an object with a vtable or class invariants: the device builds it
  * with placement new from arguments the host wrote into the device image. Unplaced volumes take their
- * `UnplacedStruct_t`, placed and logical volumes the records below. The same list serves the host
- * (classification, image) and device (construction) compilations.
+ * `UnplacedStruct_t` and then the host base-class state (UnplacedShellArgs), placed and logical volumes the
+ * records below. The same list serves the host (classification, image) and device (construction)
+ * compilations.
  */
+// clang-format off
 template <MemSpace M>
-using DeviceShellTypes =
-    TypeList<LogicalVolumeT<M>,
-             // Unplaced volumes, the types their device copy has always used (universal variants)
-             UnplacedBoxT<M>, SUnplacedConeT<M, ConeTypes::UniversalCone>, UnplacedEllipsoidT<M>,
-             UnplacedEllipticalConeT<M>, UnplacedEllipticalTubeT<M>, UnplacedHalfSpaceT<M>,
-             SUnplacedHypeT<M, HypeTypes::UniversalHype>, UnplacedOrbT<M>, UnplacedParaboloidT<M>,
-             UnplacedParallelepipedT<M>, SUnplacedPolyconeT<M, ConeTypes::UniversalCone>, UnplacedTetT<M>,
-             UnplacedTorus2T<M>, SUnplacedTrdT<M, TrdTypes::UniversalTrd>, SUnplacedTubeT<M, TubeTypes::UniversalTube>,
-             UnplacedBooleanVolumeT<M, kUnion>, UnplacedBooleanVolumeT<M, kIntersection>,
-             UnplacedBooleanVolumeT<M, kSubtraction>,
-             // Placed volumes (CUDA builds force VECGEOM_NO_SPECIALIZATION: universal variants only)
-             SpecializedBoxT<M>, SpecializedConeT<M, ConeTypes::UniversalCone>, SpecializedEllipsoidT<M>,
-             SpecializedEllipticalConeT<M>, SpecializedEllipticalTubeT<M>, SpecializedHalfSpaceT<M>,
-             SpecializedHypeT<M, HypeTypes::UniversalHype>, SpecializedOrbT<M>, SpecializedParaboloidT<M>,
-             SpecializedParallelepipedT<M>, SpecializedPolyconeT<M, ConeTypes::UniversalCone>, SpecializedTetT<M>,
-             SpecializedTorus2T<M>, SpecializedTrdT<M, TrdTypes::UniversalTrd>,
-             SpecializedTubeT<M, TubeTypes::UniversalTube>, SpecializedBooleanVolumeT<M, kUnion>,
-             SpecializedBooleanVolumeT<M, kIntersection>, SpecializedBooleanVolumeT<M, kSubtraction>>;
+using DeviceShellTypes = TypeList<
+    LogicalVolumeT<M>,
+    // Unplaced volumes: the types their device copy has always used (universal variants)
+    UnplacedBoxT<M>,
+    SUnplacedConeT<M, ConeTypes::UniversalCone>,
+    UnplacedCutTubeT<M>,
+    UnplacedEllipsoidT<M>,
+    UnplacedEllipticalConeT<M>,
+    UnplacedEllipticalTubeT<M>,
+    UnplacedHalfSpaceT<M>,
+    SUnplacedHypeT<M, HypeTypes::UniversalHype>,
+    UnplacedOrbT<M>,
+    UnplacedParaboloidT<M>,
+    UnplacedParallelepipedT<M>,
+    SUnplacedPolyconeT<M, ConeTypes::UniversalCone>,
+    UnplacedScaledShapeT<M>,
+    UnplacedSphereT<M>,
+    UnplacedTetT<M>,
+    UnplacedTorus2T<M>,
+    SUnplacedTrdT<M, TrdTypes::UniversalTrd>,
+    SUnplacedTubeT<M, TubeTypes::UniversalTube>,
+    UnplacedBooleanVolumeT<M, kUnion>,
+    UnplacedBooleanVolumeT<M, kIntersection>,
+    UnplacedBooleanVolumeT<M, kSubtraction>,
+    // Placed volumes (CUDA builds force VECGEOM_NO_SPECIALIZATION: universal variants only)
+    SpecializedBoxT<M>,
+    SpecializedConeT<M, ConeTypes::UniversalCone>,
+    SpecializedCutTubeT<M>,
+    SpecializedEllipsoidT<M>,
+    SpecializedEllipticalConeT<M>,
+    SpecializedEllipticalTubeT<M>,
+    SpecializedHalfSpaceT<M>,
+    SpecializedHypeT<M, HypeTypes::UniversalHype>,
+    SpecializedOrbT<M>,
+    SpecializedParaboloidT<M>,
+    SpecializedParallelepipedT<M>,
+    SpecializedPolyconeT<M, ConeTypes::UniversalCone>,
+    SpecializedScaledShapeT<M>,
+    SpecializedSphereT<M>,
+    SpecializedTetT<M>,
+    SpecializedTorus2T<M>,
+    SpecializedTrdT<M, TrdTypes::UniversalTrd>,
+    SpecializedTubeT<M, TubeTypes::UniversalTube>,
+    SpecializedBooleanVolumeT<M, kUnion>,
+    SpecializedBooleanVolumeT<M, kIntersection>,
+    SpecializedBooleanVolumeT<M, kSubtraction>>;
+// clang-format on
+
+/// Arguments of an unplaced volume: device address of its data and the host base-class state
+struct UnplacedShellArgs {
+  void *fData;
+  UnplacedBaseState fBase;
+};
 
 /// Constructor arguments of a logical volume; pointers are device addresses
 struct LogicalShellArgs {
@@ -129,7 +169,9 @@ VECCORE_ATT_DEVICE void ConstructShell(void *slot, void *args)
     new (slot) T(static_cast<LogicalVolume const *>(a.fLogical),
                  static_cast<Transformation3D const *>(a.fTransformation), a.fId, a.fCopyNo, a.fChildId);
   } else {
-    new (slot) T(*static_cast<typename T::UnplacedStruct_t *>(args));
+    auto const &a = *static_cast<UnplacedShellArgs const *>(args);
+    auto *volume  = new (slot) T(*static_cast<typename T::UnplacedStruct_t *>(a.fData));
+    volume->SetBaseState(a.fBase);
   }
 }
 

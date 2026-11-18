@@ -21,6 +21,9 @@
 #include "VecGeom/volumes/Tet.h"
 #include "VecGeom/volumes/Torus2.h"
 #include "VecGeom/volumes/Trd.h"
+#include "VecGeom/volumes/CutTube.h"
+#include "VecGeom/volumes/Sphere.h"
+#include "VecGeom/volumes/UnplacedScaledShape.h"
 
 #include <gtest/gtest.h>
 
@@ -102,7 +105,8 @@ template <class T>
 void ExpectRoundTrip(T const &solid)
 {
   HostImage<typename T::UnplacedStruct_t> image(solid.GetStruct());
-  T const copy(image.Data());
+  T copy(image.Data());
+  copy.SetBaseState(solid.GetBaseState()); // as the device manager does
   ExpectSameAnswers(solid, copy);
 }
 
@@ -178,6 +182,20 @@ TEST(DeviceImage, PlainSolids)
   ExpectRoundTrip(UnplacedTet(Vec3D(0., 0., 2.), Vec3D(0., 2., -1.), Vec3D(-2., -1., -1.), Vec3D(2., -1., -1.)));
   ExpectRoundTrip(UnplacedTorus2(0.5, 1., 4., 0.3, 4.));
   ExpectRoundTrip(GenericUnplacedTrd(1., 2., 1.5, 2.5, 3.));
+  ExpectRoundTrip(UnplacedCutTube(0.5, 2., 3., 0.3, 4., Vec3D(0., -0.6, -0.8), Vec3D(0.6, 0., 0.8)));
+  ExpectRoundTrip(UnplacedSphere(1., 3., 0.2, 4., 0.3, 2.));
+}
+
+TEST(DeviceImage, ScaledShape)
+{
+  // The operand pointer is translated like any geometry pointer; the identity keeps the host placement
+  UnplacedBox const box(1., 2., 3.);
+  UnplacedScaledShape const scaled(&box, 0.5, 1.5, 2.);
+  HostImage<ScaledShapeStruct<Precision>> image(scaled.GetStruct());
+  EXPECT_EQ(image.Data().fPlaced, scaled.GetStruct().fPlaced);
+  UnplacedScaledShape copy(image.Data());
+  copy.SetBaseState(scaled.GetBaseState()); // convexity and bounding box come from the host
+  ExpectSameAnswers(scaled, copy);
 }
 
 TEST(DeviceImage, HalfSpace)
