@@ -25,6 +25,18 @@ private:
   Vector<int> fReentrant;
   Vector<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
 
+public:
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fPolygon);
+    v(fSideLength);
+    v(fReentrant);
+    v(fSideSupports);
+  }
+
+private:
   /// @brief Clip an outward side-plane hit to its segment and forward material ownership.
   /// @details The caller establishes plane membership. Cached folds qualify
   /// endpoint hits using only the adjacent inward normal.

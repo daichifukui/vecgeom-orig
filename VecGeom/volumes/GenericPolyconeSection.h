@@ -21,10 +21,6 @@ struct GenericPolyconeSection {
   VECCORE_ATT_HOST_DEVICE
   GenericPolyconeSection() : fCoaxialCones(0), fShift(0.0), fTubular(0), fConvex(0) {}
 
-  /// @brief Destroy a section wrapper.
-  VECCORE_ATT_HOST_DEVICE
-  ~GenericPolyconeSection() {}
-
   /// Coaxial-cones helper describing the section-local radial contours.
   CoaxialConesStruct<Precision> *fCoaxialCones;
 
@@ -39,6 +35,14 @@ struct GenericPolyconeSection {
 
   /// Per-cone classification of outer faces that support the complete contour.
   Vector<int> fOuterFaceSupports;
+
+  /// Members a device image rewrites (see DeviceImage); the coaxial cones are owned
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fCoaxialCones);
+    v(fOuterFaceSupports);
+  }
 };
 } // namespace vecgeom
 

@@ -70,13 +70,13 @@ UnplacedGenericPolyconeT<MemSpace::native>::UnplacedGenericPolyconeT(
     Precision const *r, // r coordinate of these corners
     Precision const *z)
 {
-  fGlobalConvexity = false;
-  fSPhi            = phiStart;
-  fDPhi            = phiTotal;
-  fNumRZ           = numRZ;
+  fGlobalConvexity        = false;
+  fGenericPolycone.fSPhi  = phiStart;
+  fGenericPolycone.fDPhi  = phiTotal;
+  fGenericPolycone.fNumRZ = numRZ;
   for (int i = 0; i < numRZ; i++) {
-    fR.push_back(r[i]);
-    fZ.push_back(z[i]);
+    fGenericPolycone.fR.push_back(r[i]);
+    fGenericPolycone.fZ.push_back(z[i]);
   }
 
   Vector<Vector2D<Precision>> rzVect;
@@ -89,10 +89,12 @@ UnplacedGenericPolyconeT<MemSpace::native>::UnplacedGenericPolyconeT(
   Vector<Vector<Precision>> vectOfRmax1Vect;
   Vector<Vector<Precision>> vectOfRmin2Vect;
   Vector<Vector<Precision>> vectOfRmax2Vect;
-  rd.GetPolyconeParameters(vectOfRmin1Vect, vectOfRmax1Vect, vectOfRmin2Vect, vectOfRmax2Vect, zS, fAMin, fAMax);
+  rd.GetPolyconeParameters(vectOfRmin1Vect, vectOfRmax1Vect, vectOfRmin2Vect, vectOfRmax2Vect, zS,
+                           fGenericPolycone.fAMin, fGenericPolycone.fAMax);
 
-  fGenericPolycone.Set(vectOfRmin1Vect, vectOfRmax1Vect, vectOfRmin2Vect, vectOfRmax2Vect, zS, fSPhi, fDPhi);
-  fGenericPolycone.SetOuterFaceSupport(fR, fZ);
+  fGenericPolycone.Set(vectOfRmin1Vect, vectOfRmax1Vect, vectOfRmin2Vect, vectOfRmax2Vect, zS, fGenericPolycone.fSPhi,
+                       fGenericPolycone.fDPhi);
+  fGenericPolycone.SetOuterFaceSupport(fGenericPolycone.fR, fGenericPolycone.fZ);
   ComputeBBox();
 }
 
@@ -104,9 +106,9 @@ void UnplacedGenericPolyconeT<MemSpace::native>::Extent(Vector3D<Precision> &aMi
    *         cone/tube formed with Maximum outer radius
    */
   Precision rmax = 0.;
-  for (unsigned int i = 0; i < fR.size(); i++) {
-    if (fR[i] > rmax) {
-      rmax = fR[i];
+  for (unsigned int i = 0; i < fGenericPolycone.fR.size(); i++) {
+    if (fGenericPolycone.fR[i] > rmax) {
+      rmax = fGenericPolycone.fR[i];
     }
   }
   /* Using the simplest extent for the time being, because
@@ -114,12 +116,11 @@ void UnplacedGenericPolyconeT<MemSpace::native>::Extent(Vector3D<Precision> &aMi
    * factory on GPU. Once it becomes possible then the code
    * written below can be used.
    */
-  aMin.Set(-rmax, -rmax, fAMin.z());
-  aMax.Set(rmax, rmax, fAMax.z());
-  /*auto coneUnplaced = GeoManager::MakeInstance<UnplacedCone>(0., rmax, 0., rmax, 1., fSPhi, fDPhi);
-  coneUnplaced->Extent(aMin, aMax);
-  aMin.z() = fAMin.z();
-  aMax.z() = fAMax.z();*/
+  aMin.Set(-rmax, -rmax, fGenericPolycone.fAMin.z());
+  aMax.Set(rmax, rmax, fGenericPolycone.fAMax.z());
+  /*auto coneUnplaced = GeoManager::MakeInstance<UnplacedCone>(0., rmax, 0., rmax, 1., fGenericPolycone.fSPhi,
+  fGenericPolycone.fDPhi); coneUnplaced->Extent(aMin, aMax); aMin.z() = fGenericPolycone.fAMin.z(); aMax.z() =
+  fGenericPolycone.fAMax.z();*/
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -149,14 +150,17 @@ bool UnplacedGenericPolyconeT<MemSpace::native>::Normal(Vector3D<Precision> cons
     Precision area = 0., radial = 0., axial = 0.;
     Precision previousRadial = 0., previousAxial = 0.;
     bool insideRZ = false, onRZ = false;
-    for (int i = 0, j = fNumRZ - 1; i < fNumRZ; j = i++) {
-      const Precision dr = fR[i] - fR[j], dz = fZ[i] - fZ[j];
-      const Precision rr = rho - fR[j], zz = point.z() - fZ[j];
+    for (int i = 0, j = fGenericPolycone.fNumRZ - 1; i < fGenericPolycone.fNumRZ; j = i++) {
+      const Precision dr = fGenericPolycone.fR[i] - fGenericPolycone.fR[j],
+                      dz = fGenericPolycone.fZ[i] - fGenericPolycone.fZ[j];
+      const Precision rr = rho - fGenericPolycone.fR[j], zz = point.z() - fGenericPolycone.fZ[j];
       // Signed area determines contour winding; translation reduces cancellation.
-      area += (fR[j] - fR[0]) * (fZ[i] - fZ[0]) - (fR[i] - fR[0]) * (fZ[j] - fZ[0]);
+      area += (fGenericPolycone.fR[j] - fGenericPolycone.fR[0]) * (fGenericPolycone.fZ[i] - fGenericPolycone.fZ[0]) -
+              (fGenericPolycone.fR[i] - fGenericPolycone.fR[0]) * (fGenericPolycone.fZ[j] - fGenericPolycone.fZ[0]);
       const Precision cross = rr * dz - zz * dr;
       // Half-open crossings locate phi-only surface points in the RZ polygon.
-      if (!cone.IsFullPhi() && ((fZ[j] > point.z()) != (fZ[i] > point.z())) && (dz > 0. ? cross < 0. : cross > 0.))
+      if (!cone.IsFullPhi() && ((fGenericPolycone.fZ[j] > point.z()) != (fGenericPolycone.fZ[i] > point.z())) &&
+          (dz > 0. ? cross < 0. : cross > 0.))
         insideRZ = !insideRZ;
 
       const Precision length2 = dr * dr + dz * dz;
@@ -173,7 +177,7 @@ bool UnplacedGenericPolyconeT<MemSpace::native>::Normal(Vector3D<Precision> cons
       }
       onRZ = true;
       // A contour segment on the rotation axis is not an exposed lateral face.
-      if (fR[i] == 0. && fR[j] == 0.) continue;
+      if (fGenericPolycone.fR[i] == 0. && fGenericPolycone.fR[j] == 0.) continue;
       const Precision inverseLength = 1. / Sqrt(length2);
       const Precision nr = dz * inverseLength, nz = -dr * inverseLength;
       // Collinear incident edges describe one face, including at a phi edge.
@@ -247,11 +251,11 @@ void UnplacedGenericPolyconeT<MemSpace::native>::Print() const
 {
   // Provided Elliptical Cone Parameters as done for Tube below
   // printf("GenericPolycone {%.2f, %.2f, %.2f}", fGenericPolycone.fDx, fGenericPolycone.fDy, fGenericPolycone.fDz);
-  printf("UnplacedGenericPolyconeT<MemSpace::native>:  {StartPhi: %f   DeltaPhi: %f   N_RZpoints: %d}\n", fSPhi, fDPhi,
-         fNumRZ);
+  printf("UnplacedGenericPolyconeT<MemSpace::native>:  {StartPhi: %f   DeltaPhi: %f   N_RZpoints: %d}\n",
+         fGenericPolycone.fSPhi, fGenericPolycone.fDPhi, fGenericPolycone.fNumRZ);
   printf("        -------------------------------------------\n");
-  for (int i = 0; i < fNumRZ; i++) {
-    printf("        RZpoint #%i:  %f, %f\n", i, fR[i], fZ[i]);
+  for (int i = 0; i < fGenericPolycone.fNumRZ; i++) {
+    printf("        RZpoint #%i:  %f, %f\n", i, fGenericPolycone.fR[i], fGenericPolycone.fZ[i]);
   }
   printf("        -------------------------------------------\n");
 }
@@ -264,13 +268,13 @@ void UnplacedGenericPolyconeT<MemSpace::native>::Print(std::ostream &os) const
   os << "---------------------------------------------------\n"
      << " Solid type: GenericPolycone\n"
      << " Parameters: \n"
-     << "    starting phi angle : " << fSPhi << " radians \n"
-     << "    ending phi angle   : " << fDPhi << " radians \n";
+     << "    starting phi angle : " << fGenericPolycone.fSPhi << " radians \n"
+     << "    ending phi angle   : " << fGenericPolycone.fDPhi << " radians \n";
 
-  os << "    number of RZ points: " << fNumRZ << "\n"
+  os << "    number of RZ points: " << fGenericPolycone.fNumRZ << "\n"
      << "              RZ values (corners): \n";
-  for (int i = 0; i < fNumRZ; i++) {
-    os << "                         " << fR[i] << ", " << fZ[i] << "\n";
+  for (int i = 0; i < fGenericPolycone.fNumRZ; i++) {
+    os << "                         " << fGenericPolycone.fR[i] << ", " << fGenericPolycone.fZ[i] << "\n";
   }
   os << "-----------------------------------------------------------\n";
 }
@@ -320,41 +324,6 @@ VPlacedVolume *UnplacedGenericPolyconeT<MemSpace::native>::SpecializedVolume(
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedGenericPolyconeT<MemSpace::native>>();
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedGenericPolyconeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  Precision *z_gpu_ptr = AllocateOnGpu<Precision>(fNumRZ * sizeof(Precision));
-  Precision *r_gpu_ptr = AllocateOnGpu<Precision>(fNumRZ * sizeof(Precision));
-
-  vecgeom::CopyToGpu(&fZ[0], z_gpu_ptr, sizeof(Precision) * fNumRZ);
-  vecgeom::CopyToGpu(&fR[0], r_gpu_ptr, sizeof(Precision) * fNumRZ);
-
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpuGenericPolycone =
-      CopyToGpuImpl<UnplacedGenericPolyconeT<MemSpace::native>>(in_gpu_ptr, fSPhi, fDPhi, fNumRZ, r_gpu_ptr, z_gpu_ptr);
-  // remove temporary space from GPU
-  FreeFromGpu(z_gpu_ptr);
-  FreeFromGpu(r_gpu_ptr);
-
-  return gpuGenericPolycone;
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedGenericPolyconeT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedGenericPolyconeT<MemSpace::device>>::Construct(Precision phiStart, Precision phiTotal,
-                                                                               int numRZ, Precision *r,
-                                                                               Precision *z) const;
-
-#endif
 } // namespace vecgeom

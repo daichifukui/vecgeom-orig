@@ -40,6 +40,15 @@ struct GenericPolyconeStruct {
   /// Total phi opening of the polycone.
   T fDPhi;
 
+  /// Original (r,z) contour
+  int fNumRZ{0};
+  Vector<T> fR;
+  Vector<T> fZ;
+
+  /// Z extent of the reduced contour
+  Vector3D<T> fAMin;
+  Vector3D<T> fAMax;
+
   /// @brief Construct an empty generic polycone storage object.
   VECCORE_ATT_HOST_DEVICE
   GenericPolyconeStruct() {}
@@ -125,6 +134,21 @@ struct GenericPolyconeStruct {
 
   /// Cached volume.
   T fCubicVolume;
+
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fVectOfRmin1Vect);
+    v(fVectOfRmax1Vect);
+    v(fVectOfRmin2Vect);
+    v(fVectOfRmax2Vect);
+    v(fVectOfDz);
+    v(fR);
+    v(fZ);
+    v(fSections);
+    v(fZs);
+  }
 
   // Some Helper function to calculate SurfaceArea
 #if (0)

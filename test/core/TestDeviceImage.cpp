@@ -23,6 +23,8 @@
 #include "VecGeom/volumes/Trd.h"
 #include "VecGeom/volumes/Trapezoid.h"
 #include "VecGeom/volumes/CoaxialCones.h"
+#include "VecGeom/volumes/GenericPolycone.h"
+#include "VecGeom/volumes/SExtru.h"
 #include "VecGeom/volumes/CutTube.h"
 #include "VecGeom/volumes/Sphere.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
@@ -205,6 +207,36 @@ TEST(DeviceImage, CoaxialCones)
   UnplacedCoaxialCones copy(image.Data());
   copy.SetBaseState(cones.GetBaseState());
   ExpectSameAnswers(cones, copy);
+}
+
+TEST(DeviceImage, GenericPolycone)
+{
+  // Contour with a reentrant step: several sections, each owning coaxial cones
+  Precision const r[] = {1., 3., 3., 2., 2., 1.};
+  Precision const z[] = {-3., -3., 0., 0., 3., 3.};
+  UnplacedGenericPolycone const polycone(0.2, 5., 6, r, z);
+  GenericPolyconeStruct<Precision> const &original = polycone.GetStruct();
+  HostImage<GenericPolyconeStruct<Precision>> image(original);
+  GenericPolyconeStruct<Precision> &data = image.Data();
+  ASSERT_EQ(data.fSections.size(), original.fSections.size());
+  for (size_t i = 0; i < original.fSections.size(); ++i)
+    EXPECT_TRUE(image.Holds(data.fSections[i].fCoaxialCones));
+  EXPECT_TRUE(image.Holds(data.fR.begin()));
+  UnplacedGenericPolycone copy(data);
+  copy.SetBaseState(polycone.GetBaseState());
+  ExpectSameAnswers(polycone, copy);
+}
+
+TEST(DeviceImage, SExtru)
+{
+  // Non-convex polygon (clockwise)
+  Precision x[] = {-2., -2., 0., 2., 2., 0.5};
+  Precision y[] = {-2., 2., 0.5, 2., -2., 0.};
+  UnplacedSExtruVolume const extru(6, x, y, -3., 3.);
+  HostImage<PolygonalShell> image(extru.GetStruct());
+  UnplacedSExtruVolume copy(image.Data());
+  copy.SetBaseState(extru.GetBaseState());
+  ExpectSameAnswers(extru, copy);
 }
 
 TEST(DeviceImage, ScaledShape)

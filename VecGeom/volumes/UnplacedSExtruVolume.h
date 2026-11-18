@@ -32,6 +32,15 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the polygonal shell data, as the device manager does from a device image.
+  /// @details Takes over the image data: its arrays are views of the image, moved instead of copied.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedSExtruVolumeT(PolygonalShell &data) : fPolyShell(std::move(data))
+  {
+    fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   UnplacedSExtruVolumeT(UnplacedSExtruVolumeT const &other) : fPolyShell(other.fPolyShell)
   {
@@ -81,13 +90,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedSExtruVolumeT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

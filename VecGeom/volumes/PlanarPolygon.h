@@ -46,6 +46,23 @@ protected:
   Precision fMaxY;
 
   size_t fNVertices; // the actual number of vertices
+
+public:
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fVertices);
+    v(fShiftedXJ);
+    v(fShiftedYJ);
+    v(fLengthSqr);
+    v(fInvLengthSqr);
+    v(fA);
+    v(fB);
+    v(fD);
+  }
+
+protected:
   friend class PolygonalShell;
 
 public:

@@ -127,47 +127,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedSExtruVolumeT<MemSpace::native>::Speci
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedSExtruVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const
-{
-  auto &vertices         = fPolyShell.fPolygon.GetVertices();
-  Precision const *x_cpu = vertices.x();
-  Precision const *y_cpu = vertices.y();
-  const auto Nvert       = vertices.size();
-
-  // copying the arrays needed for the constructor
-  Precision *x_gpu_ptr = AllocateOnGpu<Precision>(Nvert * sizeof(Precision));
-  Precision *y_gpu_ptr = AllocateOnGpu<Precision>(Nvert * sizeof(Precision));
-  vecgeom::CopyToGpu(x_cpu, x_gpu_ptr, sizeof(Precision) * Nvert);
-  vecgeom::CopyToGpu(y_cpu, y_gpu_ptr, sizeof(Precision) * Nvert);
-
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpusextru = CopyToGpuImpl<UnplacedSExtruVolumeT<MemSpace::native>>(
-      gpu_ptr, (int)Nvert, x_gpu_ptr, y_gpu_ptr, fPolyShell.fLowerZ, fPolyShell.fUpperZ);
-
-  // remove temporary space from GPU
-  FreeFromGpu(x_gpu_ptr);
-  FreeFromGpu(y_gpu_ptr);
-
-  return gpusextru;
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedSExtruVolumeT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedSExtruVolumeT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedSExtruVolumeT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedSExtruVolumeT<MemSpace::device>>::Construct(int, Precision *, Precision *, Precision,
-                                                                            Precision) const;
-
-#endif
 
 } // namespace vecgeom

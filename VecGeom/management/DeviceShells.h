@@ -12,12 +12,14 @@
 #include "VecGeom/volumes/SpecializedEllipsoid.h"
 #include "VecGeom/volumes/SpecializedEllipticalCone.h"
 #include "VecGeom/volumes/SpecializedEllipticalTube.h"
+#include "VecGeom/volumes/SpecializedGenericPolycone.h"
 #include "VecGeom/volumes/SpecializedHalfSpace.h"
 #include "VecGeom/volumes/SpecializedHype.h"
 #include "VecGeom/volumes/SpecializedOrb.h"
 #include "VecGeom/volumes/SpecializedParaboloid.h"
 #include "VecGeom/volumes/SpecializedParallelepiped.h"
 #include "VecGeom/volumes/SpecializedPolycone.h"
+#include "VecGeom/volumes/SpecializedSExtru.h"
 #include "VecGeom/volumes/SpecializedScaledShape.h"
 #include "VecGeom/volumes/SpecializedSphere.h"
 #include "VecGeom/volumes/SpecializedTet.h"
@@ -57,12 +59,14 @@ using DeviceShellTypes = TypeList<
     UnplacedEllipsoidT<M>,
     UnplacedEllipticalConeT<M>,
     UnplacedEllipticalTubeT<M>,
+    UnplacedGenericPolyconeT<M>,
     UnplacedHalfSpaceT<M>,
     SUnplacedHypeT<M, HypeTypes::UniversalHype>,
     UnplacedOrbT<M>,
     UnplacedParaboloidT<M>,
     UnplacedParallelepipedT<M>,
     SUnplacedPolyconeT<M, ConeTypes::UniversalCone>,
+    UnplacedSExtruVolumeT<M>,
     UnplacedScaledShapeT<M>,
     UnplacedSphereT<M>,
     UnplacedTetT<M>,
@@ -81,12 +85,14 @@ using DeviceShellTypes = TypeList<
     SpecializedEllipsoidT<M>,
     SpecializedEllipticalConeT<M>,
     SpecializedEllipticalTubeT<M>,
+    SpecializedGenericPolyconeT<M>,
     SpecializedHalfSpaceT<M>,
     SpecializedHypeT<M, HypeTypes::UniversalHype>,
     SpecializedOrbT<M>,
     SpecializedParaboloidT<M>,
     SpecializedParallelepipedT<M>,
     SpecializedPolyconeT<M, ConeTypes::UniversalCone>,
+    SpecializedSExtruT<M>,
     SpecializedScaledShapeT<M>,
     SpecializedSphereT<M>,
     SpecializedTetT<M>,
