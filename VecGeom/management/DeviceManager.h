@@ -38,6 +38,25 @@ void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth);
 void ConstructDeviceShells(void const *records, std::size_t n);
 /// Device layouts of the shell types, indexed by tag
 void DeviceShellLayouts(ShellLayout *layouts);
+/// Transfer the surface model SurfData<Real_t> (VECGEOM_USE_SURF builds)
+template <typename Real_t>
+void TransferDeviceSurfaceModel();
+/// Release the device surface model SurfData<Real_t> (VECGEOM_USE_SURF builds)
+template <typename Real_t>
+void CleanDeviceSurfaceModel();
+
+/// Parts of the host model that DeviceManager::Synchronize() puts on the device; CleanGpu() releases all of them.
+struct DeviceSyncOptions {
+  enum class Surfaces { kNone, kFloat, kDouble };
+  bool fVolumes      = true;            ///< Volumes and solids; otherwise only the navigation index table
+  bool fBVH          = false;           ///< BVHManager hierarchies, after BVHManager::Init(); needs fVolumes
+  Surfaces fSurfaces = Surfaces::kNone; ///< Surface model (VECGEOM_USE_SURF), after BrepHelper<Real_t>::Convert()
+
+  bool operator==(DeviceSyncOptions const &other) const
+  {
+    return fVolumes == other.fVolumes && fBVH == other.fBVH && fSurfaces == other.fSurfaces;
+  }
+};
 
 class Transformation3D;
 template <typename Type>
@@ -51,6 +70,8 @@ class DeviceManager {
 private:
   bool synchronized_;
   int verbose_;
+  DeviceSyncOptions fSynced; ///< Parts on the device when synchronized_
+  DeviceSyncOptions::Surfaces fSurfacesOnDevice = DeviceSyncOptions::Surfaces::kNone;
 
   using Daughter_t = VPlacedVolume const *;
 
@@ -100,11 +121,13 @@ public:
   void LoadGeometry();
 
   /**
-   * Synchronizes the loaded geometry to the GPU: allocates the volume collections, writes the device image
-   * (DeviceImage.h) at its final addresses, copies it and constructs the volumes there (DeviceShells.h).
-   * \return Pointer to top volume on the GPU.
+   * Puts the parts of the host model selected by `options` on the device, after releasing the previous ones.
+   * The volumes go into one arena: written as a device image (DeviceImage.h) at their final addresses, copied, and
+   * constructed there (DeviceShells.h). Without a loaded geometry, the GeoManager world is loaded.
+   * \return Pointer to the top volume on the device; null when the volumes are not synchronized.
    */
-  DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Synchronize();
+  DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Synchronize(
+      DeviceSyncOptions const &options = {});
 
   /**
    * @brief Allocate device storage owned by this manager.
@@ -119,7 +142,8 @@ public:
   bool SynchronizeNavigationTable() { return AllocateNavIndexOnCoproc(); };
 
   /**
-   * Deallocates all GPU pointers stored in the memory table.
+   * Releases all the device data of the manager: the arena, the buffers from AllocateDeviceBuffer() (the BVH
+   * hierarchies among them) and the surface model.
    */
   void CleanGpu();
 

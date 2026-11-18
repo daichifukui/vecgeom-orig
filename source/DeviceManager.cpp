@@ -9,6 +9,7 @@
 #include "VecGeom/backend/cuda/Interface.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Stopwatch.h"
+#include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/Logger.h"
 #include "VecGeom/management/VolumeFactory.h"
@@ -286,8 +287,21 @@ void DeviceManager::ConstructShells()
   }
 }
 
-vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> DeviceManager::Synchronize()
+vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> DeviceManager::Synchronize(
+    DeviceSyncOptions const &options)
 {
+  using Surfaces = DeviceSyncOptions::Surfaces;
+  if (options.fBVH && !options.fVolumes) throw std::invalid_argument("DeviceManager: the device BVH needs the volumes");
+#ifndef VECGEOM_USE_SURF
+  if (options.fSurfaces != Surfaces::kNone)
+    throw std::invalid_argument("DeviceManager: VecGeom is built without the surface model");
+#endif
+  if (options.fVolumes && !world_ && GeoManager::Instance().GetWorld()) LoadGeometry();
+
+  // Will return null if no geometry is loaded
+  if (synchronized_ && options == fSynced)
+    return vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>(world_gpu_);
+
   Stopwatch timer, overalltimer;
   overalltimer.Start();
   if (verbose_ > 0) VECGEOM_LOG(status) << "Starting synchronization to GPU";
@@ -297,23 +311,32 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Dev
     throw std::runtime_error("VECGEOM_USE_NAVINDEX is defined but navigation index table is not built");
 #endif
 
-  // Will return null if no geometry is loaded
-  if (synchronized_) return vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>(world_gpu_);
-
   CleanGpu();
 
-  if (!GeoManager::Instance().IsClosed())
-    VECGEOM_LOG(warning) << "Geometry on host side MUST be closed before copying to DEVICE";
+  if (options.fVolumes && world_) {
+    if (!GeoManager::Instance().IsClosed())
+      VECGEOM_LOG(warning) << "Geometry on host side MUST be closed before copying to DEVICE";
 
-  if (verbose_ > 2) std::cerr << "\nBuilding the device arena and constructing its volumes...";
-  timer.Start();
-  ConstructShells();
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
+    if (verbose_ > 2) std::cerr << "\nBuilding the device arena and constructing its volumes...";
+    timer.Start();
+    ConstructShells();
+    timer.Stop();
+    if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
+    world_gpu_ = LookupPlaced(world_);
+  } else {
+    AllocateNavIndexOnCoproc();
+  }
+
+  if (options.fBVH) BVHManager::DeviceInit();
+
+#ifdef VECGEOM_USE_SURF
+  if (options.fSurfaces == Surfaces::kFloat) TransferDeviceSurfaceModel<float>();
+  if (options.fSurfaces == Surfaces::kDouble) TransferDeviceSurfaceModel<double>();
+  fSurfacesOnDevice = options.fSurfaces;
+#endif
 
   synchronized_ = true;
-
-  world_gpu_ = LookupPlaced(world_);
+  fSynced       = options;
 
   overalltimer.Stop();
   if (verbose_ > 0) std::cerr << "Geometry synchronized to GPU in " << overalltimer.Elapsed() << " s.\n";
@@ -345,10 +368,19 @@ void DeviceManager::LoadGeometry() { LoadGeometry(GeoManager::Instance().GetWorl
 void DeviceManager::CleanGpu()
 {
 
-  if (allocated_memory_.empty() && world_gpu_ == NULL) return;
+  if (allocated_memory_.empty() && world_gpu_ == NULL && fSurfacesOnDevice == DeviceSyncOptions::Surfaces::kNone)
+    return;
 
   if (verbose_ > 1) std::cerr << "Cleaning GPU...";
 
+#ifdef VECGEOM_USE_SURF
+  if (fSurfacesOnDevice == DeviceSyncOptions::Surfaces::kFloat) CleanDeviceSurfaceModel<float>();
+  if (fSurfacesOnDevice == DeviceSyncOptions::Surfaces::kDouble) CleanDeviceSurfaceModel<double>();
+  fSurfacesOnDevice = DeviceSyncOptions::Surfaces::kNone;
+#endif
+
+  // The device BVH hierarchies live in a buffer released here
+  if (!allocated_memory_.empty()) BVHManager::DeviceClear();
   for (auto i = allocated_memory_.begin(), i_end = allocated_memory_.end(); i != i_end; ++i) {
     i->Deallocate();
   }

@@ -9,6 +9,10 @@
 
 #include "VecGeom/backend/cuda/Backend.h"
 
+#ifdef VECGEOM_USE_SURF
+#include "VecGeom/surfaces/cuda/BrepCudaManager.h"
+#endif
+
 namespace vecgeom {
 
 __global__ void InitDeviceCompactPlacedVolBufferPtrCudaKernel(void *gpu_ptr)
@@ -78,6 +82,25 @@ void FillShellLayouts(ShellLayout *layouts, TypeList<T...>)
 } // namespace
 
 void DeviceShellLayouts(ShellLayout *layouts) { FillShellLayouts(layouts, DeviceShellTypes<MemSpace::device>{}); }
+
+#ifdef VECGEOM_USE_SURF
+template <typename Real_t>
+void TransferDeviceSurfaceModel()
+{
+  vgbrep::BrepCudaManager<Real_t>::Instance().TransferSurfData(vgbrep::SurfData<Real_t>::Instance());
+}
+
+template <typename Real_t>
+void CleanDeviceSurfaceModel()
+{
+  vgbrep::BrepCudaManager<Real_t>::Instance().Cleanup();
+}
+
+template void TransferDeviceSurfaceModel<float>();
+template void TransferDeviceSurfaceModel<double>();
+template void CleanDeviceSurfaceModel<float>();
+template void CleanDeviceSurfaceModel<double>();
+#endif
 
 void DeviceManagerPrintGeometry(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
 {

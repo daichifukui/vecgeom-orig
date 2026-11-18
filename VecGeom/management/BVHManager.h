@@ -283,6 +283,9 @@ public:
   /** Initializes bounding volume hierarchies on the GPU. */
   static IndexedBVH<Real_t> const *DeviceInit();
 
+  /** Unpublishes the device hierarchies; DeviceManager::CleanGpu() releases their storage. */
+  static void DeviceClear();
+
   /** Access the device BVH pointer if CUDA is enabled. **/
   static IndexedBVH<Real_t> const *GetDeviceBVH();
 

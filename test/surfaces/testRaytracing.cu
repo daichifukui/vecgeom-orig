@@ -617,8 +617,9 @@ void PropagateRaysSurfBVHSplit(int initThreads, Vector3D<Precision> *points, Vec
 //==================================================================================
 int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfData &surfdata, TestConfig &config)
 {
-  BrepCudaManager::Instance().TransferSurfData(surfdata);
+  // Transferred by DeviceManager::Synchronize
   auto surfdata_D = BrepCudaManager::Instance().GetDevicePtr();
+  if (!surfdata_D) return 5;
 
   auto pointsh = new Vec3D[config.nrays];
   auto dirsh   = new Vec3D[config.nrays];
@@ -946,4 +947,13 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
   }
   if (config.only_surf) return 0;
   return num_errors;
+}
+
+//==================================================================================
+int CleanOnGPU()
+{
+  // One clean-up releases the volumes, the BVH and the surface model
+  DeviceManager::Instance().CleanGpu();
+  if (BrepCudaManager::Instance().GetDevicePtr() || BVHManager::GetDeviceBVH()) return 6;
+  return 0;
 }

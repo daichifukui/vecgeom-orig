@@ -52,11 +52,22 @@ inline IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer()
   return ptr;
 }
 
+/** Unpublish the IndexedBVH device array before its storage is released. */
+template <typename Real_t>
+void ClearDeviceIndexedBVHBuffer()
+{
+  IndexedBVH<Real_t> *ptr = nullptr;
+  VECGEOM_DEVICE_API_CALL(MemcpyToSymbol(dBVH<Real_t>, &ptr, sizeof(ptr)));
+}
+
 template IndexedBVH<float> *InitializeDeviceIndexedBVHBuffer<float>(void *, size_t, size_t, size_t);
 template IndexedBVH<double> *InitializeDeviceIndexedBVHBuffer<double>(void *, size_t, size_t, size_t);
 
 template IndexedBVH<float> *GetDeviceIndexedBVHBuffer<float>();
 template IndexedBVH<double> *GetDeviceIndexedBVHBuffer<double>();
+
+template void ClearDeviceIndexedBVHBuffer<float>();
+template void ClearDeviceIndexedBVHBuffer<double>();
 
 // Temporary hack (used already in LogicalVolume.cpp) implementing the Instance functionality
 // on device for BVHSafetyEstimator and BVHNavigatorV in the absence of the corresponding

@@ -152,10 +152,11 @@ VPlacedVolumeT<MemSpace::device> const &TestBase::GetDeviceWorld() const
   }
 
   // Set up CUDA
+  DeviceSyncOptions options;
+  options.fBVH = true;
   manager.LoadGeometry(&this->GetHostWorld());
-  world_gpu = manager.Synchronize();
+  world_gpu = manager.Synchronize(options);
   VECGEOM_VALIDATE(world_gpu, << "failed to synchronize world");
-  BVHManager::DeviceInit();
   return *world_gpu;
 #else
   VECGEOM_NOT_CONFIGURED("CUDA");

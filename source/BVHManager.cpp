@@ -39,6 +39,8 @@ template <typename Real_t>
 IndexedBVH<Real_t> *InitializeDeviceIndexedBVHBuffer(void *arena, size_t n, size_t objectStride, size_t layoutSize);
 template <typename Real_t>
 IndexedBVH<Real_t> *GetDeviceIndexedBVHBuffer();
+template <typename Real_t>
+void ClearDeviceIndexedBVHBuffer();
 
 #if VECGEOM_EMIT_DEFINITIONS
 #ifndef VECCORE_CUDA
@@ -1537,6 +1539,13 @@ IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 #else
   VECGEOM_LOG(error) << "Cannot initialize BVH device: CUDA is not configured";
   return nullptr;
+#endif
+}
+
+void BVHManager::DeviceClear()
+{
+#ifdef VECGEOM_CUDA_INTERFACE
+  ClearDeviceIndexedBVHBuffer<Real_t>();
 #endif
 }
 
