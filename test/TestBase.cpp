@@ -20,7 +20,7 @@
 #include "Frontend.h"
 #endif
 #if VECGEOM_USE_CUDA
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 
 #if VECGEOM_USE_CUDA
@@ -54,7 +54,7 @@ void TestBase::SetUp()
     geo_manager.Clear();
     loaded_basename.clear();
 #if VECGEOM_USE_CUDA
-    CudaManager::Instance().Clear();
+    DeviceManager::Instance().Clear();
 #endif
   }
 
@@ -144,7 +144,7 @@ VPlacedVolume const &TestBase::GetHostWorld() const
 VPlacedVolumeT<MemSpace::device> const &TestBase::GetDeviceWorld() const
 {
 #if VECGEOM_USE_CUDA
-  auto &manager   = CudaManager::Instance();
+  auto &manager   = DeviceManager::Instance();
   auto *world_gpu = manager.world_gpu();
   if (world_gpu) {
     VECGEOM_LOG(debug) << "Reusing GPU geometry";

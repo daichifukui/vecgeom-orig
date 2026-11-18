@@ -2,7 +2,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/BVHManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/navigation/NewSimpleNavigator.h"
 #include "VecGeom/navigation/LoopNavigator.h"
 #include "VecGeom/navigation/SimpleSafetyEstimator.h"
@@ -146,7 +146,7 @@ int main(int argc, char *argv[])
 
   // Transfer geometry, needed to get the NavStateIndices...
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
-  auto &cudaManager = vecgeom::CudaManager::Instance();
+  auto &cudaManager = vecgeom::DeviceManager::Instance();
   cudaManager.LoadGeometry(GeoManager::Instance().GetWorld());
   cudaManager.Synchronize();
 

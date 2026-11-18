@@ -3,7 +3,7 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Version.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/navigation/GlobalLocator.h"
 #include "VecGeom/navigation/NavigationState.h"

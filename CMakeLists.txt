@@ -772,13 +772,13 @@ if(VECGEOM_ENABLE_CUDA)
   list(APPEND VECGEOM_COMMON_SRCS
     source/RNG.cpp)
 
-  list(APPEND VECGEOM_CPPONLY_SRCS source/CudaManager.cpp)
+  list(APPEND VECGEOM_CPPONLY_SRCS source/DeviceManager.cpp)
 
   # Pure CUDA source files, which will be compiled together with the ones generated
   # from the dual-use .cpp files
   set(VECGEOM_CUDA_SRCS
     source/BVHManager.cu
-    source/CudaManager.cu
+    source/DeviceManager.cu
     )
 
   # Filter file prefixes that won't be compiled for CUDA

@@ -3,7 +3,7 @@
 
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/management/TouchablePath.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -132,10 +132,10 @@ int TestNavIndexGPU(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::host> const *cons
   // Load and synchronize the geometry on the GPU
   (void)maxdepth;
 
-  vecgeom::CudaManager::Instance().LoadGeometry(world);
-  vecgeom::CudaManager::Instance().Synchronize();
+  vecgeom::DeviceManager::Instance().LoadGeometry(world);
+  vecgeom::DeviceManager::Instance().Synchronize();
 
-  auto gpu_world = vecgeom::CudaManager::Instance().world_gpu();
+  auto gpu_world = vecgeom::DeviceManager::Instance().world_gpu();
   VECGEOM_VALIDATE(gpu_world, << "GPU world volume is a null pointer");
 
   int ierr;

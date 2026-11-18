@@ -69,7 +69,7 @@ private:
   /// The container of daughter (placed) volumes which are placed inside this logical volume
   Vector<Daughter> *fDaughters;
 
-  friend class CudaManager;
+  friend class DeviceManager;
 
   // possibility to change pointer of daughter volumes ( can be used by GeoManager )
   //  void SetDaughter(unsigned int i, VPlacedVolume const *pvol);

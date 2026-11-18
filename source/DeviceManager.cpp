@@ -1,7 +1,7 @@
-/// \file CudaManager.cpp
+/// \file DeviceManager.cpp
 /// \author Johannes de Fine Licht (johannes.definelicht@cern.ch)
 
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/management/DeviceImage.h"
@@ -35,20 +35,20 @@
 
 namespace vecgeom {
 
-CudaManager::CudaManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
+DeviceManager::DeviceManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
 {
   synchronized_ = true;
   world_        = NULL;
   verbose_      = 0;
 }
 
-VPlacedVolume const *CudaManager::world() const
+VPlacedVolume const *DeviceManager::world() const
 {
   VECGEOM_ASSERT(world_ != nullptr);
   return world_;
 }
 
-vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *CudaManager::world_gpu() const
+vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *DeviceManager::world_gpu() const
 {
   // VECGEOM_ASSERT(world_gpu_ != nullptr);
   return world_gpu_;
@@ -138,7 +138,7 @@ unsigned int SizeFromHighestId(std::set<T const *> const &items)
 } // namespace
 
 template <typename Type>
-size_t CudaManager::DeviceSize(Type const *const obj) const
+size_t DeviceManager::DeviceSize(Type const *const obj) const
 {
   int const tag = ShellTag(typeid(*obj));
   if (tag >= 0) return ShellLayouts()[tag].fSize;
@@ -147,7 +147,7 @@ size_t CudaManager::DeviceSize(Type const *const obj) const
   throw std::runtime_error(std::string(typeid(*obj).name()) + " has no device construction (see DeviceShells.h)");
 }
 
-void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records)
+void DeviceManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records)
 {
   records.clear();
   auto const translate = [this](void const *host) -> void * { return host ? Lookup(host).GetPtr() : nullptr; };
@@ -201,7 +201,7 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
   }
 }
 
-void CudaManager::ConstructShells()
+void DeviceManager::ConstructShells()
 {
   // Size the image with a null base, then build it at the device address of its allocation
   std::vector<ShellRecord> records;
@@ -220,7 +220,7 @@ void CudaManager::ConstructShells()
   ConstructDeviceShells(image.Address(recordsAt), records.size());
 }
 
-vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> CudaManager::Synchronize()
+vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> DeviceManager::Synchronize()
 {
   Stopwatch timer, overalltimer;
   overalltimer.Start();
@@ -261,7 +261,7 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
   return world_gpu_;
 }
 
-void CudaManager::LoadGeometry(VPlacedVolume const *const volume)
+void DeviceManager::LoadGeometry(VPlacedVolume const *const volume)
 {
 
   if (world_ == volume) return;
@@ -280,9 +280,9 @@ void CudaManager::LoadGeometry(VPlacedVolume const *const volume)
   synchronized_ = false;
 }
 
-void CudaManager::LoadGeometry() { LoadGeometry(GeoManager::Instance().GetWorld()); }
+void DeviceManager::LoadGeometry() { LoadGeometry(GeoManager::Instance().GetWorld()); }
 
-void CudaManager::CleanGpu()
+void DeviceManager::CleanGpu()
 {
 
   if (allocated_memory_.empty() && memory_map_.empty() && world_gpu_ == NULL) return;
@@ -301,7 +301,7 @@ void CudaManager::CleanGpu()
   if (verbose_ > 1) std::cerr << " OK\n";
 }
 
-DevicePtr<char> CudaManager::AllocateDeviceBuffer(std::size_t bytes)
+DevicePtr<char> DeviceManager::AllocateDeviceBuffer(std::size_t bytes)
 {
   VECGEOM_ASSERT(bytes > 0);
   DevicePtr<char> buffer;
@@ -310,7 +310,7 @@ DevicePtr<char> CudaManager::AllocateDeviceBuffer(std::size_t bytes)
   return buffer;
 }
 
-void CudaManager::Clear()
+void DeviceManager::Clear()
 {
   CleanGpu();
 
@@ -326,7 +326,7 @@ void CudaManager::Clear()
 // allocates space to transfer a collection/container to the GPU
 // a typical collection is a set/vector of placed volume pointers etc.
 template <typename Coll>
-bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, size_t min_align /* = 1*/)
+bool DeviceManager::AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, size_t min_align /* = 1*/)
 {
   // NOTE: Code need to be enhanced to propagate the error correctly.
 
@@ -365,7 +365,7 @@ bool CudaManager::AllocateCollectionOnCoproc(const char *verbose_title, const Co
 }
 
 // Copy navigation index table on the coprocessor
-bool CudaManager::AllocateNavIndexOnCoproc()
+bool DeviceManager::AllocateNavIndexOnCoproc()
 {
   if (!GeoManager::gNavIndex) return false;
   auto table_size = NavIndexTable::Instance()->GetTableSize();
@@ -392,7 +392,7 @@ bool CudaManager::AllocateNavIndexOnCoproc()
 
 // a special treatment for placed volumes to ensure same order of placed volumes in compact buffer
 // as on CPU
-bool CudaManager::AllocatePlacedVolumesOnCoproc()
+bool DeviceManager::AllocatePlacedVolumesOnCoproc()
 {
   // check if geometry is closed
   if (!GeoManager::Instance().IsClosed()) {
@@ -438,7 +438,7 @@ bool CudaManager::AllocatePlacedVolumesOnCoproc()
   return true;
 }
 
-void CudaManager::AllocateGeometry()
+void DeviceManager::AllocateGeometry()
 {
 
   if (verbose_ > 1) std::cerr << "Allocating geometry on GPU...";
@@ -487,7 +487,7 @@ void CudaManager::AllocateGeometry()
   }
 }
 
-void CudaManager::ScanGeometry(VPlacedVolume const *const volume)
+void DeviceManager::ScanGeometry(VPlacedVolume const *const volume)
 {
 
   placed_volumes_.insert(volume);
@@ -524,7 +524,7 @@ void CudaManager::ScanGeometry(VPlacedVolume const *const volume)
 }
 
 template <typename Type>
-typename CudaManager::GpuAddress CudaManager::Lookup(Type const *const key) const
+typename DeviceManager::GpuAddress DeviceManager::Lookup(Type const *const key) const
 {
   const CpuAddress cpu_address = ToCpuAddress(key);
   const auto iter              = memory_map_.find(cpu_address);
@@ -532,21 +532,21 @@ typename CudaManager::GpuAddress CudaManager::Lookup(Type const *const key) cons
   return iter->second;
 }
 
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> CudaManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
+DevicePtr<VUnplacedVolumeT<MemSpace::device>> DeviceManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
 {
   return DevicePtr<VUnplacedVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-DevicePtr<LogicalVolumeT<MemSpace::device>> CudaManager::LookupLogical(LogicalVolume const *const host_ptr) const
+DevicePtr<LogicalVolumeT<MemSpace::device>> DeviceManager::LookupLogical(LogicalVolume const *const host_ptr) const
 {
   return DevicePtr<LogicalVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-DevicePtr<VPlacedVolumeT<MemSpace::device>> CudaManager::LookupPlaced(VPlacedVolume const *const host_ptr) const
+DevicePtr<VPlacedVolumeT<MemSpace::device>> DeviceManager::LookupPlaced(VPlacedVolume const *const host_ptr) const
 {
   return DevicePtr<VPlacedVolumeT<MemSpace::device>>(Lookup(host_ptr));
 }
 
-void CudaManager::PrintGeometry() const { CudaManagerPrintGeometry(world_gpu()); }
+void DeviceManager::PrintGeometry() const { DeviceManagerPrintGeometry(world_gpu()); }
 
 } // End namespace vecgeom

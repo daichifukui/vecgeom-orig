@@ -8,7 +8,7 @@
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/HybridManager2.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/navigation/BVHNavigator.h"
@@ -4772,7 +4772,7 @@ int main(int argc, char **argv)
     PrintTimingPhase("gpu_replay_prepare", timings.gpuReplayPrepare);
 
     timer.Start();
-    auto &cudaManager = vecgeom::CudaManager::Instance();
+    auto &cudaManager = vecgeom::DeviceManager::Instance();
     cudaManager.set_verbose(0);
     VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 64 * 1024));
     VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitMallocHeapSize), 512 * 1024 * 1024));

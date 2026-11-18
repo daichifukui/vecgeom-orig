@@ -339,7 +339,7 @@ machine precision.
 NavView operations and BVH tracking use the same navigation code on CPU and
 device. Geometry, navigation tables, and BVHs must be initialized in the
 address space where the query runs. Host setup for device geometry uses
-`CudaManager::LoadGeometry`, `CudaManager::Synchronize`, and
+`DeviceManager::LoadGeometry`, `DeviceManager::Synchronize`, and
 `BVHManager::DeviceInit`; the
 [test fixtures](../test/TestBase.cc) show the complete setup.
 

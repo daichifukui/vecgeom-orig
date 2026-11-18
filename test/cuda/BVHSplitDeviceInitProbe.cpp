@@ -1,7 +1,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/management/BVHManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/volumes/Box.h"
 #include "VecGeom/volumes/LogicalVolume.h"
@@ -54,7 +54,7 @@ int main()
     return EXIT_FAILURE;
   }
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 64 * 1024));
-  auto &cudaManager = CudaManager::Instance();
+  auto &cudaManager = DeviceManager::Instance();
   // CloseGeometry() may compact and replace placed-volume addresses. Upload the
   // current registered world, not the pre-compaction pointer returned by Place().
   cudaManager.LoadGeometry(geoManager.GetWorld());

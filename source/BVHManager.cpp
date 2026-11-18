@@ -4,7 +4,7 @@
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/ABBoxManager.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/Environment.h"
 #include "VecGeom/management/GeoManager.h"
@@ -1520,7 +1520,7 @@ IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
     hostBVH->PackDeviceImage(hostArena.data(), hostArena.size(), id * sizeof(HostBVH), layouts[id]);
   }
 
-  auto deviceArena = vecgeom::CudaManager::Instance().AllocateDeviceBuffer(arenaSize);
+  auto deviceArena = vecgeom::DeviceManager::Instance().AllocateDeviceBuffer(arenaSize);
   deviceArena.ToDevice(hostArena.data(), arenaSize);
   auto *ptr =
       vecgeom::InitializeDeviceIndexedBVHBuffer<Real_t>(deviceArena.GetPtr(), n, sizeof(HostBVH), sizeof(Layout));

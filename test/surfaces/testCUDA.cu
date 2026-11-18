@@ -2,7 +2,7 @@
 #include "VecGeom/surfaces/Model.h"
 #include "VecGeom/surfaces/Navigator.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 
 using namespace vecgeom;

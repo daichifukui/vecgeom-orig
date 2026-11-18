@@ -11,7 +11,7 @@
 
 #include "VecGeom/management/CppExporter.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include <TGeoManager.h>
 #include <cstdio>
@@ -60,9 +60,9 @@ int main(int argc, char *argv[])
 #ifdef VECGEOM_CUDA_INTERFACE
   if (vecgeom::GeoManager::Instance().GetWorld() != NULL) {
     printf("copying to GPU\n");
-    vecgeom::CudaManager::Instance().set_verbose(3);
-    vecgeom::CudaManager::Instance().LoadGeometry(vecgeom::GeoManager::Instance().GetWorld());
-    vecgeom::CudaManager::Instance().Synchronize();
+    vecgeom::DeviceManager::Instance().set_verbose(3);
+    vecgeom::DeviceManager::Instance().LoadGeometry(vecgeom::GeoManager::Instance().GetWorld());
+    vecgeom::DeviceManager::Instance().Synchronize();
   }
   printf("CUDA manager successfully finished");
 #endif

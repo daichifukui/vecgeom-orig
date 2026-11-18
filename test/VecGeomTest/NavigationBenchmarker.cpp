@@ -29,7 +29,7 @@
 #ifdef VECGEOM_CUDA_INTERFACE
 #include "VecGeom/backend/cuda/Backend.h"
 #include "VecGeom/backend/cuda/Interface.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 
 #ifdef CALLGRIND_ENABLED
@@ -42,12 +42,12 @@ namespace vecgeom {
 
 // #ifdef VECGEOM_CUDA_INTERFACE
 // void GetVolumePointers( std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu ) {
-//   using CudaManager;
-//   CudaManager::Instance().LoadGeometry(CudaManager::Instance().world());
-//   CudaManager::Instance().Synchronize();
+//   using DeviceManager;
+//   DeviceManager::Instance().LoadGeometry(DeviceManager::Instance().world());
+//   DeviceManager::Instance().Synchronize();
 //   for (std::list<VolumePointers>::const_iterator v = fVolumes.begin();
 //        v != fVolumes.end(); ++v) {
-//     volumesGpu.push_back(CudaManager::Instance().LookupPlaced(v->Specialized()));
+//     volumesGpu.push_back(DeviceManager::Instance().LookupPlaced(v->Specialized()));
 //   }
 // }
 // #endif
@@ -505,9 +505,9 @@ bool validateVecGeomNavigation(int np, SOA3D<Precision> const &points, SOA3D<Pre
   std::vector<NavigationState> gpuStates(np);
 
   // load GPU geometry
-  CudaManager::Instance().set_verbose(0);
-  CudaManager::Instance().LoadGeometry(GeoManager::Instance().GetWorld());
-  CudaManager::Instance().Synchronize();
+  DeviceManager::Instance().set_verbose(0);
+  DeviceManager::Instance().LoadGeometry(GeoManager::Instance().GetWorld());
+  DeviceManager::Instance().Synchronize();
 
   auto *origStatesGpu = AllocateOnGpu<NavigationState>(np * sizeof(NavigationState));
   auto *gpuStatesGpu  = AllocateOnGpu<NavigationState>(np * sizeof(NavigationState));

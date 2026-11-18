@@ -6,7 +6,7 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoManager.h"
 #ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/base/RNG.h"
@@ -64,7 +64,7 @@ int LoadOnGPU(bool only_surf)
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
   // set higher heap limit to allow solid model to dynamically allocate on GPU during init for large geometries
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitMallocHeapSize), 512 * 1024 * 1024));
-  auto &cudaManager = vecgeom::CudaManager::Instance();
+  auto &cudaManager = vecgeom::DeviceManager::Instance();
   if (only_surf) {
     cudaManager.SynchronizeNavigationTable();
   } else {

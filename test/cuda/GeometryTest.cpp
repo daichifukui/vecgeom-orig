@@ -17,7 +17,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "test/benchmark/ArgParser.h"
 
 #ifdef VECGEOM_GDML
@@ -117,7 +117,7 @@ int main(int argc, char **argv)
   const auto loadTime = loadTimer.Stop();
 
   auto &geoManager  = GeoManager::Instance();
-  auto &cudaManager = CudaManager::Instance();
+  auto &cudaManager = DeviceManager::Instance();
 
   // larger CUDA stack size needed for cms2018 or run3 geometries
   if (std::strstr(filename, "cms-run3.gdml") || std::strstr(filename, "cms2018.gdml")) {

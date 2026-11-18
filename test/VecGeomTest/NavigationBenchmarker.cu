@@ -9,7 +9,7 @@
 #ifdef VECGEOM_ENABLE_CUDA
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/backend/cuda/Backend.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
@@ -93,14 +93,14 @@ Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const VPlacedVolum
   vecgeom::Stopwatch timer;
 
   timer.Start();
-  NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(), positionGpu, directionGpu,
+  NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, DeviceManager::Instance().world_gpu(), positionGpu, directionGpu,
                              maxStepsGpu, 1, propStepsGpu);
   cudaDeviceSynchronize();
   Precision elapsedWarmup = timer.Stop();
   printf("GPU config <<<1,1>>> - warm-up time: %f ms\n", 1000. * elapsedWarmup);
 
   timer.Start();
-  NavigationKernel<<<launch.grid_size, launch.block_size>>>(gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(),
+  NavigationKernel<<<launch.grid_size, launch.block_size>>>(gpu_ptr, gpu_out_ptr, DeviceManager::Instance().world_gpu(),
                                                             positionGpu, directionGpu, maxStepsGpu, npoints,
                                                             propStepsGpu);
   cudaDeviceSynchronize();

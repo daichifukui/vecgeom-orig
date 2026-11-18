@@ -17,7 +17,7 @@
 #ifdef VECGEOM_CUDA_INTERFACE
 #include "VecGeom/backend/cuda/Backend.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 
 #ifdef VECGEOM_GEANT4
@@ -2158,10 +2158,10 @@ void Benchmarker::FreeAligned(Type *const distance)
 void Benchmarker::GetVolumePointers(std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu)
 {
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
-  CudaManager::Instance().LoadGeometry(GetWorld());
-  CudaManager::Instance().Synchronize();
+  DeviceManager::Instance().LoadGeometry(GetWorld());
+  DeviceManager::Instance().Synchronize();
   for (std::list<VolumePointers>::const_iterator v = fVolumes.begin(); v != fVolumes.end(); ++v) {
-    volumesGpu.push_back(CudaManager::Instance().LookupPlaced(v->Specialized()));
+    volumesGpu.push_back(DeviceManager::Instance().LookupPlaced(v->Specialized()));
   }
 }
 #endif

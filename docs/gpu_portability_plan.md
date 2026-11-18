@@ -135,7 +135,7 @@ buffer views, one class at a time.
 
 **4. Shells.** Template the remaining polymorphic types on `MemSpace`. Remove
 the type-mapping macros, the per-class `CopyToGpu`, and the `.cpp` to `.cu`
-copies that are no longer needed. `CudaManager` becomes a device manager that
+copies that are no longer needed. `CudaManager` becomes `DeviceManager`, which
 performs the buffer copy and the two kernels.
 
 **5. HIP port.** HIP build path, VecCore macros, remaining direct CUDA calls,

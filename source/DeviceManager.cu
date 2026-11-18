@@ -1,7 +1,7 @@
-/// \file CudaManager.cu
+/// \file DeviceManager.cu
 /// \author Johannes de Fine Licht (johannes.definelicht@cern.ch)
 
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/management/DeviceShells.h"
 #include "VecGeom/base/Assert.h"
 
@@ -47,7 +47,7 @@ void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth)
   InitDeviceNavIndexPtrCudaKernel<<<1, 1>>>(gpu_ptr, maxdepth);
 }
 
-__global__ void CudaManagerPrintGeometryKernel(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
+__global__ void DeviceManagerPrintGeometryKernel(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
 {
   printf("Geometry loaded on GPU:\n");
   world->PrintContent();
@@ -79,9 +79,9 @@ void FillShellLayouts(ShellLayout *layouts, TypeList<T...>)
 
 void DeviceShellLayouts(ShellLayout *layouts) { FillShellLayouts(layouts, DeviceShellTypes<MemSpace::device>{}); }
 
-void CudaManagerPrintGeometry(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
+void DeviceManagerPrintGeometry(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const world)
 {
-  CudaManagerPrintGeometryKernel<<<1, 1>>>(world);
+  DeviceManagerPrintGeometryKernel<<<1, 1>>>(world);
   VECGEOM_DEVICE_API_SYMBOL(GetLastError)();
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 }

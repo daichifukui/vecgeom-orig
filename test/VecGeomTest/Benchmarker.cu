@@ -5,7 +5,7 @@
 
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/backend/cuda/Backend.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 
 namespace vecgeom {
 

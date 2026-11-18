@@ -12,7 +12,7 @@
 
 namespace vecgeom {
 
-class CudaManager;
+class DeviceManager;
 
 template <MemSpace M>
 class VUnplacedVolumeT;

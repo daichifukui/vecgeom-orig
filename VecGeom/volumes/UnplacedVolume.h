@@ -45,7 +45,7 @@ template <>
 class VUnplacedVolumeT<MemSpace::native> {
 
 private:
-  friend class CudaManager;
+  friend class DeviceManager;
   Vector3D<Precision> fBBox[2]; ///< bounding box corners
 
 protected:
