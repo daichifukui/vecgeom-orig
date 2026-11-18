@@ -101,8 +101,13 @@ public:
   std::size_t WriteArray(T const *data, std::size_t n, Translate const &translate)
   {
     std::size_t const at = Allocate(n * sizeof(T), alignof(T));
-    for (std::size_t i = 0; i < n; ++i)
-      Place(data[i], at + i * sizeof(T), translate);
+    if constexpr (std::is_trivially_copyable<T>::value && !std::is_pointer<T>::value && !HasVisit<T>::value &&
+                  !IsImageContainer<T>::value) {
+      if (n) std::memcpy(fBytes.data() + at, static_cast<void const *>(data), n * sizeof(T));
+    } else {
+      for (std::size_t i = 0; i < n; ++i)
+        Place(data[i], at + i * sizeof(T), translate);
+    }
     return at;
   }
 

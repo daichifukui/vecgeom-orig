@@ -18,8 +18,8 @@
 
 #include <cstddef>
 #include <list>
-#include <map>
 #include <set>
+#include <unordered_map>
 #include <vector>
 
 // Compile for vecgeom namespace to work as interface
@@ -59,10 +59,7 @@ private:
   std::set<VPlacedVolume const *> placed_volumes_;
   std::set<Transformation3D const *> transformations_;
 
-  typedef void const *CpuAddress;
   typedef DevicePtr<char> GpuAddress;
-  typedef std::map<const CpuAddress, GpuAddress> MemoryMap;
-  typedef std::map<GpuAddress, CpuAddress> PlacedVolumeMemoryMap;
 
   VPlacedVolume const *world_;
   DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> world_gpu_;
@@ -70,20 +67,14 @@ private:
   DevicePtr<NavIndex_t> fNavTableOnDevice;
 
 private:
-  /**
-   * Contains a mapping between objects stored in host memory and pointers to
-   * equivalent objects stored on the GPU. Stored GPU pointers are pointing to
-   * allocated memory, but do not necessary have meaningful data stored at the
-   * addresses yet.
-   * \sa AllocateGeometry()
-   * \sa CleanGpu()
-   */
-  MemoryMap memory_map_;
-  /**
-   * inverse memory_map for fast GPU pointer to CPU conversion
-   *
-   */
-  PlacedVolumeMemoryMap fGPUtoCPUmapForPlacedVolumes_;
+  /// Device geometry arena: the logical volume array, the placed volume buffer, the unplaced volumes, then the
+  /// image data (DeviceImage.h). Laid out on the host; offsets are relative to fArena.
+  char *fArena           = nullptr;
+  std::size_t fLogicalAt = 0; ///< Offset of the logical volume array, indexed by id
+  std::size_t fPlacedAt  = 0; ///< Offset of the placed volume buffer, in the order of the host compact buffer
+  std::size_t fNumPlaced = 0; ///< Placed volume slots
+  /// Arena offsets of the logical and unplaced volumes (placed volumes are found by their buffer index)
+  std::unordered_map<void const *, std::size_t> fOffsets;
 
   std::list<GpuAddress> allocated_memory_;
 
@@ -148,7 +139,7 @@ public:
   /// Device address of a placed volume
   DevicePtr<VPlacedVolumeT<MemSpace::device>> LookupPlaced(VPlacedVolume const *const host_ptr) const;
   /// Host placed volume at a device address
-  VPlacedVolume const *LookupPlacedCPUPtr(const void *address);
+  VPlacedVolume const *LookupPlacedCPUPtr(const void *address) const;
 
 private:
   DeviceManager();
@@ -161,39 +152,14 @@ private:
    */
   void ScanGeometry(VPlacedVolume const *const volume);
 
-  /**
-   * Allocates all objects retrieved by ScanGeometry() on the GPU, storing
-   * pointers in the memory table for future reference.
-   */
-  void AllocateGeometry();
-
-  /**
-   * Converts object pointers to void pointers so they can be used as lookup in
-   * the memory table.
-   */
-  template <typename Type>
-  static CpuAddress ToCpuAddress(Type const *const ptr)
-  {
-    return static_cast<CpuAddress>(ptr);
-  }
-
-  /**
-   * Helper routine allocate GPU memory for a collection of object
-   */
-  template <typename Coll>
-  bool AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, size_t align = 1);
-
-  /**
-   * Helper routine allocate GPU memory for placed volume objects
-   */
-  bool AllocatePlacedVolumesOnCoproc();
-
   /** Allocator method for the navigation index table */
   bool AllocateNavIndexOnCoproc();
 
-  /// Device address of a geometry object in the memory map
-  template <typename Type>
-  GpuAddress Lookup(Type const *const key) const;
+  /// Reserve the volume slots at the start of the image and record their offsets
+  void LayoutVolumes(DeviceImage &image);
+
+  /// Device address of a geometry object
+  GpuAddress Lookup(void const *host) const;
 
   DevicePtr<VUnplacedVolumeT<MemSpace::device>> LookupUnplaced(VUnplacedVolume const *const host_ptr) const;
 
@@ -209,17 +175,9 @@ private:
    */
   void BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records);
 
-  /// Copy the device image to the GPU and construct its shells there.
+  /// Lay out the arena, copy its image data to the device and construct the volumes there.
   void ConstructShells();
 };
-
-inline auto DeviceManager::LookupPlacedCPUPtr(const void *address) -> VPlacedVolume const *
-{
-  const VPlacedVolume *cpu_ptr =
-      (const VPlacedVolume *)fGPUtoCPUmapForPlacedVolumes_[GpuAddress(const_cast<void *>(address))];
-  VECGEOM_ASSERT(cpu_ptr != NULL);
-  return cpu_ptr;
-}
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_DEVICEMANAGER_H_

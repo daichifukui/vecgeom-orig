@@ -24,6 +24,7 @@
 #include "VecGeom/volumes/UnplacedPolycone.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <stdio.h>
 #include <iostream>
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace vecgeom {
 
-DeviceManager::DeviceManager() : world_gpu_(), fGPUtoCPUmapForPlacedVolumes_()
+DeviceManager::DeviceManager() : world_gpu_()
 {
   synchronized_ = true;
   world_        = NULL;
@@ -201,23 +202,88 @@ void DeviceManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord>
   }
 }
 
+void DeviceManager::LayoutVolumes(DeviceImage &image)
+{
+  size_t const align = ShellAlignment();
+  fOffsets.clear();
+  fOffsets.reserve(logical_volumes_.size() + unplaced_volumes_.size());
+
+  size_t const logicalSize = ShellLayouts()[ShellTag(typeid(LogicalVolume))].fSize;
+  fLogicalAt               = image.Allocate(SizeFromHighestId(logical_volumes_) * logicalSize, align);
+  for (LogicalVolume const *lv : logical_volumes_)
+    fOffsets[lv] = fLogicalAt + lv->id() * logicalSize;
+
+  // One past the highest reachable placed volume id, in the order of the host compact buffer
+  fNumPlaced = SizeFromHighestId(placed_volumes_);
+  fPlacedAt  = image.Allocate(fNumPlaced * PlacedShellSize(), align);
+
+  for (VUnplacedVolume const *vol : unplaced_volumes_)
+    fOffsets[vol] = image.Allocate(DeviceSize(vol), align);
+}
+
+auto DeviceManager::Lookup(void const *host) const -> GpuAddress
+{
+  // Integer arithmetic: the sizing pass lays out the arena at a null base
+  auto const address = [this](size_t offset) {
+    return GpuAddress(reinterpret_cast<void *>(reinterpret_cast<std::uintptr_t>(fArena) + offset));
+  };
+  // Placed volumes: from their index in the host compact buffer
+  auto const at     = reinterpret_cast<std::uintptr_t>(host);
+  auto const placed = reinterpret_cast<std::uintptr_t>(GeoManager::gCompactPlacedVolBuffer);
+  if (at >= placed && at < placed + fNumPlaced * sizeof(VPlacedVolume))
+    return address(fPlacedAt + (at - placed) / sizeof(VPlacedVolume) * PlacedShellSize());
+  return address(fOffsets.at(host));
+}
+
+auto DeviceManager::LookupPlacedCPUPtr(const void *address) const -> VPlacedVolume const *
+{
+  std::ptrdiff_t const at = static_cast<char const *>(address) - (fArena + fPlacedAt);
+  VECGEOM_ASSERT(at >= 0 && at % PlacedShellSize() == 0 && size_t(at) / PlacedShellSize() < fNumPlaced);
+  return &GeoManager::gCompactPlacedVolBuffer[at / PlacedShellSize()];
+}
+
 void DeviceManager::ConstructShells()
 {
-  // Size the image with a null base, then build it at the device address of its allocation
+  // Two passes over the same layout: the first one, at a null base, sizes the arena
   std::vector<ShellRecord> records;
   auto const noTranslate = [](void const *) -> void * { return nullptr; };
+  size_t shellsEnd = 0, navTableAt = 0, recordsAt = 0;
+  auto const build = [&](DeviceImage &image) {
+    LayoutVolumes(image);
+    shellsEnd = image.Size();
+    BuildShellImage(image, records);
+    if (GeoManager::gNavIndex)
+      navTableAt = image.WriteArray(NavIndexTable::Instance()->GetTable(),
+                                    NavIndexTable::Instance()->GetTableSize() / sizeof(NavIndex_t), noTranslate);
+    recordsAt = image.WriteArray(records.data(), records.size(), noTranslate);
+  };
+  fArena = nullptr;
   DeviceImage sizing(nullptr);
-  BuildShellImage(sizing, records);
-  sizing.WriteArray(records.data(), records.size(), noTranslate);
+  build(sizing);
 
-  GpuAddress const buffer = AllocateDeviceBuffer(sizing.Size());
-  DeviceImage image(buffer.GetPtr());
-  BuildShellImage(image, records);
-  size_t const recordsAt = image.WriteArray(records.data(), records.size(), noTranslate);
+  fArena = AllocateDeviceBuffer(sizing.Size()).GetPtr();
+  VECGEOM_VALIDATE(reinterpret_cast<std::uintptr_t>(fArena) % ShellAlignment() == 0,
+                   << "device arena is not aligned for the volume types");
+  DeviceImage image(fArena);
+  build(image);
   VECGEOM_VALIDATE(image.Size() == sizing.Size(), << "device image size differs between passes");
 
-  vecgeom::CopyToGpu(image.Bytes(), static_cast<char *>(buffer.GetPtr()), image.Size());
+  // The volume slots are constructed on the device: copy only the data after them
+  vecgeom::CopyToGpu(image.Bytes() + shellsEnd, fArena + shellsEnd, image.Size() - shellsEnd);
+  InitDeviceLogicalVolumesPtr(fArena + fLogicalAt);
+  fPlacedVolumeBufferOnDevice = DevicePtr<VPlacedVolumeT<MemSpace::device>>(GpuAddress(fArena + fPlacedAt));
+  InitDeviceCompactPlacedVolBufferPtr(fArena + fPlacedAt);
+  if (GeoManager::gNavIndex) {
+    fNavTableOnDevice = DevicePtr<NavIndex_t>(GpuAddress(fArena + navTableAt));
+    InitDeviceNavIndexPtr(fArena + navTableAt, GeoManager::Instance().getMaxDepth());
+  }
   ConstructDeviceShells(image.Address(recordsAt), records.size());
+
+  if (verbose_ > 0) {
+    std::cerr << "NUMBER OF PLACED VOLUMES: " << placed_volumes_.size() << '\n';
+    std::cerr << "NUMBER OF UNPLACED VOLUMES: " << unplaced_volumes_.size() << '\n';
+    std::cerr << "DEVICE ARENA: " << image.Size() << " bytes, " << image.Size() - shellsEnd << " copied\n";
+  }
 }
 
 vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> DeviceManager::Synchronize()
@@ -236,16 +302,10 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Dev
 
   CleanGpu();
 
-  // Populate the memory map with GPU addresses
+  if (!GeoManager::Instance().IsClosed())
+    VECGEOM_LOG(warning) << "Geometry on host side MUST be closed before copying to DEVICE";
 
-  AllocateGeometry();
-
-  // Create new objects with pointers adjusted to point to GPU memory, then
-  // copy them to the allocated memory locations on the GPU.
-
-  if (verbose_ > 1) std::cerr << "Copying geometry to GPU..." << std::endl;
-
-  if (verbose_ > 2) std::cerr << "\nBuilding the device image and constructing its volumes...";
+  if (verbose_ > 2) std::cerr << "\nBuilding the device arena and constructing its volumes...";
   timer.Start();
   ConstructShells();
   timer.Stop();
@@ -285,7 +345,7 @@ void DeviceManager::LoadGeometry() { LoadGeometry(GeoManager::Instance().GetWorl
 void DeviceManager::CleanGpu()
 {
 
-  if (allocated_memory_.empty() && memory_map_.empty() && world_gpu_ == NULL) return;
+  if (allocated_memory_.empty() && world_gpu_ == NULL) return;
 
   if (verbose_ > 1) std::cerr << "Cleaning GPU...";
 
@@ -293,7 +353,9 @@ void DeviceManager::CleanGpu()
     i->Deallocate();
   }
   allocated_memory_.clear();
-  memory_map_.clear();
+  fArena = nullptr;
+  fOffsets.clear();
+  fNumPlaced = 0;
 
   world_gpu_    = vecgeom::DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>();
   synchronized_ = false;
@@ -323,47 +385,6 @@ void DeviceManager::Clear()
   transformations_.clear();
 }
 
-// allocates space to transfer a collection/container to the GPU
-// a typical collection is a set/vector of placed volume pointers etc.
-template <typename Coll>
-bool DeviceManager::AllocateCollectionOnCoproc(const char *verbose_title, const Coll &data, size_t min_align /* = 1*/)
-{
-  // NOTE: Code need to be enhanced to propagate the error correctly.
-
-  if (verbose_ > 2) std::cerr << "Allocating " << verbose_title << "...";
-
-  // Utility to align up to a power of 2
-  auto AlignUp = [](size_t x, size_t a) { return (x + (a - 1)) & ~(a - 1); };
-
-  // calculate total size of buffer on GPU to hold the GPU copies of the collection
-  size_t off = 0;
-  for (auto i : data) {
-    off = AlignUp(off, min_align); // align start of this object
-    off += DeviceSize(i);          // advance by its size
-  }
-
-  const size_t totalSize = off;
-  GpuAddress base; // holds the device pointer
-  base.Allocate(totalSize);
-  allocated_memory_.push_back(base);
-
-  // record a GPU memory location for each object in the collection to be copied
-  off = 0;
-  for (auto i : data) {
-    off                 = AlignUp(off, min_align);
-    GpuAddress obj_addr = base + off;
-    assert(((reinterpret_cast<size_t>(obj_addr.GetPtr()) & (min_align - 1)) == 0) && "device pointer not aligned");
-    memory_map_[ToCpuAddress(i)] = obj_addr;
-    off += DeviceSize(i);
-  }
-
-  if (verbose_ > 2) {
-    std::cerr << " OK: #elems in alloc_mem=" << allocated_memory_.size() << ", mem_map=" << memory_map_.size() << "\n";
-  }
-
-  return true;
-}
-
 // Copy navigation index table on the coprocessor
 bool DeviceManager::AllocateNavIndexOnCoproc()
 {
@@ -373,118 +394,18 @@ bool DeviceManager::AllocateNavIndexOnCoproc()
 
   if (verbose_ > 2) std::cerr << "Allocating navigation index table...";
 
-  GpuAddress gpu_address;
-  gpu_address.Allocate(table_size);
+  GpuAddress gpu_address = AllocateDeviceBuffer(table_size);
 
   // store this address for later access (on the host)
   fNavTableOnDevice = DevicePtr<NavIndex_t>(gpu_address);
   // this address has to be made known globally to the device side
   vecgeom::InitDeviceNavIndexPtr(gpu_address.GetPtr(), GeoManager::Instance().getMaxDepth());
 
-  allocated_memory_.push_back(gpu_address);
-
   // Copy the table
   CopyToGpu((char *)table, gpu_address.GetPtr(), table_size);
 
   if (verbose_ > 2) std::cerr << " OK\n";
   return true;
-}
-
-// a special treatment for placed volumes to ensure same order of placed volumes in compact buffer
-// as on CPU
-bool DeviceManager::AllocatePlacedVolumesOnCoproc()
-{
-  // check if geometry is closed
-  if (!GeoManager::Instance().IsClosed()) {
-    VECGEOM_LOG(warning) << "Geometry on host side MUST be closed before copying to DEVICE";
-  }
-
-  // Allocate one past the highest maximum reachable element ID
-  unsigned int size = SizeFromHighestId(placed_volumes_);
-
-  if (verbose_ > 2) std::cerr << "Allocating " << size << " placed volumes...";
-
-  size_t totalSize = 0;
-  // calculate total size of buffer on GPU to hold the GPU copies of the collection
-  for (unsigned int i = 0; i < size; ++i) {
-    VECGEOM_ASSERT(&GeoManager::gCompactPlacedVolBuffer[i] != nullptr);
-    totalSize += DeviceSize(&GeoManager::gCompactPlacedVolBuffer[i]);
-  }
-
-  GpuAddress gpu_address;
-  gpu_address.Allocate(totalSize);
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  // store this address for later access (on the host)
-  fPlacedVolumeBufferOnDevice = DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>>(gpu_address);
-  // this address has to be made known globally to the device side
-  vecgeom::InitDeviceCompactPlacedVolBufferPtr(gpu_address.GetPtr());
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  allocated_memory_.push_back(gpu_address);
-
-  // record a GPU memory location for each object in the collection to be copied
-  // since the pointers in GeoManager::gCompactPlacedVolBuffer are sorted by the volume id, we are
-  // getting the same order on the GPU/device automatically
-  for (unsigned int i = 0; i < size; ++i) {
-    VPlacedVolume const *ptr                   = &GeoManager::gCompactPlacedVolBuffer[i];
-    memory_map_[ToCpuAddress(ptr)]             = gpu_address;
-    fGPUtoCPUmapForPlacedVolumes_[gpu_address] = ptr;
-    gpu_address += DeviceSize(ptr);
-  }
-
-  if (verbose_ > 2) std::cerr << " OK\n";
-
-  return true;
-}
-
-void DeviceManager::AllocateGeometry()
-{
-
-  if (verbose_ > 1) std::cerr << "Allocating geometry on GPU...";
-
-  {
-    if (verbose_ > 2) std::cerr << "Allocating logical volumes...";
-
-    // Allocate one past the highest maximum reachable element ID
-    unsigned int size = SizeFromHighestId(logical_volumes_);
-
-    size_t const logicalSize = ShellLayouts()[ShellTag(typeid(LogicalVolume))].fSize;
-    GpuAddress gpu_array;
-    gpu_array.Allocate(size * logicalSize);
-    allocated_memory_.push_back(gpu_array);
-
-    vecgeom::InitDeviceLogicalVolumesPtr(gpu_array.GetPtr());
-
-    for (LogicalVolume const *lv : logical_volumes_) {
-      // Assign addresses on the gpu array based on the volume id
-      memory_map_[ToCpuAddress(lv)] = gpu_array + lv->id() * logicalSize;
-    }
-
-    if (verbose_ > 2) std::cerr << " OK\n";
-  }
-
-  AllocateCollectionOnCoproc("unplaced volumes", unplaced_volumes_, ShellAlignment());
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  // the allocation for placed volumes is a bit different (due to compact buffer treatment), so we call a specialized
-  // function
-  AllocatePlacedVolumesOnCoproc(); // for placed volumes
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  // allocate the navigation index table (if any) on the coprocessor
-  AllocateNavIndexOnCoproc();
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-
-  if (verbose_ > 2) {
-    std::cerr << " geometry OK: #elems in alloc_mem=" << allocated_memory_.size() << ", mem_map=" << memory_map_.size()
-              << "\n";
-  }
-
-  if (verbose_ > 0) {
-    std::cerr << "NUMBER OF PLACED VOLUMES: " << placed_volumes_.size() << '\n';
-    std::cerr << "NUMBER OF UNPLACED VOLUMES: " << unplaced_volumes_.size() << '\n';
-  }
 }
 
 void DeviceManager::ScanGeometry(VPlacedVolume const *const volume)
@@ -521,15 +442,6 @@ void DeviceManager::ScanGeometry(VPlacedVolume const *const volume)
   for (Daughter_t *i = volume->GetDaughters().begin(); i != volume->GetDaughters().end(); ++i) {
     ScanGeometry(*i);
   }
-}
-
-template <typename Type>
-typename DeviceManager::GpuAddress DeviceManager::Lookup(Type const *const key) const
-{
-  const CpuAddress cpu_address = ToCpuAddress(key);
-  const auto iter              = memory_map_.find(cpu_address);
-  VECGEOM_ASSERT(iter != memory_map_.end());
-  return iter->second;
 }
 
 DevicePtr<VUnplacedVolumeT<MemSpace::device>> DeviceManager::LookupUnplaced(VUnplacedVolume const *const host_ptr) const
