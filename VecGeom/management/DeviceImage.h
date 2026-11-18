@@ -49,7 +49,8 @@ struct HasVisit<T, std::void_t<decltype(std::declval<T const &>().Visit(std::dec
  *  - `v(pointer)` for a pointer to another geometry object: replaced by the translated address;
  *  - `v.Owned(pointer)`, `v.Owned(pointer, n)`, `v.Owned(vector of pointers)` for data the object owns:
  *    the pointees are written into the image;
- *  - `v.HostOnly(pointer)` for a pointer the target does not use: cleared.
+ *  - `v.HostOnly(pointer)` for a pointer the target does not use: cleared; `v.HostOnly(object)` for a member
+ *    object the target does not use: written default-constructed.
  * All other members must be trivially copyable. Types without `Visit` must be trivially copyable; arrays
  * of pointers (as in `Vector<T const *>`) hold geometry objects and are translated element-wise.
  */
@@ -200,6 +201,13 @@ public:
   void HostOnly(T *const &member)
   {
     Store(member, nullptr);
+  }
+
+  /// Host-only member object (as an export cache): written default-constructed
+  template <class T, std::enable_if_t<!std::is_pointer<T>::value, int> = 0>
+  void HostOnly(T const &member)
+  {
+    new (Slot(member)) T();
   }
 
 private:

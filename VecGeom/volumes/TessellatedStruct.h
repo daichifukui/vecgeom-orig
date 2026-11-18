@@ -479,6 +479,15 @@ public:
   unsigned char *fFacetSupports; ///< Per-facet supporting-plane classification.
   FacetBVH_t *fBVH;              // the BVH acceleration structure
 
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fFacets, fNFacets);
+    v.Owned(fFacetSupports, fFacetSupports ? fNFacets : 0);
+    v.Owned(fBVH);
+  }
+
   /// @brief Return whether the outward plane of a facet supports the complete mesh.
   /// @param facetIndex Index in the compact facet array.
   /// @return False if support was not cached or could not be certified.

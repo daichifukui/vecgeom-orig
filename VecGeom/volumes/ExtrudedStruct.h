@@ -134,6 +134,7 @@ public:
   bool fIsSxtru                  = false;                ///< Flag for sxtru representation
   bool fInitialized              = false;                ///< Flag for initialization
   Precision *fZPlanes            = nullptr;              ///< Z position of planes
+  size_t fNZPlanes               = 0;                    ///< Number of z planes
   mutable Precision fCubicVolume = 0.;                   ///< Cubic volume
   mutable Precision fSurfaceArea = 0.;                   ///< Surface area
   PolygonalShell fSxtruHelper;                           ///< Sxtru helper
@@ -150,21 +151,24 @@ public:
   Precision fProjectionSafetySqr  = 0.; ///< Squared polygon separation required for projection; zero disables it.
   Precision fProjectionZTolerance = 0.; ///< Terminal-cap exclusion for the projected classifier.
 
+  /// Members a device image rewrites (see DeviceImage); the export shim stays on the host
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fZPlanes, fNZPlanes);
+    v(fSxtruHelper);
+    v(fTslRuntimeHelper);
+    v.HostOnly(fTslHelper);
+    v.Owned(fTslSections);
+    v(fVertices);
+    v(fSections);
+    v(fPolygon);
+  }
+
 public:
   /** @brief Dummy constructor */
   VECCORE_ATT_HOST_DEVICE
   ExtrudedStruct() {}
-
-  /** @brief Constructor wrapping pre-copied runtime data without allocation */
-  VECCORE_ATT_HOST_DEVICE
-  ExtrudedStruct(size_t ntriangles, TriangularTile<Precision> *triangles, FacetBVH_t *bvh, Precision *zplanes,
-                 XtruSection *sections, size_t nsections, TessellatedSection<Precision> **tslSections,
-                 size_t ntslSections, bool useTslSections, unsigned char *facetSupports)
-      : fIsSxtru(false), fInitialized(true), fZPlanes(zplanes),
-        fTslRuntimeHelper(ntriangles, triangles, bvh, facetSupports), fUseTslSections(useTslSections),
-        fTslSections(tslSections, static_cast<int>(ntslSections)), fSections(sections, static_cast<int>(nsections))
-  {
-  }
 
   /** @brief Constructor providing polygon vertices and sections */
   ExtrudedStruct(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
@@ -223,6 +227,7 @@ public:
     if (fInitialized) return;
     VECGEOM_ASSERT(nsections > 1 && nvertices > 2);
     fZPlanes         = new Precision[nsections];
+    fNZPlanes        = nsections;
     fZPlanes[0]      = sections[0].fOrigin.z();
     bool degenerated = false;
     for (size_t i = 1; i < (size_t)nsections; ++i) {

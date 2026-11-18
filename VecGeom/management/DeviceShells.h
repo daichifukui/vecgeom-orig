@@ -15,8 +15,10 @@
 #include "VecGeom/volumes/EllipticalTube.h"
 #include "VecGeom/volumes/GenTrap.h"
 #include "VecGeom/volumes/GenericPolycone.h"
+#include "VecGeom/volumes/Extruded.h"
 #include "VecGeom/volumes/HalfSpace.h"
 #include "VecGeom/volumes/Hype.h"
+#include "VecGeom/volumes/MultiUnion.h"
 #include "VecGeom/volumes/Orb.h"
 #include "VecGeom/volumes/Paraboloid.h"
 #include "VecGeom/volumes/Parallelepiped.h"
@@ -25,6 +27,7 @@
 #include "VecGeom/volumes/SExtru.h"
 #include "VecGeom/volumes/ScaledShape.h"
 #include "VecGeom/volumes/Sphere.h"
+#include "VecGeom/volumes/Tessellated.h"
 #include "VecGeom/volumes/Tet.h"
 #include "VecGeom/volumes/Torus2.h"
 #include "VecGeom/volumes/Trapezoid.h"
@@ -61,10 +64,12 @@ using DeviceShellTypes = TypeList<
     UnplacedEllipsoidT<M>,
     UnplacedEllipticalConeT<M>,
     UnplacedEllipticalTubeT<M>,
+    UnplacedExtrudedT<M>,
     UnplacedGenTrapT<M>,
     UnplacedGenericPolyconeT<M>,
     UnplacedHalfSpaceT<M>,
     SUnplacedHypeT<M, HypeTypes::UniversalHype>,
+    UnplacedMultiUnionT<M>,
     UnplacedOrbT<M>,
     UnplacedParaboloidT<M>,
     UnplacedParallelepipedT<M>,
@@ -73,6 +78,7 @@ using DeviceShellTypes = TypeList<
     UnplacedSExtruVolumeT<M>,
     UnplacedScaledShapeT<M>,
     UnplacedSphereT<M>,
+    UnplacedTessellatedT<M>,
     UnplacedTetT<M>,
     UnplacedTorus2T<M>,
     UnplacedTrapezoidT<M>,
@@ -89,10 +95,12 @@ using DeviceShellTypes = TypeList<
     SpecializedEllipsoidT<M>,
     SpecializedEllipticalConeT<M>,
     SpecializedEllipticalTubeT<M>,
+    SpecializedExtrudedT<M>,
     SpecializedGenTrapT<M>,
     SpecializedGenericPolyconeT<M>,
     SpecializedHalfSpaceT<M>,
     SpecializedHypeT<M, HypeTypes::UniversalHype>,
+    SpecializedMultiUnionT<M>,
     SpecializedOrbT<M>,
     SpecializedParaboloidT<M>,
     SpecializedParallelepipedT<M>,
@@ -101,6 +109,7 @@ using DeviceShellTypes = TypeList<
     SpecializedSExtruT<M>,
     SpecializedScaledShapeT<M>,
     SpecializedSphereT<M>,
+    SpecializedTessellatedT<M>,
     SpecializedTetT<M>,
     SpecializedTorus2T<M>,
     SpecializedTrapezoidT<M>,

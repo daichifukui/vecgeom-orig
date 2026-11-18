@@ -48,39 +48,11 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the extruded data, as the device manager does from a device image.
+  /// @details Takes over the image data: its arrays are views of the image, moved instead of copied.
+  /// Convexity and bounding box come with the host base-class state.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtrudedT(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity)
-      : fXtru()
-  {
-    // CUDA copies use the compact tessellated runtime helper; host section data is not needed on device.
-    fXtru.fInitialized      = true;
-    fXtru.fIsSxtru          = false;
-    fXtru.fTslRuntimeHelper = TessellatedRuntimeStruct<Precision>(ntriangles, triangle_ptr, bvh);
-    fGlobalConvexity        = globalConvexity;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedExtrudedT(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity,
-                    Precision *zplanes, XtruSection *sections, size_t nsections,
-                    TessellatedSection<Precision> **tslSections, size_t ntslSections, bool useTslSections,
-                    unsigned char *facetSupports)
-      : fXtru(ntriangles, triangle_ptr, bvh, zplanes, sections, nsections, tslSections, ntslSections, useTslSections,
-              facetSupports)
-  {
-    // Preserve the host section-helper dispatch on CUDA copies when available.
-    fGlobalConvexity = globalConvexity;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedExtrudedT(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz, bool globalConvexity)
-      : fXtru()
-  {
-    // Preserve the host SExtru dispatch on CUDA copies so safeties use the same helper.
-    fXtru.fInitialized = true;
-    fXtru.fIsSxtru     = true;
-    fXtru.fSxtruHelper.Init(nvertices, x, y, lowerz, upperz);
-    fGlobalConvexity = globalConvexity;
-  }
+  explicit UnplacedExtrudedT(ExtrudedStruct &data) : fXtru(std::move(data)) {}
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -165,12 +137,6 @@ public:
                                const int id, const int copy_no, const int child_id,
 #endif
                                VPlacedVolume *const placement = NULL);
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedExtrudedT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
   std::ostream &StreamInfo(std::ostream &os) const;
 

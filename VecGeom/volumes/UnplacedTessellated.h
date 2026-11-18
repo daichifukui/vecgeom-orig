@@ -66,12 +66,13 @@ public:
   VECCORE_ATT_HOST_DEVICE
   UnplacedTessellatedT() : fTessellated() { fGlobalConvexity = false; }
 
-  /// Special constructor where we can inject existing tessellated data. Useful for GPU instanteation
+  /// @brief Construct from the runtime data, as the device manager does from a device image.
+  /// @details The facets and hierarchy live in the image; the construction mesh stays empty.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellatedT(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh,
-                       unsigned char *facetSupports)
-      : fTessellatedRuntime(ntriangles, triangle_ptr, bvh, facetSupports), fTessellated()
+  explicit UnplacedTessellatedT(TessellatedRuntimeStruct<Precision> const &data)
+      : fTessellatedRuntime(data), fTessellated()
   {
+    fGlobalConvexity = false;
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -147,7 +148,12 @@ public:
   virtual int memory_size() const { return sizeof(*this); }
 
   VECCORE_ATT_HOST_DEVICE
-  void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override { fTessellated.Extent(aMin, aMax); }
+  void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override
+  {
+    // The runtime data holds the extent on the host and on the device (where the build mesh is empty)
+    aMin = fTessellatedRuntime.fMinExtent;
+    aMax = fTessellatedRuntime.fMaxExtent;
+  }
 
 #ifndef VECCORE_CUDA
   /// @brief Calculate a conservative clipped extent from tessellated bounding limits.
@@ -201,13 +207,6 @@ public:
                                            const int id, const int copy_no, const int child_id,
 #endif
                                            VPlacedVolume *const placement = NULL) const override;
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedTessellatedT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
   /// Stream the UnplacedTessellatedT to an ostream.
   std::ostream &StreamInfo(std::ostream &os) const;

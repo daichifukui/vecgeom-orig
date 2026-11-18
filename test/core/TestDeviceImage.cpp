@@ -27,6 +27,9 @@
 #include "VecGeom/volumes/SExtru.h"
 #include "VecGeom/volumes/Polyhedron.h"
 #include "VecGeom/volumes/GenTrap.h"
+#include "VecGeom/volumes/Tessellated.h"
+#include "VecGeom/volumes/Extruded.h"
+#include "VecGeom/volumes/MultiUnion.h"
 #include "VecGeom/volumes/CutTube.h"
 #include "VecGeom/volumes/Sphere.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
@@ -278,6 +281,61 @@ TEST(DeviceImage, GenTrap)
     copy.SetBaseState(trap.GetBaseState());
     ExpectSameAnswers(trap, copy);
   }
+}
+
+TEST(DeviceImage, Tessellated)
+{
+  // Tetrahedron: facets, supports and the facet hierarchy are written into the image
+  UnplacedTessellated tet;
+  Vec3D const a(0., 0., 2.), b(0., 2., -1.), c(-2., -1., -1.), d(2., -1., -1.);
+  tet.AddTriangularFacet(a, b, c, true);
+  tet.AddTriangularFacet(a, d, b, true);
+  tet.AddTriangularFacet(a, c, d, true);
+  tet.AddTriangularFacet(b, d, c, true);
+  tet.Close();
+  TessellatedRuntimeStruct<Precision> const &original = tet.GetStruct();
+  HostImage<TessellatedRuntimeStruct<Precision>> image(original);
+  EXPECT_TRUE(image.Holds(image.Data().fFacets));
+  EXPECT_TRUE(image.Holds(image.Data().fBVH));
+  UnplacedTessellated copy(image.Data());
+  copy.SetBaseState(tet.GetBaseState());
+  ExpectSameAnswers(tet, copy);
+}
+
+TEST(DeviceImage, Extruded)
+{
+  // Three sections (tessellated path) and two sections (SExtru path)
+  XtruVertex2 const vertices[] = {{-2., -2.}, {-2., 2.}, {0., 0.5}, {2., 2.}, {2., -2.}, {0.5, 0.}};
+  XtruSection const three[]    = {{Vec3D(0., 0., -3.), 1.}, {Vec3D(0.2, 0., 0.), 0.8}, {Vec3D(0., 0.1, 3.), 1.1}};
+  XtruSection const two[]      = {{Vec3D(0., 0., -3.), 1.}, {Vec3D(0., 0., 3.), 1.}};
+  for (auto const *sections : {three, two}) {
+    int const nsections = (sections == three) ? 3 : 2;
+    UnplacedExtruded const extruded(6, vertices, nsections, sections);
+    HostImage<ExtrudedStruct> image(extruded.GetStruct());
+    EXPECT_TRUE(image.Holds(image.Data().fZPlanes));
+    UnplacedExtruded copy(image.Data());
+    copy.SetBaseState(extruded.GetBaseState());
+    ExpectSameAnswers(extruded, copy);
+  }
+}
+
+TEST(DeviceImage, MultiUnion)
+{
+  // Overlapping components: hierarchy and neighbour arrays are written into the image
+  UnplacedMultiUnion multiUnion;
+  UnplacedBox const box(1., 1., 1.), slab(2., 0.5, 0.5);
+  multiUnion.AddNode(&box, Transformation3D(-0.5, 0., 0.));
+  multiUnion.AddNode(&box, Transformation3D(0.8, 0.3, 0.));
+  multiUnion.AddNode(&slab, Transformation3D(0., 0., 1.2));
+  multiUnion.Close();
+  MultiUnionStruct const &original = multiUnion.GetStruct();
+  HostImage<MultiUnionStruct> image(original);
+  EXPECT_TRUE(image.Holds(image.Data().fNavHelper));
+  EXPECT_TRUE(image.Holds(image.Data().fNeighbourOffsets));
+  // The copy is a view of the image: never destroyed, as on the device
+  auto *copy = new UnplacedMultiUnion(image.Data());
+  copy->SetBaseState(multiUnion.GetBaseState());
+  ExpectSameAnswers(multiUnion, *copy);
 }
 
 TEST(DeviceImage, ScaledShape)

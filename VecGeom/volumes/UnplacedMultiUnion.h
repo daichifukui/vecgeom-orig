@@ -35,30 +35,14 @@ public:
     ComputeBBox();
   }
 
-#ifdef VECCORE_CUDA
-  /**
-   * Construct a non-owning runtime view over device-resident MultiUnion data.
-   * @param nvolumes Number of component volumes.
-   * @param volumes Device array of component placed-volume pointers.
-   * @param bvh Device-resident component hierarchy.
-   * @param neighbourOffsets CSR neighbour offsets.
-   * @param neighbours CSR neighbour indices, or null when no components overlap.
-   * @param minX Minimum X extent.
-   * @param minY Minimum Y extent.
-   * @param minZ Minimum Z extent.
-   * @param maxX Maximum X extent.
-   * @param maxY Maximum Y extent.
-   * @param maxZ Maximum Z extent.
-   */
-  VECCORE_ATT_DEVICE
-  UnplacedMultiUnionT(size_t nvolumes, VPlacedVolume const **volumes, MultiUnionStruct::BVHStructure *bvh,
-                      size_t *neighbourOffsets, size_t *neighbours, Precision minX, Precision minY, Precision minZ,
-                      Precision maxX, Precision maxY, Precision maxZ)
-      : fMultiUnion(nvolumes, volumes, bvh, neighbourOffsets, neighbours, minX, minY, minZ, maxX, maxY, maxZ)
+  /// @brief Construct from the multi-union data, as the device manager does from a device image.
+  /// @details Takes over the image data (components, hierarchy and neighbour arrays live in the image).
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedMultiUnionT(MultiUnionStruct &data) : fMultiUnion(std::move(data))
   {
     fGlobalConvexity = false;
+    ComputeBBox();
   }
-#endif
 
   VECCORE_ATT_HOST
   VECGEOM_FORCE_INLINE
@@ -133,13 +117,6 @@ public:
                                const int id, const int copy_no, const int child_id,
 #endif
                                VPlacedVolume *const placement = NULL);
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedMultiUnionT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
 private:
   VECCORE_ATT_DEVICE

@@ -121,10 +121,10 @@ UnplacedTessellatedT<MemSpace::native> *UnplacedTessellatedT<MemSpace::native>::
 
 void UnplacedTessellatedT<MemSpace::native>::Close()
 {
-  ComputeBBox();
   fTessellated.Close();
   // we can now fill the runtime tessellated struct from fTessellated
   fTessellatedRuntime.InitFrom(fTessellated, true);
+  ComputeBBox();
 }
 
 #ifndef VECCORE_CUDA
@@ -216,63 +216,11 @@ std::ostream &UnplacedTessellatedT<MemSpace::native>::StreamInfo(std::ostream &o
   return os;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTessellatedT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  // we need essentially: the constructed BVH, the container of triangles, and some other data from
-  // tessellatedruntimestruct
-
-  // (a) copy the bvh
-  // The facet hierarchy belongs to this solid rather than the manager's volume-navigation table,
-  // so give it an independent device object. Use the host size because IndexedBVH is only
-  // forward-declared here and both namespace variants have the same layout.
-  auto gpu_bvh_ptr = AllocateOnGpu<IndexedBVH<float>>(sizeof(IndexedBVH<float>));
-  this->GetStruct().fBVH->CopyToGpu(gpu_bvh_ptr);
-
-  // (b) copy the triangles
-  size_t nfacets      = this->GetStruct().fNFacets;
-  auto gpu_facets_ptr = AllocateOnGpu<TriangularTile<Precision>>(sizeof(TriangularTile<Precision>) * nfacets);
-  vecgeom::CopyToGpu((char *)this->GetStruct().fFacets, (char *)gpu_facets_ptr,
-                     sizeof(TriangularTile<Precision>) * nfacets);
-
-  auto gpu_supports_ptr = AllocateOnGpu<unsigned char>(sizeof(unsigned char) * nfacets);
-  vecgeom::CopyToGpu(this->GetStruct().fFacetSupports, gpu_supports_ptr, sizeof(unsigned char) * nfacets);
-
-  // construct the instance on the GPU using the pre-copied pointer data
-  auto final_gpu_ptr = CopyToGpuImpl<UnplacedTessellatedT<MemSpace::native>>(in_gpu_ptr, nfacets, gpu_facets_ptr,
-                                                                             gpu_bvh_ptr, gpu_supports_ptr);
-
-  // (c) finally copy the non-pointer data of TessellatedRuntimestruct (do not want to initialize on GPU)
-  const auto *this_bytes              = reinterpret_cast<const char *>(this);
-  const auto *tsl_bytes               = reinterpret_cast<const char *>(&fTessellatedRuntime);
-  const std::size_t tsl_struct_offset = static_cast<std::size_t>(tsl_bytes - this_bytes);
-  // Copy only the non-pointer prefix so the GPU facet/BVH pointers set by Construct() stay intact.
-  constexpr std::size_t first_pointer_offset_in_tsl =
-      offsetof(decltype(UnplacedTessellatedT<MemSpace::native>::fTessellatedRuntime), fFacets);
-  vecgeom::CopyToGpu((char *)this + tsl_struct_offset, (char *)(in_gpu_ptr.GetPtr()) + tsl_struct_offset,
-                     first_pointer_offset_in_tsl);
-
-  return final_gpu_ptr;
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTessellatedT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedTessellatedT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECCORE_CUDA
 
-template size_t DevicePtr<UnplacedTessellatedT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedTessellatedT<MemSpace::device>>::Construct() const;
-template void DevicePtr<UnplacedTessellatedT<MemSpace::device>>::Construct(size_t, TriangularTile<Precision> *,
-                                                                           IndexedBVH<float> *, unsigned char *) const;
-
+// Placed-volume copy of the shared helper, still used until all placed volumes come from the image
 template void ConstructManyOnGpu<SpecializedVolImplHelperT<MemSpace::device, TessellatedImplementation>>(
     unsigned long, vecgeom::DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> const *,
     vecgeom::DevicePtr<vecgeom::LogicalVolumeT<vecgeom::MemSpace::device>> const *,

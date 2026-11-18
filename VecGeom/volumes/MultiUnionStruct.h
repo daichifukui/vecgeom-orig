@@ -41,33 +41,31 @@ struct MultiUnionStructT {
     fMaxExtent.Set(-kInfLength);
   }
 
-#ifdef VECCORE_CUDA
-  /**
-   * Construct a non-owning runtime view over already resident device data.
-   * @param nvolumes Number of component volumes.
-   * @param volumes Device array of component placed-volume pointers.
-   * @param bvh Device-resident component hierarchy.
-   * @param neighbourOffsets CSR offsets with @p nvolumes plus one entries.
-   * @param neighbours CSR component-index payload, or null when no components overlap.
-   * @param minX Minimum X extent.
-   * @param minY Minimum Y extent.
-   * @param minZ Minimum Z extent.
-   * @param maxX Maximum X extent.
-   * @param maxY Maximum Y extent.
-   * @param maxZ Maximum Z extent.
-   */
-  VECCORE_ATT_DEVICE
-  MultiUnionStructT(size_t nvolumes, VPlacedVolumeT<M> const **volumes, BVHStructure *bvh, size_t *neighbourOffsets,
-                    size_t *neighbours, Precision minX, Precision minY, Precision minZ, Precision maxX, Precision maxY,
-                    Precision maxZ)
-      : fVolumes(volumes, static_cast<int>(nvolumes)), fNavHelper(bvh), fMinExtent(minX, minY, minZ),
-        fMaxExtent(maxX, maxY, maxZ), fNeighbourOffsets(neighbourOffsets), fNeighbours(neighbours)
-  {
-  }
-#else
   MultiUnionStructT(MultiUnionStructT const &)            = delete;
   MultiUnionStructT &operator=(MultiUnionStructT const &) = delete;
-#endif
+
+  /// Takes over the components, hierarchy and neighbour arrays of other, which is left empty
+  VECCORE_ATT_HOST_DEVICE
+  MultiUnionStructT(MultiUnionStructT &&other)
+      : fVolumes(std::move(other.fVolumes)), fNavHelper(other.fNavHelper), fMinExtent(other.fMinExtent),
+        fMaxExtent(other.fMaxExtent), fCapacity(other.fCapacity), fSurfaceArea(other.fSurfaceArea),
+        fNeighbourOffsets(other.fNeighbourOffsets), fNeighbours(other.fNeighbours)
+  {
+    other.fNavHelper        = nullptr;
+    other.fNeighbourOffsets = nullptr;
+    other.fNeighbours       = nullptr;
+  }
+
+  /// Members a device image rewrites (see DeviceImage); offsets have one entry per component plus one
+  template <class V>
+  void Visit(V &v) const
+  {
+    std::size_t const n = fVolumes.size();
+    v(fVolumes);
+    v.Owned(fNavHelper);
+    v.Owned(fNeighbourOffsets, fNeighbourOffsets ? n + 1 : 0);
+    v.Owned(fNeighbours, fNeighbourOffsets ? fNeighbourOffsets[n] : 0);
+  }
 
   VECCORE_ATT_HOST_DEVICE
   ~MultiUnionStructT()

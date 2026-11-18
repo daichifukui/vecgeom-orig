@@ -677,6 +677,18 @@ private:
   AABB<Real_t> *fAABBs{nullptr}; ///< Primary AABBs indexed by primitive-box id.
   int *fBoxToDaughter{nullptr};  ///< Optional primitive-box id to mapped-item id.
 
+public:
+  /// Members a device image rewrites (see DeviceImage); the arrays are sized as in MakeDeviceImageLayout
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fNodes, fNNodes);
+    v.Owned(fPrimId, fNPrim);
+    v.Owned(fAABBs, fNPrim);
+    v.Owned(fBoxToDaughter, fNPrim);
+  }
+
+private:
   // Runtime predicate implementation
   // These helpers implement the public host/device box predicates without navigation semantics.
   /// Downward relative bias applied to squared AABB Safety in hierarchy precision.
