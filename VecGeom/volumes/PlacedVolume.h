@@ -121,7 +121,7 @@ public:
   int GetChildId() const { return ichild_; }
 
   /// LogicalVolume::PlaceDaughters is a friend that can set the child index
-  friend void LogicalVolume::PlaceDaughter(VPlacedVolumeT *const placed);
+  friend void LogicalVolume::PlaceDaughter(VPlacedVolumeT<MemSpace::native> *const placed);
 
   /// Returns copy number.
   VECCORE_ATT_HOST_DEVICE
