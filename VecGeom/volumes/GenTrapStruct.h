@@ -644,8 +644,7 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
     // fSurfaceShell.Initialize(fVertices, fDz);
 
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-    // Create the planar helper on host; CopyToGpu preserves this dispatch by
-    // copying the scalar facet buffer and constructing a device wrapper.
+    // Create the planar helper on host; the device image carries it, preserving this dispatch.
     if (IsPlanar()) {
       fTslHelper = new TessellatedSection<T>(4, -fDz, fDz);
       fTslHelper->AddQuadrilateralFacet(fVertices[0], fVertices[4], fVertices[5], fVertices[1]);

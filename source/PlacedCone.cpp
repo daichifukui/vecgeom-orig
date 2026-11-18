@@ -27,10 +27,4 @@ VPlacedVolume const *PlacedConeT<MemSpace::native>::ConvertToUnspecialized() con
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_3(SpecializedCone, ConeTypes::UniversalCone)
-
-#endif // VECCORE_CUDA
-
 } // End namespace vecgeom

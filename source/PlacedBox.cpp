@@ -42,10 +42,4 @@ G4VSolid const *PlacedBoxT<MemSpace::native>::ConvertToGeant4() const { return n
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedBox)
-
-#endif // VECCORE_CUDA
-
 } // End namespace vecgeom

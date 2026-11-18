@@ -28,10 +28,4 @@ VPlacedVolume const *PlacedCoaxialConesT<MemSpace::native>::ConvertToUnspecializ
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedCoaxialCones)
-
-#endif // VECCORE_CUDA
-
 } // namespace vecgeom

@@ -43,10 +43,4 @@ G4VSolid const *PlacedEllipticalConeT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedEllipticalCone)
-
-#endif // VECCORE_CUDA
-
 } // namespace vecgeom

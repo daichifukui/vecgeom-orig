@@ -25,8 +25,4 @@ VPlacedVolume const *PlacedTrapezoidT<MemSpace::native>::ConvertToUnspecialized(
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedTrapezoid)
-#endif
-
 } // End namespace vecgeom

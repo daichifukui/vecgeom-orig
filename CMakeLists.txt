@@ -770,10 +770,7 @@ endif()
 # code and not regular C++ files.
 if(VECGEOM_ENABLE_CUDA)
   list(APPEND VECGEOM_COMMON_SRCS
-    source/RNG.cpp
-    source/AOS3D.cpp
-    source/SOA3D.cpp
-    source/Vector.cpp)
+    source/RNG.cpp)
 
   list(APPEND VECGEOM_CPPONLY_SRCS source/CudaManager.cpp)
 

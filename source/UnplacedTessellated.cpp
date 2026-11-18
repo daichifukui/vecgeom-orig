@@ -218,14 +218,4 @@ std::ostream &UnplacedTessellatedT<MemSpace::native>::StreamInfo(std::ostream &o
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-// Placed-volume copy of the shared helper, still used until all placed volumes come from the image
-template void ConstructManyOnGpu<SpecializedVolImplHelperT<MemSpace::device, TessellatedImplementation>>(
-    unsigned long, vecgeom::DevicePtr<vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> const *,
-    vecgeom::DevicePtr<vecgeom::LogicalVolumeT<vecgeom::MemSpace::device>> const *,
-    vecgeom::DevicePtr<vecgeom::Transformation3D> const *, unsigned int const *, int const *, int const *);
-
-#endif
-
 } // namespace vecgeom

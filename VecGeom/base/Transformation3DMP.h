@@ -697,14 +697,6 @@ public:
 
   // Utility and CUDA
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const { return DevicePtr<Transformation3DMP>::SizeOf(); }
-  DevicePtr<Transformation3DMP> CopyToGpu() const;
-  DevicePtr<Transformation3DMP> CopyToGpu(DevicePtr<Transformation3DMP> const gpu_ptr) const;
-  static void CopyManyToGpu(const std::vector<Transformation3DMP const *> &trafos,
-                            const std::vector<DevicePtr<Transformation3DMP>> &gpu_ptrs);
-#endif
-
   // #ifdef VECGEOM_ROOT
   //   // function to convert this transformation to a TGeo transformation
   //   // mainly used for the benchmark comparisons with ROOT

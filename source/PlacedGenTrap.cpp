@@ -60,10 +60,4 @@ G4VSolid const *PlacedGenTrapT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedGenTrap)
-
-#endif // VECCORE_CUDA
-
 } // End namespace vecgeom

@@ -89,7 +89,7 @@ using DeviceShellTypes = TypeList<
     UnplacedBooleanVolumeT<M, kUnion>,
     UnplacedBooleanVolumeT<M, kIntersection>,
     UnplacedBooleanVolumeT<M, kSubtraction>,
-    // Placed volumes (CUDA builds force VECGEOM_NO_SPECIALIZATION: universal variants only)
+    // Placed volumes (CUDA builds force VECGEOM_NO_SPECIALIZATION: universal variants, except Polyhedron)
     SpecializedBoxT<M>,
     SpecializedCoaxialConesT<M>,
     SpecializedConeT<M, ConeTypes::UniversalCone>,
@@ -107,7 +107,14 @@ using DeviceShellTypes = TypeList<
     SpecializedParaboloidT<M>,
     SpecializedParallelepipedT<M>,
     SpecializedPolyconeT<M, ConeTypes::UniversalCone>,
+    // Polyhedron placements are specialized on inner radii and phi cutout in every build
     SimplePolyhedronT<M>,
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kFalse, Polyhedron::EPhiCutout::kFalse>,
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kFalse, Polyhedron::EPhiCutout::kTrue>,
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kFalse, Polyhedron::EPhiCutout::kLarge>,
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kTrue, Polyhedron::EPhiCutout::kFalse>,
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kTrue, Polyhedron::EPhiCutout::kTrue>,
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kTrue, Polyhedron::EPhiCutout::kLarge>,
     SpecializedSExtruT<M>,
     SpecializedScaledShapeT<M>,
     SpecializedSphereT<M>,

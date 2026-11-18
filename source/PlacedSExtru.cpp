@@ -65,10 +65,4 @@ G4VSolid const *PlacedSExtruT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedSExtru)
-
-#endif // VECCORE_CUDA
-
 } // End namespace vecgeom

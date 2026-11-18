@@ -116,7 +116,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VectorBase(Type *const vec, const int sz) : fData(vec), fSize(sz), fMemorySize(sz)
   {
-    // May be called by ConstructOnGpu with an empty list
+    // May wrap an empty list
     // VECGEOM_ASSERT(sz > 0 && "Trying to initialize from a zero-size array");
   }
 
@@ -331,15 +331,6 @@ public:
   {
     return (AlignedAllocator::aligned_sizeof<Type>(numElements, alignment, args...));
   }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<Vector<CudaType_t<Type>>> CopyToGpu(DevicePtr<CudaType_t<Type>> const gpu_ptr_arr,
-                                                DevicePtr<Vector<CudaType_t<Type>>> const gpu_ptr) const
-  {
-    gpu_ptr.Construct(gpu_ptr_arr, VectorBase<Type>::size());
-    return gpu_ptr;
-  }
-#endif
 };
 } // namespace vecgeom
 

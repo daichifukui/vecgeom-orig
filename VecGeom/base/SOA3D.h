@@ -171,11 +171,6 @@ public:
   VECGEOM_FORCE_INLINE
   void push_back(Vector3D<T> const &vec);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<SOA3D<T>> CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu) const;
-  DevicePtr<SOA3D<T>> CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu, size_t size) const;
-#endif // VECGEOM_CUDA_INTERFACE
-
   void ToFile(std::string /*filename*/) const;
   int FromFile(std::string /*filename*/);
 
@@ -501,33 +496,6 @@ int SOA3D<T>::FromFile(std::string filename)
   return fCapacity;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-template <typename T>
-DevicePtr<SOA3D<T>> SOA3D<T>::CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu) const
-{
-  xGpu.ToDevice(fX, fSize);
-  yGpu.ToDevice(fY, fSize);
-  zGpu.ToDevice(fZ, fSize);
-
-  DevicePtr<SOA3D<T>> gpu_ptr;
-  gpu_ptr.Allocate();
-  gpu_ptr.Construct(xGpu, yGpu, zGpu, fSize);
-}
-
-template <typename T>
-DevicePtr<SOA3D<T>> SOA3D<T>::CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu, size_t count) const
-{
-  xGpu.ToDevice(fX, count);
-  yGpu.ToDevice(fY, count);
-  zGpu.ToDevice(fZ, count);
-
-  DevicePtr<SOA3D<T>> gpu_ptr;
-  gpu_ptr.Allocate();
-  gpu_ptr.Construct(xGpu, yGpu, zGpu, fSize);
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SOA3D_H_

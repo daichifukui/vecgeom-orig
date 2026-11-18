@@ -40,10 +40,4 @@ G4VSolid const *PlacedEllipsoidT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedEllipsoid)
-
-#endif // VECCORE_CUDA
-
 } // namespace vecgeom

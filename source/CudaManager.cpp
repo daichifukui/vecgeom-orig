@@ -14,6 +14,7 @@
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/management/NavIndexTable.h"
 #include "VecGeom/volumes/PlacedVolume.h"
+#include "VecGeom/volumes/PlacedAssembly.h"
 #include "VecGeom/volumes/PlacedBooleanVolume.h"
 #include "VecGeom/volumes/PlacedMultiUnion.h"
 #include "VecGeom/volumes/PlacedScaledShape.h"
@@ -54,19 +55,9 @@ vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *CudaManager::world_gpu
 }
 
 namespace {
-/// Copy the unplaced volumes that construct themselves on the GPU (the others come from the device image).
-void CopyUnplacedVolumes(
-    std::vector<vecgeom::VUnplacedVolume const *> &&volumesToCopy,
-    std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>> &&devPtrs)
-{
-  VECGEOM_ASSERT(volumesToCopy.size() == devPtrs.size());
-  for (auto i = 0u; i < volumesToCopy.size(); ++i)
-    volumesToCopy[i]->CopyToGpu(devPtrs[i]);
-}
-
 using HostShellTypes = DeviceShellTypes<MemSpace::host>;
 
-/// Shell tag of a dynamic type; -1 for classes that copy themselves
+/// Shell tag of a dynamic type; -1 for types without device construction (PlacedAssembly)
 template <class... T>
 int ShellTagImpl(std::type_info const &type, TypeList<T...>)
 {
@@ -104,6 +95,28 @@ std::vector<ShellLayout> const &ShellLayouts()
   return layouts;
 }
 
+/// Device size of a placed volume: all placed shells share it (they add no data to VPlacedVolume)
+size_t PlacedShellSize()
+{
+  static size_t const size = [] {
+    size_t placedSize = 0;
+    for (int tag = 0; tag < HostShellTypes::kSize; ++tag)
+      ForShellType(
+          tag,
+          [&](auto *type) {
+            using T = std::remove_pointer_t<decltype(type)>;
+            if constexpr (IsPlacedShell<T>) {
+              if (placedSize && placedSize != ShellLayouts()[tag].fSize)
+                throw std::runtime_error("placed volume types differ in device size");
+              placedSize = ShellLayouts()[tag].fSize;
+            }
+          },
+          HostShellTypes{});
+    return placedSize;
+  }();
+  return size;
+}
+
 /// Alignment of the unplaced volume collection: at least 16 bytes, and that of every shell
 size_t ShellAlignment()
 {
@@ -128,7 +141,10 @@ template <typename Type>
 size_t CudaManager::DeviceSize(Type const *const obj) const
 {
   int const tag = ShellTag(typeid(*obj));
-  return tag < 0 ? obj->DeviceSizeOf() : ShellLayouts()[tag].fSize;
+  if (tag >= 0) return ShellLayouts()[tag].fSize;
+  // Placed volumes without device construction (assemblies) keep an unconstructed slot in the compact buffer
+  if constexpr (std::is_base_of<VPlacedVolume, Type>::value) return PlacedShellSize();
+  throw std::runtime_error(std::string(typeid(*obj).name()) + " has no device construction (see DeviceShells.h)");
 }
 
 void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &records, bool final)
@@ -178,7 +194,11 @@ void CudaManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord> &
 
   for (VPlacedVolume const *pvol : placed_volumes_) {
     int const tag = ShellTag(typeid(*pvol));
-    if (tag < 0) continue;
+    if (tag < 0) {
+      // Assemblies have no device construction; any other placed type must be in DeviceShellTypes
+      if (dynamic_cast<PlacedAssembly const *>(pvol)) continue;
+      throw std::runtime_error(std::string(typeid(*pvol).name()) + " has no device construction (see DeviceShells.h)");
+    }
     PlacedShellArgs const args{LookupLogical(pvol->GetLogicalVolume()).GetPtr(),
                                trafoAddress.at(pvol->GetTransformation()), pvol->id(), pvol->GetCopyNo(),
                                pvol->GetChildId()};
@@ -233,45 +253,6 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Cud
   if (verbose_ > 2) std::cerr << "\nBuilding the device image and constructing its volumes...";
   timer.Start();
   ConstructShells();
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
-
-  if (verbose_ > 2) std::cerr << "Copying other unplaced volumes...";
-  timer.Start();
-  {
-    std::vector<VUnplacedVolume const *> volumesToCopy;
-    std::vector<vecgeom::DevicePtr<vecgeom::VUnplacedVolumeT<vecgeom::MemSpace::device>>> devPtrs;
-    for (VUnplacedVolume const *vol : unplaced_volumes_) {
-      if (ShellTag(typeid(*vol)) >= 0) continue;
-      volumesToCopy.emplace_back(vol);
-      devPtrs.emplace_back(LookupUnplaced(vol));
-    }
-    CopyUnplacedVolumes(std::move(volumesToCopy), std::move(devPtrs));
-  }
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
-
-  if (verbose_ > 2) std::cerr << "Copying other placed volumes...";
-  timer.Start();
-
-  CopyPlacedVolumes();
-
-  timer.Stop();
-  if (verbose_ > 2) std::cerr << (verbose_ > 3 ? "\n\t" : " ") << "OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
-
-  if (verbose_ > 2) std::cerr << "Copying bounding boxes...";
-  timer.Start();
-  {
-    std::vector<VUnplacedVolume const *> volumes;
-    std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> devPtrs;
-    for (VUnplacedVolume const *vol : unplaced_volumes_) {
-      if (ShellTag(typeid(*vol)) >= 0) continue; // the image carries their base state
-      volumes.push_back(vol);
-      devPtrs.push_back(LookupUnplaced(vol));
-    }
-
-    VUnplacedVolume::CopyBBoxesToGpu(volumes, devPtrs);
-  }
   timer.Stop();
   if (verbose_ > 2) std::cerr << " OK;\tTIME NEEDED " << timer.Elapsed() << "s \n";
 
@@ -600,49 +581,6 @@ DevicePtr<CudaManager::CudaDaughter_t> CudaManager::LookupDaughterArray(Vector<D
 }
 
 void CudaManager::PrintGeometry() const { CudaManagerPrintGeometry(world_gpu()); }
-
-/**
- * Sort all placed volumes by type, and bulk-copy all instances of each type to the device.
- */
-void CudaManager::CopyPlacedVolumes() const
-{
-  struct TypeInfoForPlaced {
-    std::vector<vecgeom::VPlacedVolume const *> hostVol;
-    std::vector<vecgeom::DevicePtr<vecgeom::LogicalVolumeT<vecgeom::MemSpace::device>>> logical;
-    std::vector<vecgeom::DevicePtr<vecgeom::Transformation3D>> trafo;
-    std::vector<vecgeom::CudaManager::CudaDaughterPtr_t> gpuVol;
-  };
-
-  std::unordered_map<std::type_index, TypeInfoForPlaced> typesToCopy;
-  for (VPlacedVolume const *pvol : placed_volumes_) {
-    if (ShellTag(typeid(*pvol)) >= 0) continue;
-    const std::type_index tidx{typeid(*pvol)};
-
-    auto &typeInfo = typesToCopy[std::type_index(typeid(*pvol))];
-    typeInfo.hostVol.push_back(pvol);
-    typeInfo.logical.push_back(LookupLogical(pvol->GetLogicalVolume()));
-    typeInfo.trafo.push_back(LookupTransformation(pvol->GetTransformation()));
-    typeInfo.gpuVol.push_back(LookupPlaced(pvol));
-
-    // check (assert) that everything is ok concerning the order of placed volume objects
-    // also asserts that sizeof(vecgeom::VPlacedVolume) == sizeof(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>)
-    VECGEOM_ASSERT((size_t)(pvol) ==
-                   (size_t)(&GeoManager::gCompactPlacedVolBuffer[0]) + sizeof(vecgeom::VPlacedVolume) * pvol->id());
-#ifdef VECGEOM_ENABLE_CUDA
-    VECGEOM_ASSERT((size_t)(LookupPlaced(pvol).GetPtr()) ==
-                   (size_t)(fPlacedVolumeBufferOnDevice.GetPtr()) + sizeof(vecgeom::VPlacedVolume) * pvol->id());
-#endif
-  }
-
-  for (const auto &type_volInfo : typesToCopy) {
-    const auto &volInfo                 = type_volInfo.second;
-    const VPlacedVolume *const firstVol = volInfo.hostVol.front();
-    if (verbose_ > 3) {
-      std::cerr << "\n\t" << volInfo.hostVol.size() << "\t" << type_volInfo.first.name();
-    }
-    firstVol->CopyManyToGpu(volInfo.hostVol, volInfo.logical, volInfo.trafo, volInfo.gpuVol);
-  }
-}
 
 // template <typename TrackContainer>
 // void CudaManager::LocatePointsTemplate(TrackContainer const &container,

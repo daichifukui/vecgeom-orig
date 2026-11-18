@@ -6,10 +6,6 @@
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
-#include <stdexcept>
-#include <string>
-#include <typeinfo>
-
 namespace vecgeom {
 #if VECGEOM_EMIT_DEFINITIONS
 
@@ -225,54 +221,7 @@ VPlacedVolume *VUnplacedVolumeT<MemSpace::native>::PlaceVolume(char const *const
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-size_t VUnplacedVolumeT<MemSpace::native>::DeviceSizeOf() const
-{
-  throw std::logic_error(std::string(typeid(*this).name()) + " is constructed by the device manager");
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> VUnplacedVolumeT<MemSpace::native>::CopyToGpu() const
-{
-  throw std::logic_error(std::string(typeid(*this).name()) + " is constructed by the device manager");
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> VUnplacedVolumeT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const) const
-{
-  throw std::logic_error(std::string(typeid(*this).name()) + " is constructed by the device manager");
-}
-
-void VUnplacedVolumeT<MemSpace::native>::CopyBBoxesToGpu(
-    const std::vector<VUnplacedVolumeT<MemSpace::native> const *> &volumes,
-    const std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> &gpu_ptrs)
-{
-  VECGEOM_VALIDATE(volumes.size() == gpu_ptrs.size(), << "Unequal CPU/GPU vectors for copying bounding boxes.");
-  // Copy boxes data in a contiguous array, box icrt starting at index 6*icrt
-  std::vector<Precision> boxesData(6 * gpu_ptrs.size());
-  int icrt = 0;
-  for (auto vol : volumes) {
-    Vector3D<Precision> amin, amax;
-    vol->GetBBox(amin, amax);
-    VECGEOM_ASSERT((amax - amin).Mag() > 0);
-    for (unsigned int i = 0; i < 3; ++i) {
-      boxesData[6 * icrt + i]     = amin[i];
-      boxesData[6 * icrt + i + 3] = amax[i];
-    }
-    icrt++;
-  }
-  // Dispatch to the GPU interface helper
-  CopyBBoxesToGpuImpl<VUnplacedVolumeT<MemSpace::device>, DevicePtr<VUnplacedVolumeT<MemSpace::device>>>(
-      gpu_ptrs.size(), gpu_ptrs.data(), boxesData.data());
-}
-#endif
-
 template std::ostream &operator<<(std::ostream &os, VUnplacedVolumeT<MemSpace::native> const &vol);
 #endif // VECGEOM_EMIT_DEFINITIONS
-#ifdef VECCORE_CUDA
-
-template void CopyBBoxesToGpuImpl<VUnplacedVolumeT<MemSpace::device>, DevicePtr<VUnplacedVolumeT<MemSpace::device>>>(
-    std::size_t, DevicePtr<VUnplacedVolumeT<MemSpace::device>> const *, Precision *);
-
-#endif // VECCORE_CUDA
 
 } // namespace vecgeom

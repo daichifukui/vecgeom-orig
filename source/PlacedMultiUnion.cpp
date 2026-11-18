@@ -94,10 +94,4 @@ G4VSolid const *PlacedMultiUnionT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedMultiUnion)
-
-#endif
-
 } // namespace vecgeom

@@ -45,10 +45,4 @@ TGeoShape const *PlacedScaledShapeT<MemSpace::native>::ConvertToRoot() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedScaledShape)
-
-#endif // VECCORE_CUDA
-
 } // End namespace vecgeom

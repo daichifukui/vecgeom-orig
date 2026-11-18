@@ -44,22 +44,4 @@ VPlacedVolume const *PlacedRootVolume::ConvertToUnspecialized() const
   return NULL;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<VPlacedVolumeT<MemSpace::device>> PlacedRootVolume::CopyToGpu(
-    DevicePtr<LogicalVolumeT<MemSpace::device>> const /* logical_volume */,
-    DevicePtr<Transformation3D> const /* transform */,
-    DevicePtr<VPlacedVolumeT<MemSpace::device>> const /* in_gpu_ptr */) const
-{
-  VECGEOM_VALIDATE(0, << "Attempted to copy unsupported ROOT volume to GPU.");
-  return DevicePtr<VPlacedVolumeT<MemSpace::device>>(nullptr);
-}
-DevicePtr<VPlacedVolumeT<MemSpace::device>> PlacedRootVolume::CopyToGpu(
-    DevicePtr<LogicalVolumeT<MemSpace::device>> const /*logical_volume*/,
-    DevicePtr<Transformation3D> const /* transform */) const
-{
-  VECGEOM_VALIDATE(0, << "Attempted to copy unsupported ROOT volume to GPU.");
-  return DevicePtr<VPlacedVolumeT<MemSpace::device>>(nullptr);
-}
-#endif
-
 } // End namespace vecgeom

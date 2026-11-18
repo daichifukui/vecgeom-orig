@@ -426,14 +426,6 @@ public:
 
   // Utility and CUDA
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const { return DevicePtr<Transformation2DMP>::SizeOf(); }
-  DevicePtr<Transformation2DMP> CopyToGpu() const;
-  DevicePtr<Transformation2DMP> CopyToGpu(DevicePtr<Transformation2DMP> const gpu_ptr) const;
-  static void CopyManyToGpu(const std::vector<Transformation2DMP const *> &trafos,
-                            const std::vector<DevicePtr<Transformation2DMP>> &gpu_ptrs);
-#endif
-
 public:
   static const Transformation2DMP kIdentity;
 

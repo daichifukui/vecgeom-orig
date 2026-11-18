@@ -19,15 +19,13 @@ import re
 import subprocess
 import sys
 
-# Host code that device-compiled objects may still contain: memory transfer and
-# kernel launch helpers of the device copy mechanism.
+# Host code that device-compiled objects may still contain: memory transfer helpers and the
+# kernel launches materializing IndexedBVH device images.
 ALLOWED = re.compile(
     r"vecgeom::("
-    r"DevicePtr|ConstructOnGpu|ConstructArrayOnGpu|ConstructManyOnGpu|ConstructManyOnGpu_kernel|"
-    r"AllocateOnGpu|FreeFromGpu|CopyToGpu|CopyFromGpu|CudaInterfaceHelpers|"
+    r"DevicePtr|AllocateOnGpu|FreeFromGpu|CopyToGpu|CopyFromGpu|"
     r"MaterializeIndexedBVHDeviceImage|MaterializeIndexedBVHDeviceImages|"
-    r"MaterializeIndexedBVHDeviceImageKernel|MaterializeIndexedBVHDeviceImagesKernel|"
-    r"CopyBBoxesToGpu|CopyBBoxesToGpuImpl)\b"
+    r"MaterializeIndexedBVHDeviceImageKernel|MaterializeIndexedBVHDeviceImagesKernel)\b"
 )
 
 

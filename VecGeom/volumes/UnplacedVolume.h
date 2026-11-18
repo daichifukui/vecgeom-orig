@@ -299,46 +299,6 @@ public:
    */
   virtual int MemorySize() const = 0;
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  /*!
-   * Device size and copy of classes that construct themselves on the GPU. Classes the device manager
-   * builds from a device image (DeviceShells.h) do not override them; the defaults throw.
-   */
-  virtual size_t DeviceSizeOf() const;
-
-  /*!
-   * Constructs the deriving class on the GPU and returns a pointer to GPU
-   * memory where the object has been instantiated.
-   */
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const;
-
-  template <typename Derived, typename... ArgsTypes>
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpuImpl(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr, ArgsTypes... params) const
-  {
-    DevicePtr<CudaType_t<Derived>> gpu_ptr(in_gpu_ptr);
-    gpu_ptr.Construct(params...);
-    VECGEOM_DEVICE_API_CALL(GetLastError());
-    // Need to go via the void* because the regular c++ compilation
-    // does not actually see the declaration for the cuda version
-    // (and thus can not determine the inheritance).
-    return DevicePtr<VUnplacedVolumeT<MemSpace::device>>((void *)gpu_ptr);
-  }
-  template <typename Derived>
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpuImpl() const
-  {
-    DevicePtr<CudaType_t<Derived>> gpu_ptr;
-    gpu_ptr.Allocate();
-    return this->CopyToGpu(DevicePtr<VUnplacedVolumeT<MemSpace::device>>((void *)gpu_ptr));
-  }
-
-  static void CopyBBoxesToGpu(const std::vector<VUnplacedVolumeT const *> &volumes,
-                              const std::vector<DevicePtr<VUnplacedVolumeT<MemSpace::device>>> &gpu_ptrs);
-
-#endif
-
   /*!
    * Print a textual representation of the shape to a given outstream os.
    * This should typically tell the parameters, class, etc. of the shape.

@@ -22,10 +22,4 @@ VPlacedVolume const *PlacedExtrudedT<MemSpace::native>::ConvertToUnspecialized()
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedExtruded)
-
-#endif
-
 } // namespace vecgeom

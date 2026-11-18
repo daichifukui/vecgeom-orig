@@ -19,9 +19,4 @@ std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> c
 #endif
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-template size_t DevicePtr<TessellatedSection<Precision>>::SizeOf();
-template void DevicePtr<TessellatedSection<Precision>>::Construct(Tile<4, Precision> *, size_t, Precision,
-                                                                  Precision) const;
-#endif
 } // namespace vecgeom

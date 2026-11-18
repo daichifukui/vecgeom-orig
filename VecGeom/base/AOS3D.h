@@ -136,10 +136,6 @@ public:
   VECGEOM_FORCE_INLINE
   void push_back(Vector3D<T> const &vec);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<AOS3D<T>> CopyToGpu(DevicePtr<Vector3D<T>> contentGpu) const;
-#endif
-
 private:
   VECCORE_ATT_HOST_DEVICE
   void Deallocate();
@@ -345,19 +341,6 @@ VECCORE_ATT_HOST_DEVICE void AOS3D<T>::push_back(Vector3D<T> const &vec)
   ++fSize;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-template <typename T>
-DevicePtr<AOS3D<T>> AOS3D<T>::CopyToGpu(DevicePtr<Vector3D<T>> contentGpu) const
-{
-  contentGpu.ToDevice(fContent, fSize);
-
-  DevicePtr<AOS3D<T>> gpu_ptr;
-  gpu_ptr.Allocate();
-  gpu_ptr.Construct(contentGpu, fSize);
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
 } // End namespace vecgeom
 
 #endif // VECGEOM_BASE_AOS3D_H_

@@ -39,10 +39,4 @@ G4VSolid const *PlacedGenericPolyconeT<MemSpace::native>::ConvertToGeant4() cons
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedGenericPolycone)
-
-#endif // VECCORE_CUDA
-
 } // namespace vecgeom

@@ -52,9 +52,8 @@ private:
   bool synchronized_;
   int verbose_;
 
-  using Daughter_t        = VPlacedVolume const *;
-  using CudaDaughter_t    = VPlacedVolumeT<MemSpace::device> const *;
-  using CudaDaughterPtr_t = DevicePtr<VPlacedVolumeT<MemSpace::device>>;
+  using Daughter_t     = VPlacedVolume const *;
+  using CudaDaughter_t = VPlacedVolumeT<MemSpace::device> const *;
 
   std::set<VUnplacedVolume const *> unplaced_volumes_;
   std::set<LogicalVolume const *> logical_volumes_;
@@ -218,9 +217,6 @@ private:
   // template <typename TrackContainer>
   // void LocatePointsTemplate(TrackContainer const &container, const int n,
   //                           const int depth, int *const output) const;
-
-  /// Copy all placed volumes to the device, except those built from the device image.
-  void CopyPlacedVolumes() const;
 
   /// Device size of an object: from the device layouts for shells, from the object otherwise.
   template <typename Type>

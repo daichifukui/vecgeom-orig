@@ -71,10 +71,4 @@ G4VSolid const *PlacedPolyhedronT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_4(SpecializedPolyhedron)
-
-#endif
-
 } // End namespace vecgeom

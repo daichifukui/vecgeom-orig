@@ -69,20 +69,4 @@ G4VSolid const *PlacedTessellatedT<MemSpace::native>::ConvertToGeant4() const
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-// VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedTessellated)
-
-template size_t DevicePtr<SpecializedVolImplHelperT<MemSpace::device, TessellatedImplementation>>::SizeOf();
-template void DevicePtr<SpecializedVolImplHelperT<MemSpace::device, TessellatedImplementation>>::Construct(
-    DevicePtr<LogicalVolumeT<MemSpace::device>> const logical_volume, DevicePtr<Transformation3D> const transform,
-    const unsigned int id, const int copy_no, const int child_id) const;
-// template void ConstructManyOnGpu<SpecializedVolImplHelperT<MemSpace::device, TessellatedImplementation>>( std::size_t
-// nElement, DevicePtr<VPlacedVolumeT<MemSpace::device>> const *gpu_ptrs, DevicePtr<LogicalVolumeT<MemSpace::device>>
-// const *logical, DevicePtr<Transformation3D> const *trafo, decltype(std::declval<VPlacedVolume>().id()) const *ids,
-// decltype(std::declval<VPlacedVolume>().GetCopyNo()) const *copyNos,
-// decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds); }
-
-#endif
-
 } // namespace vecgeom

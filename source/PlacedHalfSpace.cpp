@@ -26,10 +26,4 @@ VPlacedVolume const *PlacedHalfSpaceT<MemSpace::native>::ConvertToUnspecialized(
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedHalfSpace)
-
-#endif // VECCORE_CUDA
-
 } // namespace vecgeom
