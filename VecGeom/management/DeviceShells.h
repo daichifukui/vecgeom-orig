@@ -6,6 +6,7 @@
 
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/volumes/SpecializedBox.h"
+#include "VecGeom/volumes/SpecializedCoaxialCones.h"
 #include "VecGeom/volumes/SpecializedCone.h"
 #include "VecGeom/volumes/SpecializedCutTube.h"
 #include "VecGeom/volumes/SpecializedEllipsoid.h"
@@ -21,6 +22,7 @@
 #include "VecGeom/volumes/SpecializedSphere.h"
 #include "VecGeom/volumes/SpecializedTet.h"
 #include "VecGeom/volumes/SpecializedTorus2.h"
+#include "VecGeom/volumes/SpecializedTrapezoid.h"
 #include "VecGeom/volumes/SpecializedTrd.h"
 #include "VecGeom/volumes/SpecializedTube.h"
 #include "VecGeom/volumes/SpecializedBooleanVolume.h"
@@ -49,6 +51,7 @@ using DeviceShellTypes = TypeList<
     LogicalVolumeT<M>,
     // Unplaced volumes: the types their device copy has always used (universal variants)
     UnplacedBoxT<M>,
+    UnplacedCoaxialConesT<M>,
     SUnplacedConeT<M, ConeTypes::UniversalCone>,
     UnplacedCutTubeT<M>,
     UnplacedEllipsoidT<M>,
@@ -64,6 +67,7 @@ using DeviceShellTypes = TypeList<
     UnplacedSphereT<M>,
     UnplacedTetT<M>,
     UnplacedTorus2T<M>,
+    UnplacedTrapezoidT<M>,
     SUnplacedTrdT<M, TrdTypes::UniversalTrd>,
     SUnplacedTubeT<M, TubeTypes::UniversalTube>,
     UnplacedBooleanVolumeT<M, kUnion>,
@@ -71,6 +75,7 @@ using DeviceShellTypes = TypeList<
     UnplacedBooleanVolumeT<M, kSubtraction>,
     // Placed volumes (CUDA builds force VECGEOM_NO_SPECIALIZATION: universal variants only)
     SpecializedBoxT<M>,
+    SpecializedCoaxialConesT<M>,
     SpecializedConeT<M, ConeTypes::UniversalCone>,
     SpecializedCutTubeT<M>,
     SpecializedEllipsoidT<M>,
@@ -86,6 +91,7 @@ using DeviceShellTypes = TypeList<
     SpecializedSphereT<M>,
     SpecializedTetT<M>,
     SpecializedTorus2T<M>,
+    SpecializedTrapezoidT<M>,
     SpecializedTrdT<M, TrdTypes::UniversalTrd>,
     SpecializedTubeT<M, TubeTypes::UniversalTube>,
     SpecializedBooleanVolumeT<M, kUnion>,

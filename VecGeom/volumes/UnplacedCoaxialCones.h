@@ -45,6 +45,15 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the coaxial cones data, as the device manager does from a device image.
+  /// @details Takes over the image data: its arrays are views of the image, moved instead of copied.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedCoaxialConesT(CoaxialConesStruct<Precision> &data) : fCoaxialCones(std::move(data))
+  {
+    fGlobalConvexity = false;
+    ComputeBBox();
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::coaxialcones; }
@@ -76,13 +85,6 @@ public:
   virtual void Print() const override;
 
   virtual void Print(std::ostream &os) const override;
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedCoaxialConesT<MemSpace::device>>::SizeOf(); }
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
-#endif
 
 #ifndef VECCORE_CUDA
   // this is the function called from the VolumeFactory

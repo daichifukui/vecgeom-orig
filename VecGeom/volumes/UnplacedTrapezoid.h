@@ -100,6 +100,14 @@ public:
   /// \brief Constructor for a Parallelepiped-like trapezoid (Note: still to be validated)
   UnplacedTrapezoidT(Precision dx, Precision dy, Precision dz, Precision alpha, Precision theta, Precision phi);
 
+  /// @brief Construct from the trapezoid data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTrapezoidT(TrapezoidStruct<Precision> const &data) : fTrap(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
   /// \brief Accessors
   /// @{
   // VECCORE_ATT_HOST_DEVICE
@@ -336,15 +344,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<UnplacedTrapezoidT<MemSpace::device>>::SizeOf(); }
-
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu() const override;
-
-  virtual DevicePtr<VUnplacedVolumeT<MemSpace::device>> CopyToGpu(
-      DevicePtr<VUnplacedVolumeT<MemSpace::device>> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA

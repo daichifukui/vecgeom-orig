@@ -37,6 +37,17 @@ struct CoaxialConesStruct {
     }
   }
 
+  /// Members a device image rewrites (see DeviceImage); the cone structs are owned
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fRmin1Vect);
+    v(fRmax1Vect);
+    v(fRmin2Vect);
+    v(fRmax2Vect);
+    v.Owned(fConeStructVector);
+  }
+
   VECCORE_ATT_HOST_DEVICE
   CoaxialConesStruct() {}
 

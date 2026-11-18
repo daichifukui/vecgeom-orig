@@ -62,30 +62,8 @@ public:
     memset(&(this->fD), 0, N * sizeof(Type));
   }
 
-  /**
-   * Copy constructor
-   */
-  VECCORE_ATT_HOST_DEVICE
-  PlaneShell(PlaneShell const &other)
-  {
-    memcpy(&(this->fA), &(other.fA), N * sizeof(Type));
-    memcpy(&(this->fB), &(other.fB), N * sizeof(Type));
-    memcpy(&(this->fC), &(other.fC), N * sizeof(Type));
-    memcpy(&(this->fD), &(other.fD), N * sizeof(Type));
-  }
-
-  /**
-   * assignment operator
-   */
-  VECCORE_ATT_HOST_DEVICE
-  PlaneShell &operator=(PlaneShell const &other)
-  {
-    memcpy(this->fA, other.fA, N * sizeof(Type));
-    memcpy(this->fB, other.fB, N * sizeof(Type));
-    memcpy(this->fC, other.fC, N * sizeof(Type));
-    memcpy(this->fD, other.fD, N * sizeof(Type));
-    return *this;
-  }
+  PlaneShell(PlaneShell const &other)            = default;
+  PlaneShell &operator=(PlaneShell const &other) = default;
 
   VECCORE_ATT_HOST_DEVICE
   void Set(int i, Precision a, Precision b, Precision c, Precision d)
@@ -98,9 +76,6 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   unsigned int size() { return N; }
-
-  VECCORE_ATT_HOST_DEVICE
-  ~PlaneShell() {}
 
   /// \return the distance from point to each plane.  The type returned is float, double, or various SIMD vector types.
   /// Distances are negative (positive) for points in same (opposite) side from plane as the normal vector.

@@ -54,6 +54,17 @@ public:
 
   SOA3D(SOA3D<T> const &other);
 
+  /// Takes over the storage (owned or viewed) of other, which is left empty
+  VECCORE_ATT_HOST_DEVICE
+  SOA3D(SOA3D<T> &&other)
+      : fAllocated(other.fAllocated), fSize(other.fSize), fCapacity(other.fCapacity), fX(other.fX), fY(other.fY),
+        fZ(other.fZ)
+  {
+    other.fAllocated = false;
+    other.fSize = other.fCapacity = 0;
+    other.fX = other.fY = other.fZ = nullptr;
+  }
+
   SOA3D() = default;
 
   VECCORE_ATT_HOST_DEVICE

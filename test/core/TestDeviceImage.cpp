@@ -21,6 +21,8 @@
 #include "VecGeom/volumes/Tet.h"
 #include "VecGeom/volumes/Torus2.h"
 #include "VecGeom/volumes/Trd.h"
+#include "VecGeom/volumes/Trapezoid.h"
+#include "VecGeom/volumes/CoaxialCones.h"
 #include "VecGeom/volumes/CutTube.h"
 #include "VecGeom/volumes/Sphere.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
@@ -184,6 +186,25 @@ TEST(DeviceImage, PlainSolids)
   ExpectRoundTrip(GenericUnplacedTrd(1., 2., 1.5, 2.5, 3.));
   ExpectRoundTrip(UnplacedCutTube(0.5, 2., 3., 0.3, 4., Vec3D(0., -0.6, -0.8), Vec3D(0.6, 0., 0.8)));
   ExpectRoundTrip(UnplacedSphere(1., 3., 0.2, 4., 0.3, 2.));
+  ExpectRoundTrip(UnplacedTrapezoid(3., 0.2, 0.3, 2., 1., 1.5, 0.1, 2.5, 2., 2.5, 0.1));
+}
+
+TEST(DeviceImage, CoaxialCones)
+{
+  Precision rmin1[] = {0., 2., 4.}, rmax1[] = {1., 3., 5.}, rmin2[] = {0.5, 2.5, 4.5}, rmax2[] = {1.5, 3.5, 5.5};
+  UnplacedCoaxialCones const cones(3, rmin1, rmax1, rmin2, rmax2, 2., 0.3, 4.);
+  CoaxialConesStruct<Precision> const &original = cones.GetStruct();
+  HostImage<CoaxialConesStruct<Precision>> image(original);
+  // Owned cone structs are copied into the image, never shared with the original
+  ASSERT_EQ(image.Data().fConeStructVector.size(), original.fConeStructVector.size());
+  for (size_t i = 0; i < original.fConeStructVector.size(); ++i) {
+    EXPECT_TRUE(image.Holds(image.Data().fConeStructVector[i]));
+    EXPECT_NE(image.Data().fConeStructVector[i], original.fConeStructVector[i]);
+  }
+  EXPECT_TRUE(image.Holds(image.Data().fRmin1Vect.begin()));
+  UnplacedCoaxialCones copy(image.Data());
+  copy.SetBaseState(cones.GetBaseState());
+  ExpectSameAnswers(cones, copy);
 }
 
 TEST(DeviceImage, ScaledShape)

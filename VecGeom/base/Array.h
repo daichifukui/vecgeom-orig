@@ -33,6 +33,15 @@ public:
   VECGEOM_FORCE_INLINE
   Array(Array<Type> const &other);
 
+  /// Takes over the storage (owned or viewed) of other, which is left empty
+  VECCORE_ATT_HOST_DEVICE
+  Array(Array<Type> &&other) : fData(other.fData), fSize(other.fSize), fAllocated(other.fAllocated)
+  {
+    other.fData      = nullptr;
+    other.fSize      = 0;
+    other.fAllocated = false;
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Array(Type *data, unsigned int size);

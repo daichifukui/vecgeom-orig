@@ -138,6 +138,17 @@ public:
     }
   }
 
+  /// Takes over the storage (owned or viewed) of other, which is left empty
+  VECCORE_ATT_HOST_DEVICE
+  VectorBase(VectorBase &&other)
+      : fData(other.fData), fSize(other.fSize), fMemorySize(other.fMemorySize), fAllocated(other.fAllocated)
+  {
+    other.fData       = nullptr;
+    other.fSize       = 0;
+    other.fMemorySize = 0;
+    other.fAllocated  = false;
+  }
+
   VECCORE_ATT_HOST_DEVICE
   VectorBase &operator=(VectorBase const &other)
   {

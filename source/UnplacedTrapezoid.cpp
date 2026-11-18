@@ -772,36 +772,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedTrapezoidT<MemSpace::native>::Speciali
 #endif
 
 //========== CUDA stuff
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTrapezoidT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedTrapezoidT<MemSpace::native>>(in_gpu_ptr, fTrap.fDz, fTrap.fTheta, fTrap.fPhi,
-                                                             fTrap.fDy1, fTrap.fDx1, fTrap.fDx2, this->alpha1(),
-                                                             fTrap.fDy2, fTrap.fDx3, fTrap.fDx4, this->alpha2());
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedTrapezoidT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedTrapezoidT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
-
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedTrapezoidT<MemSpace::device>>::SizeOf();
-
-template void DevicePtr<UnplacedTrapezoidT<MemSpace::device>>::Construct(const Precision dz, const Precision theta,
-                                                                         const Precision phi, const Precision dy1,
-                                                                         const Precision dx1, const Precision dx2,
-                                                                         const Precision tanAlpha1, const Precision dy2,
-                                                                         const Precision dx3, const Precision dx4,
-                                                                         const Precision tanAlpha2) const;
-
-#endif
 
 } // namespace vecgeom

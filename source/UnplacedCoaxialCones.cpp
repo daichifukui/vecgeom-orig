@@ -83,53 +83,6 @@ VPlacedVolume *UnplacedCoaxialConesT<MemSpace::native>::SpecializedVolume(Logica
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedCoaxialConesT<MemSpace::native>::CopyToGpu(
-    DevicePtr<VUnplacedVolumeT<MemSpace::device>> const in_gpu_ptr) const
-{
-  /* Transfer the geometry dimension arrays to the GPU and then use constructor
-   * to create the geometry on GPU
-   */
-  Precision *rmin1_gpu_ptr = AllocateOnGpu<Precision>(fCoaxialCones.fRmin1Vect.size() * sizeof(Precision));
-  Precision *rmax1_gpu_ptr = AllocateOnGpu<Precision>(fCoaxialCones.fRmax1Vect.size() * sizeof(Precision));
-  Precision *rmin2_gpu_ptr = AllocateOnGpu<Precision>(fCoaxialCones.fRmin2Vect.size() * sizeof(Precision));
-  Precision *rmax2_gpu_ptr = AllocateOnGpu<Precision>(fCoaxialCones.fRmax2Vect.size() * sizeof(Precision));
-
-  vecgeom::CopyToGpu(&fCoaxialCones.fRmin1Vect[0], rmin1_gpu_ptr, sizeof(Precision) * fCoaxialCones.fRmin1Vect.size());
-  vecgeom::CopyToGpu(&fCoaxialCones.fRmax1Vect[0], rmax1_gpu_ptr, sizeof(Precision) * fCoaxialCones.fRmax1Vect.size());
-  vecgeom::CopyToGpu(&fCoaxialCones.fRmin2Vect[0], rmin2_gpu_ptr, sizeof(Precision) * fCoaxialCones.fRmin2Vect.size());
-  vecgeom::CopyToGpu(&fCoaxialCones.fRmax2Vect[0], rmax2_gpu_ptr, sizeof(Precision) * fCoaxialCones.fRmax2Vect.size());
-
-  DevicePtr<VUnplacedVolumeT<MemSpace::device>> gpuCoaxialCones =
-      CopyToGpuImpl<UnplacedCoaxialConesT<MemSpace::native>>(
-          in_gpu_ptr, fCoaxialCones.fNumOfCones, rmin1_gpu_ptr, rmax1_gpu_ptr, rmin2_gpu_ptr, rmax2_gpu_ptr,
-          fCoaxialCones.fDz, fCoaxialCones.fSPhi, fCoaxialCones.fDPhi);
-
-  FreeFromGpu(rmin1_gpu_ptr);
-  FreeFromGpu(rmax1_gpu_ptr);
-  FreeFromGpu(rmin2_gpu_ptr);
-  FreeFromGpu(rmax2_gpu_ptr);
-
-  return gpuCoaxialCones;
-}
-
-DevicePtr<VUnplacedVolumeT<MemSpace::device>> UnplacedCoaxialConesT<MemSpace::native>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedCoaxialConesT<MemSpace::native>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-
-template size_t DevicePtr<UnplacedCoaxialConesT<MemSpace::device>>::SizeOf();
-template void DevicePtr<UnplacedCoaxialConesT<MemSpace::device>>::Construct(
-    unsigned int numOfCones, Precision *rmin1, Precision *rmax1, Precision *rmin2, Precision *rmax2, Precision dz,
-    Precision sPhi,
-    Precision dPhi) const; // const Precision dx, const Precision dy, const Precision dz) const;
-
-#endif
 } // namespace vecgeom
