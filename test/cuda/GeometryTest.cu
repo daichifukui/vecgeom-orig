@@ -39,43 +39,44 @@ __global__ void kernel_visitDeviceGeometry(const vecgeom::VPlacedVolumeT<vecgeom
 std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> *volume,
                                               std::size_t maxElem, std::size_t stackCapacity)
 {
-  auto err = cudaDeviceSynchronize();
-  if (err != cudaSuccess) {
-    errx(2, "Cuda error before visiting device geometry: '%s'", cudaGetErrorString(err));
+  auto err = VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
+  if (err != VECGEOM_DEVICE_API_SYMBOL(Success)) {
+    errx(2, "Cuda error before visiting device geometry: '%s'", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(err));
   }
 
   GeometryInfo *geoDataGPU;
-  err = cudaMalloc(&geoDataGPU, maxElem * sizeof(GeometryInfo));
-  if (err != cudaSuccess) {
-    errx(2, "Allocating device geometry data failed with '%s'", cudaGetErrorString(err));
+  err = VECGEOM_DEVICE_API_SYMBOL(Malloc)(&geoDataGPU, maxElem * sizeof(GeometryInfo));
+  if (err != VECGEOM_DEVICE_API_SYMBOL(Success)) {
+    errx(2, "Allocating device geometry data failed with '%s'", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(err));
   }
 
   VolumeData *volumeStackGPU;
-  err = cudaMalloc(&volumeStackGPU, stackCapacity * sizeof(VolumeData));
-  if (err != cudaSuccess) {
-    cudaFree(geoDataGPU);
-    errx(2, "Allocating device traversal stack failed with '%s'", cudaGetErrorString(err));
+  err = VECGEOM_DEVICE_API_SYMBOL(Malloc)(&volumeStackGPU, stackCapacity * sizeof(VolumeData));
+  if (err != VECGEOM_DEVICE_API_SYMBOL(Success)) {
+    VECGEOM_DEVICE_API_SYMBOL(Free)(geoDataGPU);
+    errx(2, "Allocating device traversal stack failed with '%s'", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(err));
   }
 
   kernel_visitDeviceGeometry<<<1, 1>>>(volume, geoDataGPU, maxElem, volumeStackGPU, stackCapacity);
-  err = cudaDeviceSynchronize();
-  if (err != cudaSuccess) {
-    cudaFree(volumeStackGPU);
-    cudaFree(geoDataGPU);
-    errx(2, "Visiting device geometry failed with '%s'", cudaGetErrorString(err));
+  err = VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
+  if (err != VECGEOM_DEVICE_API_SYMBOL(Success)) {
+    VECGEOM_DEVICE_API_SYMBOL(Free)(volumeStackGPU);
+    VECGEOM_DEVICE_API_SYMBOL(Free)(geoDataGPU);
+    errx(2, "Visiting device geometry failed with '%s'", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(err));
   }
 
   std::vector<GeometryInfo> geoDataCPU(maxElem);
-  cudaMemcpy(geoDataCPU.data(), geoDataGPU, maxElem * sizeof(GeometryInfo), cudaMemcpyDeviceToHost);
-  err = cudaDeviceSynchronize();
-  if (err != cudaSuccess) {
-    cudaFree(volumeStackGPU);
-    cudaFree(geoDataGPU);
-    errx(2, "Retrieving device geometry data failed with '%s'", cudaGetErrorString(err));
+  VECGEOM_DEVICE_API_SYMBOL(Memcpy)(geoDataCPU.data(), geoDataGPU, maxElem * sizeof(GeometryInfo),
+                                    VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost));
+  err = VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
+  if (err != VECGEOM_DEVICE_API_SYMBOL(Success)) {
+    VECGEOM_DEVICE_API_SYMBOL(Free)(volumeStackGPU);
+    VECGEOM_DEVICE_API_SYMBOL(Free)(geoDataGPU);
+    errx(2, "Retrieving device geometry data failed with '%s'", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(err));
   }
 
-  cudaFree(volumeStackGPU);
-  cudaFree(geoDataGPU);
+  VECGEOM_DEVICE_API_SYMBOL(Free)(volumeStackGPU);
+  VECGEOM_DEVICE_API_SYMBOL(Free)(geoDataGPU);
 
   geoDataCPU.resize(g_volumesVisited);
   printf(" %zu visited.\n", g_volumesVisited);

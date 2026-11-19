@@ -57,7 +57,7 @@ function(vecgeom_add_test dir classname problem)
   endif()
 
   add_executable("${_target}" "${_source}")
-  if(VECGEOM_ENABLE_CUDA AND _ARGS_CUDA)
+  if(VECGEOM_ENABLE_DEVICE AND _ARGS_CUDA)
     target_sources(${_target} PRIVATE "${_cuda_source}")
   endif()
   set_property(TARGET ${_target} PROPERTY
@@ -300,7 +300,7 @@ if (VECGEOM_USE_SURF)
 
   if (VECGEOM_GDML)
     get_files_in_directory("${CMAKE_SOURCE_DIR}/test/gdml/gdmls/unit_tests" SURFACE_MODEL_TESTS)
-    if (VECGEOM_ENABLE_CUDA)
+    if (VECGEOM_ENABLE_DEVICE)
       add_executable(testRaytracing surfaces/testRaytracing.cpp surfaces/testRaytracing.cu)
       cuda_rdc_target_link_libraries(testRaytracing PUBLIC vgdml)
       add_test(NAME testRaytracing COMMAND testRaytracing -gdml_name ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
@@ -315,7 +315,7 @@ if (VECGEOM_USE_SURF)
     cuda_rdc_target_link_libraries(testBVH PUBLIC vgdml)
   endif()
 
-  if (VECGEOM_ENABLE_CUDA AND VECGEOM_GDML)
+  if (VECGEOM_ENABLE_DEVICE AND VECGEOM_GDML)
     add_executable(testCUDA surfaces/testCUDA.cpp surfaces/testCUDA.cu)
     cuda_rdc_target_link_libraries(testCUDA PUBLIC vecgeom vgdml)
     add_test(NAME testCUDA COMMAND testCUDA)
@@ -797,7 +797,7 @@ if(VECGEOM_ROOT)
     # visualization/VisualizeExtruded.cpp
     )
 
-  if(NOT VECGEOM_ENABLE_CUDA)
+  if(NOT VECGEOM_ENABLE_DEVICE)
     list(APPEND TEST_EXECUTABLES_VISUALIZATION visualization/VisualizeMultiUnion.cpp)
   endif()
 
@@ -834,7 +834,7 @@ set(TEST_EXECUTABLES_SHAPES
   unit_tests/TestTessellated.cpp
   unit_tests/TestVECGEOM-601.cpp)
 
-if(NOT VECGEOM_ENABLE_CUDA)
+if(NOT VECGEOM_ENABLE_DEVICE)
   list(APPEND TEST_EXECUTABLES_SHAPES
     unit_tests/TestMesh.cpp)
 endif()
@@ -878,7 +878,7 @@ add_test(NAME TestTessellated COMMAND TestTessellated)
 
 ################################################################################
 # - CUDA tests
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_DEVICE)
   add_executable(IndexedBVHVolumeDeviceProbe cuda/IndexedBVHVolumeDeviceProbe.cu
                                              cuda/IndexedBVHVolumeDeviceProbe.cpp)
   cuda_rdc_target_link_libraries(IndexedBVHVolumeDeviceProbe PUBLIC vecgeom)

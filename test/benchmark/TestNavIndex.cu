@@ -15,11 +15,12 @@
 
 using namespace vecgeom;
 
-void check_cuda(cudaError_t result, char const *const func, const char *const file, int const line)
+void check_cuda(VECGEOM_DEVICE_API_SYMBOL(Error_t) result, char const *const func, const char *const file,
+                int const line)
 {
   if (result) {
-    fprintf(stderr, "CUDA error = %s at %s:%d\n", cudaGetErrorString(result), file, line);
-    cudaDeviceReset();
+    fprintf(stderr, "CUDA error = %s at %s:%d\n", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(result), file, line);
+    VECGEOM_DEVICE_API_SYMBOL(DeviceReset)();
     exit(1);
   }
 }
@@ -140,16 +141,16 @@ int TestNavIndexGPU(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::host> const *cons
 
   int ierr;
   int *d_ierr;
-  cudaMalloc(&d_ierr, sizeof(int));
+  VECGEOM_DEVICE_API_SYMBOL(Malloc)(&d_ierr, sizeof(int));
 
   Stopwatch timer;
   timer.Start();
   TestNavIndexGPUKernel<<<1, 1>>>(gpu_world, d_ierr);
-  cudaMemcpy(&ierr, d_ierr, sizeof(int), cudaMemcpyDeviceToHost);
-  cudaFree(d_ierr);
+  VECGEOM_DEVICE_API_SYMBOL(Memcpy)(&ierr, d_ierr, sizeof(int), VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost));
+  VECGEOM_DEVICE_API_SYMBOL(Free)(d_ierr);
 
-  checkCudaErrors(cudaGetLastError());
-  checkCudaErrors(cudaDeviceSynchronize());
+  checkCudaErrors(VECGEOM_DEVICE_API_SYMBOL(GetLastError)());
+  checkCudaErrors(VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)());
 
   auto tvalidate = timer.Stop();
   if (!ierr) std::cout << "=== Info navigation table validation on GPU took: " << tvalidate << " sec.\n";

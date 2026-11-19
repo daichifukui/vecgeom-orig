@@ -18,7 +18,7 @@ namespace vecgeom {
 namespace test {
 
 bool CheckBoundaryNormalsOnDevice(NavParams<MemSpace::device> setup)
-#if VECGEOM_USE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     /* defined in test.cu */;
 #else
 {

@@ -21,7 +21,7 @@ struct GeometryInfo {
   decltype(std::declval<vecgeom::LogicalVolume>().id()) logicalId       = 0;
   vecgeom::Transformation3D trans;
   // Don't use Vector3D which changes layout from device to host in vector mode
-  // so cudaMemcpy gets wrong data
+  // so VECGEOM_DEVICE_API_SYMBOL(Memcpy) gets wrong data
   vecgeom::Precision amin[3];
   vecgeom::Precision amax[3];
   vecgeom::Precision unplacedSafety = 0.;

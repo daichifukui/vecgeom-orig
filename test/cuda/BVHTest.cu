@@ -13,5 +13,6 @@ __global__ void check_device_bvh_kernel(int id)
 void check_device_bvh(int id)
 {
   check_device_bvh_kernel<<<1, 1>>>(id);
-  if (cudaDeviceSynchronize() != cudaSuccess) warnx("Invalid BVH for volume with id = %d\n", id);
+  if (VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)() != VECGEOM_DEVICE_API_SYMBOL(Success))
+    warnx("Invalid BVH for volume with id = %d\n", id);
 }

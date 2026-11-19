@@ -11,6 +11,10 @@
 
 #if (defined(__CUDACC__) || defined(__NVCC__) || defined(__HIP__))
   // Compiling with a device compiler (nvcc or hip-clang)
+  #if defined(__HIP__)
+    // nvcc includes the CUDA runtime implicitly, hip-clang does not
+    #include <hip/hip_runtime.h>
+  #endif
   #define VECGEOM_IMPL_NAMESPACE cuda
   #define VECGEOM_NAMESPACE ::vecgeom
   #define VECGEOM_ALIGNED __align__((64))

@@ -82,6 +82,7 @@ set(VecGeom_CXX_STANDARD "@CMAKE_CXX_STANDARD@")
 set(VecGeom_${VecGeom_BACKEND}_backend_FOUND TRUE)
 set(VecGeom_vector_backend_FOUND ${VecGeom_vc_backend_FOUND}) # Compatibility
 set(VecGeom_CUDA_FOUND ${VecGeom_ENABLE_CUDA})
+set(VecGeom_HIP_FOUND ${VecGeom_ENABLE_HIP})
 set(VecGeom_GDML_FOUND ${VecGeom_GDML})
 set(VecGeom_single_precision_FOUND ${VecGeom_SINGLE_PRECISION})
 
@@ -114,6 +115,12 @@ if(VecGeom_CUDA_FOUND)
   set(VecGeom_CUDA_STANDARD "@CMAKE_CUDA_STANDARD@")
   set(VecGeom_CUDA_ARCHITECTURES "@CMAKE_CUDA_ARCHITECTURES@")
   find_dependency(CUDAToolkit REQUIRED)
+endif()
+
+# HIP, if built: executables linking VecGeom link the device code with the ROCm clang++
+if(VecGeom_HIP_FOUND)
+  set(VecGeom_HIP_ARCHITECTURES "@CMAKE_HIP_ARCHITECTURES@")
+  find_dependency(hip REQUIRED)
 endif()
 
 # GDML (Xerces-C), if built

@@ -148,9 +148,20 @@ option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" 
 option(VECGEOM_DOXYGEN "Build Doxygen documentation" OFF)
 option(VECGEOM_EMBREE "Enable Intel Embree" OFF)
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
+option(VECGEOM_ENABLE_HIP "Enable compilation for HIP (AMD GPUs, static libraries only)." OFF)
 option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" ON)
 
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_CUDA AND VECGEOM_ENABLE_HIP)
+  message(FATAL_ERROR "VECGEOM_ENABLE_CUDA and VECGEOM_ENABLE_HIP are exclusive")
+endif()
+# A device backend (CUDA or HIP) is enabled
+if(VECGEOM_ENABLE_CUDA OR VECGEOM_ENABLE_HIP)
+  set(VECGEOM_ENABLE_DEVICE ON)
+else()
+  set(VECGEOM_ENABLE_DEVICE OFF)
+endif()
+
+if(VECGEOM_ENABLE_DEVICE)
   set(_default_surf ON)
 else()
   set(_default_surf OFF)
@@ -216,7 +227,7 @@ cmake_dependent_option(VECGEOM_CUDA_VOLUME_SPECIALIZATION
 cmake_dependent_option(VECGEOM_NO_SPECIALIZATION
   "Disable specialization of volumes"
   ON
-  "NOT VECGEOM_ENABLE_CUDA"
+  "NOT VECGEOM_ENABLE_DEVICE"
   ON
 )
 
@@ -284,6 +295,9 @@ else()
   set(_cuda_enabled "disabled")
 endif()
 message(STATUS "CUDA support ${ColorBold}${_cuda_enabled}${ColorReset}")
+if(VECGEOM_ENABLE_HIP)
+  message(STATUS "HIP support ${ColorBold}enabled${ColorReset}")
+endif()
 
 if(VECGEOM_SINGLE_PRECISION)
   set(_vecgeom_prec "single")
@@ -371,6 +385,22 @@ if(VECGEOM_ENABLE_CUDA)
   endif()
 endif()
 
+if(VECGEOM_ENABLE_HIP)
+  if(CMAKE_VERSION VERSION_LESS "3.21")
+    message(FATAL_ERROR "VECGEOM_ENABLE_HIP requires CMake 3.21 or newer")
+  endif()
+  enable_language(HIP)
+  find_package(hip REQUIRED)
+  # Device code is linked into each executable (-fgpu-rdc): this works across static libraries only
+  if(BUILD_SHARED_LIBS)
+    message(FATAL_ERROR "VECGEOM_ENABLE_HIP requires BUILD_SHARED_LIBS=OFF")
+  endif()
+  # Executables link the device code with the C++ compiler, which must be the ROCm clang++
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "VECGEOM_ENABLE_HIP requires the ROCm clang++ as CMAKE_CXX_COMPILER")
+  endif()
+endif()
+
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VECGEOM_ENABLE_CUDA)
   include("${PROJECT_SOURCE_DIR}/cmake/external/CudaRdcUtils.cmake")
 else()
@@ -426,6 +456,15 @@ endif()
 
 # Find VecCore with selected components turned on (CUDA and backend)
 find_package(VecCore ${VecCore_VERSION} REQUIRED COMPONENTS ${VecCore_COMPONENTS})
+if(VECGEOM_ENABLE_HIP)
+  # VecCore selects its device attributes from the CUDA compiler macros; HIP needs cmake/patches/veccore-hip.patch
+  find_file(_veccore_cuda_h VecCore/CUDA.h PATHS ${VecCore_INCLUDE_DIRS} NO_DEFAULT_PATH NO_CACHE)
+  file(READ "${_veccore_cuda_h}" _veccore_cuda_h_text)
+  if(NOT _veccore_cuda_h_text MATCHES "__HIP__")
+    message(FATAL_ERROR "VecCore at ${_veccore_cuda_h} does not support HIP: apply cmake/patches/veccore-hip.patch "
+      "or configure with VECGEOM_BUILTIN_VECCORE=ON")
+  endif()
+endif()
 set(VECGEOM_LIBRARIES_EXTERNAL ${VECGEOM_LIBRARIES_EXTERNAL} VecCore::VecCore)
 
 ################################################################################
@@ -530,6 +569,7 @@ message(STATUS "Compiling for ${VECGEOM_VECTOR} SIMD architecture")
 # Define Config macros early: Config.h is also needed by the host alignment
 # probe before the final library configuration step.
 set(VECGEOM_USE_CUDA ${VECGEOM_ENABLE_CUDA})
+set(VECGEOM_USE_HIP ${VECGEOM_ENABLE_HIP})
 set(VECGEOM_USE_ROOT ${VECGEOM_ROOT})
 set(VECGEOM_USE_GEANT4 ${VECGEOM_GEANT4})
 set(VECGEOM_USE_EMBREE ${VECGEOM_EMBREE})
@@ -613,6 +653,20 @@ if(VECGEOM_ENABLE_CUDA)
   else()
     # CUDA toolkit provides API paths to host compilers
     find_package(CUDAToolkit REQUIRED QUIET)
+  endif()
+endif()
+
+################################################################################
+# - HIP Compiler Flags/Settings
+#
+if(VECGEOM_ENABLE_HIP)
+  if(NOT DEFINED CMAKE_HIP_STANDARD)
+    vecgeom_set_default(CMAKE_HIP_STANDARD ${CMAKE_CXX_STANDARD})
+  endif()
+  set(CMAKE_HIP_STANDARD_REQUIRED ON)
+  vecgeom_set_default(CMAKE_HIP_EXTENSIONS OFF)
+  if(VECGEOM_FAST_MATH)
+    string(APPEND CMAKE_HIP_FLAGS " -ffast-math")
   endif()
 endif()
 
@@ -766,9 +820,9 @@ if(VECGEOM_EMBREE)
   list(APPEND VECGEOM_COMMON_SRCS source/EmbreeManager.cpp)
 endif()
 
-# Copy all source files to .cu-files in order for NVCC to compile them as CUDA
-# code and not regular C++ files.
-if(VECGEOM_ENABLE_CUDA)
+# Copy all source files to .cu-files in order for the device compiler (nvcc or hip-clang) to compile them as
+# device code and not regular C++ files.
+if(VECGEOM_ENABLE_DEVICE)
   list(APPEND VECGEOM_COMMON_SRCS
     source/RNG.cpp)
 
@@ -844,7 +898,8 @@ set(__VECGEOM_PUBLIC_VECCORE_DEFINITIONS)
 if(VECGEOM_BACKEND STREQUAL "vc")
   list(APPEND __VECGEOM_PUBLIC_VECCORE_DEFINITIONS VECCORE_ENABLE_VC)
 endif()
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_DEVICE)
+  # VecCore's device attributes, for CUDA and HIP alike
   list(APPEND __VECGEOM_PUBLIC_VECCORE_DEFINITIONS VECCORE_ENABLE_CUDA)
 endif()
 if(__VECGEOM_PUBLIC_VECCORE_DEFINITIONS)
@@ -915,6 +970,17 @@ if(VECGEOM_ENABLE_CUDA)
   endif()
 endif()
 
+# HIP: relocatable device code, linked into each executable by the ROCm clang++
+if(VECGEOM_ENABLE_HIP)
+  target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:HIP>:-fgpu-rdc>)
+  set(_vecgeom_hip_link -fgpu-rdc --hip-link)
+  foreach(_arch ${CMAKE_HIP_ARCHITECTURES})
+    list(APPEND _vecgeom_hip_link --offload-arch=${_arch})
+  endforeach()
+  target_link_options(vecgeom INTERFACE ${_vecgeom_hip_link})
+  target_link_libraries(vecgeom PUBLIC hip::host)
+endif()
+
 # build the libraries for GDML persistency
 if(VECGEOM_GDML)
   add_subdirectory(persistency/gdml)
@@ -976,6 +1042,32 @@ file(RELATIVE_PATH INSTALL_LIB_DIR_RELATIVE
   "${CMAKE_INSTALL_FULL_CMAKEDIR}/VecGeom" "${CMAKE_INSTALL_FULL_LIBDIR}")
 
 # Common
+# HIP: the .cu sources of all targets are compiled by the HIP language
+if(VECGEOM_ENABLE_HIP)
+  function(vecgeom_hip_sources dir)
+    get_property(_targets DIRECTORY ${dir} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_target ${_targets})
+      get_target_property(_sources ${_target} SOURCES)
+      get_target_property(_source_dir ${_target} SOURCE_DIR)
+      if(NOT _sources)
+        continue()
+      endif()
+      list(FILTER _sources INCLUDE REGEX "\\.cu$")
+      foreach(_source ${_sources})
+        if(NOT IS_ABSOLUTE ${_source})
+          set(_source ${_source_dir}/${_source})
+        endif()
+        set_source_files_properties(${_source} DIRECTORY ${_source_dir} PROPERTIES LANGUAGE HIP)
+      endforeach()
+    endforeach()
+    get_property(_subdirs DIRECTORY ${dir} PROPERTY SUBDIRECTORIES)
+    foreach(_subdir ${_subdirs})
+      vecgeom_hip_sources(${_subdir})
+    endforeach()
+  endfunction()
+  vecgeom_hip_sources(${PROJECT_SOURCE_DIR})
+endif()
+
 write_basic_package_version_file(VecGeomConfigVersion.cmake COMPATIBILITY AnyNewerVersion)
 
 # Build

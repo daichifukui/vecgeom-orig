@@ -95,7 +95,7 @@ Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const VPlacedVolum
   timer.Start();
   NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, DeviceManager::Instance().world_gpu(), positionGpu, directionGpu,
                              maxStepsGpu, 1, propStepsGpu);
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedWarmup = timer.Stop();
   printf("GPU config <<<1,1>>> - warm-up time: %f ms\n", 1000. * elapsedWarmup);
 
@@ -103,7 +103,7 @@ Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const VPlacedVolum
   NavigationKernel<<<launch.grid_size, launch.block_size>>>(gpu_ptr, gpu_out_ptr, DeviceManager::Instance().world_gpu(),
                                                             positionGpu, directionGpu, maxStepsGpu, npoints,
                                                             propStepsGpu);
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedCuda = timer.Stop();
   printf("GPU config <<<%i,%i>>> - navigation time: %f ms\n", launch.grid_size.x, launch.block_size.x,
          1000. * elapsedCuda);

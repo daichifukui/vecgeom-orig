@@ -16,6 +16,7 @@ UnplacedAssemblyT<MemSpace::native>::UnplacedAssemblyT()
   fIsAssembly = true;
 }
 
+VECCORE_ATT_HOST_DEVICE
 UnplacedAssemblyT<MemSpace::native>::~UnplacedAssemblyT() {}
 
 void UnplacedAssemblyT<MemSpace::native>::AddVolume(VPlacedVolume *const v) { fLogicalVolume->PlaceDaughter(v); }

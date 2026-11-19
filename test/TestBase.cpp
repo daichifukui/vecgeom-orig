@@ -19,11 +19,11 @@
 #ifdef VECGEOM_GDML
 #include "Frontend.h"
 #endif
-#if VECGEOM_USE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/management/DeviceManager.h"
 #endif
 
-#if VECGEOM_USE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #define VG_CUDA_CALL(CODE) CODE
 #else
 #define VG_CUDA_CALL(CODE) VECGEOM_UNREACHABLE
@@ -53,7 +53,7 @@ void TestBase::SetUp()
     VECGEOM_LOG(info) << "Clearing geo manager due to geometry name change";
     geo_manager.Clear();
     loaded_basename.clear();
-#if VECGEOM_USE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     DeviceManager::Instance().Clear();
 #endif
   }
@@ -143,7 +143,7 @@ VPlacedVolume const &TestBase::GetHostWorld() const
 
 VPlacedVolumeT<MemSpace::device> const &TestBase::GetDeviceWorld() const
 {
-#if VECGEOM_USE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   auto &manager   = DeviceManager::Instance();
   auto *world_gpu = manager.world_gpu();
   if (world_gpu) {

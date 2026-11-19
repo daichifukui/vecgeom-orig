@@ -106,10 +106,10 @@ int main(int argc, char *argv[])
 #ifdef VECGEOM_ENABLE_DEVICE
   // If CUDA enabled, then GPU hardware is required!
   int nDevice;
-  cudaGetDeviceCount(&nDevice);
+  VECGEOM_DEVICE_API_SYMBOL(GetDeviceCount)(&nDevice);
 
   if (nDevice > 0) {
-    cudaDeviceReset();
+    VECGEOM_DEVICE_API_SYMBOL(DeviceReset)();
   } else {
     std::cout << "\n ***** No Cuda Capable Device!!! *****\n" << std::endl;
     return 0;

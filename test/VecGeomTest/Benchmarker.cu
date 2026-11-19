@@ -118,7 +118,7 @@ void Benchmarker::RunInsideCuda(Precision *const posX, Precision *const posY, Pr
                                                                          fBenchmarkTop);
     }
   }
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedInside = timer.Stop();
 
   timer.Start();
@@ -128,7 +128,7 @@ void Benchmarker::RunInsideCuda(Precision *const posX, Precision *const posY, Pr
                                                                            fBenchmarkTop);
     }
   }
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedContains = timer.Stop();
 
   CopyFromGpu(insideGpu, inside, fPointCount * sizeof(Inside_t));
@@ -149,7 +149,7 @@ void Benchmarker::RunInsideCuda(Precision *const posX, Precision *const posY, Pr
   fResults.push_back(GenerateBenchmarkResult(elapsedContains, kBenchmarkContains, kBenchmarkCuda, fInsideBias));
   fResults.push_back(GenerateBenchmarkResult(elapsedInside, kBenchmarkInside, kBenchmarkCuda, fInsideBias));
 
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
 }
 
 void Benchmarker::RunToInCuda(Precision *const posX, Precision *const posY, Precision *const posZ,
@@ -194,7 +194,7 @@ void Benchmarker::RunToInCuda(Precision *const posX, Precision *const posY, Prec
                                                                              fBenchmarkTop);
     }
   }
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedSafety = timer.Stop();
 
   timer.Start();
@@ -204,7 +204,7 @@ void Benchmarker::RunToInCuda(Precision *const posX, Precision *const posY, Prec
           *v, positionGpu, directionGpu, fPointCount, distancesGpu, fBenchmarkTop);
     }
   }
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedDistance = timer.Stop();
 
   CopyFromGpu(safetiesGpu, safeties, fPointCount * sizeof(Precision));
@@ -227,7 +227,7 @@ void Benchmarker::RunToInCuda(Precision *const posX, Precision *const posY, Prec
   fResults.push_back(GenerateBenchmarkResult(elapsedDistance, kBenchmarkDistanceToIn, kBenchmarkCuda, fToInBias));
   fResults.push_back(GenerateBenchmarkResult(elapsedSafety, kBenchmarkSafetyToIn, kBenchmarkCuda, fToInBias));
 
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
 }
 
 void Benchmarker::RunToOutCuda(Precision *const posX, Precision *const posY, Precision *const posZ,
@@ -275,7 +275,7 @@ void Benchmarker::RunToOutCuda(Precision *const posX, Precision *const posY, Pre
                                                                               fBenchmarkTop);
     }
   }
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   elapsedSafety = timer.Stop();
 
   timer.Start();
@@ -285,7 +285,7 @@ void Benchmarker::RunToOutCuda(Precision *const posX, Precision *const posY, Pre
           *v, positionGpu, directionGpu, fPointCount, distancesGpu, fBenchmarkTop);
     }
   }
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   elapsedDistance = timer.Stop();
 
   CopyFromGpu(distancesGpu, distances, fPointCount * sizeof(Precision));
@@ -308,7 +308,7 @@ void Benchmarker::RunToOutCuda(Precision *const posX, Precision *const posY, Pre
   FreeFromGpu(dirYGpu);
   FreeFromGpu(dirZGpu);
 
-  cudaDeviceSynchronize();
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
 }
 
 } // namespace vecgeom
