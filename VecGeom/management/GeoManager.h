@@ -17,6 +17,7 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 #include <map>
+#include <unordered_set>
 
 namespace vecgeom {
 
@@ -334,10 +335,17 @@ template <typename Container>
 void GeoManager::GetAllLogicalVolumes(Container &c) const
 {
   c.clear();
-  // walk all the volume hierarchy and insert
-  // logical volume if not already in the container
-  SimpleLogicalVolumeVisitor<Container> lv(c);
-  visitAllPlacedVolumes(GetWorld(), &lv);
+  // Walk the logical volumes from the world, each one and its daughters once, in the order a walk of
+  // all placed volumes first meets them.
+  std::unordered_set<LogicalVolume const *> seen;
+  auto visit = [&](auto &&self, LogicalVolume const *lvol) -> void {
+    if (!seen.insert(lvol).second) return;
+    c.push_back(const_cast<LogicalVolume *>(lvol));
+    for (auto daughter : lvol->GetDaughters()) {
+      self(self, daughter->GetLogicalVolume());
+    }
+  };
+  if (GetWorld() != nullptr) visit(visit, GetWorld()->GetLogicalVolume());
 }
 
 template <typename Container>

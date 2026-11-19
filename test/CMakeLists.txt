@@ -251,6 +251,7 @@ set(TEST_EXECUTABLES_CORE
   core/ShapeSampleSetTest.cpp
   core/ContainerTest.cpp
   core/create_geometry.cpp
+  core/GetAllLogicalVolumesTest.cpp
   core/BitSetTest.cpp
   core/PlanesTest.cpp
   core/QuadrilateralTest.cpp
