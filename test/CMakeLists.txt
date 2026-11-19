@@ -317,7 +317,7 @@ if (VECGEOM_USE_SURF)
 
   if (VECGEOM_ENABLE_DEVICE AND VECGEOM_GDML)
     add_executable(testCUDA surfaces/testCUDA.cpp surfaces/testCUDA.cu)
-    cuda_rdc_target_link_libraries(testCUDA PUBLIC vecgeom vgdml)
+    cuda_rdc_target_link_libraries(testCUDA PUBLIC vgdml vecgeom)
     add_test(NAME testCUDA COMMAND testCUDA)
   endif()
 endif()
@@ -893,9 +893,9 @@ if(VECGEOM_ENABLE_DEVICE)
     add_executable(BVHDeviceInitProbe cuda/BVHDeviceInitProbe.cu cuda/BVHDeviceInitProbe.cpp)
     add_executable(GeometryTest cuda/GeometryTest.cpp cuda/GeometryTest.cu)
 
-    cuda_rdc_target_link_libraries(BVHTest      PUBLIC vecgeom vgdml)
-    cuda_rdc_target_link_libraries(BVHDeviceInitProbe PUBLIC vecgeom vgdml)
-    cuda_rdc_target_link_libraries(GeometryTest PUBLIC vecgeom vgdml)
+    cuda_rdc_target_link_libraries(BVHTest      PUBLIC vgdml vecgeom)
+    cuda_rdc_target_link_libraries(BVHDeviceInitProbe PUBLIC vgdml vecgeom)
+    cuda_rdc_target_link_libraries(GeometryTest PUBLIC vgdml vecgeom)
 
     add_test(NAME BVHTest      COMMAND BVHTest ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
     add_test(NAME BVHDeviceInitProbe
