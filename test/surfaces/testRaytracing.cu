@@ -666,6 +666,9 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
 
   constexpr int initThreads = 32;
   int initBlocks            = (config.nrays + initThreads - 1) / initThreads;
+  // Device allocations are uninitialized: start every state empty
+  for (auto *states : {origStates, outputStates, outputStatesBVH})
+    ResetStates<<<initBlocks, initThreads>>>(config.nrays, states);
 
   Stopwatch timer;
   double time_locate_solids{0}, time_locate_solids_bvh{0}, time_locate_surf{0}, time_locate_surf_bvh{0},
