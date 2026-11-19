@@ -20,7 +20,7 @@ namespace vecgeom {
 
 using VPlacedVolume_t = VPlacedVolume const *;
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 void GetVolumePointers(std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu);
 #endif
 
@@ -46,7 +46,7 @@ Precision benchmarkROOTNavigation(VPlacedVolume const *top, int nPoints, int nRe
                                   SOA3D<Precision> const &dirs);
 #endif
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, VPlacedVolume const *volume, unsigned npoints,
                             Precision const *const posX, Precision const *const posY, Precision const *const posZ,
                             Precision const *const dirX, Precision const *const dirY, Precision const *const dirZ,

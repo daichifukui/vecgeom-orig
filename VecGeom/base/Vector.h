@@ -9,7 +9,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/backend/scalar/Backend.h"
 #include <initializer_list>
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

@@ -26,7 +26,7 @@
 #include <G4Navigator.hh>
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Backend.h"
 #include "VecGeom/backend/cuda/Interface.h"
 #include "VecGeom/management/DeviceManager.h"
@@ -40,7 +40,7 @@
 
 namespace vecgeom {
 
-// #ifdef VECGEOM_CUDA_INTERFACE
+// #ifdef VECGEOM_DEVICE_INTERFACE
 // void GetVolumePointers( std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu ) {
 //   using DeviceManager;
 //   DeviceManager::Instance().LoadGeometry(DeviceManager::Instance().world());
@@ -500,7 +500,7 @@ bool validateVecGeomNavigation(int np, SOA3D<Precision> const &points, SOA3D<Pre
   std::cout << "VecGeom navigation - serial interface: # Geant4 mismatches = " << g4Mismatches << " / " << np << "\n";
 #endif
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *gpuSteps = (Precision *)vecCore::AlignedAlloc(32, np * sizeof(Precision));
   std::vector<NavigationState> gpuStates(np);
 
@@ -544,7 +544,7 @@ bool validateVecGeomNavigation(int np, SOA3D<Precision> const &points, SOA3D<Pre
   std::cout << "VecGeom navigation on the GPUs: #mismatches = " << errorCountGpu << " / " << np << "\n";
   FreeFromGpu(origStatesGpu);
   FreeFromGpu(gpuStatesGpu);
-#endif // VECGEOM_ENABLE_CUDA
+#endif // VECGEOM_ENABLE_DEVICE
 
   // if(mismatches>0) std::cout << "Navigation test failed with "<< mismatches <<" mismatches\n";
   // else std::cout<<"Navigation test passed.\n";

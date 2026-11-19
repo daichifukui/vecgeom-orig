@@ -250,7 +250,7 @@ public:
    *  These declarations describe and materialize non-owning views over arrays copied into a device arena.
    *  @{ */
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   /** Opaque byte-offset layout for one non-owning device view and its arrays. */
   struct DeviceImageLayout {
     int rootId{0};
@@ -332,7 +332,7 @@ public:
   }
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   /**
    * @brief Reserve this BVH's arrays in a packed arena.
    * @param[in,out] nextOffset First free byte; advanced past the reserved arrays.
@@ -993,7 +993,7 @@ private:
   }
 };
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 /**
  * @brief Copy a contiguous host array of IndexedBVHs into one device arena.
  *

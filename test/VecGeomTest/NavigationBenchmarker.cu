@@ -6,7 +6,7 @@
 #include "VecGeom/navigation/NewSimpleNavigator.h"
 #include "VecGeom/navigation/NavigationState.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/backend/cuda/Backend.h"
 #include "VecGeom/management/DeviceManager.h"

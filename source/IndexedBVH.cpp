@@ -6,7 +6,7 @@
 
 #include "VecGeom/base/IndexedBVH.h"
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #include <cassert>
 #include <cstring>
@@ -20,7 +20,7 @@ template <typename Real_t>
 void MaterializeIndexedBVHDeviceImages(void *arena, std::size_t count, std::size_t objectStride);
 #if VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 namespace {
 
 std::size_t AlignDeviceOffset(std::size_t value, std::size_t alignment)
@@ -103,11 +103,11 @@ template IndexedBVH<float>::DeviceImageLayout IndexedBVH<float>::MakeDeviceImage
 template IndexedBVH<double>::DeviceImageLayout IndexedBVH<double>::MakeDeviceImageLayout(std::size_t &) const;
 template void IndexedBVH<float>::PackDeviceImage(char *, std::size_t, std::size_t, DeviceImageLayout const &) const;
 template void IndexedBVH<double>::PackDeviceImage(char *, std::size_t, std::size_t, DeviceImageLayout const &) const;
-#endif // VECGEOM_CUDA_INTERFACE
+#endif // VECGEOM_DEVICE_INTERFACE
 
 #endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 template <typename Real_t>
 IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *rawHostBVHs, std::size_t count)
 {

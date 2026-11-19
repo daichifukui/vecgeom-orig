@@ -51,7 +51,6 @@
 #define VECGEOM_DEVICE_PLATFORM_UPPER_STR "CUDA"
 #define VECGEOM_DEVICE_API_SYMBOL(TOK) cuda##TOK
 #elif defined(VECGEOM_ENABLE_HIP)
-// NOTE: not yet implemented
 #define VECGEOM_DEVICE_PLATFORM hip
 #define VECGEOM_DEVICE_PLATFORM_UPPER_STR "HIP"
 #define VECGEOM_DEVICE_API_SYMBOL(TOK) hip##TOK
@@ -212,7 +211,7 @@
    VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
  * \endcode
  */
-#if defined(VECGEOM_ENABLE_CUDA) || defined(VECGEOM_ENABLE_HIP)
+#ifdef VECGEOM_ENABLE_DEVICE
 #define VECGEOM_DEVICE_API_CALL(STMT)                                                                              \
   do {                                                                                                             \
     using ErrT_   = VECGEOM_DEVICE_API_SYMBOL(Error_t);                                                            \

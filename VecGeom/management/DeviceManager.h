@@ -12,7 +12,7 @@
 #include "VecGeom/base/Vector.h"
 #include "VecGeom/volumes/Box.h"
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

@@ -32,6 +32,7 @@
 
 /* External library integration */
 #cmakedefine01 VECGEOM_USE_CUDA
+#cmakedefine01 VECGEOM_USE_HIP
 #cmakedefine01 VECGEOM_USE_ROOT
 #cmakedefine01 VECGEOM_USE_GEANT4
 #cmakedefine01 VECGEOM_USE_EMBREE
@@ -97,6 +98,13 @@
 
 #if VECGEOM_USE_CUDA
 #define VECGEOM_ENABLE_CUDA
+#endif
+#if VECGEOM_USE_HIP
+#define VECGEOM_ENABLE_HIP
+#endif
+/* A device backend (CUDA or HIP) is enabled */
+#if VECGEOM_USE_CUDA || VECGEOM_USE_HIP
+#define VECGEOM_ENABLE_DEVICE
 #endif
 #if VECGEOM_USE_ROOT
 #define VECGEOM_ROOT

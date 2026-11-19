@@ -71,9 +71,11 @@
   };
 
   } // namespace wide
-  #ifdef VECGEOM_ENABLE_CUDA
-    // CUDA is enabled, but currently compiling regular C++ code.
-    // This enables methods that interface between C++ and CUDA environments
+  #ifdef VECGEOM_ENABLE_DEVICE
+    // A device backend is enabled, but currently compiling regular C++ code.
+    // This enables methods that interface between C++ and device environments
+    #define VECGEOM_DEVICE_INTERFACE
+    // Former name, kept for clients
     #define VECGEOM_CUDA_INTERFACE
   #endif
   namespace vecgeom {

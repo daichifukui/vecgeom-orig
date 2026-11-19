@@ -6,7 +6,7 @@
 #include "test/benchmark/ArgParser.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoManager.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/BVHManager.h"
@@ -57,7 +57,7 @@ int LoadGDML(const char *gdml_name, bool ongpu, int min_per_scene, double mmunit
 //==================================================================================
 int LoadOnGPU(bool only_surf)
 {
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   std::cout << "synchronizing VecGeom geometry to GPU ...\n";
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
@@ -972,7 +972,7 @@ int main(int argc, char *argv[])
   int errHost = testRaytracingHost(points, dirs, config);
   if ((debug && errHost > 0) || !config.use_surf) return errHost;
   int errCUDA = 0;
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   // Copy geometry to GPU
   auto const &surfdata = BrepHelper::Instance().GetSurfData();
   if (ongpu) {

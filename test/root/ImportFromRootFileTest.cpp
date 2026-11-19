@@ -10,7 +10,7 @@
 #include "VecGeomTest/RootGeoManager.h"
 
 #include "VecGeom/management/CppExporter.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/management/DeviceManager.h"
 #endif
 #include <TGeoManager.h>
@@ -57,7 +57,7 @@ int main(int argc, char *argv[])
 
   vecgeom::GeomCppExporter::Instance().DumpGeometry(std::cout);
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   if (vecgeom::GeoManager::Instance().GetWorld() != NULL) {
     printf("copying to GPU\n");
     vecgeom::DeviceManager::Instance().set_verbose(3);

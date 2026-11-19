@@ -1,7 +1,7 @@
 #include "VecGeom/surfaces/cuda/BrepCudaManager.h"
 #include "VecGeom/surfaces/Model.h"
 #include "VecGeom/surfaces/Navigator.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/management/DeviceManager.h"
 #endif
 

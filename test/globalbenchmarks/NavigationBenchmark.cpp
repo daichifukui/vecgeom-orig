@@ -103,7 +103,7 @@ int main(int argc, char *argv[])
   OPTION_BOOL(help, false);
   if (help) return 0;
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   // If CUDA enabled, then GPU hardware is required!
   int nDevice;
   cudaGetDeviceCount(&nDevice);
@@ -115,7 +115,7 @@ int main(int argc, char *argv[])
     return 0;
   }
 #else
-  std::cerr << "... VECGEOM_ENABLE_CUDA not defined at compilation?!?\n";
+  std::cerr << "... VECGEOM_ENABLE_DEVICE not defined at compilation?!?\n";
 #endif
 
   if (geometry.compare("navBench") == 0) {

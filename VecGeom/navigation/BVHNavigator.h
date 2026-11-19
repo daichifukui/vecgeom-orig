@@ -17,7 +17,7 @@
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/GeoManager.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

@@ -9,7 +9,7 @@
 
 #include "VecGeom/base/Container3D.h"
 #include "VecGeom/backend/scalar/Backend.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

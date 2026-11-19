@@ -3,7 +3,7 @@
 
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/ABBoxManager.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/Environment.h"
@@ -1490,7 +1490,7 @@ void BVHManager::Init()
 
 IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 {
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #ifndef VECCORE_CUDA
   auto indexedDeviceStart                 = Clock::now();
   gBuildStats.deviceAllocatedBytes        = 0;
@@ -1544,14 +1544,14 @@ IndexedBVH<BVHManager::Real_t> const *BVHManager::DeviceInit()
 
 void BVHManager::DeviceClear()
 {
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   ClearDeviceIndexedBVHBuffer<Real_t>();
 #endif
 }
 
 IndexedBVH<BVHManager::Real_t> const *BVHManager::GetDeviceBVH()
 {
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   return GetDeviceIndexedBVHBuffer<Real_t>();
 #else
   return nullptr;

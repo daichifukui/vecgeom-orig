@@ -9,7 +9,7 @@
 #include "VecGeom/base/Global.h"
 
 #include "VecGeom/base/Vector3D.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

@@ -11,7 +11,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/backend/scalar/Backend.h"
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

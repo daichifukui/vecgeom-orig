@@ -1,4 +1,4 @@
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
 
 #include "test/benchmark/ArgParser.h"
 #include "VecGeomTest/ShapeTester.h"
@@ -15,7 +15,7 @@ using MultiUnion_t = vecgeom::SimpleMultiUnion;
 
 int main(int argc, char *argv[])
 {
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
   if (argc == 1) {
     std::cout << "Usage: shape_testMultiUnion <-nsolids N> <-npoints P> <-debug D>\n"
                  "       N - number of box components\n"

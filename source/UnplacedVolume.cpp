@@ -2,7 +2,7 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 

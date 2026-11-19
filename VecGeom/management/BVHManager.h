@@ -14,14 +14,14 @@
 #include <cstddef>
 #include <string>
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 namespace vecgeom {
 template <typename Real_t>
 inline std::vector<IndexedBVH<Real_t> *> hBVH;
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 template <typename Real_t>
 inline __device__ IndexedBVH<Real_t> *dBVH;
 #endif

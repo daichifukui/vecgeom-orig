@@ -7,7 +7,7 @@
 #include "VecGeom/base/Config.h"
 #include "VecGeom/base/Global.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 
 // Runtime API declarations (error and stream types) for host compilers including this file transitively
 #if defined(VECGEOM_ENABLE_HIP)
@@ -295,6 +295,6 @@ public:
 
 } // namespace vecgeom
 
-#endif // VECGEOM_ENABLE_CUDA
+#endif // VECGEOM_ENABLE_DEVICE
 
 #endif // VECGEOM_BACKEND_CUDA_INTERFACE_H_
