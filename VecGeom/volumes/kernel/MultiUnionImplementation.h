@@ -39,11 +39,6 @@ struct MultiUnionImplementationT {
                                                                                 Vector3D<Real_v> const &point,
                                                                                 Visitor &&visit)
   {
-#if defined(__clang__) && !defined(VECCORE_CUDA_DEVICE_COMPILATION)
-// Prevent Clang from widening three float operations into a fourth poison lane under trapped FPEs.
-#pragma STDC FENV_ACCESS ON
-#pragma clang fp exceptions(strict)
-#endif
     using BVH_t        = typename UnplacedStruct_t::BVHStructure;
     using BVHReal_t    = typename UnplacedStruct_t::BVHReal_t;
     auto const &bvh    = *munion.fNavHelper;
@@ -97,11 +92,6 @@ struct MultiUnionImplementationT {
                                                                               Vector3D<Real_v> const &direction,
                                                                               Real_v const &stepMax, Visitor &&visit)
   {
-#if defined(__clang__) && !defined(VECCORE_CUDA_DEVICE_COMPILATION)
-// Prevent Clang from widening three float operations into a fourth poison lane under trapped FPEs.
-#pragma STDC FENV_ACCESS ON
-#pragma clang fp exceptions(strict)
-#endif
     using BVH_t        = typename UnplacedStruct_t::BVHStructure;
     using BVHReal_t    = typename UnplacedStruct_t::BVHReal_t;
     auto const &bvh    = *munion.fNavHelper;

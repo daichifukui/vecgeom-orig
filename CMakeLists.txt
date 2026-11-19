@@ -528,6 +528,11 @@ elseif(Clang OR AppleClang)
       string(APPEND VECGEOM_CXX_FLAGS " -ffast-math")
     endif()
   endif()
+  if(NOT VECGEOM_FAST_MATH)
+    # As gcc's default -ftrapping-math: no floating-point operations that the source does not perform
+    # (such as padding SIMD lanes), which raise spurious exceptions where they are trapped (FpeEnable.h)
+    string(APPEND VECGEOM_CXX_FLAGS " -ffp-exception-behavior=maytrap")
+  endif()
 
   if(CMAKE_CXX_COMPILER_VERSION GREATER_EQUAL "4")
     string(APPEND VECGEOM_COMPILATION_FLAGS " -faligned-new")
