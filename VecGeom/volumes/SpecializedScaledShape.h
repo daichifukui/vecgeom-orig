@@ -13,7 +13,7 @@
 namespace vecgeom {
 
 template <MemSpace M>
-using SpecializedScaledShapeT = SpecializedVolImplHelperT<M, ScaledShapeImplementation>;
+using SpecializedScaledShapeT = SpecializedVolImplHelperT<M, ScaledShapeImplementationT<M>>;
 VECGEOM_MEMSPACE_ALIASES(SpecializedScaledShape)
 
 template <MemSpace M>

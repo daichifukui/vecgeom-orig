@@ -11,7 +11,7 @@
 namespace vecgeom {
 
 template <MemSpace M, BooleanOperation boolOp>
-using SpecializedBooleanVolumeT = SpecializedVolImplHelperT<M, BooleanImplementation<boolOp>>;
+using SpecializedBooleanVolumeT = SpecializedVolImplHelperT<M, BooleanImplementationT<M, boolOp>>;
 VECGEOM_MEMSPACE_ALIASES_1V(SpecializedBooleanVolume, BooleanOperation)
 
 template <MemSpace M>

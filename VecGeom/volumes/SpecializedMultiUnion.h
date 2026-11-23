@@ -13,7 +13,7 @@
 namespace vecgeom {
 
 template <MemSpace M>
-using SpecializedMultiUnionT = SpecializedVolImplHelperT<M, MultiUnionImplementation>;
+using SpecializedMultiUnionT = SpecializedVolImplHelperT<M, MultiUnionImplementationT<M>>;
 VECGEOM_MEMSPACE_ALIASES(SpecializedMultiUnion)
 
 template <MemSpace M>

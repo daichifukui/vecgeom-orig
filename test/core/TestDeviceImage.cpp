@@ -33,6 +33,9 @@
 #include "VecGeom/volumes/CutTube.h"
 #include "VecGeom/volumes/Sphere.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
+#include "VecGeom/volumes/SpecializedBooleanVolume.h"
+#include "VecGeom/volumes/SpecializedMultiUnion.h"
+#include "VecGeom/volumes/SpecializedScaledShape.h"
 
 #include <gtest/gtest.h>
 
@@ -40,9 +43,20 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#include <type_traits>
 
 using namespace vecgeom;
 using Vec3D = Vector3D<Precision>;
+
+static_assert(
+    std::is_same<SpecializedBooleanVolumeT<MemSpace::device, kUnion>,
+                 SpecializedVolImplHelperT<MemSpace::device, BooleanImplementationT<MemSpace::device, kUnion>>>::value);
+static_assert(
+    std::is_same<SpecializedMultiUnionT<MemSpace::device>,
+                 SpecializedVolImplHelperT<MemSpace::device, MultiUnionImplementationT<MemSpace::device>>>::value);
+static_assert(
+    std::is_same<SpecializedScaledShapeT<MemSpace::device>,
+                 SpecializedVolImplHelperT<MemSpace::device, ScaledShapeImplementationT<MemSpace::device>>>::value);
 
 namespace {
 
