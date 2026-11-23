@@ -91,7 +91,6 @@ struct PolyconeStruct {
 
   PolyconeStruct() = default;
 
-  VECCORE_ATT_HOST_DEVICE
   bool CheckContinuity(unsigned int numZPlanes, const Precision rOuter[], const Precision rInner[],
                        const Precision zPlane[], Vector<Precision> &newROuter, Vector<Precision> &newRInner,
                        Vector<Precision> &newZPlane)
@@ -260,7 +259,6 @@ struct PolyconeStruct {
     }
   }
 
-  VECCORE_ATT_HOST_DEVICE
   void Init(Precision phiStart,       // initial phi starting angle
             Precision phiTotal,       // total phi angle
             unsigned int numZPlanes,  // number of z planes

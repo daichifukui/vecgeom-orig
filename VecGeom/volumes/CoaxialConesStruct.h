@@ -51,7 +51,6 @@ struct CoaxialConesStruct {
   VECCORE_ATT_HOST_DEVICE
   CoaxialConesStruct() {}
 
-  VECCORE_ATT_HOST_DEVICE
   CoaxialConesStruct(unsigned int numOfCones, T *rmin1Vect, T *rmax1Vect, T *rmin2Vect, T *rmax2Vect, T dz, T sphi,
                      T dphi)
       : fNumOfCones(numOfCones), fDz(dz), fSPhi(sphi), fDPhi(dphi)
@@ -77,7 +76,6 @@ struct CoaxialConesStruct {
     }
   }
 
-  VECCORE_ATT_HOST_DEVICE
   CoaxialConesStruct(Vector<Precision> rmin1Vect, Vector<Precision> rmax1Vect, Vector<Precision> rmin2Vect,
                      Vector<Precision> rmax2Vect, T dz, T sphi, T dphi)
       : fNumOfCones(rmin1Vect.size()), fDz(dz), fSPhi(sphi), fDPhi(dphi), fRmin1Vect(rmin1Vect), fRmax1Vect(rmax1Vect),

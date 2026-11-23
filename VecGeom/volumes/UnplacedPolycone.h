@@ -101,7 +101,6 @@ public:
    * @param rmin Inner radii at the planes.
    * @param rmax Outer radii at the planes.
    */
-  VECCORE_ATT_HOST_DEVICE
   UnplacedPolyconeT(Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin,
                     Precision const *rmax)
       : fPolycone(new PolyconeStruct<Precision>)
@@ -132,7 +131,6 @@ public:
    * The input contour is reduced to the internal section representation before
    * the standard kernels are used.
    */
-  VECCORE_ATT_HOST_DEVICE
   UnplacedPolyconeT(Precision phiStart,  // initial phi starting angle
                     Precision phiTotal,  // total phi angle
                     int numRZ,           // number corners in r,z space
@@ -144,7 +142,6 @@ public:
   void DetectConvexity();
 
   /// @brief Reset the internal state after geometry reconfiguration.
-  VECCORE_ATT_HOST_DEVICE
   void Reset();
 
   /// @brief Return the historical input parameter block, when available.

@@ -65,7 +65,6 @@ struct GenericPolyconeStruct {
   /// @param zS Ordered z-plane coordinates.
   /// @param sPhi Start phi.
   /// @param dPhi Total phi opening.
-  VECCORE_ATT_HOST_DEVICE
   void Set(Vector<Vector<Precision>> vectOfRmin1Vect, Vector<Vector<Precision>> vectOfRmax1Vect,
            Vector<Vector<Precision>> vectOfRmin2Vect, Vector<Vector<Precision>> vectOfRmax2Vect, Vector<Precision> zS,
            Precision sPhi, Precision dPhi)
@@ -98,7 +97,6 @@ struct GenericPolyconeStruct {
   /// constant time without rescanning the arbitrary input contour.
   /// @param contourR Original radial contour coordinates.
   /// @param contourZ Original z contour coordinates.
-  VECCORE_ATT_HOST_DEVICE
   void SetOuterFaceSupport(Vector<Precision> const &contourR, Vector<Precision> const &contourZ)
   {
     VECGEOM_ASSERT(contourR.size() == contourZ.size());

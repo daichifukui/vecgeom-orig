@@ -198,7 +198,6 @@ G4VSolid const *UnplacedPolyconeT<MemSpace::native>::ConvertToGeant4(char const 
 #endif
 #endif
 
-VECCORE_ATT_HOST_DEVICE
 void UnplacedPolyconeT<MemSpace::native>::Reset()
 {
   Precision phiStart = fPolycone->fOriginal_parameters->fHStart_angle;
@@ -226,7 +225,6 @@ void UnplacedPolyconeT<MemSpace::native>::Reset()
  *
  * User has to provide a valid contour formed by RZ corners.
  */
-VECCORE_ATT_HOST_DEVICE
 UnplacedPolyconeT<MemSpace::native>::UnplacedPolyconeT(
     Precision phiStart, // initial phi starting angle
     Precision phiTotal, // total phi angle

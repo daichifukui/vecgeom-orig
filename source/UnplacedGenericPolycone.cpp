@@ -62,7 +62,6 @@ bool AddGenericPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedGenericPolyc
  * All the required Parametric Constructor
  */
 
-VECCORE_ATT_HOST_DEVICE
 UnplacedGenericPolyconeT<MemSpace::native>::UnplacedGenericPolyconeT(
     Precision phiStart, // initial phi starting angle
     Precision phiTotal, // total phi angle

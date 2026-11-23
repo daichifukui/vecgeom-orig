@@ -182,7 +182,6 @@ public:
     is re-adjusted.
     @param facet Pre-computed facet to be added
   */
-  VECCORE_ATT_HOST_DEVICE
   void AddFacet(Facet_t *facet)
   {
 
@@ -207,7 +206,6 @@ public:
     @param  vertex Space point to be added as vertex.
     @return Unique vertex id after removing duplicates.
   */
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   int AddVertex(Vector3D<T> const &vertex)
   {
@@ -318,7 +316,6 @@ public:
         anti-clockwise order looking from the outsider. If false the vertices are relative
         to the first: vt0, vt0+vt1, vt0+vt2, in anti-clockwise order when looking from the outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddTriangularFacet(Vector3D<T> const &vt0, Vector3D<T> const &vt1, Vector3D<T> const &vt2, bool absolute = true)
   {
     VECGEOM_ASSERT(NVERT == 3);
@@ -346,7 +343,6 @@ public:
         to the first: vt0, vt0+vt1, vt0+vt2, vt0+vt3 in anti-clockwise order when looking from the
         outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddQuadrilateralFacet(Vector3D<T> const &vt0, Vector3D<T> const &vt1, Vector3D<T> const &vt2,
                              Vector3D<T> const &vt3, bool absolute = true)
   {

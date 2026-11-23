@@ -287,7 +287,6 @@ protected:
   /** The vertices are added to the list of all vertices (including duplications)
   and the extent is re-adjusted.*/
   /// @param facet Facet to be added
-  VECCORE_ATT_HOST_DEVICE
   void AddFacet(Facet_t const &facet)
   {
     // Method adding a facet to the structure. The vertices are added to the
@@ -365,7 +364,6 @@ public:
   /// @param nfacets Number of facets in the section
   /// @param zmin Minimum Z position
   /// @param zmax Maximum Z position
-  VECCORE_ATT_HOST_DEVICE
   TessellatedSection(int nfacets, T zmin, T zmax) : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin))
   {
     VECGEOM_VALIDATE(zmax >= zmin, << "zmin is greater than zmax");
@@ -434,7 +432,6 @@ public:
         to the first: vt0, vt0+vt1, vt0+vt2, vt0+vt3 in anti-clockwise order when looking from the
         outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddQuadrilateralFacet(Vector3D<T> const &vt0, Vector3D<T> const &vt1, Vector3D<T> const &vt2,
                              Vector3D<T> const &vt3, bool absolute = true)
   {

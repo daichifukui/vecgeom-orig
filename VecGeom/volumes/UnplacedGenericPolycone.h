@@ -43,7 +43,6 @@ public:
   /// @param numRZ Number of contour vertices in `(r,z)`; must be even.
   /// @param r Radial coordinates of the contour vertices.
   /// @param z Z coordinates of the contour vertices.
-  VECCORE_ATT_HOST_DEVICE
   UnplacedGenericPolyconeT(Precision phiStart, Precision phiTotal, int numRZ, Precision const *r, Precision const *z);
 
   /// @brief Construct from the generic polycone data, as the device manager does from a device image.

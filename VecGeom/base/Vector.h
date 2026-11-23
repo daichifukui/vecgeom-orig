@@ -20,31 +20,25 @@ template <typename T>
 struct AllocTrait {
 
   // Allocate raw buffer to hold the element.
-  VECCORE_ATT_HOST_DEVICE
   static T *Allocate(size_t nElems) { return new T[nElems]; }
 
   // Release raw buffer to hold the element.
-  VECCORE_ATT_HOST_DEVICE
   static void Deallocate(T *startBuffer) { delete[] startBuffer; }
 
-  VECCORE_ATT_HOST_DEVICE
   static void Destroy(T &obj) { obj.~T(); };
 
-  VECCORE_ATT_HOST_DEVICE
   static void Destroy(T *arr, size_t nElem)
   {
     for (size_t i = 0; i < nElem; ++i)
       Destroy(arr[i]);
   }
 
-  VECCORE_ATT_HOST_DEVICE
   static void Reset(T &obj)
   {
     obj.~T();
     new (&obj) T();
   }
 
-  VECCORE_ATT_HOST_DEVICE
   static void Reset(T *arr, size_t nElem)
   {
     for (size_t i = 0; i < nElem; ++i)
@@ -56,7 +50,6 @@ template <typename T>
 struct AllocTrait<T *> {
 
   // Allocate raw buffer to hold the element.
-  VECCORE_ATT_HOST_DEVICE
   static T **Allocate(size_t nElems)
   {
     T **ptr = new T *[nElems];
@@ -67,19 +60,14 @@ struct AllocTrait<T *> {
   }
 
   // Release raw buffer to hold the element.
-  VECCORE_ATT_HOST_DEVICE
   static void Deallocate(T **startBuffer) { delete[] startBuffer; }
 
-  VECCORE_ATT_HOST_DEVICE
   static void Destroy(T *&) {}
 
-  VECCORE_ATT_HOST_DEVICE
   static void Destroy(T **, size_t) {}
 
-  VECCORE_ATT_HOST_DEVICE
   static void Reset(T *&ptr) { ptr = nullptr; }
 
-  VECCORE_ATT_HOST_DEVICE
   static void Reset(T **arr, size_t nElem)
   {
     if (arr == nullptr) return;
@@ -103,7 +91,6 @@ public:
 
   VectorBase() = default;
 
-  VECCORE_ATT_HOST_DEVICE
   VectorBase(size_t maxsize) { reserve(maxsize); }
 
   VECCORE_ATT_HOST_DEVICE
@@ -120,7 +107,6 @@ public:
     VECGEOM_ASSERT(fMemorySize >= fSize && "Maximum size cannot be smaller than actual size");
   }
 
-  VECCORE_ATT_HOST_DEVICE
   VectorBase(VectorBase const &other) : fSize(other.fSize), fMemorySize(other.fMemorySize)
   {
     if (other.fMemorySize > 0) {
@@ -142,7 +128,6 @@ public:
     other.fAllocated  = false;
   }
 
-  VECCORE_ATT_HOST_DEVICE
   VectorBase &operator=(VectorBase const &other)
   {
     if (&other != this) {
@@ -166,7 +151,6 @@ public:
     return *this;
   }
 
-  VECCORE_ATT_HOST_DEVICE
   VectorBase(std::initializer_list<Type> entries)
   {
     fData      = Internal::AllocTrait<Type>::Allocate(entries.size());
@@ -179,15 +163,17 @@ public:
   VECCORE_ATT_HOST_DEVICE
   ~VectorBase()
   {
+#ifndef VECGEOM_DEVICE_COMPILE
+    // Device vectors are views of image or caller memory
     if (fAllocated) {
       Internal::AllocTrait<Type>::Deallocate(fData);
       fData       = nullptr;
       fAllocated  = false;
       fMemorySize = fSize = 0;
     }
+#endif
   }
 
-  VECCORE_ATT_HOST_DEVICE
   void clear()
   {
     Internal::AllocTrait<Type>::Reset(fData, fSize);
@@ -202,7 +188,6 @@ public:
   VECGEOM_FORCE_INLINE
   Type const &operator[](const int index) const { return fData[index]; }
 
-  VECCORE_ATT_HOST_DEVICE
   void push_back(const Type &item)
   {
     if (fSize == fMemorySize) {
@@ -248,7 +233,6 @@ public:
   VECGEOM_FORCE_INLINE
   size_t capacity() const { return fMemorySize; }
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void resize(size_t newsize, const Type &value)
   {
@@ -268,7 +252,6 @@ public:
     }
   }
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void reserve(size_t newsize)
   {
@@ -288,7 +271,6 @@ public:
     }
   }
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   iterator erase(const_iterator position)
   {
