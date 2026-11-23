@@ -96,6 +96,13 @@ static __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
   }
 }
 
+template <typename Real_t>
+static __global__ void ClearSurfaceGlobals()
+{
+  globaldevicesurfdata::gSurfDataDevice<Real_t> = nullptr;
+  vecgeom::globaldevicegeomdata::gVolumeTree    = nullptr;
+}
+
 // Manager class for synchronizing the surface data to the GPU.
 template <typename Real_t>
 class BrepCudaManager {
@@ -105,6 +112,9 @@ class BrepCudaManager {
   SurfData_t *fSurfData{nullptr};            ///< Device pointer to the data structure
   vecgeom::VolumeTree fVolumeTreeStaging;    ///< Host memory to stage the volume tree for the GPU
   vecgeom::VolumeTree *fVolumeTree{nullptr}; ///< Device pointer to the volume tree
+  vecgeom::LogicalId *fLogical{nullptr};     ///< Device arrays retained after staging is cleared
+  vecgeom::PlacedId *fPlaced{nullptr};
+  vecgeom::PlacedId *fChildren{nullptr};
 
 public:
   static BrepCudaManager &Instance()
@@ -145,6 +155,9 @@ public:
     // Finally finish the transfer by calling a kernel to write some pointers
     FinishVolumeTreeTransfer<<<1, 1>>>(fVolumeTree, shift_children);
     VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+    fLogical  = fVolumeTreeStaging.fLogical;
+    fPlaced   = fVolumeTreeStaging.fPlaced;
+    fChildren = fVolumeTreeStaging.fChildren;
     // The arrays in the staging area are device pointers, null them to avoid deletion
     fVolumeTreeStaging.fLogical  = nullptr;
     fVolumeTreeStaging.fPlaced   = nullptr;
@@ -375,6 +388,19 @@ public:
 
   void Cleanup()
   {
+    if (fSurfData || fVolumeTree) {
+      ClearSurfaceGlobals<Real_t><<<1, 1>>>();
+      VECGEOM_DEVICE_API_CALL(GetLastError());
+      VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
+    }
+    VECGEOM_DEVICE_API_CALL(Free(fLogical));
+    fLogical = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fPlaced));
+    fPlaced = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fChildren));
+    fChildren = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fVolumeTree));
+    fVolumeTree = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fBVH));
     fSurfDataStaging.fBVH = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fBVHSolids));
@@ -401,6 +427,12 @@ public:
     fSurfDataStaging.fShellEnteringSurfacePvolList = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fShellEnteringSurfacePvolTransList));
     fSurfDataStaging.fShellEnteringSurfacePvolTransList = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fShellEnteringSurfaceLvolIdList));
+    fSurfDataStaging.fShellEnteringSurfaceLvolIdList = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fShellDaughterPvolIdList));
+    fSurfDataStaging.fShellDaughterPvolIdList = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fShellDaughterPvolTransList));
+    fSurfDataStaging.fShellDaughterPvolTransList = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fLocalSurf));
     fSurfDataStaging.fLocalSurf = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fFramedSurf));
@@ -413,16 +445,29 @@ public:
     fSurfDataStaging.fZPhiMasks = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fQuadMasks));
     fSurfDataStaging.fQuadMasks = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fTriangleMasks));
+    fSurfDataStaging.fTriangleMasks = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fSceneStartIndex));
+    fSurfDataStaging.fSceneStartIndex = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fSceneTouchables));
+    fSurfDataStaging.fSceneTouchables = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fCommonSurfaces));
     fSurfDataStaging.fCommonSurfaces = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fSides));
     fSurfDataStaging.fSides = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fSideDivisions));
+    fSurfDataStaging.fSideDivisions = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fSlices));
+    fSurfDataStaging.fSlices = nullptr;
+    VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fSliceCandidates));
+    fSurfDataStaging.fSliceCandidates = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fCandidates));
     fSurfDataStaging.fCandidates = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfDataStaging.fCandList));
     fSurfDataStaging.fCandList = nullptr;
     VECGEOM_DEVICE_API_CALL(Free(fSurfData));
-    fSurfData = nullptr;
+    fSurfData        = nullptr;
+    fSurfDataStaging = SurfData_t{};
   }
 };
 
