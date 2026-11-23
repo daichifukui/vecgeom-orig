@@ -146,6 +146,13 @@ compare it with virtual dispatch on NVIDIA and AMD: throughput, register use,
 stack, build time, binary size. Decide then which variant is kept and whether
 RDC is still required.
 
+  *Outcome (November 23): virtual dispatch kept, RDC kept.* The switch removed
+  the indirect calls but not the recursion, which comes from composite solids
+  and the logical tree, so the device stack stays unknown. The transport replay
+  got slower on CUDA (full switch 0.72x on LHCb; four hot primitives 0.96x on
+  LHCb and 0.89x on CMS). The build took up to 2x longer and the binary grew up
+  to 3.25x. Details are kept outside the repository.
+
 ## Scope
 
 - Device code covers the BVH navigator, `NavView`, and Boolean solids.
