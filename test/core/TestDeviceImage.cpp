@@ -58,6 +58,8 @@ static_assert(
     std::is_same<SpecializedScaledShapeT<MemSpace::device>,
                  SpecializedVolImplHelperT<MemSpace::device, ScaledShapeImplementationT<MemSpace::device>>>::value);
 
+static_assert(!std::is_copy_constructible<TessellatedSection<Precision>>::value);
+
 namespace {
 
 /// Image of one data struct, copied to the host addresses it was built for

@@ -347,6 +347,20 @@ protected:
   }
 
 public:
+  VECCORE_ATT_HOST_DEVICE
+  TessellatedSection(TessellatedSection const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  TessellatedSection &operator=(TessellatedSection const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  ~TessellatedSection()
+  {
+#if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
+    delete fHostCache;
+#endif
+  }
+
   /// Constructor:
   /// @param nfacets Number of facets in the section
   /// @param zmin Minimum Z position
