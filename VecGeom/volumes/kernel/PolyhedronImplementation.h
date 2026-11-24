@@ -889,7 +889,7 @@ PolyhedronImplementation<innerRadiiT, phiCutoutT>::SafetyToZSegmentSquared(Unpla
     }
   }
 
-  if (in_cutout && segmentIndex > 0 && segmentIndex < unplaced.fZSegments.size() - 1 &&
+  if (in_cutout && segmentIndex > 0 && segmentIndex < int(unplaced.fZSegments.size()) - 1 &&
       unplaced.fZPlanes[segmentIndex] == unplaced.fZPlanes[segmentIndex + 1]) {
     // We are checking a segment at same Z. We have to check the inner and outer
     // quadrilaterals for first and last phi
@@ -1030,7 +1030,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   if (hit.surface == ExitSurface::kZMin || hit.surface == ExitSurface::kZMax) {
     leftBehind = true;
     normal.Set(0., 0., hit.surface == ExitSurface::kZMin ? -1. : 1.);
-  } else if (segmentIndex >= 0 && segmentIndex < unplaced.fZSegments.size() && hit.face >= 0) {
+  } else if (segmentIndex >= 0 && segmentIndex < int(unplaced.fZSegments.size()) && hit.face >= 0) {
     ZSegment const &segment = unplaced.fZSegments[segmentIndex];
     if (hit.surface == ExitSurface::kOuter) {
       leftBehind = segment.outerSupports;
@@ -1272,7 +1272,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
 
   // Find correct segment by checking Z-bounds.
   int zIndex = FindZSegment<Precision>(unplaced, localPoint[2]);
-  if (!(zIndex >= 0 && zIndex < unplaced.fZSegments.size())) {
+  if (!(zIndex >= 0 && zIndex < int(unplaced.fZSegments.size()))) {
     inside = false;
     return;
   }
@@ -1359,7 +1359,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   // neighbor. The enlarged bounding tube can still accept points outside the
   // actual Z range, so the explicit segment-range rejection remains necessary.
   int zIndex = FindZSegment<Precision>(unplaced, localPoint[2]);
-  if (zIndex < 0 || zIndex > (unplaced.fZSegments.size() - 1)) {
+  if (zIndex < 0 || zIndex > (int(unplaced.fZSegments.size()) - 1)) {
     inside = EInside::kOutside;
     return;
   }

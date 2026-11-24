@@ -13,9 +13,11 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/Quadrilaterals.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
-#include "VecGeom/base/Array.h"
 #include "VecGeom/base/SOA3D.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/TubeStruct.h"
+
+#include <vector>
 
 // These enums should be in the scope vecgeom::Polyhedron, but when used in the
 // shape implementation helper instantiations, nvcc gets confused:
@@ -70,33 +72,33 @@ struct RZOutlineEntry {
 // a plain and lightweight struct to encapsulate data members of a polyhedron
 template <typename T = double>
 struct PolyhedronStruct {
-  int fSideCount{0};                ///< Number of segments along phi.
-  bool fHasInnerRadii{false};       ///< Has any Z-segments with an inner radius != 0.
-  bool fHasPhiCutout{false};        ///< Has a cutout angle along phi.
-  bool fHasLargePhiCutout{false};   ///< Phi cutout is larger than pi.
-  bool fHasThinWall{false};         ///< Some z-segment wall is thin enough for its inner and outer bands to overlap.
-  T fPhiStart{0.};                  ///< Phi start in radians (input to constructor)
-  T fPhiDelta{0.};                  ///< Phi delta in radians (input to constructor)
-  evolution::Wedge fPhiWedge;       ///< Phi wedge
-  Array<ZSegment> fZSegments;       ///< AOS'esque collections of quadrilaterals
-  Array<T> fZPlanes;                ///< Z-coordinate of each plane separating segments
-  Array<T> fRMin;                   ///< Inner radii as specified in constructor.
-  Array<T> fRMax;                   ///< Outer radii as specified in constructor.
-  Array<bool> fSameZ;               ///< Array of flags marking that the following plane is at same Z
-  SOA3D<T> fPhiSections;            ///< Unit vectors marking the bounds between
-                                    ///  phi segments, represented by planes
-                                    ///  through the origin with the normal
-                                    ///  point along the positive phi direction.
-  Array<PhiMidTrig> fPhiMid;        ///< Cached mid-phi cos/sin per side (safety fast path).
-  Array<RZOutlineEntry> fRZOutline; ///< Closed (r,z) outline + edge geometry, safety
-                                    ///  fast path (at most 2*fZPlanes.size(); set in
-                                    ///  Initialize(), colocated for GPU locality).
-  TubeStruct<T> fBoundingTube;      ///< Tube enclosing the outer bounds of the
-                                    ///  polyhedron. Used in Contains, Inside and
-                                    ///  DistanceToIn.
-  T fBoundingTubeOffset{0.};        ///< Offset in Z of the center of the bounding
-                                    ///  tube. Used as a quick substitution for
-                                    ///  running a full transformation.
+  int fSideCount{0};               ///< Number of segments along phi.
+  bool fHasInnerRadii{false};      ///< Has any Z-segments with an inner radius != 0.
+  bool fHasPhiCutout{false};       ///< Has a cutout angle along phi.
+  bool fHasLargePhiCutout{false};  ///< Phi cutout is larger than pi.
+  bool fHasThinWall{false};        ///< Some z-segment wall is thin enough for its inner and outer bands to overlap.
+  T fPhiStart{0.};                 ///< Phi start in radians (input to constructor)
+  T fPhiDelta{0.};                 ///< Phi delta in radians (input to constructor)
+  evolution::Wedge fPhiWedge;      ///< Phi wedge
+  Span<ZSegment> fZSegments;       ///< AOS'esque collections of quadrilaterals
+  Span<T> fZPlanes;                ///< Z-coordinate of each plane separating segments
+  Span<T> fRMin;                   ///< Inner radii as specified in constructor.
+  Span<T> fRMax;                   ///< Outer radii as specified in constructor.
+  Span<char> fSameZ;               ///< Flags marking that the following plane is at same Z
+  SOA3D<T> fPhiSections;           ///< Unit vectors marking the bounds between
+                                   ///  phi segments, represented by planes
+                                   ///  through the origin with the normal
+                                   ///  point along the positive phi direction.
+  Span<PhiMidTrig> fPhiMid;        ///< Cached mid-phi cos/sin per side (safety fast path).
+  Span<RZOutlineEntry> fRZOutline; ///< Closed (r,z) outline + edge geometry, safety
+                                   ///  fast path (at most 2*fZPlanes.size(); set in
+                                   ///  Initialize(), colocated for GPU locality).
+  TubeStruct<T> fBoundingTube;     ///< Tube enclosing the outer bounds of the
+                                   ///  polyhedron. Used in Contains, Inside and
+                                   ///  DistanceToIn.
+  T fBoundingTubeOffset{0.};       ///< Offset in Z of the center of the bounding
+                                   ///  tube. Used as a quick substitution for
+                                   ///  running a full transformation.
 
   /// Internal structure to cache component surface areas per Z segment
   struct AreaStruct {
@@ -131,7 +133,14 @@ struct PolyhedronStruct {
   bool fConvexityPossible;
   bool fEqualRmax;
 
-  /// Members a device image rewrites (see DeviceImage); the cached surface areas stay on the host
+  // Host-only storage viewed by the spans above
+  std::vector<ZSegment> fZSegmentsStore;
+  std::vector<T> fZPlanesStore, fRMinStore, fRMaxStore, fPhiSectionsStore;
+  std::vector<char> fSameZStore;
+  std::vector<PhiMidTrig> fPhiMidStore;
+  std::vector<RZOutlineEntry> fRZOutlineStore;
+
+  /// Members a device image rewrites (see DeviceImage); the storage and cached surface areas stay on the host
   template <class V>
   void Visit(V &v) const
   {
@@ -144,6 +153,23 @@ struct PolyhedronStruct {
     v(fRZOutline);
     v(fPhiSections);
     v.HostOnly(fAreaStruct);
+    v.HostOnly(fZSegmentsStore);
+    v.HostOnly(fZPlanesStore);
+    v.HostOnly(fRMinStore);
+    v.HostOnly(fRMaxStore);
+    v.HostOnly(fPhiSectionsStore);
+    v.HostOnly(fSameZStore);
+    v.HostOnly(fPhiMidStore);
+    v.HostOnly(fRZOutlineStore);
+  }
+
+  /// Size host storage to n value-initialized elements and view it
+  template <class U>
+  static Span<U> Allocate(std::vector<U> &store, std::size_t n)
+  {
+    store.clear();
+    store.resize(n);
+    return make_span(store);
   }
 
   VECGEOM_FORCE_INLINE
@@ -155,7 +181,7 @@ struct PolyhedronStruct {
   /// because the input radii are the common distances to those face planes.
   void SetOuterFaceSupport()
   {
-    for (int segmentIndex = 0; segmentIndex < fZSegments.size(); ++segmentIndex) {
+    for (int segmentIndex = 0; segmentIndex < int(fZSegments.size()); ++segmentIndex) {
       ZSegment &segment         = fZSegments[segmentIndex];
       const Precision startR    = fRMax[segmentIndex];
       const Precision startZ    = fZPlanes[segmentIndex];
@@ -166,7 +192,7 @@ struct PolyhedronStruct {
       const Precision tolerance = kTolerance * Sqrt(normalR * normalR + normalZ * normalZ);
 
       bool supports = segment.outer.size() > 0 && tolerance > 0.;
-      for (int pointIndex = 0; supports && pointIndex < fZPlanes.size(); ++pointIndex) {
+      for (int pointIndex = 0; supports && pointIndex < int(fZPlanes.size()); ++pointIndex) {
         const Precision dz = fZPlanes[pointIndex] - startZ;
         supports           = normalR * (fRMax[pointIndex] - startR) + normalZ * dz <= tolerance &&
                              normalR * (fRMin[pointIndex] - startR) + normalZ * dz <= tolerance;
@@ -191,16 +217,17 @@ struct PolyhedronStruct {
   VECCORE_ATT_HOST_DEVICE
   static bool HasPhiCutout(Precision phiDelta) { return CheckedPhiDelta(phiDelta) < kTwoPi; }
 
-  PolyhedronStruct() = default;
+  PolyhedronStruct()                                    = default;
+  PolyhedronStruct(PolyhedronStruct const &)            = delete;
+  PolyhedronStruct &operator=(PolyhedronStruct const &) = delete;
 
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                    Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
-        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(zPlaneCount - 1),
-        fZPlanes(zPlaneCount), fRMin(zPlaneCount), fRMax(zPlaneCount), fSameZ(zPlaneCount), fPhiSections(sideCount + 1),
-        fPhiMid(sideCount), fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true),
-        fConvexityPossible(true), fEqualRmax(true)
+        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart),
+        fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true), fConvexityPossible(true),
+        fEqualRmax(true)
   {
     // initialize polyhedron internals
     Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
@@ -210,8 +237,7 @@ struct PolyhedronStruct {
                    Precision const r[], Precision const z[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
-        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart), fZSegments(), fZPlanes(), fRMin(),
-        fRMax(), fSameZ(), fPhiSections(sideCount + 1), fPhiMid(sideCount),
+        fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart),
         fBoundingTube(0, 1, 1, fPhiStart, fPhiDelta), fContinuousInSlope(true), fConvexityPossible(true),
         fEqualRmax(true)
   {
@@ -308,13 +334,6 @@ struct PolyhedronStruct {
                      "UnplPolycone ERROR: r[] provided has problems of the Rmax < Rmin type, please check!\n");
     }
 
-    // Allocate arrays
-    fZSegments.Allocate(Nz - 1);
-    fZPlanes.Allocate(Nz);
-    fRMin.Allocate(Nz);
-    fRMax.Allocate(Nz);
-    fSameZ.Allocate(Nz);
-
     // Delegate to full constructor
     Initialize(phiStart, phiDelta, sideCount, Nz, zArg, rMin, rMax);
     delete[] rnew;
@@ -324,7 +343,6 @@ struct PolyhedronStruct {
     delete[] zArg;
   }
 
-  VECCORE_ATT_HOST_DEVICE
   ~PolyhedronStruct() { delete fAreaStruct; }
 
   VECCORE_ATT_HOST_DEVICE
@@ -360,8 +378,8 @@ struct PolyhedronStruct {
       }
     };
     printf("== PolyhedronStruct at: %p", (void *)this);
-    printf("   side count: %d  z_plane_count: %u phiStart: %g phiDelta: %g\n", fSideCount, fZPlanes.size(), fPhiStart,
-           fPhiDelta);
+    printf("   side count: %d  z_plane_count: %d phiStart: %g phiDelta: %g\n", fSideCount, int(fZPlanes.size()),
+           fPhiStart, fPhiDelta);
     printf("   hasInnerRadii: %d hasPhiCutout: %d fHasLargePhiCutout: %d\n", fHasInnerRadii, fHasPhiCutout,
            fHasLargePhiCutout);
     for (size_t i = 0; i < fZSegments.size(); ++i) {
@@ -453,8 +471,8 @@ struct PolyhedronStruct {
     int size = 0;
     for (int k = 0; k < count; ++k)
       if (keep(k)) ++size;
-    fRZOutline.Allocate(size);
-    int j = 0;
+    fRZOutline = Allocate(fRZOutlineStore, size);
+    int j      = 0;
     for (int k = 0; k < count; ++k) {
       if (!keep(k)) continue;
       fRZOutline[j].r   = radius(k);
@@ -497,12 +515,15 @@ struct PolyhedronStruct {
     VECGEOM_ASSERT(zPlaneCount > 1);
     VECGEOM_ASSERT(fSideCount > 0);
 
-    for (auto i = 0; i < zPlaneCount; ++i) {
-      fZPlanes[i] = 0.;
-      fRMin[i]    = 0.;
-      fRMax[i]    = 0.;
-      fSameZ[i]   = false;
-    }
+    fZSegments     = Allocate(fZSegmentsStore, zPlaneCount - 1);
+    fZPlanes       = Allocate(fZPlanesStore, zPlaneCount);
+    fRMin          = Allocate(fRMinStore, zPlaneCount);
+    fRMax          = Allocate(fRMaxStore, zPlaneCount);
+    fSameZ         = Allocate(fSameZStore, zPlaneCount);
+    fPhiMid        = Allocate(fPhiMidStore, sideCount);
+    const int nPhi = sideCount + 1;
+    T *const phis  = Allocate(fPhiSectionsStore, 3 * nPhi).data();
+    fPhiSections   = SOA3D<T>(phis, phis + nPhi, phis + 2 * nPhi, nPhi);
     copy(zPlanes, zPlanes + zPlaneCount, &fZPlanes[0]);
     copy(rMin, rMin + zPlaneCount, &fRMin[0]);
     copy(rMax, rMax + zPlaneCount, &fRMax[0]);
@@ -529,24 +550,23 @@ struct PolyhedronStruct {
 
       int multiplier = (ApproxEqual(zPlanes[i], zPlanes[i + 1]) && ApproxEqual(rMax[i], rMax[i + 1])) ? 0 : 1;
 
-      // create quadrilaterals in a predefined place with placement new
-      new (&fZSegments[i].outer) Quadrilaterals(sideCount * multiplier);
+      fZSegments[i].outer = Quadrilaterals(sideCount * multiplier);
 
       // no phi segment here if degenerate z;
       if (fHasPhiCutout) {
-        multiplier = (zPlanes[i] == zPlanes[i + 1]) ? 0 : 1;
-        new (&fZSegments[i].phi) Quadrilaterals(2 * multiplier, phiDelta <= kPi);
+        multiplier        = (zPlanes[i] == zPlanes[i + 1]) ? 0 : 1;
+        fZSegments[i].phi = Quadrilaterals(2 * multiplier, phiDelta <= kPi);
       } else {
-        new (&fZSegments[i].phi) Quadrilaterals(0);
+        fZSegments[i].phi = Quadrilaterals(0);
       }
 
       multiplier = (zPlanes[i] == zPlanes[i + 1] && rMin[i] == rMin[i + 1]) ? 0 : 1;
 
       if (hasInnerRadius && multiplier > 0) {
-        new (&fZSegments[i].inner) Quadrilaterals(sideCount * multiplier);
-        fHasInnerRadii = true;
+        fZSegments[i].inner = Quadrilaterals(sideCount * multiplier);
+        fHasInnerRadii      = true;
       } else {
-        new (&fZSegments[i].inner) Quadrilaterals(0);
+        fZSegments[i].inner = Quadrilaterals(0);
       }
     }
 

@@ -181,7 +181,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<ZSegment> const &GetZSegments() const { return fPoly->fZSegments; }
+  Span<ZSegment> const &GetZSegments() const { return fPoly->fZSegments; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -189,15 +189,15 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetZPlanes() const { return fPoly->fZPlanes; }
+  Span<Precision> const &GetZPlanes() const { return fPoly->fZPlanes; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetRMin() const { return fPoly->fRMin; }
+  Span<Precision> const &GetRMin() const { return fPoly->fRMin; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetRMax() const { return fPoly->fRMax; }
+  Span<Precision> const &GetRMax() const { return fPoly->fRMax; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -297,16 +297,16 @@ public:
     // TODO: this might not yet be correct when we have degenerate
     // z-plane values
 
-    AOS3D<Precision> const *innercorners;
-    AOS3D<Precision> const *outercorners;
+    Span<Vector3D<Precision>> const *innercorners;
+    Span<Vector3D<Precision>> const *outercorners;
 
     // lambda function to recalculate the radii
     auto getradius = [](Vector3D<Precision> const &a, Vector3D<Precision> const &b) {
       return Sqrt(a.Perp2() - (a - b).Mag2() / 4.);
     };
 
-    Array<ZSegment>::const_iterator s;
-    Array<ZSegment>::const_iterator end = fPoly->fZSegments.cend();
+    Span<ZSegment>::const_iterator s;
+    Span<ZSegment>::const_iterator end = fPoly->fZSegments.cend();
 
     for (s = fPoly->fZSegments.cbegin(); s != end; ++s) {
       outercorners          = (*s).outer.GetCorners();

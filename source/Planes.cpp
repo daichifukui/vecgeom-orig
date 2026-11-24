@@ -3,23 +3,11 @@
 namespace vecgeom {
 #if VECGEOM_EMIT_DEFINITIONS
 
-Planes::Planes(int size, bool convex) : fNormals(size), fDistances(size), fConvex(convex) {}
-
-VECCORE_ATT_HOST_DEVICE
-Planes::~Planes() {}
-
-VECCORE_ATT_HOST_DEVICE
-Planes &Planes::operator=(Planes const &rhs)
+Planes::Planes(int size, bool convex) : fConvex(convex), fStore(4 * size)
 {
-#if !VECGEOM_DEVICE_COMPILE
-  fNormals   = rhs.fNormals;
-  fDistances = rhs.fDistances;
-#else
-  fNormals   = SOA3D<Precision>(const_cast<Precision *>(rhs.fNormals.x()), const_cast<Precision *>(rhs.fNormals.y()),
-                                const_cast<Precision *>(rhs.fNormals.z()), rhs.fNormals.size());
-  fDistances = Array<Precision>(const_cast<Precision *>(&rhs.fDistances[0]), rhs.fDistances.size());
-#endif
-  return *this;
+  Precision *const data = fStore.data();
+  fNormals              = SOA3D<Precision>(data, data + size, data + 2 * size, size);
+  fDistances            = Span<Precision>(data + 3 * size, size);
 }
 
 VECCORE_ATT_HOST_DEVICE

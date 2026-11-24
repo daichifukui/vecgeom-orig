@@ -510,7 +510,7 @@ bool TestPolyhedra()
   Precision expectedRmax[]  = {190., 240., 270., 240., 270., 160.};
   VECGEOM_ASSERT(steppedStruct.fZPlanes.size() == 6);
   VECGEOM_ASSERT(steppedStruct.fZSegments.size() == 5);
-  for (int i = 0; i < steppedStruct.fZPlanes.size(); ++i) {
+  for (int i = 0; i < int(steppedStruct.fZPlanes.size()); ++i) {
     VECGEOM_ASSERT(ApproxEqual<Precision>(steppedStruct.fZPlanes[i], expectedZ[i]));
     VECGEOM_ASSERT(ApproxEqual<Precision>(steppedStruct.fRMin[i], 0.));
     VECGEOM_ASSERT(ApproxEqual<Precision>(steppedStruct.fRMax[i], expectedRmax[i]));

@@ -8,23 +8,11 @@ namespace vecgeom {
 #if VECGEOM_EMIT_DEFINITIONS
 
 Quadrilaterals::Quadrilaterals(int size, bool convex)
-    : fPlanes(size, convex), fSideVectors{{size}, {size}, {size}, {size}},
-      fCorners{{(size_t)size}, {(size_t)size}, {(size_t)size}, {(size_t)size}}
+    : fPlanes(size, convex), fSideVectors{Planes(size), Planes(size), Planes(size), Planes(size)},
+      fCornerStore(4 * size)
 {
-}
-
-VECCORE_ATT_HOST_DEVICE
-Quadrilaterals::~Quadrilaterals() {}
-
-VECCORE_ATT_HOST_DEVICE
-Quadrilaterals &Quadrilaterals::operator=(Quadrilaterals const &other)
-{
-  fPlanes = other.fPlanes;
-  for (int i = 0; i < 4; ++i) {
-    fSideVectors[i] = other.fSideVectors[i];
-    fCorners[i]     = other.fCorners[i];
-  }
-  return *this;
+  for (int i = 0; i < 4; ++i)
+    fCorners[i] = Span<Vector3D<Precision>>(fCornerStore.data() + i * size, size);
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -34,10 +22,10 @@ void Quadrilaterals::Set(int index, Vector3D<Precision> const &corner0, Vector3D
 
   // TODO: It should be asserted that the quadrilateral is planar and convex.
 
-  fCorners[0].set(index, corner0);
-  fCorners[1].set(index, corner1);
-  fCorners[2].set(index, corner2);
-  fCorners[3].set(index, corner3);
+  fCorners[0][index] = corner0;
+  fCorners[1][index] = corner1;
+  fCorners[2][index] = corner2;
+  fCorners[3][index] = corner3;
 
   // Compute plane equation to retrieve normal and distance to origin
   // ax + by + cz + d = 0

@@ -387,7 +387,7 @@ void UnplacedPolyhedronT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Ve
     Precision phi  = phiStart + iphi * sidePhi;
     Precision corx = conv * cos(phi);
     Precision cory = conv * sin(phi);
-    for (int zPlaneCount = 0; zPlaneCount < fPoly->fZPlanes.size(); ++zPlaneCount) {
+    for (int zPlaneCount = 0; zPlaneCount < int(fPoly->fZPlanes.size()); ++zPlaneCount) {
       // Do Rmin
       crt.Set(fPoly->fRMin[zPlaneCount] * corx, fPoly->fRMin[zPlaneCount] * cory, fPoly->fZPlanes[zPlaneCount]);
       for (int i = 0; i < 3; ++i) {
@@ -571,14 +571,14 @@ VECCORE_ATT_HOST_DEVICE
 void UnplacedPolyhedronT<MemSpace::native>::Print() const
 {
   printf("UnplacedPolyhedronT<MemSpace::native> {%i sides, phi %f to %f, %i segments}", fPoly->fSideCount,
-         GetPhiStart() * kRadToDeg, GetPhiEnd() * kRadToDeg, fPoly->fZSegments.size());
+         GetPhiStart() * kRadToDeg, GetPhiEnd() * kRadToDeg, int(fPoly->fZSegments.size()));
   printf("}");
 }
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedPolyhedronT<MemSpace::native>::PrintSegments() const
 {
-  printf("Printing %i polyhedron segments: ", fPoly->fZSegments.size());
+  printf("Printing %i polyhedron segments: ", int(fPoly->fZSegments.size()));
   for (int i = 0, iMax = fPoly->fZSegments.size(); i < iMax; ++i) {
     printf("  Outer: ");
     fPoly->fZSegments[i].outer.Print();

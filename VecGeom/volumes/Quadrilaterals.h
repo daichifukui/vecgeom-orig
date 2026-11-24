@@ -7,9 +7,8 @@
 
 #include "VecGeom/base/Global.h"
 
-#include "VecGeom/base/Array.h"
-#include "VecGeom/base/AOS3D.h"
 #include "VecGeom/base/SOA3D.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -26,16 +25,17 @@ constexpr Precision kPastPlane = 0.01 * kTolerance;
 class Quadrilaterals {
 
 private:
-  Planes fPlanes;               ///< The planes in which the quadrilaterals lie.
-  Planes fSideVectors[4];       ///< Vectors pointing from a side constructed from two
-                                ///  corners to the origin, equivalent to
-                                ///  normal x (c1 - c0)
-                                ///  Used to check if an intersection is in bounds.
-  AOS3D<Precision> fCorners[4]; ///< Four corners of the quadrilaterals. Used
-                                ///  for bounds checking.
+  Planes fPlanes;                                ///< The planes in which the quadrilaterals lie.
+  Planes fSideVectors[4];                        ///< Vectors pointing from a side constructed from two
+                                                 ///  corners to the origin, equivalent to
+                                                 ///  normal x (c1 - c0)
+                                                 ///  Used to check if an intersection is in bounds.
+  Span<Vector3D<Precision>> fCorners[4];         ///< Four corners of the quadrilaterals. Used
+                                                 ///  for bounds checking.
+  std::vector<Vector3D<Precision>> fCornerStore; ///< Host-only storage of the corners, size() per corner
 
 public:
-  /// Members a device image rewrites (see DeviceImage)
+  /// Members a device image rewrites (see DeviceImage); the storage stays on the host
   template <class V>
   void Visit(V &v) const
   {
@@ -44,14 +44,13 @@ public:
       v(fSideVectors[i]);
       v(fCorners[i]);
     }
+    v.HostOnly(fCornerStore);
   }
 
-private:
-public:
   /// @brief Alias for the four supporting side-plane arrays.
   typedef Planes Sides_t[4];
   /// @brief Alias for the four corner coordinate arrays.
-  typedef AOS3D<Precision> Corners_t[4];
+  typedef Span<Vector3D<Precision>> Corners_t[4];
 
   /// @brief Construct an empty quadrilateral container.
   Quadrilaterals() = default;
@@ -61,20 +60,10 @@ public:
   /// @param convex Whether the shell will be used as a convex surface set.
   Quadrilaterals(int size, bool convex = true);
 
-  /// @brief Destroy owned storage.
-  VECCORE_ATT_HOST_DEVICE
-  ~Quadrilaterals();
-
-  /// @brief Copy-construct a quadrilateral container.
-  /// @param other Source container.
-  VECCORE_ATT_HOST_DEVICE
-  Quadrilaterals(Quadrilaterals const &other);
-
-  /// @brief Copy-assign a quadrilateral container.
-  /// @param other Source container.
-  /// @return Reference to `*this`.
-  VECCORE_ATT_HOST_DEVICE
-  Quadrilaterals &operator=(Quadrilaterals const &other);
+  Quadrilaterals(Quadrilaterals const &)            = delete;
+  Quadrilaterals &operator=(Quadrilaterals const &) = delete;
+  Quadrilaterals(Quadrilaterals &&)                 = default;
+  Quadrilaterals &operator=(Quadrilaterals &&)      = default;
 
   /// @brief Return the number of stored quadrilaterals.
   VECCORE_ATT_HOST_DEVICE
@@ -100,7 +89,7 @@ public:
   /// @brief Return the signed plane distances of all quadrilaterals.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetDistances() const;
+  Span<Precision> const &GetDistances() const;
 
   /// @brief Return the signed plane distance of one quadrilateral.
   /// @param i Quadrilateral index.
@@ -261,7 +250,7 @@ VECCORE_ATT_HOST_DEVICE
 Vector3D<Precision> Quadrilaterals::GetNormal(int i) const { return fPlanes.GetNormal(i); }
 
 VECCORE_ATT_HOST_DEVICE
-Array<Precision> const &Quadrilaterals::GetDistances() const { return fPlanes.GetDistances(); }
+Span<Precision> const &Quadrilaterals::GetDistances() const { return fPlanes.GetDistances(); }
 
 VECCORE_ATT_HOST_DEVICE
 Precision Quadrilaterals::GetDistance(int i) const { return fPlanes.GetDistance(i); }
@@ -382,7 +371,7 @@ struct AcceleratedDistanceToIn<Precision> {
       Vector3D<QuadrilateralsVectorReal> plane(QuadrilateralsVectorReal(planes.GetNormals().x() + i),
                                                QuadrilateralsVectorReal(planes.GetNormals().y() + i),
                                                QuadrilateralsVectorReal(planes.GetNormals().z() + i));
-      QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
+      QuadrilateralsVectorReal dPlane(planes.GetDistances().data() + i);
       QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
       Precision bestDistance;
       // A band start is decided face by face in the scalar loop.
@@ -565,7 +554,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedDistanceToOut<Preci
     Vector3D<QuadrilateralsVectorReal> plane(QuadrilateralsVectorReal(planes.GetNormals().x() + i),
                                              QuadrilateralsVectorReal(planes.GetNormals().y() + i),
                                              QuadrilateralsVectorReal(planes.GetNormals().z() + i));
-    QuadrilateralsVectorReal dPlane(&planes.GetDistances()[0] + i);
+    QuadrilateralsVectorReal dPlane(planes.GetDistances().data() + i);
     QuadrilateralsVectorReal distanceTest = plane.Dot(point) + dPlane;
     Precision bestDistance;
     // An exit from a band start is decided face by face in the scalar loop.

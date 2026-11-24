@@ -86,19 +86,19 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<ZSegment> const &GetZSegments() const { return GetUnplacedVolume()->GetZSegments(); }
+  Span<ZSegment> const &GetZSegments() const { return GetUnplacedVolume()->GetZSegments(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetZPlanes() const { return GetUnplacedVolume()->GetZPlanes(); }
+  Span<Precision> const &GetZPlanes() const { return GetUnplacedVolume()->GetZPlanes(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetRMin() const { return GetUnplacedVolume()->GetRMin(); }
+  Span<Precision> const &GetRMin() const { return GetUnplacedVolume()->GetRMin(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetRMax() const { return GetUnplacedVolume()->GetRMax(); }
+  Span<Precision> const &GetRMax() const { return GetUnplacedVolume()->GetRMax(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
