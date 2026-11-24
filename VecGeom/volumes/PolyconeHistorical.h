@@ -14,7 +14,6 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/UnplacedCone.h"
-#include "VecGeom/base/Vector.h"
 #include <vector>
 #include "VecGeom/volumes/Wedge_Evolution.h"
 */

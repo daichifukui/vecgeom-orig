@@ -8,7 +8,6 @@
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Span.h"
-#include "VecGeom/base/Vector.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -24,8 +23,6 @@ namespace vecgeom {
 /// True for the containers a device image turns into views
 template <class T>
 struct IsImageContainer : std::false_type {};
-template <class T>
-struct IsImageContainer<Vector<T>> : std::true_type {};
 template <class T>
 struct IsImageContainer<Array<T>> : std::true_type {};
 template <class T>
@@ -46,16 +43,16 @@ struct HasVisit<T, std::void_t<decltype(std::declval<T const &>().Visit(std::dec
  * Objects are appended at offsets from the image start, and pointers stored in the image are target
  * addresses (`base` + offset), so the image is copied to the target as is. An object is copied byte-wise;
  * the `Visit` member of its type lists the members the copy must rewrite:
- *  - `v(container)` for a `Span`, `Vector`, `Array`, `SOA3D` or `AOS3D` member: its elements are written into the
+ *  - `v(container)` for a `Span`, `Array`, `SOA3D` or `AOS3D` member: its elements are written into the
  *    image and the copy becomes a non-owning view of them;
  *  - `v(member)` for a member struct with its own `Visit`: patched in place;
  *  - `v(pointer)` for a pointer to another geometry object: replaced by the translated address;
- *  - `v.Owned(pointer)`, `v.Owned(pointer, n)`, `v.Owned(vector or span of pointers)` for data the object owns:
+ *  - `v.Owned(pointer)`, `v.Owned(pointer, n)`, `v.Owned(span of pointers)` for data the object owns:
  *    the pointees are written into the image;
  *  - `v.HostOnly(pointer)` for a pointer the target does not use: cleared; `v.HostOnly(object)` for a member
  *    object the target does not use: written default-constructed.
  * All other members must be trivially copyable. Types without `Visit` must be trivially copyable; arrays
- * of pointers (as in `Vector<T const *>`) hold geometry objects and are translated element-wise.
+ * of pointers (as in `Span<T const *>`) hold geometry objects and are translated element-wise.
  */
 class DeviceImage {
 public:
@@ -135,13 +132,6 @@ public:
   }
 
   template <class T>
-  void operator()(Vector<T> const &member)
-  {
-    std::size_t const array = fImage.WriteArray(member.begin(), member.size(), fTranslate);
-    new (Slot(member)) Vector<T>(static_cast<T *>(fImage.Address(array)), member.size());
-  }
-
-  template <class T>
   void operator()(Span<T> const &member)
   {
     std::size_t const array = fImage.WriteArray(member.data(), member.size(), fTranslate);
@@ -202,17 +192,6 @@ public:
   }
 
   template <class T>
-  void Owned(Vector<T *> const &member)
-  {
-    std::vector<void *> targets;
-    for (T *pointee : member)
-      targets.push_back(pointee ? fImage.Address(fImage.Write(*pointee, fTranslate)) : nullptr);
-    std::size_t const array = fImage.Allocate(targets.size() * sizeof(void *), alignof(T *));
-    std::memcpy(fImage.fBytes.data() + array, targets.data(), targets.size() * sizeof(void *));
-    new (Slot(member)) Vector<T *>(static_cast<T **>(fImage.Address(array)), member.size());
-  }
-
-  template <class T>
   void Owned(Span<T *> const &member)
   {
     std::vector<void *> targets;
@@ -264,7 +243,7 @@ void DeviceImage::Place(T const &obj, std::size_t at, Translate const &translate
     void *const target = translate(obj);
     std::memcpy(fBytes.data() + at, &target, sizeof(void *));
   } else if constexpr (IsImageContainer<T>::value) {
-    // A container element (as in Vector<Vector<T>>): written as a view of its own image array
+    // A container element (as in Span<Span<T>>): written as a view of its own image array
     Patcher<Translate> patcher(*this, at, reinterpret_cast<char const *>(&obj), translate);
     patcher(obj);
   } else {

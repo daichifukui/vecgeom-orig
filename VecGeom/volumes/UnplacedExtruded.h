@@ -20,8 +20,6 @@ template <>
 class UnplacedExtrudedT<MemSpace::native> : public UnplacedVolumeImplHelper<ExtrudedImplementation>,
                                             public AlignedBase {
 
-  // template <typename U>
-  // using vector_t = vecgeom::Vector<U>;
   template <typename U>
   using vector_t = std::vector<U>;
 

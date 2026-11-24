@@ -31,7 +31,6 @@
 #include <iostream>
 #include <cstdio>
 #include <vector>
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/management/GeoManager.h"
 
 #include "VecGeom/volumes/ReducedPolycone.h"

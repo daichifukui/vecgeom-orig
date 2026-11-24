@@ -9,7 +9,6 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/management/DeviceGlobals.h"
 
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/volumes/Box.h"
 
 #ifdef VECGEOM_DEVICE_INTERFACE
@@ -59,8 +58,6 @@ struct DeviceSyncOptions {
 };
 
 class Transformation3D;
-template <typename Type>
-class Vector;
 // Host-only: names the host and device volume types explicitly, also when included by device sources
 class DeviceManager {
   using VPlacedVolume   = VPlacedVolumeT<MemSpace::host>;

@@ -237,7 +237,6 @@ endif()
 # - Core Tests
 vecgeom_add_test("" TestMacros "")
 
-vecgeom_basic_add_test(core/TestVector.cpp)
 vecgeom_basic_add_test(core/TestVoxelHashMap.cpp)
 vecgeom_basic_add_test(core/TestDeviceImage.cpp)
 vecgeom_basic_add_test(core/TestSpan.cpp)

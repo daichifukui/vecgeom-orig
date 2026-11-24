@@ -6,7 +6,6 @@
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/navigation/VNavigator.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/base/Vector3D.h"

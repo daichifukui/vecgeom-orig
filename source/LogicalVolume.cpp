@@ -10,7 +10,6 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Transformation3D.h"
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/PlacedVolume.h"
