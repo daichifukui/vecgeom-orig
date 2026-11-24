@@ -13,7 +13,7 @@
 
 #include <vector>
 
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/Tile.h"
 
 namespace vecgeom {
@@ -23,10 +23,6 @@ namespace vecgeom {
 /// interfaces.
 template <typename T>
 class TessellatedSection {
-  // Here we should be able to use vecgeom::Vector
-  template <typename U>
-  /// Generic vector type
-  using vector_t = vecgeom::Vector<U>;
   /// Quadrilateral facets for the section
   using Facet_t = QuadrilateralFacet<T>;
 
@@ -41,7 +37,8 @@ private:
   bool fSameZ = false;    ///< All facets are at same Z
   T fUpNorm   = 0;        ///< Up normal in case of sameZ (+1 or -1)
 
-  vector_t<Facet_t> fFacets; ///< Contiguous quadrilateral facets for host/device navigation
+  Span<Facet_t> fFacets;            ///< Contiguous quadrilateral facets for host/device navigation
+  std::vector<Facet_t> fFacetStore; ///< Host-only storage of fFacets
 
   /// Host Vc cache over fFacets, built on the host only; null on the device. Same layout in every build.
   struct HostSimdCache;
@@ -53,6 +50,7 @@ public:
   void Visit(V &v) const
   {
     v(fFacets);
+    v.HostOnly(fFacetStore);
     v.HostOnly(fHostCache);
   }
 
@@ -297,7 +295,8 @@ protected:
       if (fUpNorm == 0.) fUpNorm = CopySign(T(1.), normal.z());
       VECGEOM_ASSERT(fUpNorm * normal.z() > 0);
     }
-    fFacets.push_back(facet);
+    fFacetStore.push_back(facet);
+    fFacets = make_span(fFacetStore);
     // Adjust extent
     T xmin =
         Min(Min(facet.fVertices[0].x(), facet.fVertices[1].x()), Min(facet.fVertices[2].x(), facet.fVertices[3].x()));
@@ -352,7 +351,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   TessellatedSection &operator=(TessellatedSection const &) = delete;
 
-  VECCORE_ATT_HOST_DEVICE
   ~TessellatedSection()
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
@@ -373,7 +371,7 @@ public:
     }
     fMinExtent.Set(InfinityLength<T>());
     fMaxExtent.Set(-InfinityLength<T>());
-    fFacets.reserve(nfacets);
+    fFacetStore.reserve(nfacets);
   }
 
   /// Construct a section over a pre-copied facet buffer.
@@ -383,7 +381,7 @@ public:
   /// @param zmax Maximum Z position
   VECCORE_ATT_HOST_DEVICE
   TessellatedSection(Facet_t *facets, size_t nfacets, T zmin, T zmax)
-      : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin)), fFacets(facets, static_cast<int>(nfacets))
+      : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin)), fFacets(facets, nfacets)
   {
     VECGEOM_VALIDATE(zmax >= zmin, << "zmin is greater than zmax");
     if (fDz < kTolerance) {

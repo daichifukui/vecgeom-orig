@@ -37,7 +37,7 @@ class UnplacedTessellatedT<MemSpace::native> : public UnplacedVolumeImplHelper<T
                                                public AlignedBase {
 protected:
   TessellatedRuntimeStruct<Precision> fTessellatedRuntime;
-  mutable TessellatedStruct<3, Precision> fTessellated; ///< Structure with Tessellated parameters
+  TessellatedStruct<3, Precision> *fTessellated{nullptr}; ///< Construction mesh, host only (null in image shells)
 
 public:
   class TessellatedMeshHelper {
@@ -63,16 +63,25 @@ public:
   };
 
   /// Default constructor for the unplaced tessellated shape class.
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellatedT() : fTessellated() { fGlobalConvexity = false; }
+  UnplacedTessellatedT() : fTessellated(new TessellatedStruct<3, Precision>) { fGlobalConvexity = false; }
 
   /// @brief Construct from the runtime data, as the device manager does from a device image.
   /// @details The facets and hierarchy live in the image; the construction mesh stays empty.
   VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedTessellatedT(TessellatedRuntimeStruct<Precision> const &data)
-      : fTessellatedRuntime(data), fTessellated()
+  explicit UnplacedTessellatedT(TessellatedRuntimeStruct<Precision> const &data) : fTessellatedRuntime(data)
   {
     fGlobalConvexity = false;
+  }
+
+  UnplacedTessellatedT(UnplacedTessellatedT const &)            = delete;
+  UnplacedTessellatedT &operator=(UnplacedTessellatedT const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  ~UnplacedTessellatedT()
+  {
+#if !VECGEOM_DEVICE_COMPILE
+    delete fTessellated;
+#endif
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -92,11 +101,10 @@ public:
         anti-clockwise order looking from the outsider. If false the vertices are relative
         to the first: vt0, vt0+vt1, vt0+vt2, in anti-clockwise order when looking from the outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddTriangularFacet(Vector3D<Precision> const &vt0, Vector3D<Precision> const &vt1,
                           Vector3D<Precision> const &vt2, bool absolute = true)
   {
-    bool result = fTessellated.AddTriangularFacet(vt0, vt1, vt2, absolute);
+    bool result = fTessellated->AddTriangularFacet(vt0, vt1, vt2, absolute);
     return result;
   }
 
@@ -110,35 +118,31 @@ public:
         to the first: vt0, vt0+vt1, vt0+vt2, vt0+vt3 in anti-clockwise order when looking from the
         outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddQuadrilateralFacet(Vector3D<Precision> const &vt0, Vector3D<Precision> const &vt1,
                              Vector3D<Precision> const &vt2, Vector3D<Precision> const &vt3, bool absolute = true)
   {
-    bool result = fTessellated.AddQuadrilateralFacet(vt0, vt1, vt2, vt3, absolute);
+    bool result = fTessellated->AddQuadrilateralFacet(vt0, vt1, vt2, vt3, absolute);
     return result;
   }
 
   /// Getter for the number of facets.
   VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  size_t GetNFacets() const { return fTessellated.fFacets.size(); }
+  size_t GetNFacets() const { return fTessellated->fFacets.size(); }
 
   /// Getter for a facet with a given index.
   /** @param ifacet Index of the facet
       @return Triangle facet pointer at the given index
   */
   VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  TriangleFacet<Precision> *GetFacet(int ifacet) const { return fTessellated.fFacets[ifacet]; }
+  TriangleFacet<Precision> *GetFacet(int ifacet) const { return fTessellated->fFacets[ifacet]; }
 
-  TessellatedMeshHelper GetMeshHelper() const { return TessellatedMeshHelper(fTessellated); }
+  TessellatedMeshHelper GetMeshHelper() const { return TessellatedMeshHelper(*fTessellated); }
 
   /// Closing method to be called mandatory by the user once all facets are defined.
   void Close();
 
   /// Check if the tessellated solid is closed.
-  VECCORE_ATT_HOST_DEVICE
-  bool IsClosed() const { return fTessellated.fSolidClosed; }
+  bool IsClosed() const { return fTessellated->fSolidClosed; }
 
   /// static factory method returning a closed tessellated solid, constructed from an OBJ file
   static UnplacedTessellatedT *CreateFromObjFile(std::string const &, bool close = true);

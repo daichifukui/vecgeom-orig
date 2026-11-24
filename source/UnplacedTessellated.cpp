@@ -16,42 +16,42 @@ namespace vecgeom {
 VECCORE_ATT_HOST_DEVICE
 void UnplacedTessellatedT<MemSpace::native>::Print() const
 {
-  printf("UnplacedTessellatedT<MemSpace::native> {%zu facets}", fTessellated.fFacets.size());
+  printf("UnplacedTessellatedT<MemSpace::native> {%zu facets}", fTessellatedRuntime.fNFacets);
 }
 
 void UnplacedTessellatedT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedTessellatedT<MemSpace::native> {" << fTessellated.fFacets.size() << " facets " << std::endl;
+  os << "UnplacedTessellatedT<MemSpace::native> {" << fTessellated->fFacets.size() << " facets " << std::endl;
 }
 
 Precision UnplacedTessellatedT<MemSpace::native>::Capacity() const
 {
-  if (fTessellated.fCubicVolume != 0.) return fTessellated.fCubicVolume;
+  if (fTessellated->fCubicVolume != 0.) return fTessellated->fCubicVolume;
 
   // For explanation of the following algorithm see:
   // https://en.wikipedia.org/wiki/Polyhedron#Volume
   // http://wwwf.imperial.ac.uk/~rn/centroid.pdf
 
-  int size = fTessellated.fFacets.size();
+  int size = fTessellated->fFacets.size();
   for (int i = 0; i < size; ++i) {
-    TriangleFacet<Precision> &facet = *fTessellated.fFacets[i];
+    TriangleFacet<Precision> &facet = *fTessellated->fFacets[i];
     Precision area                  = facet.fSurfaceArea;
-    fTessellated.fCubicVolume += area * (facet.fVertices[0].Dot(facet.fNormal));
+    fTessellated->fCubicVolume += area * (facet.fVertices[0].Dot(facet.fNormal));
   }
-  fTessellated.fCubicVolume /= 3.;
-  return fTessellated.fCubicVolume;
+  fTessellated->fCubicVolume /= 3.;
+  return fTessellated->fCubicVolume;
 }
 
 Precision UnplacedTessellatedT<MemSpace::native>::SurfaceArea() const
 {
-  if (fTessellated.fSurfaceArea != 0.) return fTessellated.fSurfaceArea;
+  if (fTessellated->fSurfaceArea != 0.) return fTessellated->fSurfaceArea;
 
-  int size = fTessellated.fFacets.size();
+  int size = fTessellated->fFacets.size();
   for (int i = 0; i < size; ++i) {
-    TriangleFacet<Precision> *facet = fTessellated.fFacets[i];
-    fTessellated.fSurfaceArea += facet->fSurfaceArea;
+    TriangleFacet<Precision> *facet = fTessellated->fFacets[i];
+    fTessellated->fSurfaceArea += facet->fSurfaceArea;
   }
-  return fTessellated.fSurfaceArea;
+  return fTessellated->fSurfaceArea;
 }
 
 int UnplacedTessellatedT<MemSpace::native>::ChooseSurface() const
@@ -62,8 +62,8 @@ int UnplacedTessellatedT<MemSpace::native>::ChooseSurface() const
   // random value to choose surface to place the point
   Precision rand = RNG::Instance().uniform() * Stotal;
 
-  while (rand > fTessellated.fFacets[choice]->fSurfaceArea)
-    rand -= fTessellated.fFacets[choice]->fSurfaceArea, choice++;
+  while (rand > fTessellated->fFacets[choice]->fSurfaceArea)
+    rand -= fTessellated->fFacets[choice]->fSurfaceArea, choice++;
 
   return choice;
 }
@@ -121,9 +121,9 @@ UnplacedTessellatedT<MemSpace::native> *UnplacedTessellatedT<MemSpace::native>::
 
 void UnplacedTessellatedT<MemSpace::native>::Close()
 {
-  fTessellated.Close();
+  fTessellated->Close();
   // we can now fill the runtime tessellated struct from fTessellated
-  fTessellatedRuntime.InitFrom(fTessellated, true);
+  fTessellatedRuntime.InitFrom(*fTessellated, true);
   ComputeBBox();
 }
 
@@ -148,7 +148,7 @@ Vector3D<Precision> UnplacedTessellatedT<MemSpace::native>::SamplePointOnSurface
     r2 = 1. - r2;
   }
 
-  auto facet = fTessellated.fFacets[surface];
+  auto facet = fTessellated->fFacets[surface];
   return (facet->fVertices[0] + r1 * (facet->fVertices[1] - facet->fVertices[0]) +
           r2 * (facet->fVertices[2] - facet->fVertices[0]));
 }

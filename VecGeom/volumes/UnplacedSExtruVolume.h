@@ -19,33 +19,43 @@ class UnplacedSExtruVolumeT<MemSpace::native> : public UnplacedVolumeImplHelper<
                                                 public AlignedBase {
 
 private:
-  PolygonalShell fPolyShell;
+  PolygonalShell *fPolyShell{nullptr};
+  bool fOwnsData{false}; ///< True for host-built shells; image shells only view their data
 
 public:
   using Kernel = SExtruImplementation;
 
-  VECCORE_ATT_HOST_DEVICE
   UnplacedSExtruVolumeT(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
-      : fPolyShell(nvertices, x, y, lowerz, upperz)
+      : fPolyShell(new PolygonalShell(nvertices, x, y, lowerz, upperz)), fOwnsData(true)
   {
-    fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
+    fGlobalConvexity = fPolyShell->fPolygon.IsConvex();
     ComputeBBox();
   }
 
-  /// @brief Construct from the polygonal shell data, as the device manager does from a device image.
-  /// @details Takes over the image data: its arrays are views of the image, moved instead of copied.
+  /// @brief Construct around existing polygonal shell data, as the device manager does in a device image.
+  /// @details The data is neither copied nor owned.
   VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedSExtruVolumeT(PolygonalShell &data) : fPolyShell(std::move(data))
+  explicit UnplacedSExtruVolumeT(PolygonalShell &data) : fPolyShell(&data)
   {
-    fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
+    fGlobalConvexity = fPolyShell->fPolygon.IsConvex();
     ComputeBBox();
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedSExtruVolumeT(UnplacedSExtruVolumeT const &other) : fPolyShell(other.fPolyShell)
+  /// @brief Copy with its own polygonal shell
+  UnplacedSExtruVolumeT(UnplacedSExtruVolumeT const &other) : fPolyShell(other.fPolyShell->Clone()), fOwnsData(true)
   {
     fGlobalConvexity = other.fGlobalConvexity;
     ComputeBBox();
+  }
+
+  UnplacedSExtruVolumeT &operator=(UnplacedSExtruVolumeT const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  ~UnplacedSExtruVolumeT()
+  {
+#if !VECGEOM_DEVICE_COMPILE
+    if (fOwnsData) delete fPolyShell;
+#endif
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -53,15 +63,18 @@ public:
   virtual ESolidType GetType() const override { return ESolidType::sextruded; }
 
   VECCORE_ATT_HOST_DEVICE
-  PolygonalShell const &GetStruct() const { return fPolyShell; }
+  PolygonalShell const &GetStruct() const { return *fPolyShell; }
 
-  Precision Capacity() const override { return fPolyShell.fPolygon.Area() * (fPolyShell.fUpperZ - fPolyShell.fLowerZ); }
+  Precision Capacity() const override
+  {
+    return fPolyShell->fPolygon.Area() * (fPolyShell->fUpperZ - fPolyShell->fLowerZ);
+  }
 
   // VECCORE_ATT_HOST_DEVICE
-  Precision SurfaceArea() const override { return fPolyShell.SurfaceArea() + 2. * fPolyShell.fPolygon.Area(); }
+  Precision SurfaceArea() const override { return fPolyShell->SurfaceArea() + 2. * fPolyShell->fPolygon.Area(); }
 
   VECCORE_ATT_HOST_DEVICE
-  void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override { fPolyShell.Extent(aMin, aMax); }
+  void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override { fPolyShell->Extent(aMin, aMax); }
 
 #ifndef VECCORE_CUDA
   /// @brief Calculate a conservative clipped extent from the simple extruded polygon shell.
@@ -79,7 +92,7 @@ public:
   virtual bool Normal(Vector3D<Precision> const &p, Vector3D<Precision> &normal) const override
   {
     bool valid(false);
-    normal = SExtruImplementation::NormalKernel(fPolyShell, p, valid);
+    normal = SExtruImplementation::NormalKernel(*fPolyShell, p, valid);
     return valid;
   }
 

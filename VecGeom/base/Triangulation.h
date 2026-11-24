@@ -5,7 +5,7 @@
 #define VECGEOM_BASE_TRIANGULATION_H
 
 #include "VecGeom/base/Config.h"
-#include "VecGeom/base/Vector.h"
+#include <vector>
 
 namespace vecgeom {
 
@@ -21,7 +21,7 @@ bool TriangulateEarClipping(size_t nvertices, TriangleList &triangles, MakeTrian
   if (nvertices < 3) return false;
 
   const size_t initial_size = triangles.size();
-  Vector<size_t> indices;
+  std::vector<size_t> indices;
   for (size_t index = 0; index < nvertices; ++index)
     indices.push_back(index);
 

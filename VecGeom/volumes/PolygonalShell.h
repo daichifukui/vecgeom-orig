@@ -8,6 +8,8 @@
 #include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlanarPolygon.h"
 
+#include <vector>
+
 namespace vecgeom {
 
 /// @brief Side-shell representation for a polygon extruded between two z planes.
@@ -21,9 +23,11 @@ private:
   PlanarPolygon fPolygon;
   Precision fLowerZ; // lower z plane
   Precision fUpperZ; // upper z plane
-  Vector<Precision> fSideLength;
-  Vector<int> fReentrant;
-  Vector<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
+  Span<Precision> fSideLength;
+  Span<int> fReentrant;
+  Span<int> fSideSupports;                 ///< Whether each outward side plane supports the complete polygon
+  std::vector<Precision> fSideLengthStore; ///< Host-only storage of fSideLength
+  std::vector<int> fSideFlagStore;         ///< Host-only storage of fReentrant, then fSideSupports
 
 public:
   /// Members a device image rewrites (see DeviceImage)
@@ -34,6 +38,8 @@ public:
     v(fSideLength);
     v(fReentrant);
     v(fSideSupports);
+    v.HostOnly(fSideLengthStore);
+    v.HostOnly(fSideFlagStore);
   }
 
 private:
@@ -97,13 +103,16 @@ private:
   }
 
   /// @brief Cache whether each side plane leaves the complete polygon behind.
-  VECCORE_ATT_HOST_DEVICE
   void CacheSideSupport()
   {
     const size_t sideCount = fPolygon.GetNVertices();
-    fSideSupports.resize(sideCount, 1);
-    fReentrant.resize(sideCount, 0);
-    fSideLength.resize(sideCount, Precision(0.));
+    fSideLengthStore.assign(sideCount, Precision(0.));
+    fSideFlagStore.assign(2 * sideCount, 0);
+    fSideLength   = make_span(fSideLengthStore);
+    fReentrant    = make_span(fSideFlagStore).first(sideCount);
+    fSideSupports = make_span(fSideFlagStore).last(sideCount);
+    for (size_t i = 0; i < sideCount; ++i)
+      fSideSupports[i] = 1;
     for (size_t i = 0; i < sideCount; ++i) {
       fSideLength[i]    = Sqrt(fPolygon.fLengthSqr[i]);
       const size_t next = (i + 1) % sideCount;
@@ -132,17 +141,29 @@ private:
   friend class UnplacedSExtruVolumeT;
 
 public:
-  VECCORE_ATT_HOST_DEVICE
   PolygonalShell() : fPolygon() {}
 
-  VECCORE_ATT_HOST_DEVICE
   PolygonalShell(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
       : fPolygon(nvertices, x, y), fLowerZ(lowerz), fUpperZ(upperz)
   {
     CacheSideSupport();
   }
 
-  VECCORE_ATT_HOST_DEVICE
+  // Copies would view the original's storage; Clone builds an independent shell
+  PolygonalShell(PolygonalShell const &)            = delete;
+  PolygonalShell &operator=(PolygonalShell const &) = delete;
+  PolygonalShell(PolygonalShell &&)                 = default;
+  PolygonalShell &operator=(PolygonalShell &&)      = default;
+
+  /// @brief New shell built from this one's (already ordered) vertices
+  PolygonalShell *Clone() const
+  {
+    const size_t n = fPolygon.GetNVertices();
+    std::vector<Precision> x(fPolygon.GetVertices().x(), fPolygon.GetVertices().x() + n);
+    std::vector<Precision> y(fPolygon.GetVertices().y(), fPolygon.GetVertices().y() + n);
+    return new PolygonalShell(n, x.data(), y.data(), fLowerZ, fUpperZ);
+  }
+
   void Init(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
   {
     fPolygon.Init(nvertices, x, y);

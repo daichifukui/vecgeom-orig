@@ -10,10 +10,10 @@ namespace vecgeom {
 VECCORE_ATT_HOST_DEVICE
 void UnplacedSExtruVolumeT<MemSpace::native>::Print() const
 {
-  size_t Nvert = fPolyShell.GetPolygon().GetNVertices();
+  size_t Nvert = fPolyShell->GetPolygon().GetNVertices();
   printf("UnplacedSExtruVolumeT<MemSpace::native>:  {LowerZ: %f   UpperZ: %f   Nvertices: %ld}\n",
-         fPolyShell.GetLowerZ(), fPolyShell.GetUpperZ(), Nvert);
-  auto const &vert = fPolyShell.GetPolygon().GetVertices();
+         fPolyShell->GetLowerZ(), fPolyShell->GetUpperZ(), Nvert);
+  auto const &vert = fPolyShell->GetPolygon().GetVertices();
   printf("        ---------------------------------------------------\n");
   for (size_t i = 0; i < Nvert; i++) {
     printf("        Vtx #%ld:  (%f, %f), prevSlope %f\n", i, vert.x(i), vert.y(i), 1. / vert.z(i));
@@ -29,9 +29,9 @@ void UnplacedSExtruVolumeT<MemSpace::native>::Print(std::ostream &os) const
 #ifndef VECCORE_CUDA
 SolidMesh *UnplacedSExtruVolumeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
-  const PlanarPolygon &polygon = fPolyShell.GetPolygon();
-  const Precision lowerZ       = fPolyShell.GetLowerZ();
-  const Precision upperZ       = fPolyShell.GetUpperZ();
+  const PlanarPolygon &polygon = fPolyShell->GetPolygon();
+  const Precision lowerZ       = fPolyShell->GetLowerZ();
+  const Precision upperZ       = fPolyShell->GetUpperZ();
 
   const Precision *verticesX = polygon.GetVertices().x();
   const Precision *verticesY = polygon.GetVertices().y();

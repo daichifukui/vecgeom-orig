@@ -27,7 +27,11 @@ using Vec_t = vecgeom::Vector3D<Precision>;
 // Bypass AddNode's bbox update for the intentionally unbounded guard test.
 class HalfSpaceGuardMultiUnion : public vecgeom::UnplacedMultiUnion {
 public:
-  void AddGuardNode(vecgeom::VPlacedVolume const *volume) { fMultiUnion.fVolumes.push_back(volume); }
+  void AddGuardNode(vecgeom::VPlacedVolume const *volume)
+  {
+    fMultiUnion->fVolumeStore.push_back(volume);
+    fMultiUnion->fVolumes = vecgeom::make_span(fMultiUnion->fVolumeStore);
+  }
 };
 
 int TestHalfSpace()

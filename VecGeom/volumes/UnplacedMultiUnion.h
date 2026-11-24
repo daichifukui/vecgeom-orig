@@ -24,24 +24,35 @@ class UnplacedMultiUnionT<MemSpace::native> : public UnplacedVolumeImplHelper<Mu
                                               public AlignedBase {
 
 protected:
-  mutable MultiUnionStruct fMultiUnion; ///< Structure storing multi-union parameters
+  MultiUnionStruct *fMultiUnion{nullptr}; ///< Structure storing multi-union parameters
+  bool fOwnsData{false};                  ///< True for host-built shells; image shells only view their data
 
 public:
   // the constructor
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedMultiUnionT() : fMultiUnion()
+  UnplacedMultiUnionT() : fMultiUnion(new MultiUnionStruct), fOwnsData(true)
   {
     fGlobalConvexity = false;
     ComputeBBox();
   }
 
-  /// @brief Construct from the multi-union data, as the device manager does from a device image.
-  /// @details Takes over the image data (components, hierarchy and neighbour arrays live in the image).
+  /// @brief Construct around existing multi-union data, as the device manager does in a device image.
+  /// @details The data is neither copied nor owned.
   VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedMultiUnionT(MultiUnionStruct &data) : fMultiUnion(std::move(data))
+  explicit UnplacedMultiUnionT(MultiUnionStruct &data) : fMultiUnion(&data)
   {
     fGlobalConvexity = false;
     ComputeBBox();
+  }
+
+  UnplacedMultiUnionT(UnplacedMultiUnionT const &)            = delete;
+  UnplacedMultiUnionT &operator=(UnplacedMultiUnionT const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  ~UnplacedMultiUnionT()
+  {
+#if !VECGEOM_DEVICE_COMPILE
+    if (fOwnsData) delete fMultiUnion;
+#endif
   }
 
   VECCORE_ATT_HOST
@@ -50,23 +61,23 @@ public:
   {
     LogicalVolume *lvol = new LogicalVolume(volume);
     VPlacedVolume *pvol = lvol->Place(new Transformation3D(transform));
-    fMultiUnion.AddNode(pvol);
+    fMultiUnion->AddNode(pvol);
   }
 
   VECCORE_ATT_HOST
   VECGEOM_FORCE_INLINE
-  void AddNode(VPlacedVolume const *volume) { fMultiUnion.AddNode(volume); }
+  void AddNode(VPlacedVolume const *volume) { fMultiUnion->AddNode(volume); }
 
   VECCORE_ATT_HOST
   void Close()
   {
-    fMultiUnion.Close();
+    fMultiUnion->Close();
     ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  VPlacedVolume const *GetNode(size_t i) const { return fMultiUnion.fVolumes[i]; }
+  VPlacedVolume const *GetNode(size_t i) const { return fMultiUnion->fVolumes[i]; }
 
   /**
    * Replace one component pointer after placed-volume storage is compacted.
@@ -75,14 +86,14 @@ public:
    */
   VECCORE_ATT_HOST
   VECGEOM_FORCE_INLINE
-  void SetNode(size_t i, VPlacedVolume const *volume) { fMultiUnion.fVolumes[i] = volume; }
+  void SetNode(size_t i, VPlacedVolume const *volume) { fMultiUnion->fVolumes[i] = volume; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::multiunion; }
 
   VECCORE_ATT_HOST_DEVICE
-  MultiUnionStruct const &GetStruct() const { return fMultiUnion; }
+  MultiUnionStruct const &GetStruct() const { return *fMultiUnion; }
 
   VECCORE_ATT_HOST_DEVICE
   bool Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const override;
@@ -93,13 +104,13 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  size_t GetNumberOfSolids() const { return fMultiUnion.fVolumes.size(); }
+  size_t GetNumberOfSolids() const { return fMultiUnion->fVolumes.size(); }
 
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override
   {
-    aMin = fMultiUnion.fMinExtent;
-    aMax = fMultiUnion.fMaxExtent;
+    aMin = fMultiUnion->fMinExtent;
+    aMax = fMultiUnion->fMaxExtent;
   }
 
   Vector3D<Precision> SamplePointOnSurface() const override;

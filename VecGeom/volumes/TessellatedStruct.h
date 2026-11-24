@@ -37,9 +37,9 @@ class TessellatedStruct {
 
   using Facet_t = Tile<NVERT, T>;
 
-  // Here we should be able to use vecgeom::Vector
+  // Construction-time builder, host only
   template <typename U>
-  using vector_t = vecgeom::Vector<U>;
+  using vector_t = std::vector<U>;
 
   /** Structure representing a cell of a uniform grid embedding the tessellated solid bounding volume.
 
@@ -50,7 +50,6 @@ class TessellatedStruct {
     vector_t<int> fArray; ///< Array of vertex indices
 
     /// Default constructor for a grid cell.
-    VECCORE_ATT_HOST_DEVICE
     GridCell() { /* fArray.reserve(4); */ }
   };
 
@@ -71,11 +70,9 @@ class TessellatedStruct {
     vector_t<Vector3D<T>> fAllVert; ///< Full list of vertices
 
     /// Default constructor for the grid helper structure.
-    VECCORE_ATT_HOST_DEVICE
     GridHelper() {}
 
     /// Destructor of the grid helper, deleting the cells and their content.
-    VECCORE_ATT_HOST_DEVICE
     ~GridHelper()
     {
       if (fGrid) {
@@ -165,7 +162,6 @@ private:
 
 public:
   /// Default constructor.
-  VECCORE_ATT_HOST_DEVICE
   TessellatedStruct()
   {
     fMinExtent = InfinityLength<T>();
@@ -174,7 +170,6 @@ public:
   }
 
   /// Destructor.
-  VECCORE_ATT_HOST_DEVICE
   ~TessellatedStruct() { delete fHelper; }
 
   /// Adds a pre-defined facet and re-computes the extent.

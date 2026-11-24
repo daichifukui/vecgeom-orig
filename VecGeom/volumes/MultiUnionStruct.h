@@ -4,6 +4,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/IndexedBVH.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/management/ABBoxManager.h"
 
 #include <utility>
@@ -18,14 +19,13 @@ namespace vecgeom {
 
 template <MemSpace M>
 struct MultiUnionStructT {
-  template <typename U>
-  using vector_t = vecgeom::Vector<U>;
 
   using BVHReal_t    = float;
   using BVHStructure = IndexedBVH<BVHReal_t>;
 
-  vector_t<VPlacedVolumeT<M> const *> fVolumes; ///< Component placed volumes
-  BVHStructure *fNavHelper = nullptr;           ///< Component AABB hierarchy
+  Span<VPlacedVolumeT<M> const *> fVolumes;            ///< Component placed volumes
+  std::vector<VPlacedVolumeT<M> const *> fVolumeStore; ///< Host-only storage of fVolumes
+  BVHStructure *fNavHelper = nullptr;                  ///< Component AABB hierarchy
 
   Vector3D<Precision> fMinExtent;           ///< Minimum extent
   Vector3D<Precision> fMaxExtent;           ///< Maximum extent
@@ -34,7 +34,6 @@ struct MultiUnionStructT {
   size_t *fNeighbourOffsets      = nullptr; ///< Component-to-neighbour range offsets
   size_t *fNeighbours            = nullptr; ///< Compact overlapping-component indices
 
-  VECCORE_ATT_HOST_DEVICE
   MultiUnionStructT()
   {
     fMinExtent.Set(kInfLength);
@@ -45,12 +44,12 @@ struct MultiUnionStructT {
   MultiUnionStructT &operator=(MultiUnionStructT const &) = delete;
 
   /// Takes over the components, hierarchy and neighbour arrays of other, which is left empty
-  VECCORE_ATT_HOST_DEVICE
   MultiUnionStructT(MultiUnionStructT &&other)
-      : fVolumes(std::move(other.fVolumes)), fNavHelper(other.fNavHelper), fMinExtent(other.fMinExtent),
-        fMaxExtent(other.fMaxExtent), fCapacity(other.fCapacity), fSurfaceArea(other.fSurfaceArea),
-        fNeighbourOffsets(other.fNeighbourOffsets), fNeighbours(other.fNeighbours)
+      : fVolumes(other.fVolumes), fVolumeStore(std::move(other.fVolumeStore)), fNavHelper(other.fNavHelper),
+        fMinExtent(other.fMinExtent), fMaxExtent(other.fMaxExtent), fCapacity(other.fCapacity),
+        fSurfaceArea(other.fSurfaceArea), fNeighbourOffsets(other.fNeighbourOffsets), fNeighbours(other.fNeighbours)
   {
+    other.fVolumes          = {};
     other.fNavHelper        = nullptr;
     other.fNeighbourOffsets = nullptr;
     other.fNeighbours       = nullptr;
@@ -62,19 +61,17 @@ struct MultiUnionStructT {
   {
     std::size_t const n = fVolumes.size();
     v(fVolumes);
+    v.HostOnly(fVolumeStore);
     v.Owned(fNavHelper);
     v.Owned(fNeighbourOffsets, fNeighbourOffsets ? n + 1 : 0);
     v.Owned(fNeighbours, fNeighbourOffsets ? fNeighbourOffsets[n] : 0);
   }
 
-  VECCORE_ATT_HOST_DEVICE
   ~MultiUnionStructT()
   {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     delete fNavHelper;
     delete[] fNeighbourOffsets;
     delete[] fNeighbours;
-#endif
   }
 
   VECCORE_ATT_HOST
@@ -84,7 +81,8 @@ struct MultiUnionStructT {
     ABBoxManager<Precision>::ComputeABBox(volume, &amin, &amax);
     fMinExtent.Set(Min(fMinExtent.x(), amin.x()), Min(fMinExtent.y(), amin.y()), Min(fMinExtent.z(), amin.z()));
     fMaxExtent.Set(Max(fMaxExtent.x(), amax.x()), Max(fMaxExtent.y(), amax.y()), Max(fMaxExtent.z(), amax.z()));
-    fVolumes.push_back(volume);
+    fVolumeStore.push_back(volume);
+    fVolumes = make_span(fVolumeStore);
   }
 
   VECCORE_ATT_HOST_DEVICE

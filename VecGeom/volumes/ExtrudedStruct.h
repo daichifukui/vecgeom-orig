@@ -30,11 +30,6 @@ struct XtruSection {
 
 class ExtrudedStruct {
 
-  // template <typename U>
-  // using vector_t = vecgeom::Vector<U>;
-  template <typename U>
-  using vector_t = vecgeom::Vector<U>;
-
   struct FacetInd {
     size_t ind1{0}, ind2{0}, ind3{0};
 
@@ -85,9 +80,9 @@ public:
     // after a VecGeom release has given Geant4 time to switch to GetMeshHelper().
     // They emulate the old ExtrudedStruct::fTslHelper.fVertices/fFacets[*]->fIndices
     // export layout only; navigation must use fTslRuntimeHelper instead.
-    vector_t<Vector3D<Precision>> fVertices;
-    vector_t<TriangleFacet<Precision>> fFacetStorage;
-    vector_t<TriangleFacet<Precision> *> fFacets;
+    std::vector<Vector3D<Precision>> fVertices;
+    std::vector<TriangleFacet<Precision>> fFacetStorage;
+    std::vector<TriangleFacet<Precision> *> fFacets;
 
     // TODO(VecGeom-release-transition): remove together with the compatibility
     // fields above. New visualization/export code should use GetMeshHelper().
@@ -143,11 +138,12 @@ public:
   // a VecGeom release. Geant4 and other visualization/export users should use
   // GetMeshHelper(), not the internal tessellated navigation representation.
   DeprecatedTslHelper fTslHelper;
-  bool fUseTslSections = false;                           ///< Use tessellated section helper
-  vector_t<TessellatedSection<Precision> *> fTslSections; ///< Tessellated sections
-  vector_t<XtruVertex2> fVertices;                        ///< Polygon vertices
-  vector_t<XtruSection> fSections;                        ///< Vector of sections
-  PlanarPolygon fPolygon;                                 ///< Planar polygon
+  bool fUseTslSections = false;                                  ///< Use tessellated section helper
+  Span<TessellatedSection<Precision> *> fTslSections;            ///< Tessellated sections
+  std::vector<TessellatedSection<Precision> *> fTslSectionStore; ///< Host-only storage of fTslSections
+  Span<const XtruSection> fSections;                             ///< Sections
+  std::vector<XtruSection> fSectionStore;                        ///< Host-only storage of fSections
+  PlanarPolygon fPolygon;                                        ///< Planar polygon
   Precision fProjectionSafetySqr  = 0.; ///< Squared polygon separation required for projection; zero disables it.
   Precision fProjectionZTolerance = 0.; ///< Terminal-cap exclusion for the projected classifier.
 
@@ -160,14 +156,14 @@ public:
     v(fTslRuntimeHelper);
     v.HostOnly(fTslHelper);
     v.Owned(fTslSections);
-    v(fVertices);
+    v.HostOnly(fTslSectionStore);
     v(fSections);
+    v.HostOnly(fSectionStore);
     v(fPolygon);
   }
 
 public:
   /** @brief Dummy constructor */
-  VECCORE_ATT_HOST_DEVICE
   ExtrudedStruct() {}
 
   /** @brief Constructor providing polygon vertices and sections */
@@ -314,8 +310,8 @@ public:
     TessellatedStruct<3, Precision> tsl_builder_struct;
 
     // Store sections
-    for (size_t isect = 0; isect < nsections; ++isect)
-      fSections.push_back(sections[isect]);
+    fSectionStore.assign(sections, sections + nsections);
+    fSections = make_span(fSectionStore);
 
     // Create the polygon
     Precision *vx = new Precision[nvertices];
@@ -328,13 +324,15 @@ public:
     fUseTslSections &= fPolygon.IsConvex();
     if (fUseTslSections) {
       // Create tessellated sections
-      fTslSections.reserve(nsections - 1);
+      fTslSectionStore.reserve(nsections - 1);
       for (size_t i = 0; i < nsections - 1; ++i) {
-        fTslSections.push_back(
+        fTslSectionStore.push_back(
             new TessellatedSection<Precision>(nvertices, sections[i].fOrigin.z(), sections[i + 1].fOrigin.z()));
       }
+      fTslSections = make_span(fTslSectionStore);
     }
-    VectorBase<FacetInd> facets(nvertices);
+    std::vector<FacetInd> facets;
+    facets.reserve(nvertices);
     // TRIANGULATE POLYGON
     TriangulatePolygon(facets);
     // We have all index facets, create now the real facets
@@ -476,7 +474,8 @@ inline ExtrudedStruct::ExtrudedMeshHelper::ExtrudedMeshHelper(ExtrudedStruct con
 {
   const size_t nvertices = fXtru.GetNVertices();
   // Rebuild only the 2D cap triangulation; 3D vertices are redirected through VertexToSection().
-  VectorBase<FacetInd> capFacets(nvertices);
+  std::vector<FacetInd> capFacets;
+  capFacets.reserve(nvertices);
   fXtru.TriangulatePolygon(capFacets);
   fCapFacets.reserve(capFacets.size());
   for (size_t i = 0; i < capFacets.size(); ++i)

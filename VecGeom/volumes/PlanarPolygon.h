@@ -4,10 +4,11 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Vector3D.h"
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include <VecCore/VecCore>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 namespace vecgeom {
 
@@ -31,13 +32,14 @@ protected:
   SOA3D<Precision> fVertices; // a vector of vertices with links between
                               // note that the z component will hold the slopes between 2 links
                               // We assume a clockwise order of points
-  Vector<Precision> fShiftedXJ;
-  Vector<Precision> fShiftedYJ;
-  Vector<Precision> fLengthSqr;    // the lengths of each segment
-  Vector<Precision> fInvLengthSqr; // the inverse square lengths of each segment
-  Vector<Precision> fA;            // the "a"=x coefficient in the plane equation
-  Vector<Precision> fB;            // the "b"=y coefficient in the plane equation
-  Vector<Precision> fD;            // the "d" coefficient in the plane equation
+  Span<Precision> fShiftedXJ;
+  Span<Precision> fShiftedYJ;
+  Span<Precision> fLengthSqr;    // the lengths of each segment
+  Span<Precision> fInvLengthSqr; // the inverse square lengths of each segment
+  Span<Precision> fA;            // the "a"=x coefficient in the plane equation
+  Span<Precision> fB;            // the "b"=y coefficient in the plane equation
+  Span<Precision> fD;            // the "d" coefficient in the plane equation
+  std::vector<Precision> fStore; // host-only storage of the seven arrays above, one block each
 
   bool fIsConvex;  // convexity property to be calculated a construction time
   Precision fMinX; // the extent of the polygon
@@ -60,30 +62,33 @@ public:
     v(fA);
     v(fB);
     v(fD);
+    v.HostOnly(fStore);
   }
 
 protected:
   friend class PolygonalShell;
 
 public:
-  VECCORE_ATT_HOST_DEVICE
   PlanarPolygon()
-      : fVertices(), fShiftedXJ({}), fShiftedYJ({}), fLengthSqr({}), fInvLengthSqr({}), fA({}), fB({}), fD({}),
-        fIsConvex(false), fMinX(kInfLength), fMinY(kInfLength), fMaxX(-kInfLength), fMaxY(-kInfLength), fNVertices(0)
+      : fVertices(), fIsConvex(false), fMinX(kInfLength), fMinY(kInfLength), fMaxX(-kInfLength), fMaxY(-kInfLength),
+        fNVertices(0)
   {
   }
 
   // constructor (not taking ownership of the pointers)
-  VECCORE_ATT_HOST_DEVICE
   PlanarPolygon(int nvertices, Precision *x, Precision *y)
-      : fVertices(nvertices), fShiftedXJ(nvertices), fShiftedYJ(nvertices), fLengthSqr(nvertices),
-        fInvLengthSqr(nvertices), fA(nvertices), fB(nvertices), fD(nvertices), fIsConvex(false), fMinX(kInfLength),
-        fMinY(kInfLength), fMaxX(-kInfLength), fMaxY(-kInfLength), fNVertices(nvertices)
+      : fVertices(nvertices), fIsConvex(false), fMinX(kInfLength), fMinY(kInfLength), fMaxX(-kInfLength),
+        fMaxY(-kInfLength), fNVertices(nvertices)
   {
     Init(nvertices, x, y);
   }
 
-  VECCORE_ATT_HOST_DEVICE
+  // Copies would view the original's storage
+  PlanarPolygon(PlanarPolygon const &)            = delete;
+  PlanarPolygon &operator=(PlanarPolygon const &) = delete;
+  PlanarPolygon(PlanarPolygon &&)                 = default;
+  PlanarPolygon &operator=(PlanarPolygon &&)      = default;
+
   void Init(int nvertices, Precision *x, Precision *y)
   {
     // allocating more space than nvertices, in order
@@ -97,13 +102,15 @@ public:
     fNVertices = nvertices;
     fVertices.reserve(bs);
     fVertices.resize(nvertices);
-    fShiftedXJ.resize(bs, 0);
-    fShiftedYJ.resize(bs, 0);
-    fLengthSqr.resize(bs, 0);
-    fInvLengthSqr.resize(bs, 0);
-    fA.resize(bs, 0);
-    fB.resize(bs, 0);
-    fD.resize(bs, 0);
+    fStore.assign(7 * bs, 0.);
+    Span<Precision> const store = make_span(fStore);
+    fShiftedXJ                  = store.subspan(0 * bs, bs);
+    fShiftedYJ                  = store.subspan(1 * bs, bs);
+    fLengthSqr                  = store.subspan(2 * bs, bs);
+    fInvLengthSqr               = store.subspan(3 * bs, bs);
+    fA                          = store.subspan(4 * bs, bs);
+    fB                          = store.subspan(5 * bs, bs);
+    fD                          = store.subspan(6 * bs, bs);
 
     int inc = (GetOrientation(x, y, nvertices) > 0) ? -1 : 1;
     size_t i, j;
