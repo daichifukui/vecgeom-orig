@@ -42,7 +42,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   SOA3D(T *x, T *y, T *z, size_t size);
 
-  VECCORE_ATT_HOST_DEVICE
   SOA3D(size_t size);
 
   SOA3D(SOA3D<T> const &other);
@@ -78,7 +77,6 @@ public:
   VECGEOM_FORCE_INLINE
   void resize(size_t newSize);
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void reserve(size_t newCapacity);
 
@@ -161,10 +159,8 @@ public:
   int FromFile(std::string /*filename*/);
 
 private:
-  VECCORE_ATT_HOST_DEVICE
   void Allocate();
 
-  VECCORE_ATT_HOST_DEVICE
   void Deallocate();
 };
 
@@ -182,7 +178,7 @@ VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(T *xval, T *yval, T *zval, size_t sz)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(size_t sz) : fSize(sz), fCapacity(sz)
+SOA3D<T>::SOA3D(size_t sz) : fSize(sz), fCapacity(sz)
 {
   Allocate();
 }
@@ -205,7 +201,7 @@ SOA3D<T>::SOA3D(SOA3D<T> const &rhs) : fAllocated(false), fSize(rhs.fSize), fCap
 template <typename T>
 VECCORE_ATT_HOST_DEVICE SOA3D<T> &SOA3D<T>::operator=(SOA3D<T> const &rhs)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   fSize     = rhs.fSize;
   fCapacity = rhs.fCapacity;
   Deallocate();
@@ -233,7 +229,7 @@ VECCORE_ATT_HOST_DEVICE SOA3D<T> &SOA3D<T>::operator=(SOA3D<T> const &rhs)
 template <typename T>
 VECCORE_ATT_HOST_DEVICE SOA3D<T>::~SOA3D()
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   Deallocate();
 #endif
 }
@@ -258,7 +254,7 @@ VECCORE_ATT_HOST_DEVICE void SOA3D<T>::resize(size_t newSize)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void SOA3D<T>::reserve(size_t newCapacity)
+void SOA3D<T>::reserve(size_t newCapacity)
 {
   fCapacity = newCapacity;
   T *xNew, *yNew, *zNew;
@@ -287,7 +283,7 @@ void SOA3D<T>::clear()
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void SOA3D<T>::Allocate()
+void SOA3D<T>::Allocate()
 {
   if (fCapacity == 0) return;
 
@@ -298,7 +294,7 @@ VECCORE_ATT_HOST_DEVICE void SOA3D<T>::Allocate()
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void SOA3D<T>::Deallocate()
+void SOA3D<T>::Deallocate()
 {
   if (fAllocated) {
     AlignedFree(fX);
@@ -391,7 +387,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void SOA3D<T>::set(size_t index, T 
 {
 // not asserting in case of NVCC -- still getting annoying
 // errors on CUDA < 8.0
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   VECGEOM_ASSERT(index < fCapacity);
 #endif
   fX[index] = xval;
@@ -404,7 +400,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void SOA3D<T>::set(size_t index, Ve
 {
 // not asserting in case of NVCC -- still getting annoying
 // errors on CUDA < 8.0
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   VECGEOM_ASSERT(index < fCapacity);
 #endif
   fX[index] = vec[0];

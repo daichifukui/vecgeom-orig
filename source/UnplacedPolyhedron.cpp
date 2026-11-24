@@ -125,7 +125,6 @@ UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(const int sideCount, 
   ComputeBBox();
 }
 
-VECCORE_ATT_HOST_DEVICE
 UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount,
                                                            const int zPlaneCount, Precision const zPlanes[],
                                                            Precision const rMin[], Precision const rMax[])

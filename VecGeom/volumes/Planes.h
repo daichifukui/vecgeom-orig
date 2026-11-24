@@ -33,7 +33,6 @@ private:
 public:
   Planes() = default;
 
-  VECCORE_ATT_HOST_DEVICE
   Planes(int size, bool convex = true);
 
   VECCORE_ATT_HOST_DEVICE
@@ -50,7 +49,6 @@ public:
   VECGEOM_FORCE_INLINE
   int size() const;
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void reserve(size_t newsize)
   {

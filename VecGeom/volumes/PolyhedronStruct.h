@@ -153,7 +153,6 @@ struct PolyhedronStruct {
   /// @brief Cache which outer z-segment faces define supporting planes.
   /// @details The RZ profile test applies to every rotated face in a segment
   /// because the input radii are the common distances to those face planes.
-  VECCORE_ATT_HOST_DEVICE
   void SetOuterFaceSupport()
   {
     for (int segmentIndex = 0; segmentIndex < fZSegments.size(); ++segmentIndex) {
@@ -194,7 +193,6 @@ struct PolyhedronStruct {
 
   PolyhedronStruct() = default;
 
-  VECCORE_ATT_HOST_DEVICE
   PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                    Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
@@ -426,7 +424,6 @@ struct PolyhedronStruct {
 
   /// Build the safety outline, omitting redundant vertices on straight radial
   /// or axial runs. Exact coordinate equality preserves thin steps and corners.
-  VECCORE_ATT_HOST_DEVICE
   void InitializeSafetyCaches(Precision phiStart, Precision sidePhi)
   {
     for (int i = 0; i < fSideCount; ++i) {
@@ -491,7 +488,6 @@ struct PolyhedronStruct {
 
   // This method does the proper construction of planes and segments.
   // Used by multiple constructors.
-  VECCORE_ATT_HOST_DEVICE
   void Initialize(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
   {

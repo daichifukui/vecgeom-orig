@@ -33,7 +33,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   AOS3D(Vector3D<T> *data, size_t size);
 
-  VECCORE_ATT_HOST_DEVICE
   AOS3D(size_t size);
 
   AOS3D() = default;
@@ -57,7 +56,6 @@ public:
   VECGEOM_FORCE_INLINE
   void resize(size_t newSize);
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void reserve(size_t newCapacity);
 
@@ -123,7 +121,6 @@ public:
   void push_back(Vector3D<T> const &vec);
 
 private:
-  VECCORE_ATT_HOST_DEVICE
   void Deallocate();
 };
 
@@ -134,7 +131,7 @@ VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(Vector3D<T> *in_content, size_t in_size)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(size_t sz) : fSize(sz), fCapacity(sz)
+AOS3D<T>::AOS3D(size_t sz) : fSize(sz), fCapacity(sz)
 {
   if (fCapacity > 0) reserve(fCapacity);
 }
@@ -148,7 +145,7 @@ AOS3D<T>::AOS3D(AOS3D<T> const &rhs) : fSize(rhs.fSize), fCapacity(rhs.fCapacity
 template <typename T>
 VECCORE_ATT_HOST_DEVICE AOS3D<T> &AOS3D<T>::operator=(AOS3D<T> const &rhs)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   clear();
   if (rhs.fAllocated) {
     reserve(rhs.fCapacity);
@@ -171,7 +168,9 @@ VECCORE_ATT_HOST_DEVICE AOS3D<T> &AOS3D<T>::operator=(AOS3D<T> const &rhs)
 template <typename T>
 VECCORE_ATT_HOST_DEVICE AOS3D<T>::~AOS3D()
 {
+#if !VECGEOM_DEVICE_COMPILE
   Deallocate();
+#endif
 }
 
 template <typename T>
@@ -194,7 +193,7 @@ void AOS3D<T>::resize(size_t newSize)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void AOS3D<T>::reserve(size_t newCapacity)
+void AOS3D<T>::reserve(size_t newCapacity)
 {
   fCapacity         = newCapacity;
   Vec_t *contentNew = fCapacity > 0 ? AlignedAllocate<Vec_t>(fCapacity) : nullptr;
@@ -218,7 +217,7 @@ void AOS3D<T>::clear()
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void AOS3D<T>::Deallocate()
+void AOS3D<T>::Deallocate()
 {
   if (fAllocated) {
     AlignedFree(fContent);

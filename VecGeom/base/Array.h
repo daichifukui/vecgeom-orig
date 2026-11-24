@@ -22,7 +22,6 @@ private:
 public:
   Array() = default;
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Array(const unsigned int size);
 
@@ -62,11 +61,9 @@ public:
   VECGEOM_FORCE_INLINE
   int size() const { return fSize; }
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void Allocate(const unsigned int size);
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void Deallocate();
 
@@ -91,7 +88,7 @@ public:
 };
 
 template <typename Type>
-VECCORE_ATT_HOST_DEVICE Array<Type>::Array(const unsigned int initSize)
+Array<Type>::Array(const unsigned int initSize)
 {
   Allocate(initSize);
 }
@@ -112,19 +109,19 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type>::Array(Type *data, unsi
 template <typename Type>
 VECCORE_ATT_HOST_DEVICE Array<Type>::~Array()
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   if (fAllocated) vecCore::AlignedFree(fData);
 #endif
 }
 
 template <typename Type>
-VECCORE_ATT_HOST_DEVICE void Array<Type>::Allocate(const unsigned int initSize)
+void Array<Type>::Allocate(const unsigned int initSize)
 {
   Deallocate();
   fSize = initSize;
   if (initSize == 0) return;
 
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   fData = static_cast<Type *>(vecCore::AlignedAlloc(kAlignmentBoundary, fSize * sizeof(Type)));
 #else
   fData = static_cast<Type *>(malloc(fSize * sizeof(Type))); // new Type[fSize];
@@ -133,10 +130,10 @@ VECCORE_ATT_HOST_DEVICE void Array<Type>::Allocate(const unsigned int initSize)
 }
 
 template <typename Type>
-VECCORE_ATT_HOST_DEVICE void Array<Type>::Deallocate()
+void Array<Type>::Deallocate()
 {
   if (fAllocated) {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
     vecCore::AlignedFree(fData);
 #else
     free(fData);
@@ -150,7 +147,7 @@ VECCORE_ATT_HOST_DEVICE void Array<Type>::Deallocate()
 template <typename Type>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type> &Array<Type>::operator=(Array<Type> const &other)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   Deallocate();
   Allocate(other.fSize);
   copy(other.fData, other.fData + other.fSize, fData);

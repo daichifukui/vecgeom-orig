@@ -59,7 +59,6 @@ public:
   /// @brief Construct storage for a fixed number of quadrilaterals.
   /// @param size Number of quadrilaterals to allocate.
   /// @param convex Whether the shell will be used as a convex surface set.
-  VECCORE_ATT_HOST_DEVICE
   Quadrilaterals(int size, bool convex = true);
 
   /// @brief Destroy owned storage.

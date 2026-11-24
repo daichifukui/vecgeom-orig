@@ -3,7 +3,6 @@
 namespace vecgeom {
 #if VECGEOM_EMIT_DEFINITIONS
 
-VECCORE_ATT_HOST_DEVICE
 Planes::Planes(int size, bool convex) : fNormals(size), fDistances(size), fConvex(convex) {}
 
 VECCORE_ATT_HOST_DEVICE
@@ -12,7 +11,7 @@ Planes::~Planes() {}
 VECCORE_ATT_HOST_DEVICE
 Planes &Planes::operator=(Planes const &rhs)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   fNormals   = rhs.fNormals;
   fDistances = rhs.fDistances;
 #else

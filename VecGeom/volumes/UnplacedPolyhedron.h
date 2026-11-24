@@ -112,7 +112,6 @@ public:
   ///             for the corresponding Z-plane.
   /// \param rMax Radius to the sides (not to the corners!) of the outer shell
   ///             for the corresponding Z-plane.
-  VECCORE_ATT_HOST_DEVICE
   UnplacedPolyhedronT(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
                       Precision const zPlanes[], Precision const rMin[], Precision const rMax[]);
 
