@@ -21,7 +21,7 @@ using namespace vecgeom;
 bool TestReducedPolycone()
 {
 
-  Vector<Vector2D<Precision>> rzVect;
+  std::vector<Vector2D<Precision>> rzVect;
   bool contour = false;
 
   std::cout << "================================  (Trivial) ======================================" << std::endl;
@@ -251,7 +251,7 @@ void TestGenericContourRounding()
     for (int winding : {1, -1}) {
       for (int start = 0; start < size; ++start) {
         std::vector<Precision> r(size), z(size);
-        Vector<Vector2D<Precision>> vertices;
+        std::vector<Vector2D<Precision>> vertices;
         for (int i = 0; i < size; ++i) {
           int index = (start + winding * i + size) % size;
           r[i]      = test.r[index];
@@ -261,7 +261,7 @@ void TestGenericContourRounding()
 
         ReducedPolycone reduced(vertices);
         reduced.CreateNewContour();
-        Vector<Precision> planes;
+        std::vector<Precision> planes;
         reduced.GetUniqueZVector(planes);
         VECGEOM_VALIDATE(planes.size() == test.expectedZ.size(), << "Contour splitting introduced extra Z planes");
         for (unsigned int i = 0; i < planes.size(); ++i) {
@@ -271,7 +271,7 @@ void TestGenericContourRounding()
                              << "Incorrect number of contour edges in section " << i);
           }
         }
-        Vector<Line2D> edges;
+        std::vector<Line2D> edges;
         reduced.GetLineVector(edges);
         VECGEOM_VALIDATE(edges.size() == test.expectedContourEdges, << "Contour splitting introduced extra edges");
         VECGEOM_VALIDATE(reduced.ContourGeneric(planes), << "Roundoff invalidated the contour");

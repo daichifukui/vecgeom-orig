@@ -62,11 +62,11 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Precision> GetR() const { return GetUnplacedVolume()->GetR(); }
+  Span<const Precision> GetR() const { return GetUnplacedVolume()->GetR(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Precision> GetZ() const { return GetUnplacedVolume()->GetZ(); }
+  Span<const Precision> GetZ() const { return GetUnplacedVolume()->GetZ(); }
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;

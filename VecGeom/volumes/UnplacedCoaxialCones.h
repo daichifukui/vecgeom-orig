@@ -22,24 +22,26 @@ class UnplacedCoaxialConesT<MemSpace::native> : public UnplacedVolumeImplHelper<
                                                 public AlignedBase {
 
 private:
-  CoaxialConesStruct<Precision> fCoaxialCones;
+  CoaxialConesStruct<Precision> *fCoaxialCones{nullptr};
+  bool fOwnsData{false}; ///< True for host-built shells; image shells only view their data
 
 public:
   /*
    * All the required Parametric CoaxialCones Constructor
    *
    */
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedCoaxialConesT()
+
+  UnplacedCoaxialConesT() : fCoaxialCones(new CoaxialConesStruct<Precision>), fOwnsData(true)
   {
     fGlobalConvexity = false;
     ComputeBBox();
   }
 
-  VECCORE_ATT_HOST_DEVICE
   UnplacedCoaxialConesT(unsigned int numOfCones, Precision *rmin1Vect, Precision *rmax1Vect, Precision *rmin2Vect,
                         Precision *rmax2Vect, Precision dz, Precision sphi, Precision dphi)
-      : fCoaxialCones(numOfCones, rmin1Vect, rmax1Vect, rmin2Vect, rmax2Vect, dz, sphi, dphi)
+      : fCoaxialCones(
+            new CoaxialConesStruct<Precision>(numOfCones, rmin1Vect, rmax1Vect, rmin2Vect, rmax2Vect, dz, sphi, dphi)),
+        fOwnsData(true)
   {
     fGlobalConvexity = false;
     ComputeBBox();
@@ -47,11 +49,23 @@ public:
 
   /// @brief Construct from the coaxial cones data, as the device manager does from a device image.
   /// @details Takes over the image data: its arrays are views of the image, moved instead of copied.
+  /// Construct around existing data, as the device manager does in a device image; the data is not owned
   VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedCoaxialConesT(CoaxialConesStruct<Precision> &data) : fCoaxialCones(std::move(data))
+  explicit UnplacedCoaxialConesT(CoaxialConesStruct<Precision> &data) : fCoaxialCones(&data)
   {
     fGlobalConvexity = false;
     ComputeBBox();
+  }
+
+  UnplacedCoaxialConesT(UnplacedCoaxialConesT const &)            = delete;
+  UnplacedCoaxialConesT &operator=(UnplacedCoaxialConesT const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  ~UnplacedCoaxialConesT()
+  {
+#if !VECGEOM_DEVICE_COMPILE
+    if (fOwnsData) delete fCoaxialCones;
+#endif
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -59,19 +73,19 @@ public:
   virtual ESolidType GetType() const override { return ESolidType::coaxialcones; }
 
   VECCORE_ATT_HOST_DEVICE
-  CoaxialConesStruct<Precision> const &GetStruct() const { return fCoaxialCones; }
+  CoaxialConesStruct<Precision> const &GetStruct() const { return *fCoaxialCones; }
 
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &, Vector3D<Precision> &) const override;
 
-  Precision Capacity() const override { return fCoaxialCones.fCubicVolume; }
+  Precision Capacity() const override { return fCoaxialCones->fCubicVolume; }
 
-  Precision SurfaceArea() const override { return fCoaxialCones.fSurfaceArea; }
+  Precision SurfaceArea() const override { return fCoaxialCones->fSurfaceArea; }
 
   VECCORE_ATT_HOST_DEVICE
   virtual bool Normal(Vector3D<Precision> const &p, Vector3D<Precision> &normal) const override
   {
-    return fCoaxialCones.Normal(p, normal);
+    return fCoaxialCones->Normal(p, normal);
   }
 
   std::string GetEntityType() const { return "CoaxialCones"; }

@@ -6,9 +6,11 @@
 #define VECGEOM_VOLUMES_GENERICPOLYCONESTRUCT_H_
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/CoaxialConesStruct.h"
 #include "VecGeom/volumes/GenericPolyconeSection.h"
+
+#include <vector>
 namespace vecgeom {
 
 /// @brief Storage for the generic polycone section decomposition.
@@ -19,21 +21,6 @@ namespace vecgeom {
 template <typename T = double>
 struct GenericPolyconeStruct {
 
-  /// Per-section lower inner radii for the coaxial cone pieces.
-  Vector<Vector<T>> fVectOfRmin1Vect;
-
-  /// Per-section lower outer radii for the coaxial cone pieces.
-  Vector<Vector<T>> fVectOfRmax1Vect;
-
-  /// Per-section upper inner radii for the coaxial cone pieces.
-  Vector<Vector<T>> fVectOfRmin2Vect;
-
-  /// Per-section upper outer radii for the coaxial cone pieces.
-  Vector<Vector<T>> fVectOfRmax2Vect;
-
-  /// Per-section half-lengths in z.
-  Vector<T> fVectOfDz;
-
   /// Start phi of the polycone.
   T fSPhi;
 
@@ -42,16 +29,28 @@ struct GenericPolyconeStruct {
 
   /// Original (r,z) contour
   int fNumRZ{0};
-  Vector<T> fR;
-  Vector<T> fZ;
+  Span<const T> fR;
+  Span<const T> fZ;
 
   /// Z extent of the reduced contour
   Vector3D<T> fAMin;
   Vector3D<T> fAMax;
 
-  /// @brief Construct an empty generic polycone storage object.
-  VECCORE_ATT_HOST_DEVICE
-  GenericPolyconeStruct() {}
+  GenericPolyconeStruct()                                         = default;
+  GenericPolyconeStruct(GenericPolyconeStruct const &)            = delete;
+  GenericPolyconeStruct &operator=(GenericPolyconeStruct const &) = delete;
+  GenericPolyconeStruct(GenericPolyconeStruct &&)                 = default;
+  GenericPolyconeStruct &operator=(GenericPolyconeStruct &&)      = default;
+
+  /// @brief Store the original (r,z) contour.
+  void SetContour(int numRZ, Precision const *r, Precision const *z)
+  {
+    fNumRZ = numRZ;
+    fRStore.assign(r, r + numRZ);
+    fZStore.assign(z, z + numRZ);
+    fR = make_span(fRStore);
+    fZ = make_span(fZStore);
+  }
 
   /// @brief Fill the section decomposition from reduced contour data.
   /// @details This internal setup function is called by the unplaced volume
@@ -65,12 +64,15 @@ struct GenericPolyconeStruct {
   /// @param zS Ordered z-plane coordinates.
   /// @param sPhi Start phi.
   /// @param dPhi Total phi opening.
-  void Set(Vector<Vector<Precision>> vectOfRmin1Vect, Vector<Vector<Precision>> vectOfRmax1Vect,
-           Vector<Vector<Precision>> vectOfRmin2Vect, Vector<Vector<Precision>> vectOfRmax2Vect, Vector<Precision> zS,
-           Precision sPhi, Precision dPhi)
+  void Set(std::vector<std::vector<Precision>> const &vectOfRmin1Vect,
+           std::vector<std::vector<Precision>> const &vectOfRmax1Vect,
+           std::vector<std::vector<Precision>> const &vectOfRmin2Vect,
+           std::vector<std::vector<Precision>> const &vectOfRmax2Vect, std::vector<Precision> const &zS, Precision sPhi,
+           Precision dPhi)
   {
     fSPhi = sPhi;
     fDPhi = dPhi;
+    fSectionsStore.clear();
     for (unsigned int i = 0; i < vectOfRmin1Vect.size(); i++) {
 
       // Creating and filling the GenericPolyconeSection
@@ -85,9 +87,11 @@ struct GenericPolyconeStruct {
       section.fCoaxialCones = coaxialCones;
 
       // Inserting the section just created above
-      fSections.push_back(section);
+      fSectionsStore.push_back(section);
     }
-    fZs          = zS;
+    fSections    = make_span(fSectionsStore);
+    fZsStore     = zS;
+    fZs          = make_span(fZsStore);
     fCubicVolume = Capacity();
   }
 
@@ -97,12 +101,14 @@ struct GenericPolyconeStruct {
   /// constant time without rescanning the arbitrary input contour.
   /// @param contourR Original radial contour coordinates.
   /// @param contourZ Original z contour coordinates.
-  void SetOuterFaceSupport(Vector<Precision> const &contourR, Vector<Precision> const &contourZ)
+  void SetOuterFaceSupport(Span<const Precision> contourR, Span<const Precision> contourZ)
   {
     VECGEOM_ASSERT(contourR.size() == contourZ.size());
-    for (size_t sectionIndex = 0; sectionIndex < fSections.size(); ++sectionIndex) {
-      GenericPolyconeSection &section = fSections[sectionIndex];
-      section.fOuterFaceSupports.clear();
+    fOuterFaceSupportStore.clear();
+    std::vector<size_t> first(fSectionsStore.size() + 1, 0);
+    for (size_t sectionIndex = 0; sectionIndex < fSectionsStore.size(); ++sectionIndex) {
+      GenericPolyconeSection const &section = fSectionsStore[sectionIndex];
+      first[sectionIndex]                   = fOuterFaceSupportStore.size();
       for (auto const *cone : section.fCoaxialCones->fConeStructVector) {
         const Precision startR    = cone->fRmax1;
         const Precision startZ    = section.fShift - cone->fDz;
@@ -116,16 +122,22 @@ struct GenericPolyconeStruct {
         for (size_t pointIndex = 0; supports && pointIndex < contourR.size(); ++pointIndex) {
           supports = normalR * (contourR[pointIndex] - startR) + normalZ * (contourZ[pointIndex] - startZ) <= tolerance;
         }
-        section.fOuterFaceSupports.push_back(static_cast<int>(supports));
+        fOuterFaceSupportStore.push_back(static_cast<int>(supports));
       }
     }
+    // Views are taken once the storage no longer grows
+    first.back() = fOuterFaceSupportStore.size();
+    Span<const int> const all(fOuterFaceSupportStore.data(), fOuterFaceSupportStore.size());
+    for (size_t sectionIndex = 0; sectionIndex < fSectionsStore.size(); ++sectionIndex)
+      fSectionsStore[sectionIndex].fOuterFaceSupports =
+          all.subspan(first[sectionIndex], first[sectionIndex + 1] - first[sectionIndex]);
   }
 
   /// Ordered z sections of the generic polycone.
-  Vector<GenericPolyconeSection> fSections;
+  Span<const GenericPolyconeSection> fSections;
 
   /// Cached z-plane coordinates delimiting `fSections`.
-  Vector<Precision> fZs;
+  Span<const Precision> fZs;
 
   /// Cached surface area.
   T fSurfaceArea;
@@ -133,19 +145,26 @@ struct GenericPolyconeStruct {
   /// Cached volume.
   T fCubicVolume;
 
+  // Host-only storage viewed by the spans above (and by the sections' face supports)
+  std::vector<T> fRStore;
+  std::vector<T> fZStore;
+  std::vector<GenericPolyconeSection> fSectionsStore;
+  std::vector<Precision> fZsStore;
+  std::vector<int> fOuterFaceSupportStore;
+
   /// Members a device image rewrites (see DeviceImage)
   template <class V>
   void Visit(V &v) const
   {
-    v(fVectOfRmin1Vect);
-    v(fVectOfRmax1Vect);
-    v(fVectOfRmin2Vect);
-    v(fVectOfRmax2Vect);
-    v(fVectOfDz);
     v(fR);
     v(fZ);
     v(fSections);
     v(fZs);
+    v.HostOnly(fRStore);
+    v.HostOnly(fZStore);
+    v.HostOnly(fSectionsStore);
+    v.HostOnly(fZsStore);
+    v.HostOnly(fOuterFaceSupportStore);
   }
 
   // Some Helper function to calculate SurfaceArea

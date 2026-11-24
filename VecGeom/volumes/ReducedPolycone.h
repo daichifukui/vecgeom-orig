@@ -9,7 +9,7 @@
 #define VOLUMES_REDUCEDPOLYCONE_H_
 
 #include "VecGeom/base/Vector2D.h"
-#include "VecGeom/base/Vector.h"
+#include <vector>
 #include <iostream>
 #include "VecGeom/volumes/CoaxialCones.h"
 
@@ -90,38 +90,38 @@ struct Section {
 // struct ConeParam;
 
 class ReducedPolycone {
-  Vector<Vector2D<Precision>> fRZVect;
+  std::vector<Vector2D<Precision>> fRZVect;
   Precision fRMax;
   // For SimplePolycone
-  Vector<Section> fSectionVect;
+  std::vector<Section> fSectionVect;
 
   // For GenericPolycone
-  // Vector<Section> fCoaxialCones;
-  Vector<Vector<Section>> fCoaxialConesSectionVect;
+  // std::vector<Section> fCoaxialCones;
+  std::vector<std::vector<Section>> fCoaxialConesSectionVect;
 
 public:
-  ReducedPolycone(Vector<Vector2D<Precision>> const &rzVect);
+  ReducedPolycone(std::vector<Vector2D<Precision>> const &rzVect);
   ~ReducedPolycone();
-  void SetRZ(Vector<Vector2D<Precision>> const &rzVect);
+  void SetRZ(std::vector<Vector2D<Precision>> const &rzVect);
   void SetRMax();
-  void ConvertToUniqueVector(Vector<Precision> &vect);
-  void GetUniqueZVector(Vector<Precision> &z);
-  void GetLineVector(Vector<Line2D> &lineVect);
-  void CalcPoIVectorFor2DPolygon(Vector<Vector2D<Precision>> &poiVect, Vector<Precision> const &z);
-  bool ContourCheck(Vector<Precision> const &z);
-  bool Contour(Vector<Precision> const &z);
-  bool ContourGeneric(Vector<Precision> const &z);
+  void ConvertToUniqueVector(std::vector<Precision> &vect);
+  void GetUniqueZVector(std::vector<Precision> &z);
+  void GetLineVector(std::vector<Line2D> &lineVect);
+  void CalcPoIVectorFor2DPolygon(std::vector<Vector2D<Precision>> &poiVect, std::vector<Precision> const &z);
+  bool ContourCheck(std::vector<Precision> const &z);
+  bool Contour(std::vector<Precision> const &z);
+  bool ContourGeneric(std::vector<Precision> const &z);
   bool PointExist(Vector2D<Precision> const &pt);
   void CreateNewContour();
-  void ProcessContour(Vector<Precision> const &z);
-  void ProcessGenericContour(Vector<Precision> const &z);
-  void GetRandZVectorAtDiffZ(Vector<Vector2D<Precision>> const &poiVect, Vector<Precision> &dz,
-                             Vector<Vector<Precision>> &supVect);
+  void ProcessContour(std::vector<Precision> const &z);
+  void ProcessGenericContour(std::vector<Precision> const &z);
+  void GetRandZVectorAtDiffZ(std::vector<Vector2D<Precision>> const &poiVect, std::vector<Precision> &dz,
+                             std::vector<std::vector<Precision>> &supVect);
   Section CreateSectionFromTwoLines(Line2D const &l1, Line2D const &l2);
   void Swap(Precision &a, Precision &b);
   bool Check();
   bool CheckGeneric();
-  bool GetPolyconeParameters(Vector<Precision> &rmin, Vector<Precision> &rmax, Vector<Precision> &z);
+  bool GetPolyconeParameters(std::vector<Precision> &rmin, std::vector<Precision> &rmax, std::vector<Precision> &z);
 
   bool GetLineIntersection(Precision p0_x, Precision p0_y, Precision p1_x, Precision p1_y, Precision p2_x,
                            Precision p2_y, Precision p3_x, Precision p3_y, Precision *i_x, Precision *i_y);
@@ -140,18 +140,20 @@ public:
                                &poi.x(), &poi.y());
   }
 
-  Vector<Line2D> FindLinesInASection(unsigned int secIndex);
+  std::vector<Line2D> FindLinesInASection(unsigned int secIndex);
 
-  Vector<Line2D> GetVectorOfSortedLinesByHorizontalDistance(unsigned int secIndex);
+  std::vector<Line2D> GetVectorOfSortedLinesByHorizontalDistance(unsigned int secIndex);
 
   /*
-    void GetPolyconeParameters(Vector<Vector<ConeParam>> &sectionsParamVector, Vector<Precision> &zS,
+    void GetPolyconeParameters(std::vector<std::vector<ConeParam>> &sectionsParamVector, std::vector<Precision> &zS,
                                Vector3D<Precision> &aMin, Vector3D<Precision> &aMax);
   */
 
-  void GetPolyconeParameters(Vector<Vector<Precision>> &vectOfRmin1Vect, Vector<Vector<Precision>> &vectOfRmax1Vect,
-                             Vector<Vector<Precision>> &vectOfRmin2Vect, Vector<Vector<Precision>> &vectOfRmax2Vect,
-                             Vector<Precision> &zS, Vector3D<Precision> &aMin, Vector3D<Precision> &aMax);
+  void GetPolyconeParameters(std::vector<std::vector<Precision>> &vectOfRmin1Vect,
+                             std::vector<std::vector<Precision>> &vectOfRmax1Vect,
+                             std::vector<std::vector<Precision>> &vectOfRmin2Vect,
+                             std::vector<std::vector<Precision>> &vectOfRmax2Vect, std::vector<Precision> &zS,
+                             Vector3D<Precision> &aMin, Vector3D<Precision> &aMax);
 };
 
 } /* namespace vecgeom */

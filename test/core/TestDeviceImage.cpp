@@ -261,7 +261,9 @@ TEST(DeviceImage, CoaxialCones)
     EXPECT_TRUE(image.Holds(image.Data().fConeStructVector[i]));
     EXPECT_NE(image.Data().fConeStructVector[i], original.fConeStructVector[i]);
   }
-  EXPECT_TRUE(image.Holds(image.Data().fRmin1Vect.begin()));
+  // Construction parameters and the cone owner stay on the host
+  EXPECT_TRUE(image.Data().fRmin1Vect.empty());
+  EXPECT_TRUE(image.Data().fConeStore.empty());
   UnplacedCoaxialCones copy(image.Data());
   copy.SetBaseState(cones.GetBaseState());
   ExpectSameAnswers(cones, copy);

@@ -237,10 +237,10 @@ UnplacedPolyconeT<MemSpace::native>::UnplacedPolyconeT(
   fPolycone->fStartPhi = phiStart;
   fPolycone->fDeltaPhi = phiStart + phiTotal;
 
-  Vector<Vector2D<Precision>> rzVect;
-  Vector<Precision> rMinVect;
-  Vector<Precision> rMaxVect;
-  Vector<Precision> zVect;
+  std::vector<Vector2D<Precision>> rzVect;
+  std::vector<Precision> rMinVect;
+  std::vector<Precision> rMaxVect;
+  std::vector<Precision> zVect;
 
   // Some safety check before trying to create standard polycone
   if (r[0] == r[numRZ - 1] && z[0] == z[numRZ - 1]) {

@@ -50,7 +50,7 @@ struct HasVisit<T, std::void_t<decltype(std::declval<T const &>().Visit(std::dec
  *    image and the copy becomes a non-owning view of them;
  *  - `v(member)` for a member struct with its own `Visit`: patched in place;
  *  - `v(pointer)` for a pointer to another geometry object: replaced by the translated address;
- *  - `v.Owned(pointer)`, `v.Owned(pointer, n)`, `v.Owned(vector of pointers)` for data the object owns:
+ *  - `v.Owned(pointer)`, `v.Owned(pointer, n)`, `v.Owned(vector or span of pointers)` for data the object owns:
  *    the pointees are written into the image;
  *  - `v.HostOnly(pointer)` for a pointer the target does not use: cleared; `v.HostOnly(object)` for a member
  *    object the target does not use: written default-constructed.
@@ -210,6 +210,17 @@ public:
     std::size_t const array = fImage.Allocate(targets.size() * sizeof(void *), alignof(T *));
     std::memcpy(fImage.fBytes.data() + array, targets.data(), targets.size() * sizeof(void *));
     new (Slot(member)) Vector<T *>(static_cast<T **>(fImage.Address(array)), member.size());
+  }
+
+  template <class T>
+  void Owned(Span<T *> const &member)
+  {
+    std::vector<void *> targets;
+    for (T *pointee : member)
+      targets.push_back(pointee ? fImage.Address(fImage.Write(*pointee, fTranslate)) : nullptr);
+    std::size_t const array = fImage.Allocate(targets.size() * sizeof(void *), alignof(T *));
+    if (!targets.empty()) std::memcpy(fImage.fBytes.data() + array, targets.data(), targets.size() * sizeof(void *));
+    new (Slot(member)) Span<T *>(static_cast<T **>(fImage.Address(array)), member.size());
   }
 
   template <class T>
