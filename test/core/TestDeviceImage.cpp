@@ -135,7 +135,44 @@ void ExpectRoundTrip(T const &solid)
   ExpectSameAnswers(solid, copy);
 }
 
+/// The runtime pattern for arrays: a host-only owner next to the span that views it
+struct SpanOwner {
+  std::vector<double> fStore; ///< Host owner; empty in an image
+  Span<const double> fValues; ///< View of fStore on the host, of the image copy on the device
+  int fTag{7};
+
+  explicit SpanOwner(std::vector<double> values) : fStore(std::move(values)), fValues(make_span(fStore)) {}
+  SpanOwner(SpanOwner const &)            = delete; // a copy would view the original's storage
+  SpanOwner &operator=(SpanOwner const &) = delete;
+  SpanOwner(SpanOwner &&)                 = default; // the vector keeps its buffer, so the span stays valid
+
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.HostOnly(fStore);
+    v(fValues);
+  }
+};
+
 } // namespace
+
+TEST(DeviceImage, SpanOwner)
+{
+  SpanOwner owner({1.5, -2.5, 3.25, 4.});
+  HostImage<SpanOwner> image(owner);
+  SpanOwner const &copy = image.Data();
+  EXPECT_TRUE(copy.fStore.empty());
+  ASSERT_EQ(copy.fValues.size(), owner.fValues.size());
+  EXPECT_TRUE(image.Holds(copy.fValues.data())) << "the view must point into the image";
+  EXPECT_NE(copy.fValues.data(), owner.fValues.data());
+  for (std::size_t i = 0; i < owner.fValues.size(); ++i)
+    EXPECT_EQ(copy.fValues[i], owner.fValues[i]);
+  EXPECT_EQ(copy.fTag, 7);
+
+  SpanOwner moved(std::move(owner));
+  EXPECT_EQ(moved.fValues.data(), moved.fStore.data());
+  static_assert(!std::is_copy_constructible<SpanOwner>::value);
+}
 
 TEST(DeviceImage, Box)
 {

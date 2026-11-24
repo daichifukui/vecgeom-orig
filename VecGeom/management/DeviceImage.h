@@ -7,6 +7,7 @@
 #include "VecGeom/base/AOS3D.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/SOA3D.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/base/Vector.h"
 
 #include <cstddef>
@@ -28,6 +29,8 @@ struct IsImageContainer<Vector<T>> : std::true_type {};
 template <class T>
 struct IsImageContainer<Array<T>> : std::true_type {};
 template <class T>
+struct IsImageContainer<Span<T>> : std::true_type {};
+template <class T>
 struct IsImageContainer<SOA3D<T>> : std::true_type {};
 template <class T>
 struct IsImageContainer<AOS3D<T>> : std::true_type {};
@@ -43,8 +46,8 @@ struct HasVisit<T, std::void_t<decltype(std::declval<T const &>().Visit(std::dec
  * Objects are appended at offsets from the image start, and pointers stored in the image are target
  * addresses (`base` + offset), so the image is copied to the target as is. An object is copied byte-wise;
  * the `Visit` member of its type lists the members the copy must rewrite:
- *  - `v(container)` for a `Vector`, `Array`, `SOA3D` or `AOS3D` member: its elements are written into the image and
- *    the copy becomes a non-owning view of them;
+ *  - `v(container)` for a `Span`, `Vector`, `Array`, `SOA3D` or `AOS3D` member: its elements are written into the
+ *    image and the copy becomes a non-owning view of them;
  *  - `v(member)` for a member struct with its own `Visit`: patched in place;
  *  - `v(pointer)` for a pointer to another geometry object: replaced by the translated address;
  *  - `v.Owned(pointer)`, `v.Owned(pointer, n)`, `v.Owned(vector of pointers)` for data the object owns:
@@ -136,6 +139,13 @@ public:
   {
     std::size_t const array = fImage.WriteArray(member.begin(), member.size(), fTranslate);
     new (Slot(member)) Vector<T>(static_cast<T *>(fImage.Address(array)), member.size());
+  }
+
+  template <class T>
+  void operator()(Span<T> const &member)
+  {
+    std::size_t const array = fImage.WriteArray(member.data(), member.size(), fTranslate);
+    new (Slot(member)) Span<T>(static_cast<T *>(fImage.Address(array)), member.size());
   }
 
   template <class T>
