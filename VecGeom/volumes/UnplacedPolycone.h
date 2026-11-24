@@ -44,12 +44,13 @@ class UnplacedPolyconeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
   PolyconeStruct<Precision> *fPolycone{nullptr};
+  bool fOwnsData{false}; ///< True for host-built shells; image shells only view their data
 
 public:
   /// @brief Construct a two-plane polycone equivalent to one cone section.
   UnplacedPolyconeT(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz,
                     Precision phistart, Precision deltaphi)
-      : fPolycone(new PolyconeStruct<Precision>)
+      : fPolycone(new PolyconeStruct<Precision>), fOwnsData(true)
   {
     int Nz = 2;
     Precision rMin[2];
@@ -71,7 +72,7 @@ public:
 
   /// @brief Construct a two-plane polycone equivalent to one tube section.
   UnplacedPolyconeT(Precision rmin, Precision rmax, Precision dz, Precision phistart, Precision deltaphi)
-      : fPolycone(new PolyconeStruct<Precision>)
+      : fPolycone(new PolyconeStruct<Precision>), fOwnsData(true)
   {
     int Nz = 2;
     Precision rMin[2];
@@ -103,7 +104,7 @@ public:
    */
   UnplacedPolyconeT(Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin,
                     Precision const *rmax)
-      : fPolycone(new PolyconeStruct<Precision>)
+      : fPolycone(new PolyconeStruct<Precision>), fOwnsData(true)
   {
     // init internal members
     fPolycone->fContinuityOverAll = true;
@@ -112,6 +113,17 @@ public:
     fPolycone->Init(phistart, deltaphi, Nz, z, rmin, rmax);
     DetectConvexity();
     ComputeBBox();
+  }
+
+  UnplacedPolyconeT(UnplacedPolyconeT const &)            = delete;
+  UnplacedPolyconeT &operator=(UnplacedPolyconeT const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  ~UnplacedPolyconeT()
+  {
+#if !VECGEOM_DEVICE_COMPILE
+    if (fOwnsData) delete fPolycone;
+#endif
   }
 
   /**

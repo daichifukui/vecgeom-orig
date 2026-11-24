@@ -231,7 +231,7 @@ UnplacedPolyconeT<MemSpace::native>::UnplacedPolyconeT(
     int numRZ,          // number corners in r,z space (must be an even number)
     Precision const *r, // r coordinate of these corners
     Precision const *z) // z coordinate of these corners
-    : fPolycone(new PolyconeStruct<Precision>())
+    : fPolycone(new PolyconeStruct<Precision>()), fOwnsData(true)
 
 {
   fPolycone->fStartPhi = phiStart;

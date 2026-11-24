@@ -1194,8 +1194,8 @@ struct PolyconeImplementation {
       innerRadius = GetRadiusOfConeAtPoint<Real_v, true>(sec.fSolid, clampedLocalZ);
     }
 
-    const Vector<Vector3D<Precision>> *contour = nullptr;
-    const Real_v outerLimit                    = outerRadius + Real_v(kTolerance);
+    const Span<const Vector3D<Precision>> *contour = nullptr;
+    const Real_v outerLimit                        = outerRadius + Real_v(kTolerance);
     if (rho2 > outerLimit * outerLimit) {
       contour = &polycone.fRMaxTwoDVec;
     } else if (sec.fSolid.fRmin1 > 0. || sec.fSolid.fRmin2 > 0.) {
