@@ -117,7 +117,7 @@ if(VecGeom_CUDA_FOUND)
   find_dependency(CUDAToolkit REQUIRED)
 endif()
 
-# HIP, if built: executables linking VecGeom link the device code with the ROCm clang++
+# HIP, if built: the device link is done by the ROCm clang++ (see CudaRdcUtils)
 if(VecGeom_HIP_FOUND)
   set(VecGeom_HIP_ARCHITECTURES "@CMAKE_HIP_ARCHITECTURES@")
   find_dependency(hip REQUIRED)
@@ -144,7 +144,7 @@ if(VecGeom_Geant4_FOUND)
 endif()
 
 # Include our target definitions
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VecGeom_CUDA_FOUND)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VecGeom_CUDA_FOUND OR VecGeom_HIP_FOUND)
   include("${VECGEOM_CMAKE_DIR}/CudaRdcUtils.cmake")
 else()
   function(cuda_rdc_add_library)

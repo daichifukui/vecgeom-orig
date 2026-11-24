@@ -148,7 +148,7 @@ option(VECGEOM_BUILTIN_VECCORE "Build VecCore and its dependencies from source" 
 option(VECGEOM_DOXYGEN "Build Doxygen documentation" OFF)
 option(VECGEOM_EMBREE "Enable Intel Embree" OFF)
 option(VECGEOM_ENABLE_CUDA "Enable compilation for CUDA." OFF)
-option(VECGEOM_ENABLE_HIP "Enable compilation for HIP (AMD GPUs, static libraries only)." OFF)
+option(VECGEOM_ENABLE_HIP "Enable compilation for HIP (AMD GPUs)." OFF)
 option(VECGEOM_GDML "Enable GDML persistency. Requires Xerces-C" ON)
 
 if(VECGEOM_ENABLE_CUDA AND VECGEOM_ENABLE_HIP)
@@ -391,17 +391,13 @@ if(VECGEOM_ENABLE_HIP)
   endif()
   enable_language(HIP)
   find_package(hip REQUIRED)
-  # Device code is linked into each executable (-fgpu-rdc): this works across static libraries only
-  if(BUILD_SHARED_LIBS)
-    message(FATAL_ERROR "VECGEOM_ENABLE_HIP requires BUILD_SHARED_LIBS=OFF")
-  endif()
-  # Executables link the device code with the C++ compiler, which must be the ROCm clang++
+  # The device link is done by the C++ compiler driver (see CudaRdcUtils), which must be the ROCm clang++
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "VECGEOM_ENABLE_HIP requires the ROCm clang++ as CMAKE_CXX_COMPILER")
   endif()
 endif()
 
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VECGEOM_ENABLE_CUDA)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.24" OR VECGEOM_ENABLE_CUDA OR VECGEOM_ENABLE_HIP)
   include("${PROJECT_SOURCE_DIR}/cmake/external/CudaRdcUtils.cmake")
 else()
   function(cuda_rdc_add_library)
@@ -914,6 +910,10 @@ if(__VECGEOM_PUBLIC_VECCORE_DEFINITIONS)
   if(TARGET vecgeom_static)
     target_compile_definitions(vecgeom_static INTERFACE ${__VECGEOM_PUBLIC_VECCORE_DEFINITIONS})
   endif()
+  # The sources are compiled in the object library when CudaRdcUtils splits the library
+  if(TARGET vecgeom_objects)
+    target_compile_definitions(vecgeom_objects PUBLIC ${__VECGEOM_PUBLIC_VECCORE_DEFINITIONS})
+  endif()
 endif()
 
 # Add compile options that vecgeom clients must compile their code using Vecgeom
@@ -975,15 +975,11 @@ if(VECGEOM_ENABLE_CUDA)
   endif()
 endif()
 
-# HIP: relocatable device code, linked into each executable by the ROCm clang++
+# HIP: relocatable device code and device link come from CudaRdcUtils
 if(VECGEOM_ENABLE_HIP)
-  target_compile_options(vecgeom PUBLIC $<$<COMPILE_LANGUAGE:HIP>:-fgpu-rdc>)
-  set(_vecgeom_hip_link -fgpu-rdc --hip-link)
-  foreach(_arch ${CMAKE_HIP_ARCHITECTURES})
-    list(APPEND _vecgeom_hip_link --offload-arch=${_arch})
-  endforeach()
-  target_link_options(vecgeom INTERFACE ${_vecgeom_hip_link})
-  target_link_libraries(vecgeom PUBLIC hip::host)
+  cuda_rdc_target_link_libraries(vecgeom PUBLIC hip::host)
+  # Exported CUDA_RDC_*_LIBRARY names valid for users of VecGeom, as for CUDA
+  cuda_rdc_add_library(VecGeom::vecgeom ALIAS vecgeom)
 endif()
 
 # build the libraries for GDML persistency
@@ -1139,6 +1135,7 @@ install(
     "${PROJECT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/VecGeomConfig.cmake"
     "${PROJECT_BINARY_DIR}/VecGeomConfigVersion.cmake"
     "${PROJECT_SOURCE_DIR}/cmake/external/CudaRdcUtils.cmake"
+    "${PROJECT_SOURCE_DIR}/cmake/external/CudaRdcHipDevicePart.py"
   DESTINATION "${CMAKE_INSTALL_CMAKEDIR}/VecGeom"
 )
 

@@ -10,7 +10,7 @@
 namespace vgbrep {
 
 // This function sets the correct pointers on device memory in the data structures that were copied
-static __global__ void FinishVolumeTreeTransfer(vecgeom::VolumeTree *volumeTree, long shift_children)
+inline __global__ void FinishVolumeTreeTransfer(vecgeom::VolumeTree *volumeTree, long shift_children)
 {
   volumeTree->Relocate(shift_children);
   vecgeom::globaldevicegeomdata::gVolumeTree = volumeTree;
@@ -18,7 +18,7 @@ static __global__ void FinishVolumeTreeTransfer(vecgeom::VolumeTree *volumeTree,
 
 // This function sets the correct pointers on device memory in the data structures that were copied
 template <typename Real_t>
-static __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
+inline __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
 {
   int *current, *current_exiting_surface, *current_entering_surface, *current_entering_surface_pvol,
       *current_entering_surface_pvol_trans, *current_entering_surface_lvol_id, *current_daughter_pvol_id,
@@ -97,7 +97,7 @@ static __global__ void BrepCudaManagerFinishTransfer(SurfData<Real_t> *surfData)
 }
 
 template <typename Real_t>
-static __global__ void ClearSurfaceGlobals()
+inline __global__ void ClearSurfaceGlobals()
 {
   globaldevicesurfdata::gSurfDataDevice<Real_t> = nullptr;
   vecgeom::globaldevicegeomdata::gVolumeTree    = nullptr;
