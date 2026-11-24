@@ -163,11 +163,11 @@ void DeviceManager::BuildShellImage(DeviceImage &image, std::vector<ShellRecord>
 
   int const logicalTag = ShellTag(typeid(LogicalVolume));
   for (LogicalVolume const *lv : logical_volumes_) {
-    Vector<Daughter_t> const &daughters = *lv->fDaughters;
-    size_t const array                  = image.WriteArray(daughters.begin(), daughters.size(), translate);
-    size_t const vector =
-        image.Emplace<Vector<Daughter_t>>(static_cast<Daughter_t *>(image.Address(array)), daughters.size());
-    LogicalShellArgs const args{LookupUnplaced(lv->GetUnplacedVolume()).GetPtr(), image.Address(vector), lv->id()};
+    Span<Daughter_t> const daughters = lv->fDaughters;
+    size_t const array               = image.WriteArray(daughters.data(), daughters.size(), translate);
+    size_t const span =
+        image.Emplace<Span<Daughter_t>>(static_cast<Daughter_t *>(image.Address(array)), daughters.size());
+    LogicalShellArgs const args{LookupUnplaced(lv->GetUnplacedVolume()).GetPtr(), image.Address(span), lv->id()};
     records.push_back({logicalTag, LookupLogical(lv).GetPtr(), image.Address(image.Write(args, translate))});
   }
 

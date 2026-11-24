@@ -21,10 +21,11 @@ namespace vecgeom {
 template <typename T>
 class Span {
 public:
-  using element_type = T;
-  using value_type   = std::remove_cv_t<T>;
-  using size_type    = std::size_t;
-  using iterator     = T *;
+  using element_type   = T;
+  using value_type     = std::remove_cv_t<T>;
+  using size_type      = std::size_t;
+  using iterator       = T *;
+  using const_iterator = T const *;
 
   Span() = default;
 
@@ -56,6 +57,14 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   constexpr iterator end() const { return fData + fSize; }
+
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  constexpr const_iterator cbegin() const { return fData; }
+
+  VECCORE_ATT_HOST_DEVICE
+  VECGEOM_FORCE_INLINE
+  constexpr const_iterator cend() const { return fData + fSize; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE

@@ -142,7 +142,7 @@ public:
   /// Returns daughter container of logical volume.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Daughter> const &GetDaughters() const { return logical_volume_->GetDaughters(); }
+  Span<Daughter> const &GetDaughters() const { return logical_volume_->GetDaughters(); }
 
   /// Finds the index of a given daughter having its pointer (linear complexity)
   VECCORE_ATT_HOST_DEVICE

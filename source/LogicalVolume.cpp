@@ -60,12 +60,11 @@ int LogicalVolumeT<MemSpace::native>::gIdCount = 0;
 LogicalVolumeT<MemSpace::native>::LogicalVolumeT(char const *const label, VUnplacedVolume const *const unplaced_volume)
     : fUnplacedVolume(unplaced_volume), fId(0), fLabel(nullptr),
       fLevelLocator(SimpleAssemblyLevelLocator::GetInstance()), fSafetyEstimator(SimpleSafetyEstimator::Instance()),
-      fNavigator(NewSimpleNavigator<>::Instance()), fDaughters()
+      fNavigator(NewSimpleNavigator<>::Instance()), fDaughters(), fDaughterStore(new std::vector<Daughter>())
 {
   fId = gIdCount++;
   GeoManager::Instance().RegisterLogicalVolume(this);
-  fLabel     = new std::string(label);
-  fDaughters = new Vector<Daughter>();
+  fLabel = new std::string(label);
 
   // if the definint unplaced volume is an assembly, we need to make the back connection
   // I have chosen this implicit method for user convenience (in disfavour of an explicit function call)
@@ -78,9 +77,9 @@ LogicalVolumeT<MemSpace::native>::LogicalVolumeT(char const *const label, VUnpla
 #else
 VECCORE_ATT_DEVICE
 LogicalVolumeT<MemSpace::native>::LogicalVolumeT(VUnplacedVolume const *const unplaced_vol, unsigned int id,
-                                                 Vector<Daughter> *GetDaughter)
+                                                 Span<Daughter> daughters)
     // Id for logical volumes is not needed on the device for CUDA
-    : fUnplacedVolume(unplaced_vol), fId(id), fLabel(nullptr), fDaughters(GetDaughter), fLevelLocator(nullptr),
+    : fUnplacedVolume(unplaced_vol), fId(id), fLabel(nullptr), fDaughters(daughters), fLevelLocator(nullptr),
       fSafetyEstimator(nullptr), fNavigator(nullptr)
 {
 }
@@ -96,7 +95,7 @@ LogicalVolumeT<MemSpace::native>::~LogicalVolumeT()
 #ifndef VECCORE_CUDA // this guard might have to be extended
   GeoManager::Instance().DeregisterLogicalVolume(fId);
 #endif
-  delete fDaughters;
+  delete fDaughterStore;
 }
 
 #ifndef VECCORE_CUDA
@@ -142,12 +141,13 @@ void LogicalVolumeT<MemSpace::native>::PlaceDaughter(VPlacedVolume *const placed
 #ifndef VECCORE_CUDA
   VECGEOM_VALIDATE(BooleanHelper::IsFiniteBody(placed), << "Volumes placed in geometry must be finite bodies");
 #endif
-  int ichild = fDaughters->size();
+  int ichild = fDaughters.size();
   VECGEOM_ASSERT(
       placed->GetChildId() < 0 &&
       "===FFF=== LogicalVolume::PlaceDaughter: Not allowed to add the same placed volume twice - make a copy first");
   placed->SetChildId(ichild);
-  fDaughters->push_back(placed);
+  fDaughterStore->push_back(placed);
+  fDaughters = make_span(*fDaughterStore);
 
   // a good moment to update the bounding boxes
   // in case this thing is an assembly
@@ -176,9 +176,9 @@ void LogicalVolumeT<MemSpace::native>::Print(const int indent) const
   printf("\n");
   for (int i = 0; i <= indent; ++i)
     printf("  ");
-  if (fDaughters->size() > 0) {
-    printf("Contains %zu daughter", fDaughters->size());
-    if (fDaughters->size() != 1) printf("s");
+  if (fDaughters.size() > 0) {
+    printf("Contains %zu daughter", fDaughters.size());
+    if (fDaughters.size() != 1) printf("s");
   }
 }
 
@@ -188,9 +188,9 @@ void LogicalVolumeT<MemSpace::native>::PrintContent(const int indent) const
   for (int i = 0; i < indent; ++i)
     printf("  ");
   Print(indent);
-  if (fDaughters->size() > 0) {
+  if (fDaughters.size() > 0) {
     printf(":");
-    for (Daughter *i = fDaughters->begin(), *i_end = fDaughters->end(); i != i_end; ++i) {
+    for (Daughter *i = fDaughters.begin(), *i_end = fDaughters.end(); i != i_end; ++i) {
       (*i)->PrintContent(indent + 2);
     }
   }
@@ -229,9 +229,9 @@ std::ostream &operator<<(std::ostream &os, LogicalVolumeT<M> const &vol)
 
 size_t LogicalVolumeT<MemSpace::native>::GetNTotal() const
 {
-  size_t accum(fDaughters->size());
-  for (size_t d = 0; d < fDaughters->size(); ++d) {
-    accum += fDaughters->operator[](d)->GetLogicalVolume()->GetNTotal();
+  size_t accum(fDaughters.size());
+  for (size_t d = 0; d < fDaughters.size(); ++d) {
+    accum += fDaughters[d]->GetLogicalVolume()->GetNTotal();
   }
   return accum;
 }

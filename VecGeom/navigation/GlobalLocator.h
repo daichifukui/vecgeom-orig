@@ -40,8 +40,8 @@ VPlacedVolume const *LocateGlobalPoint(VPlacedVolume const *vol, Vector3D<Precis
   }
   if (candvolume) {
     path.Push(candvolume);
-    LogicalVolume const *lvol         = candvolume->GetLogicalVolume();
-    Vector<Daughter> const *daughters = lvol->GetDaughtersp();
+    LogicalVolume const *lvol       = candvolume->GetLogicalVolume();
+    Span<Daughter> const *daughters = lvol->GetDaughtersp();
 
     bool godeeper = true;
     while (daughters->size() > 0 && godeeper) {
@@ -93,8 +93,8 @@ VPlacedVolume const *LocateGlobalPointExclVolume(VPlacedVolume const *vol, VPlac
   }
   if (candvolume) {
     path.Push(candvolume);
-    LogicalVolume const *lvol         = candvolume->GetLogicalVolume();
-    Vector<Daughter> const *daughters = lvol->GetDaughtersp();
+    LogicalVolume const *lvol       = candvolume->GetLogicalVolume();
+    Span<Daughter> const *daughters = lvol->GetDaughtersp();
 
     bool godeeper = true;
     // Only the daughters of the start volume, or of assemblies directly below it, can be the one just left.

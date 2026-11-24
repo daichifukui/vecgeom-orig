@@ -207,7 +207,7 @@ VECCORE_ATT_DEVICE void ConstructShell(void *slot, void *args)
   if constexpr (IsLogicalShell<T>) {
     auto const &a = *static_cast<LogicalShellArgs const *>(args);
     new (slot) T(static_cast<VUnplacedVolume const *>(a.fUnplaced), a.fId,
-                 static_cast<Vector<VPlacedVolume const *> *>(a.fDaughters));
+                 *static_cast<Span<VPlacedVolume const *> *>(a.fDaughters));
   } else if constexpr (IsPlacedShell<T>) {
     auto const &a = *static_cast<PlacedShellArgs const *>(args);
     new (slot) T(static_cast<LogicalVolume const *>(a.fLogical),

@@ -12,10 +12,11 @@
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 
 #include <string>
+#include <vector>
 #include <list>
 #include <set>
 #include <typeindex>
@@ -66,8 +67,10 @@ private:
   VSafetyEstimator const *fSafetyEstimator; ///< A safety estimator class for this logical volume.
   VNavigator const *fNavigator;             ///< Pointer to attached VecGeom navigator.
 
-  /// The container of daughter (placed) volumes which are placed inside this logical volume
-  Vector<Daughter> *fDaughters;
+  /// The daughter (placed) volumes placed inside this logical volume: a view of fDaughterStore on the host, of the
+  /// device image on the device
+  Span<Daughter> fDaughters;
+  std::vector<Daughter> *fDaughterStore{nullptr}; ///< Host-only storage of the daughters (null on the device)
 
   friend class DeviceManager;
 
@@ -88,7 +91,7 @@ public:
 
 #else
   VECCORE_ATT_DEVICE
-  LogicalVolumeT(VUnplacedVolume const *const unplaced_vol, unsigned int id, Vector<Daughter> *GetDaughter);
+  LogicalVolumeT(VUnplacedVolume const *const unplaced_vol, unsigned int id, Span<Daughter> daughters);
 #endif
 
   ~LogicalVolumeT();
@@ -102,18 +105,18 @@ public:
   /// Returns the list of daughter volumes
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Daughter> const &GetDaughters() const { return *fDaughters; }
+  Span<Daughter> const &GetDaughters() const { return fDaughters; }
 
   // will be deprecated in favour of better encapsulation of internal storage
   /// Returns pointer to the list of daughter volumes
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Daughter> const *GetDaughtersp() const { return fDaughters; }
+  Span<Daughter> const *GetDaughtersp() const { return &fDaughters; }
 
   /// Returns pointer to the list of daughter volumes
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Daughter> *GetDaughtersp() { return fDaughters; }
+  Span<Daughter> *GetDaughtersp() { return &fDaughters; }
 
   /// Returns user request for caching transformations
   VECCORE_ATT_HOST_DEVICE
