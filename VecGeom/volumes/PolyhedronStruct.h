@@ -13,10 +13,11 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/Quadrilaterals.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
-#include "VecGeom/base/SOA3D.h"
+#include "VecGeom/base/SOA3DSpan.h"
 #include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/TubeStruct.h"
 
+#include <memory>
 #include <vector>
 
 // These enums should be in the scope vecgeom::Polyhedron, but when used in the
@@ -69,7 +70,50 @@ struct RZOutlineEntry {
   Precision r, z, edgeLength, edgeRS, edgeZS;
 };
 
+/// Internal structure to cache component surface areas per Z segment
+struct PolyhedronAreaStruct {
+  Precision area        = 0.;      ///< Cached total surface area
+  Precision top_area    = 0.;      ///< Area of top surface
+  Precision bottom_area = 0.;      ///< Area of top surface
+  Precision *outer      = nullptr; ///< Array of surface areas for the auter part
+  Precision *inner      = nullptr; ///< Array of surface areas for the inner part
+  Precision *phi        = nullptr; ///< Array of surface areas for the phi part
+
+  PolyhedronAreaStruct(int nseg)
+  {
+    inner = new Precision[nseg];
+    outer = new Precision[nseg];
+    phi   = new Precision[nseg];
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  ~PolyhedronAreaStruct()
+  {
+    delete[] inner;
+    delete[] outer;
+    delete[] phi;
+  }
+};
+
+/// Host-only storage behind the quadrilaterals of one ZSegment
+struct ZSegmentStore {
+  QuadrilateralsStore outer, phi, inner;
+};
+
+/// Host-only storage behind a PolyhedronStruct view, filled by its constructors
+template <typename T = double>
+struct PolyhedronStore {
+  std::vector<ZSegment> fZSegments;
+  std::vector<ZSegmentStore> fZSegmentStores;
+  std::vector<T> fZPlanes, fRMin, fRMax, fPhiSections;
+  std::vector<char> fSameZ;
+  std::vector<PhiMidTrig> fPhiMid;
+  std::vector<RZOutlineEntry> fRZOutline;
+  mutable std::unique_ptr<PolyhedronAreaStruct> fArea; ///< Owner of the view's lazily computed surface areas
+};
+
 // a plain and lightweight struct to encapsulate data members of a polyhedron
+// A trivially copyable view over a PolyhedronStore (host) or the device image.
 template <typename T = double>
 struct PolyhedronStruct {
   int fSideCount{0};               ///< Number of segments along phi.
@@ -85,7 +129,7 @@ struct PolyhedronStruct {
   Span<T> fRMin;                   ///< Inner radii as specified in constructor.
   Span<T> fRMax;                   ///< Outer radii as specified in constructor.
   Span<char> fSameZ;               ///< Flags marking that the following plane is at same Z
-  SOA3D<T> fPhiSections;           ///< Unit vectors marking the bounds between
+  SOA3DSpan<T> fPhiSections;       ///< Unit vectors marking the bounds between
                                    ///  phi segments, represented by planes
                                    ///  through the origin with the normal
                                    ///  point along the positive phi direction.
@@ -100,30 +144,7 @@ struct PolyhedronStruct {
                                    ///  tube. Used as a quick substitution for
                                    ///  running a full transformation.
 
-  /// Internal structure to cache component surface areas per Z segment
-  struct AreaStruct {
-    Precision area        = 0.;      ///< Cached total surface area
-    Precision top_area    = 0.;      ///< Area of top surface
-    Precision bottom_area = 0.;      ///< Area of top surface
-    Precision *outer      = nullptr; ///< Array of surface areas for the auter part
-    Precision *inner      = nullptr; ///< Array of surface areas for the inner part
-    Precision *phi        = nullptr; ///< Array of surface areas for the phi part
-
-    AreaStruct(int nseg)
-    {
-      inner = new Precision[nseg];
-      outer = new Precision[nseg];
-      phi   = new Precision[nseg];
-    }
-
-    VECCORE_ATT_HOST_DEVICE
-    ~AreaStruct()
-    {
-      delete[] inner;
-      delete[] outer;
-      delete[] phi;
-    }
-  };
+  using AreaStruct = PolyhedronAreaStruct;
 
   mutable AreaStruct *fAreaStruct = nullptr; ///< Cached surface area values
   mutable Precision fCapacity     = 0.;      ///< Stored Capacity
@@ -133,14 +154,7 @@ struct PolyhedronStruct {
   bool fConvexityPossible;
   bool fEqualRmax;
 
-  // Host-only storage viewed by the spans above
-  std::vector<ZSegment> fZSegmentsStore;
-  std::vector<T> fZPlanesStore, fRMinStore, fRMaxStore, fPhiSectionsStore;
-  std::vector<char> fSameZStore;
-  std::vector<PhiMidTrig> fPhiMidStore;
-  std::vector<RZOutlineEntry> fRZOutlineStore;
-
-  /// Members a device image rewrites (see DeviceImage); the storage and cached surface areas stay on the host
+  /// Members a device image rewrites (see DeviceImage); the cached surface areas stay on the host
   template <class V>
   void Visit(V &v) const
   {
@@ -153,14 +167,6 @@ struct PolyhedronStruct {
     v(fRZOutline);
     v(fPhiSections);
     v.HostOnly(fAreaStruct);
-    v.HostOnly(fZSegmentsStore);
-    v.HostOnly(fZPlanesStore);
-    v.HostOnly(fRMinStore);
-    v.HostOnly(fRMaxStore);
-    v.HostOnly(fPhiSectionsStore);
-    v.HostOnly(fSameZStore);
-    v.HostOnly(fPhiMidStore);
-    v.HostOnly(fRZOutlineStore);
   }
 
   /// Size host storage to n value-initialized elements and view it
@@ -217,12 +223,11 @@ struct PolyhedronStruct {
   VECCORE_ATT_HOST_DEVICE
   static bool HasPhiCutout(Precision phiDelta) { return CheckedPhiDelta(phiDelta) < kTwoPi; }
 
-  PolyhedronStruct()                                    = default;
-  PolyhedronStruct(PolyhedronStruct const &)            = delete;
-  PolyhedronStruct &operator=(PolyhedronStruct const &) = delete;
+  PolyhedronStruct() = default;
 
-  PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                   Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
+  /// Build into store, which must outlive the view
+  PolyhedronStruct(PolyhedronStore<T> &store, Precision phiStart, Precision phiDelta, const int sideCount,
+                   const int zPlaneCount, Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
         fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart),
@@ -230,11 +235,11 @@ struct PolyhedronStruct {
         fEqualRmax(true)
   {
     // initialize polyhedron internals
-    Initialize(phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
+    Initialize(store, phiStart, phiDelta, sideCount, zPlaneCount, zPlanes, rMin, rMax);
   }
 
-  PolyhedronStruct(Precision phiStart, Precision phiDelta, const int sideCount, const int verticesCount,
-                   Precision const r[], Precision const z[])
+  PolyhedronStruct(PolyhedronStore<T> &store, Precision phiStart, Precision phiDelta, const int sideCount,
+                   const int verticesCount, Precision const r[], Precision const z[])
       : fSideCount(sideCount), fHasInnerRadii(false), fHasPhiCutout(HasPhiCutout(phiDelta)),
         fHasLargePhiCutout(CheckedPhiDelta(phiDelta) < kPi), fPhiStart(CheckedPhiStart(phiStart, phiDelta)),
         fPhiDelta(CheckedPhiDelta(phiDelta)), fPhiWedge(fPhiDelta, fPhiStart),
@@ -335,15 +340,13 @@ struct PolyhedronStruct {
     }
 
     // Delegate to full constructor
-    Initialize(phiStart, phiDelta, sideCount, Nz, zArg, rMin, rMax);
+    Initialize(store, phiStart, phiDelta, sideCount, Nz, zArg, rMin, rMax);
     delete[] rnew;
     delete[] znew;
     delete[] rMin;
     delete[] rMax;
     delete[] zArg;
   }
-
-  ~PolyhedronStruct() { delete fAreaStruct; }
 
   VECCORE_ATT_HOST_DEVICE
   bool CheckContinuityInSlope(const Precision rOuter[], const Precision zPlane[], const unsigned int nz)
@@ -442,7 +445,7 @@ struct PolyhedronStruct {
 
   /// Build the safety outline, omitting redundant vertices on straight radial
   /// or axial runs. Exact coordinate equality preserves thin steps and corners.
-  void InitializeSafetyCaches(Precision phiStart, Precision sidePhi)
+  void InitializeSafetyCaches(PolyhedronStore<T> &store, Precision phiStart, Precision sidePhi)
   {
     for (int i = 0; i < fSideCount; ++i) {
       const Precision mid = phiStart + (Precision(i) + Precision(0.5)) * sidePhi;
@@ -471,7 +474,7 @@ struct PolyhedronStruct {
     int size = 0;
     for (int k = 0; k < count; ++k)
       if (keep(k)) ++size;
-    fRZOutline = Allocate(fRZOutlineStore, size);
+    fRZOutline = Allocate(store.fRZOutline, size);
     int j      = 0;
     for (int k = 0; k < count; ++k) {
       if (!keep(k)) continue;
@@ -506,8 +509,8 @@ struct PolyhedronStruct {
 
   // This method does the proper construction of planes and segments.
   // Used by multiple constructors.
-  void Initialize(Precision phiStart, Precision phiDelta, const int sideCount, const int zPlaneCount,
-                  Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
+  void Initialize(PolyhedronStore<T> &store, Precision phiStart, Precision phiDelta, const int sideCount,
+                  const int zPlaneCount, Precision const zPlanes[], Precision const rMin[], Precision const rMax[])
   {
     typedef Vector3D<Precision> Vec_t;
 
@@ -515,15 +518,17 @@ struct PolyhedronStruct {
     VECGEOM_ASSERT(zPlaneCount > 1);
     VECGEOM_ASSERT(fSideCount > 0);
 
-    fZSegments     = Allocate(fZSegmentsStore, zPlaneCount - 1);
-    fZPlanes       = Allocate(fZPlanesStore, zPlaneCount);
-    fRMin          = Allocate(fRMinStore, zPlaneCount);
-    fRMax          = Allocate(fRMaxStore, zPlaneCount);
-    fSameZ         = Allocate(fSameZStore, zPlaneCount);
-    fPhiMid        = Allocate(fPhiMidStore, sideCount);
+    fZSegments = Allocate(store.fZSegments, zPlaneCount - 1);
+    store.fZSegmentStores.clear();
+    store.fZSegmentStores.resize(zPlaneCount - 1);
+    fZPlanes       = Allocate(store.fZPlanes, zPlaneCount);
+    fRMin          = Allocate(store.fRMin, zPlaneCount);
+    fRMax          = Allocate(store.fRMax, zPlaneCount);
+    fSameZ         = Allocate(store.fSameZ, zPlaneCount);
+    fPhiMid        = Allocate(store.fPhiMid, sideCount);
     const int nPhi = sideCount + 1;
-    T *const phis  = Allocate(fPhiSectionsStore, 3 * nPhi).data();
-    fPhiSections   = SOA3D<T>(phis, phis + nPhi, phis + 2 * nPhi, nPhi);
+    T *const phis  = Allocate(store.fPhiSections, 3 * nPhi).data();
+    fPhiSections   = SOA3DSpan<T>(phis, phis + nPhi, phis + 2 * nPhi, nPhi);
     copy(zPlanes, zPlanes + zPlaneCount, &fZPlanes[0]);
     copy(rMin, rMin + zPlaneCount, &fRMin[0]);
     copy(rMax, rMax + zPlaneCount, &fRMax[0]);
@@ -550,23 +555,24 @@ struct PolyhedronStruct {
 
       int multiplier = (ApproxEqual(zPlanes[i], zPlanes[i + 1]) && ApproxEqual(rMax[i], rMax[i + 1])) ? 0 : 1;
 
-      fZSegments[i].outer = Quadrilaterals(sideCount * multiplier);
+      ZSegmentStore &segmentStore = store.fZSegmentStores[i];
+      fZSegments[i].outer         = Quadrilaterals(segmentStore.outer, sideCount * multiplier);
 
       // no phi segment here if degenerate z;
       if (fHasPhiCutout) {
         multiplier        = (zPlanes[i] == zPlanes[i + 1]) ? 0 : 1;
-        fZSegments[i].phi = Quadrilaterals(2 * multiplier, phiDelta <= kPi);
+        fZSegments[i].phi = Quadrilaterals(segmentStore.phi, 2 * multiplier, phiDelta <= kPi);
       } else {
-        fZSegments[i].phi = Quadrilaterals(0);
+        fZSegments[i].phi = Quadrilaterals(segmentStore.phi, 0);
       }
 
       multiplier = (zPlanes[i] == zPlanes[i + 1] && rMin[i] == rMin[i + 1]) ? 0 : 1;
 
       if (hasInnerRadius && multiplier > 0) {
-        fZSegments[i].inner = Quadrilaterals(sideCount * multiplier);
+        fZSegments[i].inner = Quadrilaterals(segmentStore.inner, sideCount * multiplier);
         fHasInnerRadii      = true;
       } else {
-        fZSegments[i].inner = Quadrilaterals(0);
+        fZSegments[i].inner = Quadrilaterals(segmentStore.inner, 0);
       }
     }
 
@@ -589,7 +595,7 @@ struct PolyhedronStruct {
       fPhiSections.set(i, cornerVector.Normalized().Cross(Vector3D<Precision>(0, 0, -1)));
     }
 
-    InitializeSafetyCaches(phiStart, sidePhi);
+    InitializeSafetyCaches(store, phiStart, sidePhi);
 
     // Specified radii are to the sides, not to the corners. Change these values,
     // as corners and not sides are used to build the structure
@@ -672,6 +678,10 @@ struct PolyhedronStruct {
     SetOuterFaceSupport();
   }
 };
+
+static_assert(std::is_trivially_copyable<ZSegment>::value, "ZSegment must stay a trivially copyable view");
+static_assert(std::is_trivially_copyable<PolyhedronStruct<Precision>>::value,
+              "PolyhedronStruct must stay a trivially copyable view");
 } // namespace vecgeom
 
 #endif

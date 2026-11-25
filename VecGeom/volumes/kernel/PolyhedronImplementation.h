@@ -634,8 +634,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE int PolyhedronImplementation<innerR
   // point is in front of a plane, but behind the subsequent plane, it must be
   // between them.
 
-  int index                           = -1;
-  SOA3D<Precision> const &phiSections = unplaced.fPhiSections;
+  int index                               = -1;
+  SOA3DSpan<Precision> const &phiSections = unplaced.fPhiSections;
   Real_v projectionFirst, projectionSecond;
   projectionFirst = point[0] * phiSections.x(0) + point[1] * phiSections.y(0) + point[2] * phiSections.z(0);
   for (int i = 1, iMax = unplaced.fSideCount + 1; i < iMax; ++i) {

@@ -10,6 +10,7 @@
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/PolyhedronStruct.h"
+#include <memory>
 #include "VecGeom/volumes/kernel/PolyhedronImplementation.h"
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
@@ -82,7 +83,11 @@ class UnplacedPolyhedronT<MemSpace::native>
       public AlignedBase {
 
 private:
-  PolyhedronStruct<Precision> *fPoly{nullptr}; ///< Structure holding polyhedron data
+  PolyhedronStruct<Precision> fPoly; ///< View of the polyhedron data, by value
+#if !VECGEOM_DEVICE_SOURCE
+  /// Host storage behind fPoly, shared by copies (Geant4's G4UPolyhedra copies its shell); image shells have none
+  std::shared_ptr<PolyhedronStore<Precision>> fStore;
+#endif
 
 public:
   UnplacedPolyhedronT() = default;
@@ -135,11 +140,11 @@ public:
                       Precision const r[], Precision const z[]);
 
   /**
-   * @brief Construct around existing polyhedron data, as the device manager does in a device image.
-   * @details The data is neither copied nor owned.
+   * @brief Construct around polyhedron data in a device image, as the device manager does.
+   * @details The view is copied; its arrays stay in the image.
    */
   VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedPolyhedronT(PolyhedronStruct<Precision> &polyhedron) : fPoly(&polyhedron)
+  explicit UnplacedPolyhedronT(PolyhedronStruct<Precision> const &polyhedron) : fPoly(polyhedron)
   {
     DetectConvexity();
     ComputeBBox();
@@ -153,71 +158,71 @@ public:
   virtual ESolidType GetType() const override { return ESolidType::polyhedron; }
 
   VECCORE_ATT_HOST_DEVICE
-  PolyhedronStruct<Precision> const &GetStruct() const { return *fPoly; }
+  PolyhedronStruct<Precision> const &GetStruct() const { return fPoly; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  int GetSideCount() const { return fPoly->fSideCount; }
+  int GetSideCount() const { return fPoly.fSideCount; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  int GetZSegmentCount() const { return fPoly->fZSegments.size(); }
+  int GetZSegmentCount() const { return fPoly.fZSegments.size(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  bool HasInnerRadii() const { return fPoly->fHasInnerRadii; }
+  bool HasInnerRadii() const { return fPoly.fHasInnerRadii; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  bool HasPhiCutout() const { return fPoly->fHasPhiCutout; }
+  bool HasPhiCutout() const { return fPoly.fHasPhiCutout; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  bool HasLargePhiCutout() const { return fPoly->fHasLargePhiCutout; }
+  bool HasLargePhiCutout() const { return fPoly.fHasLargePhiCutout; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  ZSegment const &GetZSegment(int i) const { return fPoly->fZSegments[i]; }
+  ZSegment const &GetZSegment(int i) const { return fPoly.fZSegments[i]; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Span<ZSegment> const &GetZSegments() const { return fPoly->fZSegments; }
+  Span<ZSegment> const &GetZSegments() const { return fPoly.fZSegments; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetZPlane(int i) const { return fPoly->fZPlanes[i]; }
+  Precision GetZPlane(int i) const { return fPoly.fZPlanes[i]; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Span<Precision> const &GetZPlanes() const { return fPoly->fZPlanes; }
+  Span<Precision> const &GetZPlanes() const { return fPoly.fZPlanes; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Span<Precision> const &GetRMin() const { return fPoly->fRMin; }
+  Span<Precision> const &GetRMin() const { return fPoly.fRMin; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Span<Precision> const &GetRMax() const { return fPoly->fRMax; }
+  Span<Precision> const &GetRMax() const { return fPoly.fRMax; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector3D<Precision> GetPhiSection(int i) const { return fPoly->fPhiSections[i]; }
+  Vector3D<Precision> GetPhiSection(int i) const { return fPoly.fPhiSections[i]; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  SOA3D<Precision> const &GetPhiSections() const { return fPoly->fPhiSections; }
+  SOA3DSpan<Precision> const &GetPhiSections() const { return fPoly.fPhiSections; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  evolution::Wedge const &GetPhiWedge() const { return fPoly->fPhiWedge; }
+  evolution::Wedge const &GetPhiWedge() const { return fPoly.fPhiWedge; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  TubeStruct<Precision> const &GetBoundingTube() const { return fPoly->fBoundingTube; }
+  TubeStruct<Precision> const &GetBoundingTube() const { return fPoly.fBoundingTube; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetBoundingTubeOffset() const { return fPoly->fBoundingTubeOffset; }
+  Precision GetBoundingTubeOffset() const { return fPoly.fBoundingTubeOffset; }
 
   VECCORE_ATT_HOST_DEVICE
   bool Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const override;
@@ -267,19 +272,19 @@ public:
   /// \return The angle along phi where the first corner is placed, specified in radians.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetPhiStart() const { return fPoly->fPhiStart; }
+  Precision GetPhiStart() const { return fPoly.fPhiStart; }
 
   /// Not a stored value, and should not be called from performance critical code.
   /// \return The angle along phi where the last corner is placed, specified in degrees.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetPhiEnd() const { return fPoly->fPhiStart + fPoly->fPhiDelta; }
+  Precision GetPhiEnd() const { return fPoly.fPhiStart + fPoly.fPhiDelta; }
 
   /// Not a stored value, and should not be called from performance critical code.
   /// \return The difference in angle along phi between the last corner and the first corner.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetPhiDelta() const { return fPoly->fPhiDelta; }
+  Precision GetPhiDelta() const { return fPoly.fPhiDelta; }
 
   // \return the number of quadrilaterals (including triangles) that this
   // polyhedra consists of; this should be all visible surfaces except the endcaps
@@ -306,16 +311,16 @@ public:
     };
 
     Span<ZSegment>::const_iterator s;
-    Span<ZSegment>::const_iterator end = fPoly->fZSegments.cend();
+    Span<ZSegment>::const_iterator end = fPoly.fZSegments.cend();
 
-    for (s = fPoly->fZSegments.cbegin(); s != end; ++s) {
+    for (s = fPoly.fZSegments.cbegin(); s != end; ++s) {
       outercorners          = (*s).outer.GetCorners();
       Vector3D<Precision> a = outercorners[0][0];
       Vector3D<Precision> b = outercorners[1][0];
       rmax.push_back(getradius(a, b));
       zplanes.push_back(a.z());
 
-      if (fPoly->fHasInnerRadii) {
+      if (fPoly.fHasInnerRadii) {
         innercorners = (*s).inner.GetCorners();
         a            = innercorners[0][0];
         b            = innercorners[1][0];
@@ -331,7 +336,7 @@ public:
     rmax.push_back(getradius(a, b));
     zplanes.push_back(a.z());
 
-    if (fPoly->fHasInnerRadii) {
+    if (fPoly.fHasInnerRadii) {
       a = innercorners[2][0];
       b = innercorners[3][0];
       rmin.push_back(getradius(a, b));

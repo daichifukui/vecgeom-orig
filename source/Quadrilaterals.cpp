@@ -7,12 +7,15 @@ namespace vecgeom {
 
 #if VECGEOM_EMIT_DEFINITIONS
 
-Quadrilaterals::Quadrilaterals(int size, bool convex)
-    : fPlanes(size, convex), fSideVectors{Planes(size), Planes(size), Planes(size), Planes(size)},
-      fCornerStore(4 * size)
+Quadrilaterals::Quadrilaterals(QuadrilateralsStore &store, int size, bool convex)
 {
-  for (int i = 0; i < 4; ++i)
-    fCorners[i] = Span<Vector3D<Precision>>(fCornerStore.data() + i * size, size);
+  store.fPlanes.assign(5 * 4 * size, 0.);
+  store.fCorners.assign(4 * size, Vector3D<Precision>());
+  fPlanes = Planes(store.fPlanes.data(), size, convex);
+  for (int i = 0; i < 4; ++i) {
+    fSideVectors[i] = Planes(store.fPlanes.data() + (i + 1) * 4 * size, size);
+    fCorners[i]     = Span<Vector3D<Precision>>(store.fCorners.data() + i * size, size);
+  }
 }
 
 VECCORE_ATT_HOST_DEVICE
