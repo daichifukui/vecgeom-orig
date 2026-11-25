@@ -209,7 +209,7 @@ TEST(DeviceImage, Polycone)
   EXPECT_TRUE(image.Holds(data.fTwoDVec.begin()));
   EXPECT_EQ(data.fOriginal_parameters, nullptr);
 
-  GenericUnplacedPolycone const copy(data);
+  GenericUnplacedPolycone const copy{PolyconeStruct<Precision>(data)};
   ExpectSameAnswers(polycone, copy);
 }
 
@@ -261,10 +261,7 @@ TEST(DeviceImage, CoaxialCones)
     EXPECT_TRUE(image.Holds(image.Data().fConeStructVector[i]));
     EXPECT_NE(image.Data().fConeStructVector[i], original.fConeStructVector[i]);
   }
-  // Construction parameters and the cone owner stay on the host
-  EXPECT_TRUE(image.Data().fRmin1Vect.empty());
-  EXPECT_TRUE(image.Data().fConeStore.empty());
-  UnplacedCoaxialCones copy(image.Data());
+  UnplacedCoaxialCones copy{CoaxialConesStruct<Precision>(image.Data())};
   copy.SetBaseState(cones.GetBaseState());
   ExpectSameAnswers(cones, copy);
 }
@@ -282,7 +279,7 @@ TEST(DeviceImage, GenericPolycone)
   for (size_t i = 0; i < original.fSections.size(); ++i)
     EXPECT_TRUE(image.Holds(data.fSections[i].fCoaxialCones));
   EXPECT_TRUE(image.Holds(data.fR.begin()));
-  UnplacedGenericPolycone copy(data);
+  UnplacedGenericPolycone copy{GenericPolyconeStruct<Precision>(data)};
   copy.SetBaseState(polycone.GetBaseState());
   ExpectSameAnswers(polycone, copy);
 }

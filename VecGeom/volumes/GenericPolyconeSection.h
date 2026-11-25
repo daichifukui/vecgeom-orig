@@ -9,11 +9,13 @@
 #include "VecGeom/volumes/CoaxialConesStruct.h"
 #include "VecGeom/base/Span.h"
 
+#include <type_traits>
+
 namespace vecgeom {
 
 /// @brief One z section of a generic polycone.
 /// @details Generic polycones are decomposed into adjacent z intervals. Each
-/// section stores a shifted coaxial-cones helper that owns the radial contours
+/// section views a shifted coaxial-cones helper describing the radial contours
 /// in that interval. Navigation kernels transform polycone-local points by
 /// `fShift` before forwarding to this helper.
 struct GenericPolyconeSection {
@@ -44,6 +46,9 @@ struct GenericPolyconeSection {
     v(fOuterFaceSupports);
   }
 };
+
+static_assert(std::is_trivially_copyable<GenericPolyconeSection>::value,
+              "GenericPolyconeSection must stay a trivially copyable view");
 } // namespace vecgeom
 
 #endif
