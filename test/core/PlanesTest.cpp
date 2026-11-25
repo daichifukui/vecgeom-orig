@@ -4,11 +4,14 @@
 #include "VecGeom/volumes/Planes.h"
 #include "VecGeom/volumes/utilities/VolumeUtilities.h"
 
+#include <vector>
+
 using namespace vecgeom;
 
 int StaticPlanes()
 {
-  Planes planes(6);
+  std::vector<Precision> store(4 * 6);
+  Planes planes(store.data(), 6);
   planes.Set(0, Vector3D<Precision>(0, 0, 1), Vector3D<Precision>(0, 0, 1));
   planes.Set(1, Vector3D<Precision>(0, 0, -1), Vector3D<Precision>(0, 0, -1));
   planes.Set(2, Vector3D<Precision>(1, 0, 0), Vector3D<Precision>(1, 0, 0));

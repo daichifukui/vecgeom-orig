@@ -7,6 +7,7 @@
 #include "VecGeom/base/Span.h"
 #include "VecGeom/management/ABBoxManager.h"
 
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -17,15 +18,24 @@ namespace vecgeom {
  @author mihaela.gheata@cern.ch
 */
 
+/// Host-only storage behind a MultiUnionStructT view, filled by AddNode and Close
+template <MemSpace M>
+struct MultiUnionStoreT {
+  std::vector<VPlacedVolumeT<M> const *> fVolumes;
+  std::unique_ptr<IndexedBVH<float>> fNavHelper;
+  std::vector<size_t> fNeighbourOffsets;
+  std::vector<size_t> fNeighbours;
+};
+
+/// A trivially copyable view over a MultiUnionStoreT (host) or the device image
 template <MemSpace M>
 struct MultiUnionStructT {
 
   using BVHReal_t    = float;
   using BVHStructure = IndexedBVH<BVHReal_t>;
 
-  Span<VPlacedVolumeT<M> const *> fVolumes;            ///< Component placed volumes
-  std::vector<VPlacedVolumeT<M> const *> fVolumeStore; ///< Host-only storage of fVolumes
-  BVHStructure *fNavHelper = nullptr;                  ///< Component AABB hierarchy
+  Span<VPlacedVolumeT<M> const *> fVolumes; ///< Component placed volumes
+  BVHStructure *fNavHelper = nullptr;       ///< Component AABB hierarchy
 
   Vector3D<Precision> fMinExtent;           ///< Minimum extent
   Vector3D<Precision> fMaxExtent;           ///< Maximum extent
@@ -40,49 +50,26 @@ struct MultiUnionStructT {
     fMaxExtent.Set(-kInfLength);
   }
 
-  MultiUnionStructT(MultiUnionStructT const &)            = delete;
-  MultiUnionStructT &operator=(MultiUnionStructT const &) = delete;
-
-  /// Takes over the components, hierarchy and neighbour arrays of other, which is left empty
-  MultiUnionStructT(MultiUnionStructT &&other)
-      : fVolumes(other.fVolumes), fVolumeStore(std::move(other.fVolumeStore)), fNavHelper(other.fNavHelper),
-        fMinExtent(other.fMinExtent), fMaxExtent(other.fMaxExtent), fCapacity(other.fCapacity),
-        fSurfaceArea(other.fSurfaceArea), fNeighbourOffsets(other.fNeighbourOffsets), fNeighbours(other.fNeighbours)
-  {
-    other.fVolumes          = {};
-    other.fNavHelper        = nullptr;
-    other.fNeighbourOffsets = nullptr;
-    other.fNeighbours       = nullptr;
-  }
-
   /// Members a device image rewrites (see DeviceImage); offsets have one entry per component plus one
   template <class V>
   void Visit(V &v) const
   {
     std::size_t const n = fVolumes.size();
     v(fVolumes);
-    v.HostOnly(fVolumeStore);
     v.Owned(fNavHelper);
     v.Owned(fNeighbourOffsets, fNeighbourOffsets ? n + 1 : 0);
     v.Owned(fNeighbours, fNeighbourOffsets ? fNeighbourOffsets[n] : 0);
   }
 
-  ~MultiUnionStructT()
-  {
-    delete fNavHelper;
-    delete[] fNeighbourOffsets;
-    delete[] fNeighbours;
-  }
-
   VECCORE_ATT_HOST
-  void AddNode(VPlacedVolumeT<M> const *volume)
+  void AddNode(MultiUnionStoreT<M> &store, VPlacedVolumeT<M> const *volume)
   {
     Vector3D<Precision> amin, amax;
     ABBoxManager<Precision>::ComputeABBox(volume, &amin, &amax);
     fMinExtent.Set(Min(fMinExtent.x(), amin.x()), Min(fMinExtent.y(), amin.y()), Min(fMinExtent.z(), amin.z()));
     fMaxExtent.Set(Max(fMaxExtent.x(), amax.x()), Max(fMaxExtent.y(), amax.y()), Max(fMaxExtent.z(), amax.z()));
-    fVolumeStore.push_back(volume);
-    fVolumes = make_span(fVolumeStore);
+    store.fVolumes.push_back(volume);
+    fVolumes = make_span(store.fVolumes);
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -96,7 +83,7 @@ struct MultiUnionStructT {
   }
 
   VECCORE_ATT_HOST
-  void Close()
+  void Close(MultiUnionStoreT<M> &store)
   {
     using BoxCorner_t   = ABBoxManager<Precision>::ABBox_s;
     const size_t nboxes = fVolumes.size();
@@ -106,8 +93,8 @@ struct MultiUnionStructT {
     for (size_t i = 0; i < nboxes; ++i)
       ABBoxManager<Precision>::ComputeABBox(fVolumes[i], &boxcorners[2 * i], &boxcorners[2 * i + 1]);
 
-    delete fNavHelper;
-    fNavHelper = new BVHStructure(0, boxcorners.data(), static_cast<int>(nboxes));
+    store.fNavHelper = std::make_unique<BVHStructure>(0, boxcorners.data(), static_cast<int>(nboxes));
+    fNavHelper       = store.fNavHelper.get();
 
     // Preserve the exact legacy overlap graph in a device-copyable CSR layout.
     std::vector<std::pair<size_t, size_t>> edges;
@@ -122,15 +109,14 @@ struct MultiUnionStructT {
       }
     }
 
-    delete[] fNeighbourOffsets;
-    delete[] fNeighbours;
-    fNeighbourOffsets    = new size_t[nboxes + 1];
-    fNeighbourOffsets[0] = 0;
+    store.fNeighbourOffsets.assign(nboxes + 1, 0);
+    fNeighbourOffsets = store.fNeighbourOffsets.data();
     for (size_t i = 0; i < nboxes; ++i)
       fNeighbourOffsets[i + 1] = fNeighbourOffsets[i] + counts[i];
 
     const size_t nneighbours = fNeighbourOffsets[nboxes];
-    fNeighbours              = nneighbours ? new size_t[nneighbours] : nullptr;
+    store.fNeighbours.assign(nneighbours, 0);
+    fNeighbours = nneighbours ? store.fNeighbours.data() : nullptr;
     std::vector<size_t> next(fNeighbourOffsets, fNeighbourOffsets + nboxes);
     for (auto const &edge : edges) {
       fNeighbours[next[edge.first]++]  = edge.second;
@@ -138,7 +124,11 @@ struct MultiUnionStructT {
     }
   }
 };
+static_assert(std::is_trivially_copyable<MultiUnionStructT<MemSpace::native>>::value,
+              "MultiUnionStruct must stay a trivially copyable view");
+
 VECGEOM_MEMSPACE_ALIASES(MultiUnionStruct)
+VECGEOM_MEMSPACE_ALIASES(MultiUnionStore)
 // End struct
 
 } // namespace vecgeom

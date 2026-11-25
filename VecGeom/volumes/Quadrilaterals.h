@@ -13,6 +13,7 @@
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/Planes.h"
+#include <vector>
 
 // Switches on/off explicit vectorization of algorithms using Vc
 // #define VECGEOM_QUADRILATERAL_ACCELERATION --> now done in CMakeFile
@@ -22,20 +23,26 @@ namespace vecgeom {
 /// A point on a plane has a random sign to rounding: only beyond this is it past the plane.
 constexpr Precision kPastPlane = 0.01 * kTolerance;
 
+/// Host-only storage behind a Quadrilaterals view
+struct QuadrilateralsStore {
+  std::vector<Precision> fPlanes;            ///< The plane and the four side planes, 4 * size values each
+  std::vector<Vector3D<Precision>> fCorners; ///< The four corners, size each
+};
+
+/// A trivially copyable view over a QuadrilateralsStore (host) or the device image
 class Quadrilaterals {
 
 private:
-  Planes fPlanes;                                ///< The planes in which the quadrilaterals lie.
-  Planes fSideVectors[4];                        ///< Vectors pointing from a side constructed from two
-                                                 ///  corners to the origin, equivalent to
-                                                 ///  normal x (c1 - c0)
-                                                 ///  Used to check if an intersection is in bounds.
-  Span<Vector3D<Precision>> fCorners[4];         ///< Four corners of the quadrilaterals. Used
-                                                 ///  for bounds checking.
-  std::vector<Vector3D<Precision>> fCornerStore; ///< Host-only storage of the corners, size() per corner
+  Planes fPlanes;                        ///< The planes in which the quadrilaterals lie.
+  Planes fSideVectors[4];                ///< Vectors pointing from a side constructed from two
+                                         ///  corners to the origin, equivalent to
+                                         ///  normal x (c1 - c0)
+                                         ///  Used to check if an intersection is in bounds.
+  Span<Vector3D<Precision>> fCorners[4]; ///< Four corners of the quadrilaterals. Used
+                                         ///  for bounds checking.
 
 public:
-  /// Members a device image rewrites (see DeviceImage); the storage stays on the host
+  /// Members a device image rewrites (see DeviceImage)
   template <class V>
   void Visit(V &v) const
   {
@@ -44,7 +51,6 @@ public:
       v(fSideVectors[i]);
       v(fCorners[i]);
     }
-    v.HostOnly(fCornerStore);
   }
 
   /// @brief Alias for the four supporting side-plane arrays.
@@ -55,15 +61,11 @@ public:
   /// @brief Construct an empty quadrilateral container.
   Quadrilaterals() = default;
 
-  /// @brief Construct storage for a fixed number of quadrilaterals.
+  /// @brief Construct a fixed number of quadrilaterals, with their arrays in store.
+  /// @param store Host storage, which must outlive the view.
   /// @param size Number of quadrilaterals to allocate.
   /// @param convex Whether the shell will be used as a convex surface set.
-  Quadrilaterals(int size, bool convex = true);
-
-  Quadrilaterals(Quadrilaterals const &)            = delete;
-  Quadrilaterals &operator=(Quadrilaterals const &) = delete;
-  Quadrilaterals(Quadrilaterals &&)                 = default;
-  Quadrilaterals &operator=(Quadrilaterals &&)      = default;
+  Quadrilaterals(QuadrilateralsStore &store, int size, bool convex = true);
 
   /// @brief Return the number of stored quadrilaterals.
   VECCORE_ATT_HOST_DEVICE
@@ -78,7 +80,7 @@ public:
   /// @brief Return the plane normals of all quadrilaterals.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  SOA3D<Precision> const &GetNormals() const;
+  SOA3DSpan<Precision> const &GetNormals() const;
 
   /// @brief Return the outward normal of one quadrilateral.
   /// @param i Quadrilateral index.
@@ -237,6 +239,8 @@ public:
 
 }; // end of class declaration
 
+static_assert(std::is_trivially_copyable<Quadrilaterals>::value, "Quadrilaterals must stay a trivially copyable view");
+
 VECCORE_ATT_HOST_DEVICE
 VECGEOM_FORCE_INLINE
 int Quadrilaterals::size() const { return fPlanes.size(); }
@@ -244,7 +248,7 @@ int Quadrilaterals::size() const { return fPlanes.size(); }
 VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE Planes const &Quadrilaterals::GetPlanes() const { return fPlanes; }
 
 VECCORE_ATT_HOST_DEVICE
-SOA3D<Precision> const &Quadrilaterals::GetNormals() const { return fPlanes.GetNormals(); }
+SOA3DSpan<Precision> const &Quadrilaterals::GetNormals() const { return fPlanes.GetNormals(); }
 
 VECCORE_ATT_HOST_DEVICE
 Vector3D<Precision> Quadrilaterals::GetNormal(int i) const { return fPlanes.GetNormal(i); }

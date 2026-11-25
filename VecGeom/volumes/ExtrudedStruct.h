@@ -11,6 +11,7 @@
 #include "VecGeom/volumes/PolygonalShell.h"
 #include "VecGeom/volumes/TessellatedSection.h"
 #include "VecGeom/volumes/TessellatedStruct.h"
+#include <memory>
 #include <vector>
 
 namespace vecgeom {
@@ -28,6 +29,57 @@ struct XtruSection {
   Precision fScale;
 };
 
+struct ExtrudedDeprecatedTslHelper {
+  // TODO(VecGeom-release-transition): remove these public compatibility fields
+  // after a VecGeom release has given Geant4 time to switch to GetMeshHelper().
+  // They emulate the old ExtrudedStruct::fTslHelper.fVertices/fFacets[*]->fIndices
+  // export layout only; navigation must use fTslRuntimeHelper instead.
+  std::vector<Vector3D<Precision>> fVertices;
+  std::vector<TriangleFacet<Precision>> fFacetStorage;
+  std::vector<TriangleFacet<Precision> *> fFacets;
+
+  // TODO(VecGeom-release-transition): remove together with the compatibility
+  // fields above. New visualization/export code should use GetMeshHelper().
+  void FillFrom(TessellatedStruct<3, Precision> const &tsl)
+  {
+    fVertices.clear();
+    fFacetStorage.clear();
+    fFacets.clear();
+
+    fVertices.reserve(tsl.fVertices.size());
+    for (size_t i = 0; i < tsl.fVertices.size(); ++i)
+      fVertices.push_back(tsl.fVertices[i]);
+
+    fFacetStorage.reserve(tsl.fFacets.size());
+    fFacets.reserve(tsl.fFacets.size());
+    for (size_t i = 0; i < tsl.fFacets.size(); ++i) {
+      const auto *facet = tsl.fFacets[i];
+      fFacetStorage.push_back(*facet);
+      fFacets.push_back(&fFacetStorage[fFacetStorage.size() - 1]);
+    }
+  }
+};
+
+// TODO(VecGeom-release-transition): remove with ExtrudedDeprecatedTslHelper.
+/// Host view of ExtrudedDeprecatedTslHelper: keeps GetStruct().fTslHelper.fVertices/fFacets[i]->fIndices compiling
+struct ExtrudedDeprecatedTslView {
+  Span<Vector3D<Precision>> fVertices;
+  Span<TriangleFacet<Precision> *> fFacets;
+};
+
+/// Host-only storage behind an ExtrudedStruct view, filled by ExtrudedStruct::Initialize
+struct ExtrudedStore {
+  PolygonalShellStore fSxtruHelper;
+  PlanarPolygonStore fPolygon;
+  std::vector<Precision> fZPlanes;
+  std::vector<XtruSection> fSections;
+  std::vector<std::unique_ptr<TessellatedSection<Precision>>> fTslSectionOwners;
+  std::vector<TessellatedSection<Precision> *> fTslSections;
+  // TODO(VecGeom-release-transition): remove with ExtrudedDeprecatedTslHelper.
+  ExtrudedDeprecatedTslHelper fTslHelper;
+};
+
+/// Extruded solid data: a trivially copyable view over an ExtrudedStore (host) or the device image.
 class ExtrudedStruct {
 
   struct FacetInd {
@@ -75,36 +127,7 @@ class ExtrudedStruct {
   }
 
 public:
-  struct DeprecatedTslHelper {
-    // TODO(VecGeom-release-transition): remove these public compatibility fields
-    // after a VecGeom release has given Geant4 time to switch to GetMeshHelper().
-    // They emulate the old ExtrudedStruct::fTslHelper.fVertices/fFacets[*]->fIndices
-    // export layout only; navigation must use fTslRuntimeHelper instead.
-    std::vector<Vector3D<Precision>> fVertices;
-    std::vector<TriangleFacet<Precision>> fFacetStorage;
-    std::vector<TriangleFacet<Precision> *> fFacets;
-
-    // TODO(VecGeom-release-transition): remove together with the compatibility
-    // fields above. New visualization/export code should use GetMeshHelper().
-    void FillFrom(TessellatedStruct<3, Precision> const &tsl)
-    {
-      fVertices.clear();
-      fFacetStorage.clear();
-      fFacets.clear();
-
-      fVertices.reserve(tsl.fVertices.size());
-      for (size_t i = 0; i < tsl.fVertices.size(); ++i)
-        fVertices.push_back(tsl.fVertices[i]);
-
-      fFacetStorage.reserve(tsl.fFacets.size());
-      fFacets.reserve(tsl.fFacets.size());
-      for (size_t i = 0; i < tsl.fFacets.size(); ++i) {
-        const auto *facet = tsl.fFacets[i];
-        fFacetStorage.push_back(*facet);
-        fFacets.push_back(&fFacetStorage[fFacetStorage.size() - 1]);
-      }
-    }
-  };
+  using DeprecatedTslHelper = ExtrudedDeprecatedTslHelper;
 
   class ExtrudedMeshHelper {
   private:
@@ -137,17 +160,15 @@ public:
   // TODO(VecGeom-release-transition): remove this old-layout export shim after
   // a VecGeom release. Geant4 and other visualization/export users should use
   // GetMeshHelper(), not the internal tessellated navigation representation.
-  DeprecatedTslHelper fTslHelper;
-  bool fUseTslSections = false;                                  ///< Use tessellated section helper
-  Span<TessellatedSection<Precision> *> fTslSections;            ///< Tessellated sections
-  std::vector<TessellatedSection<Precision> *> fTslSectionStore; ///< Host-only storage of fTslSections
-  Span<const XtruSection> fSections;                             ///< Sections
-  std::vector<XtruSection> fSectionStore;                        ///< Host-only storage of fSections
-  PlanarPolygon fPolygon;                                        ///< Planar polygon
+  ExtrudedDeprecatedTslView fTslHelper;               ///< Host only, empty in the image
+  bool fUseTslSections = false;                       ///< Use tessellated section helper
+  Span<TessellatedSection<Precision> *> fTslSections; ///< Tessellated sections
+  Span<const XtruSection> fSections;                  ///< Sections
+  PlanarPolygon fPolygon;                             ///< Planar polygon
   Precision fProjectionSafetySqr  = 0.; ///< Squared polygon separation required for projection; zero disables it.
   Precision fProjectionZTolerance = 0.; ///< Terminal-cap exclusion for the projected classifier.
 
-  /// Members a device image rewrites (see DeviceImage); the export shim stays on the host
+  /// Members a device image rewrites (see DeviceImage)
   template <class V>
   void Visit(V &v) const
   {
@@ -156,9 +177,7 @@ public:
     v(fTslRuntimeHelper);
     v.HostOnly(fTslHelper);
     v.Owned(fTslSections);
-    v.HostOnly(fTslSectionStore);
     v(fSections);
-    v.HostOnly(fSectionStore);
     v(fPolygon);
   }
 
@@ -166,14 +185,16 @@ public:
   /** @brief Dummy constructor */
   ExtrudedStruct() {}
 
-  /** @brief Constructor providing polygon vertices and sections */
-  ExtrudedStruct(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
+  /** @brief Constructor providing polygon vertices and sections, built into store */
+  ExtrudedStruct(ExtrudedStore &store, int nvertices, XtruVertex2 const *vertices, int nsections,
+                 XtruSection const *sections)
   {
-    Initialize(nvertices, vertices, nsections, sections);
+    Initialize(store, nvertices, vertices, nsections, sections);
   }
 
   // Constructor used during Specialization for nsections == 2
-  ExtrudedStruct(size_t nvertices, const Precision *x, const Precision *y, Precision zmin, Precision zmax)
+  ExtrudedStruct(ExtrudedStore &store, size_t nvertices, const Precision *x, const Precision *y, Precision zmin,
+                 Precision zmax)
   {
     XtruVertex2 *vertices = new XtruVertex2[nvertices];
     XtruSection *sections = new XtruSection[2];
@@ -188,7 +209,7 @@ public:
     sections[1].fScale = 1.;
     sections[1].fOrigin.Set(0., 0., zmax);
 
-    Initialize(nvertices, vertices, 2, sections);
+    Initialize(store, nvertices, vertices, 2, sections);
     delete[] vertices;
     delete[] sections;
   }
@@ -218,11 +239,13 @@ public:
   }
 
   /** @brief Initialize based on vertices and sections */
-  void Initialize(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
+  void Initialize(ExtrudedStore &store, int nvertices, XtruVertex2 const *vertices, int nsections,
+                  XtruSection const *sections)
   {
     if (fInitialized) return;
     VECGEOM_ASSERT(nsections > 1 && nvertices > 2);
-    fZPlanes         = new Precision[nsections];
+    store.fZPlanes.assign(nsections, 0.);
+    fZPlanes         = store.fZPlanes.data();
     fNZPlanes        = nsections;
     fZPlanes[0]      = sections[0].fOrigin.z();
     bool degenerated = false;
@@ -245,12 +268,12 @@ public:
         x[i] = sections[0].fOrigin.x() + sections[0].fScale * vertices[i].x;
         y[i] = sections[0].fOrigin.y() + sections[0].fScale * vertices[i].y;
       }
-      fSxtruHelper.Init(nvertices, x, y, sections[0].fOrigin[2], sections[1].fOrigin[2]);
+      fSxtruHelper.Init(store.fSxtruHelper, nvertices, x, y, sections[0].fOrigin[2], sections[1].fOrigin[2]);
       delete[] x;
       delete[] y;
     }
     // Create the tessellated structure in all cases
-    CreateTessellated(nvertices, vertices, nsections, sections);
+    CreateTessellated(store, nvertices, vertices, nsections, sections);
     // Only a single positive-scale section has one unambiguous inverse projection.
     // Keep ill-conditioned polygons and section stacks on the tessellated path.
     if (!fIsSxtru && !fPolygon.IsConvex() && !degenerated && nsections == 2 && sections[0].fScale > 0. &&
@@ -305,13 +328,14 @@ public:
   }
 
   /** @brief Construct facets based on vertices and sections */
-  void CreateTessellated(size_t nvertices, XtruVertex2 const *vertices, size_t nsections, XtruSection const *sections)
+  void CreateTessellated(ExtrudedStore &store, size_t nvertices, XtruVertex2 const *vertices, size_t nsections,
+                         XtruSection const *sections)
   {
     TessellatedStruct<3, Precision> tsl_builder_struct;
 
     // Store sections
-    fSectionStore.assign(sections, sections + nsections);
-    fSections = make_span(fSectionStore);
+    store.fSections.assign(sections, sections + nsections);
+    fSections = make_span(store.fSections);
 
     // Create the polygon
     Precision *vx = new Precision[nvertices];
@@ -320,16 +344,17 @@ public:
       vx[i] = vertices[i].x;
       vy[i] = vertices[i].y;
     }
-    fPolygon.Init(nvertices, vx, vy);
+    fPolygon.Init(store.fPolygon, nvertices, vx, vy);
     fUseTslSections &= fPolygon.IsConvex();
     if (fUseTslSections) {
       // Create tessellated sections
-      fTslSectionStore.reserve(nsections - 1);
+      store.fTslSectionOwners.reserve(nsections - 1);
       for (size_t i = 0; i < nsections - 1; ++i) {
-        fTslSectionStore.push_back(
-            new TessellatedSection<Precision>(nvertices, sections[i].fOrigin.z(), sections[i + 1].fOrigin.z()));
+        store.fTslSectionOwners.push_back(std::make_unique<TessellatedSection<Precision>>(
+            nvertices, sections[i].fOrigin.z(), sections[i + 1].fOrigin.z()));
+        store.fTslSections.push_back(store.fTslSectionOwners.back().get());
       }
-      fTslSections = make_span(fTslSectionStore);
+      fTslSections = make_span(store.fTslSections);
     }
     std::vector<FacetInd> facets;
     facets.reserve(nvertices);
@@ -366,7 +391,9 @@ public:
     }
     // Now close the tessellated structure
     tsl_builder_struct.Close();
-    fTslHelper.FillFrom(tsl_builder_struct);
+    store.fTslHelper.FillFrom(tsl_builder_struct);
+    fTslHelper.fVertices = make_span(store.fTslHelper.fVertices);
+    fTslHelper.fFacets   = make_span(store.fTslHelper.fFacets);
     fTslRuntimeHelper.InitFrom(tsl_builder_struct, !fIsSxtru);
     // General Extruded navigation stores its conservative support classification in
     // the Tessellated per-triangle array. Simple extrusions already cache the
@@ -464,6 +491,10 @@ public:
     return vert;
   }
 };
+
+static_assert(std::is_trivially_copyable<ExtrudedStruct>::value, "ExtrudedStruct must stay a trivially copyable view");
+static_assert(std::is_trivially_copyable<TessellatedRuntimeStruct<Precision>>::value,
+              "TessellatedRuntimeStruct must stay a trivially copyable view");
 
 inline size_t ExtrudedStruct::ExtrudedMeshHelper::MeshVertexIndex(size_t ivert, size_t isect) const
 {

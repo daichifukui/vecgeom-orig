@@ -11,6 +11,7 @@
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
+#include <memory>
 #include "VecGeom/volumes/GenericPolyconeStruct.h"
 #include "VecGeom/volumes/kernel/GenericPolyconeImplementation.h"
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
@@ -30,8 +31,12 @@ class UnplacedGenericPolyconeT<MemSpace::native> : public UnplacedVolumeImplHelp
                                                    public AlignedBase {
 
 private:
-  GenericPolyconeStruct<Precision> *fGenericPolycone{nullptr};
-  bool fOwnsData{false}; ///< True for host-built shells; image shells only view their data
+  GenericPolyconeStruct<Precision> fData;
+#if !VECGEOM_DEVICE_SOURCE
+  /// Host storage behind fData, shared by copies (Geant4's G4UGenericPolycone copies its shell); image shells have
+  /// none
+  std::shared_ptr<GenericPolyconeStore<Precision>> fStore{std::make_shared<GenericPolyconeStore<Precision>>()};
+#endif
 
 public:
   /// @brief Construct a generic polycone from an `(r,z)` contour.
@@ -43,23 +48,12 @@ public:
   UnplacedGenericPolyconeT(Precision phiStart, Precision phiTotal, int numRZ, Precision const *r, Precision const *z);
 
   /// @brief Construct around existing generic polycone data, as the device manager does in a device image.
-  /// @details The data is neither copied nor owned.
+  /// @details The view is copied; its arrays stay in the image.
   VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedGenericPolyconeT(GenericPolyconeStruct<Precision> &data) : fGenericPolycone(&data)
+  explicit UnplacedGenericPolyconeT(GenericPolyconeStruct<Precision> const &data) : fData(data)
   {
     fGlobalConvexity = false;
     ComputeBBox();
-  }
-
-  UnplacedGenericPolyconeT(UnplacedGenericPolyconeT const &)            = delete;
-  UnplacedGenericPolyconeT &operator=(UnplacedGenericPolyconeT const &) = delete;
-
-  VECCORE_ATT_HOST_DEVICE
-  ~UnplacedGenericPolyconeT()
-  {
-#if !VECGEOM_DEVICE_COMPILE
-    if (fOwnsData) delete fGenericPolycone;
-#endif
   }
 
   /// @brief Get the solid type identifier.
@@ -71,37 +65,37 @@ public:
   /// @brief Get the reduced runtime structure.
   /// @return Generic polycone storage used by kernels.
   VECCORE_ATT_HOST_DEVICE
-  GenericPolyconeStruct<Precision> const &GetStruct() const { return *fGenericPolycone; }
+  GenericPolyconeStruct<Precision> const &GetStruct() const { return fData; }
 
   /// @brief Get the start phi angle.
   /// @return Start phi.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetSPhi() const { return fGenericPolycone->fSPhi; }
+  Precision GetSPhi() const { return fData.fSPhi; }
 
   /// @brief Get the total phi opening.
   /// @return Delta phi.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetDPhi() const { return fGenericPolycone->fDPhi; }
+  Precision GetDPhi() const { return fData.fDPhi; }
 
   /// @brief Get the number of input `(r,z)` contour vertices.
   /// @return Number of contour vertices.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  int GetNumRz() const { return fGenericPolycone->fNumRZ; }
+  int GetNumRz() const { return fData.fNumRZ; }
 
   /// @brief Get the original input radial contour.
   /// @return View of the radial coordinates.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Span<const Precision> GetR() const { return fGenericPolycone->fR; }
+  Span<const Precision> GetR() const { return fData.fR; }
 
   /// @brief Get the original input z contour.
   /// @return View of the z coordinates.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Span<const Precision> GetZ() const { return fGenericPolycone->fZ; }
+  Span<const Precision> GetZ() const { return fData.fZ; }
 
   /// @brief Compute the axis-aligned bounding box.
   /// @param aMin Output lower extent.
@@ -118,7 +112,7 @@ public:
 
   /// @brief Get the cached volume.
   /// @return Cubic volume.
-  Precision Capacity() const override { return fGenericPolycone->fCubicVolume; }
+  Precision Capacity() const override { return fData.fCubicVolume; }
 
   /// @brief Estimate the surface area using the generic unplaced-volume implementation.
   /// @return Estimated surface area.

@@ -37,7 +37,21 @@ class UnplacedTessellatedT<MemSpace::native> : public UnplacedVolumeImplHelper<T
                                                public AlignedBase {
 protected:
   TessellatedRuntimeStruct<Precision> fTessellatedRuntime;
-  TessellatedStruct<3, Precision> *fTessellated{nullptr}; ///< Construction mesh, host only (null in image shells)
+#if !VECGEOM_DEVICE_SOURCE
+  mutable TessellatedStruct<3, Precision> fTessellated; ///< Construction mesh, host only (Geant4 reads it)
+#else
+  TessellatedStruct<3, Precision> *fTessellated{nullptr}; ///< Device shells have no construction mesh
+#endif
+
+  /// Construction mesh; host shells only
+  TessellatedStruct<3, Precision> &Mesh() const
+  {
+#if !VECGEOM_DEVICE_SOURCE
+    return fTessellated;
+#else
+    return *fTessellated;
+#endif
+  }
 
 public:
   class TessellatedMeshHelper {
@@ -63,7 +77,7 @@ public:
   };
 
   /// Default constructor for the unplaced tessellated shape class.
-  UnplacedTessellatedT() : fTessellated(new TessellatedStruct<3, Precision>) { fGlobalConvexity = false; }
+  UnplacedTessellatedT() { fGlobalConvexity = false; }
 
   /// @brief Construct from the runtime data, as the device manager does from a device image.
   /// @details The facets and hierarchy live in the image; the construction mesh stays empty.
@@ -71,17 +85,6 @@ public:
   explicit UnplacedTessellatedT(TessellatedRuntimeStruct<Precision> const &data) : fTessellatedRuntime(data)
   {
     fGlobalConvexity = false;
-  }
-
-  UnplacedTessellatedT(UnplacedTessellatedT const &)            = delete;
-  UnplacedTessellatedT &operator=(UnplacedTessellatedT const &) = delete;
-
-  VECCORE_ATT_HOST_DEVICE
-  ~UnplacedTessellatedT()
-  {
-#if !VECGEOM_DEVICE_COMPILE
-    delete fTessellated;
-#endif
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -104,7 +107,7 @@ public:
   bool AddTriangularFacet(Vector3D<Precision> const &vt0, Vector3D<Precision> const &vt1,
                           Vector3D<Precision> const &vt2, bool absolute = true)
   {
-    bool result = fTessellated->AddTriangularFacet(vt0, vt1, vt2, absolute);
+    bool result = Mesh().AddTriangularFacet(vt0, vt1, vt2, absolute);
     return result;
   }
 
@@ -121,28 +124,28 @@ public:
   bool AddQuadrilateralFacet(Vector3D<Precision> const &vt0, Vector3D<Precision> const &vt1,
                              Vector3D<Precision> const &vt2, Vector3D<Precision> const &vt3, bool absolute = true)
   {
-    bool result = fTessellated->AddQuadrilateralFacet(vt0, vt1, vt2, vt3, absolute);
+    bool result = Mesh().AddQuadrilateralFacet(vt0, vt1, vt2, vt3, absolute);
     return result;
   }
 
   /// Getter for the number of facets.
   VECGEOM_FORCE_INLINE
-  size_t GetNFacets() const { return fTessellated->fFacets.size(); }
+  size_t GetNFacets() const { return Mesh().fFacets.size(); }
 
   /// Getter for a facet with a given index.
   /** @param ifacet Index of the facet
       @return Triangle facet pointer at the given index
   */
   VECGEOM_FORCE_INLINE
-  TriangleFacet<Precision> *GetFacet(int ifacet) const { return fTessellated->fFacets[ifacet]; }
+  TriangleFacet<Precision> *GetFacet(int ifacet) const { return Mesh().fFacets[ifacet]; }
 
-  TessellatedMeshHelper GetMeshHelper() const { return TessellatedMeshHelper(*fTessellated); }
+  TessellatedMeshHelper GetMeshHelper() const { return TessellatedMeshHelper(Mesh()); }
 
   /// Closing method to be called mandatory by the user once all facets are defined.
   void Close();
 
   /// Check if the tessellated solid is closed.
-  bool IsClosed() const { return fTessellated->fSolidClosed; }
+  bool IsClosed() const { return Mesh().fSolidClosed; }
 
   /// static factory method returning a closed tessellated solid, constructed from an OBJ file
   static UnplacedTessellatedT *CreateFromObjFile(std::string const &, bool close = true);

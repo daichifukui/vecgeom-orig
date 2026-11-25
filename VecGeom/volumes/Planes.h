@@ -7,7 +7,7 @@
 #include "VecGeom/base/Global.h"
 
 #include "VecGeom/base/AlignedBase.h"
-#include "VecGeom/base/SOA3D.h"
+#include "VecGeom/base/SOA3DSpan.h"
 #include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 
@@ -18,29 +18,23 @@ namespace vecgeom {
 class Planes : public AlignedBase {
 
 private:
-  SOA3D<Precision> fNormals;     ///< Normalized normals of the planes (view).
+  SOA3DSpan<Precision> fNormals; ///< Normalized normals of the planes.
   Span<Precision> fDistances;    ///< Distance from plane to origin (0, 0, 0).
   bool fConvex{true};            ///< Convexity of the planes array (drives the inside reduction)
-  std::vector<Precision> fStore; ///< Host-only storage: normal x, y, z and distances, size() each
 
 public:
-  /// Members a device image rewrites (see DeviceImage); the storage stays on the host
+  /// Members a device image rewrites (see DeviceImage)
   template <class V>
   void Visit(V &v) const
   {
     v(fNormals);
     v(fDistances);
-    v.HostOnly(fStore);
   }
 
   Planes() = default;
 
-  Planes(int size, bool convex = true);
-
-  Planes(Planes const &)            = delete;
-  Planes &operator=(Planes const &) = delete;
-  Planes(Planes &&)                 = default;
-  Planes &operator=(Planes &&)      = default;
+  /// View over data, 4 * size values (normal x, y, z and distances, size each) owned by the caller
+  Planes(Precision *data, int size, bool convex = true);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -52,7 +46,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  SOA3D<Precision> const &GetNormals() const;
+  SOA3DSpan<Precision> const &GetNormals() const;
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -97,6 +91,8 @@ public:
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v Distance(Vector3D<Real_v> const &point) const;
 };
 
+static_assert(std::is_trivially_copyable<Planes>::value, "Planes must stay a trivially copyable view");
+
 std::ostream &operator<<(std::ostream &os, Planes const &planes);
 
 VECCORE_ATT_HOST_DEVICE
@@ -113,7 +109,7 @@ VECCORE_ATT_HOST_DEVICE
 int Planes::size() const { return fNormals.size(); }
 
 VECCORE_ATT_HOST_DEVICE
-SOA3D<Precision> const &Planes::GetNormals() const { return fNormals; }
+SOA3DSpan<Precision> const &Planes::GetNormals() const { return fNormals; }
 
 VECCORE_ATT_HOST_DEVICE
 Vector3D<Precision> Planes::GetNormal(int i) const { return fNormals[i]; }
@@ -133,7 +129,7 @@ constexpr int kPlanesVectorSize = vecCore::VectorSize<PlanesVectorReal>();
 #endif
 
 template <typename Real_v, bool = true>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains(int &, const int, SOA3D<Precision> const &,
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains(int &, const int, SOA3DSpan<Precision> const &,
                                                                       Span<Precision> const &, Vector3D<Real_v> const &,
                                                                       vecCore::Mask<Real_v> &)
 {
@@ -142,11 +138,9 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains(int &, con
 
 #if defined(VECGEOM_VC) && defined(VECGEOM_QUADRILATERAL_ACCELERATION)
 template <>
-VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision, true>(int &i, const int n,
-                                                                                       SOA3D<Precision> const &normals,
-                                                                                       Span<Precision> const &distances,
-                                                                                       Vector3D<Precision> const &point,
-                                                                                       vecCore::Mask<double> &result)
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision, true>(
+    int &i, const int n, SOA3DSpan<Precision> const &normals, Span<Precision> const &distances,
+    Vector3D<Precision> const &point, vecCore::Mask<double> &result)
 {
   for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
     PlanesVectorBool inside =
@@ -164,7 +158,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision,
 
 template <>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedContains<Precision, false>(
-    int &i, const int n, SOA3D<Precision> const &normals, Span<Precision> const &distances,
+    int &i, const int n, SOA3DSpan<Precision> const &normals, Span<Precision> const &distances,
     Vector3D<Precision> const &point, vecCore::Mask<double> &result)
 {
   for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
@@ -211,7 +205,7 @@ namespace {
 
 template <typename Real_v, typename Inside_v, bool = true>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside(int & /*i*/, const int /*n*/,
-                                                                    SOA3D<Precision> const & /*normals*/,
+                                                                    SOA3DSpan<Precision> const & /*normals*/,
                                                                     Span<Precision> const & /*distances*/,
                                                                     Vector3D<Real_v> const & /*point*/,
                                                                     Inside_v & /*result*/)
@@ -222,7 +216,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside(int & /*i*/,
 #if defined(VECGEOM_VC) and defined(VECGEOM_QUADRILATERAL_ACCELERATION)
 template <>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside<Precision, Inside_t, true>(
-    int &i, const int n, SOA3D<Precision> const &normals, Span<Precision> const &distances,
+    int &i, const int n, SOA3DSpan<Precision> const &normals, Span<Precision> const &distances,
     Vector3D<Precision> const &point, Inside_t &result)
 {
   for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {
@@ -244,7 +238,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside<Precision, I
 
 template <>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void AcceleratedInside<Precision, Inside_t, false>(
-    int &i, const int n, SOA3D<Precision> const &normals, Span<Precision> const &distances,
+    int &i, const int n, SOA3DSpan<Precision> const &normals, Span<Precision> const &distances,
     Vector3D<Precision> const &point, Inside_t &result)
 {
   for (; i < n - kPlanesVectorSize; i += kPlanesVectorSize) {

@@ -116,6 +116,7 @@ bool AddPolyhedronEnvelope(BoundingEnvelope &envelope, UnplacedPolyhedronT<MemSp
 } // namespace
 #endif
 
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
 UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(const int sideCount, const int zPlaneCount,
                                                            Precision const zPlanes[], Precision const rMin[],
                                                            Precision const rMax[])
@@ -131,7 +132,8 @@ UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(Precision phiStart, P
 {
   int materialZPlaneCount = zPlaneCount;
   RemoveTerminalZPlanes(materialZPlaneCount, zPlanes, rMin, rMax);
-  fPoly = new PolyhedronStruct<Precision>(phiStart, phiDelta, sideCount, materialZPlaneCount, zPlanes, rMin, rMax);
+  fStore = std::make_shared<PolyhedronStore<Precision>>();
+  fPoly = PolyhedronStruct<Precision>(*fStore, phiStart, phiDelta, sideCount, materialZPlaneCount, zPlanes, rMin, rMax);
   DetectConvexity();
   ComputeBBox();
 }
@@ -142,10 +144,12 @@ UnplacedPolyhedronT<MemSpace::native>::UnplacedPolyhedronT(Precision phiStart, P
                                                            Precision const z[]  // ditto
 )
 {
-  fPoly = new PolyhedronStruct<Precision>(phiStart, phiDelta, sideCount, verticesCount, r, z);
+  fStore = std::make_shared<PolyhedronStore<Precision>>();
+  fPoly  = PolyhedronStruct<Precision>(*fStore, phiStart, phiDelta, sideCount, verticesCount, r, z);
   DetectConvexity();
   ComputeBBox();
 }
+#endif
 
 VECCORE_ATT_HOST_DEVICE
 int UnplacedPolyhedronT<MemSpace::native>::GetNQuadrilaterals() const
@@ -254,7 +258,7 @@ Precision UnplacedPolyhedronT<MemSpace::native>::GetTriangleArea(Vector3D<Precis
 // TODO: this functions seems to be neglecting the phi cut !!
 Precision UnplacedPolyhedronT<MemSpace::native>::Capacity() const
 {
-  if (fPoly->fCapacity == 0.) {
+  if (fPoly.fCapacity == 0.) {
     // Formula for section : V=h(f+F+sqrt(f*F))/3;
     // Fand f-areas of surfaces on +/-dz
     // h-heigh
@@ -288,46 +292,52 @@ Precision UnplacedPolyhedronT<MemSpace::native>::Capacity() const
           d = innercorners[3][0];
           volume -= VolumeHelperFunc(a, b, c, d); // subtract inner volume
         }
-        fPoly->fCapacity += volume;
+        fPoly.fCapacity += volume;
       }
     }
-    fPoly->fCapacity *= GetSideCount() * (1. / 3.);
+    fPoly.fCapacity *= GetSideCount() * (1. / 3.);
   }
-  return fPoly->fCapacity;
+  return fPoly.fCapacity;
 }
 
 // VECCORE_ATT_HOST_DEVICE
 Precision UnplacedPolyhedronT<MemSpace::native>::SurfaceArea() const
 {
-  if (!fPoly->fAreaStruct) {
+  if (!fPoly.fAreaStruct) {
     signed int j;
     Precision totArea = 0., area, aTop = 0., aBottom = 0.;
 
-    fPoly->fAreaStruct = new PolyhedronStruct<Precision>::AreaStruct(GetZSegmentCount());
+#if !VECGEOM_DEVICE_SOURCE
+    // Created once per store: copies sharing it recompute the same values into it
+    if (!fStore->fArea) fStore->fArea = std::make_unique<PolyhedronAreaStruct>(GetZSegmentCount());
+    fPoly.fAreaStruct = fStore->fArea.get();
+#else
+    fPoly.fAreaStruct = new PolyhedronAreaStruct(GetZSegmentCount()); // not reached: device shells come from the image
+#endif
 
     // Below we generate the areas relevant to our solid
     // We are starting with ZSegments(lateral parts)
 
     for (j = 0; j < GetZSegmentCount(); ++j) {
-      fPoly->fAreaStruct->outer[j] = 0.;
-      fPoly->fAreaStruct->inner[j] = 0.;
-      fPoly->fAreaStruct->phi[j]   = 0.;
+      fPoly.fAreaStruct->outer[j] = 0.;
+      fPoly.fAreaStruct->inner[j] = 0.;
+      fPoly.fAreaStruct->phi[j]   = 0.;
 
       if (GetZSegment(j).outer.size() > 0) {
-        area                         = GetZSegment(j).outer.GetQuadrilateralArea(0) * GetSideCount();
-        fPoly->fAreaStruct->outer[j] = area;
+        area                        = GetZSegment(j).outer.GetQuadrilateralArea(0) * GetSideCount();
+        fPoly.fAreaStruct->outer[j] = area;
         totArea += area;
       }
 
       if (GetZSegment(j).inner.size() > 0) {
-        area                         = GetZSegment(j).inner.GetQuadrilateralArea(0) * GetSideCount();
-        fPoly->fAreaStruct->inner[j] = area;
+        area                        = GetZSegment(j).inner.GetQuadrilateralArea(0) * GetSideCount();
+        fPoly.fAreaStruct->inner[j] = area;
         totArea += area;
       }
 
       if (HasPhiCutout() && GetZSegment(j).phi.size() > 0) {
-        area                       = GetZSegment(j).phi.GetQuadrilateralArea(0) * 2.0;
-        fPoly->fAreaStruct->phi[j] = area;
+        area                      = GetZSegment(j).phi.GetQuadrilateralArea(0) * 2.0;
+        fPoly.fAreaStruct->phi[j] = area;
         totArea += area;
       }
     }
@@ -348,7 +358,7 @@ Precision UnplacedPolyhedronT<MemSpace::native>::SurfaceArea() const
       aTop = GetSideCount() * (GetTriangleArea(point1, point2, point3));
     }
 
-    fPoly->fAreaStruct->top_area = aTop;
+    fPoly.fAreaStruct->top_area = aTop;
     totArea += aTop;
 
     point1 = GetZSegment(GetZSegmentCount() - 1).outer.GetCorners()[2][0];
@@ -363,11 +373,11 @@ Precision UnplacedPolyhedronT<MemSpace::native>::SurfaceArea() const
       aBottom = GetSideCount() * GetTriangleArea(point1, point2, point3);
     }
 
-    fPoly->fAreaStruct->bottom_area = aBottom;
+    fPoly.fAreaStruct->bottom_area = aBottom;
     totArea += aBottom;
-    fPoly->fAreaStruct->area = totArea;
+    fPoly.fAreaStruct->area = totArea;
   }
-  return fPoly->fAreaStruct->area;
+  return fPoly.fAreaStruct->area;
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -375,27 +385,27 @@ void UnplacedPolyhedronT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Ve
 {
   aMin               = kInfLength;
   aMax               = -kInfLength;
-  Precision phiStart = fPoly->fPhiStart;
-  Precision phiDelta = fPoly->fPhiDelta;
-  Precision sidePhi  = phiDelta / fPoly->fSideCount;
+  Precision phiStart = fPoly.fPhiStart;
+  Precision phiDelta = fPoly.fPhiDelta;
+  Precision sidePhi  = phiDelta / fPoly.fSideCount;
   // Specified radii are to the sides, not to the corners. Change these values,
   // as corners and not sides are used to compute the extent
   Precision conv = 1. / cos(0.5 * sidePhi);
   Vector3D<Precision> crt;
   // Loop all vertices and update min/max
-  for (int iphi = 0; iphi <= fPoly->fSideCount; ++iphi) {
+  for (int iphi = 0; iphi <= fPoly.fSideCount; ++iphi) {
     Precision phi  = phiStart + iphi * sidePhi;
     Precision corx = conv * cos(phi);
     Precision cory = conv * sin(phi);
-    for (int zPlaneCount = 0; zPlaneCount < int(fPoly->fZPlanes.size()); ++zPlaneCount) {
+    for (int zPlaneCount = 0; zPlaneCount < int(fPoly.fZPlanes.size()); ++zPlaneCount) {
       // Do Rmin
-      crt.Set(fPoly->fRMin[zPlaneCount] * corx, fPoly->fRMin[zPlaneCount] * cory, fPoly->fZPlanes[zPlaneCount]);
+      crt.Set(fPoly.fRMin[zPlaneCount] * corx, fPoly.fRMin[zPlaneCount] * cory, fPoly.fZPlanes[zPlaneCount]);
       for (int i = 0; i < 3; ++i) {
         aMin[i] = Min(aMin[i], crt[i]);
         aMax[i] = Max(aMax[i], crt[i]);
       }
       // Do Rmax
-      crt.Set(fPoly->fRMax[zPlaneCount] * corx, fPoly->fRMax[zPlaneCount] * cory, fPoly->fZPlanes[zPlaneCount]);
+      crt.Set(fPoly.fRMax[zPlaneCount] * corx, fPoly.fRMax[zPlaneCount] * cory, fPoly.fZPlanes[zPlaneCount]);
       for (int i = 0; i < 3; ++i) {
         aMin[i] = Min(aMin[i], crt[i]);
         aMax[i] = Max(aMax[i], crt[i]);
@@ -479,7 +489,7 @@ Vector3D<Precision> UnplacedPolyhedronT<MemSpace::native>::SamplePointOnSurface(
   int j;
   Precision chose, rnd, achose;
   Precision totArea = SurfaceArea();
-  auto areaStruct   = fPoly->fAreaStruct;
+  auto areaStruct   = fPoly.fAreaStruct;
 
   Vector3D<Precision> point1, point2, point3, point4, pReturn;
 
@@ -564,33 +574,33 @@ bool UnplacedPolyhedronT<MemSpace::native>::Normal(Vector3D<Precision> const &po
 {
   // Compute normal vector to closest surface
   return (PolyhedronImplementation<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>::NormalKernel(
-      *fPoly, point, normal));
+      fPoly, point, normal));
 }
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedPolyhedronT<MemSpace::native>::Print() const
 {
-  printf("UnplacedPolyhedronT<MemSpace::native> {%i sides, phi %f to %f, %i segments}", fPoly->fSideCount,
-         GetPhiStart() * kRadToDeg, GetPhiEnd() * kRadToDeg, int(fPoly->fZSegments.size()));
+  printf("UnplacedPolyhedronT<MemSpace::native> {%i sides, phi %f to %f, %i segments}", fPoly.fSideCount,
+         GetPhiStart() * kRadToDeg, GetPhiEnd() * kRadToDeg, int(fPoly.fZSegments.size()));
   printf("}");
 }
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedPolyhedronT<MemSpace::native>::PrintSegments() const
 {
-  printf("Printing %i polyhedron segments: ", int(fPoly->fZSegments.size()));
-  for (int i = 0, iMax = fPoly->fZSegments.size(); i < iMax; ++i) {
+  printf("Printing %i polyhedron segments: ", int(fPoly.fZSegments.size()));
+  for (int i = 0, iMax = fPoly.fZSegments.size(); i < iMax; ++i) {
     printf("  Outer: ");
-    fPoly->fZSegments[i].outer.Print();
+    fPoly.fZSegments[i].outer.Print();
     printf("\n");
-    if (fPoly->fHasPhiCutout) {
+    if (fPoly.fHasPhiCutout) {
       printf("  Phi: ");
-      fPoly->fZSegments[i].phi.Print();
+      fPoly.fZSegments[i].phi.Print();
       printf("\n");
     }
-    if (fPoly->fZSegments[i].inner.size() > 0) {
+    if (fPoly.fZSegments[i].inner.size() > 0) {
       printf("  Inner: ");
-      fPoly->fZSegments[i].inner.Print();
+      fPoly.fZSegments[i].inner.Print();
       printf("\n");
     }
   }
@@ -599,22 +609,22 @@ void UnplacedPolyhedronT<MemSpace::native>::PrintSegments() const
 void UnplacedPolyhedronT<MemSpace::native>::Print(std::ostream &os) const
 {
   int oldprc           = os.precision(16);
-  int Nz               = fPoly->fZPlanes.size();
+  int Nz               = fPoly.fZPlanes.size();
   const char *sbool[2] = {"false", "true"};
 
   os << "-----------------------------------------------------------\n"
      << "     *** Dump for solid - polyhedron ***\n"
      << "     ===================================================\n"
      << " Parameters:\n"
-     << " Phi start= " << fPoly->fPhiStart * vecgeom::kRadToDeg
-     << " deg, Phi delta= " << fPoly->fPhiDelta * vecgeom::kRadToDeg << " deg\n"
-     << "     Number of segments along phi: " << fPoly->fSideCount << "\n"
+     << " Phi start= " << fPoly.fPhiStart * vecgeom::kRadToDeg
+     << " deg, Phi delta= " << fPoly.fPhiDelta * vecgeom::kRadToDeg << " deg\n"
+     << "     Number of segments along phi: " << fPoly.fSideCount << "\n"
      << "     N = number of Z-planes: " << Nz << "\n"
      << "     z-coordinates (in cm):\n";
 
   for (int i = 0; i < Nz; ++i) {
-    os << "       at Z=" << fPoly->fZPlanes[i] << "cm:" << " Rmin=" << fPoly->fRMin[i] << "cm,"
-       << " Rmax=" << fPoly->fRMax[i] << "cm" << " sameZ=" << sbool[int(fPoly->fSameZ[i])] << std::endl;
+    os << "       at Z=" << fPoly.fZPlanes[i] << "cm:" << " Rmin=" << fPoly.fRMin[i] << "cm,"
+       << " Rmax=" << fPoly.fRMax[i] << "cm" << " sameZ=" << sbool[int(fPoly.fSameZ[i])] << std::endl;
   }
   os << "-----------------------------------------------------------\n";
   os.precision(oldprc);
@@ -626,15 +636,15 @@ void UnplacedPolyhedronT<MemSpace::native>::DetectConvexity()
   // Default safe convexity value
   fGlobalConvexity = false;
 
-  if (fPoly->fConvexityPossible) {
-    if (fPoly->fEqualRmax &&
-        (fPoly->fPhiDelta <= kPi ||
-         fPoly->fPhiDelta ==
+  if (fPoly.fConvexityPossible) {
+    if (fPoly.fEqualRmax &&
+        (fPoly.fPhiDelta <= kPi ||
+         fPoly.fPhiDelta ==
              kTwoPi)) // In this case, Polycone become solid Cylinder, No need to check anything else, 100% convex
       fGlobalConvexity = true;
     else {
-      if (fPoly->fPhiDelta <= kPi || fPoly->fPhiDelta == kTwoPi) {
-        fGlobalConvexity = fPoly->fContinuousInSlope;
+      if (fPoly.fPhiDelta <= kPi || fPoly.fPhiDelta == kTwoPi) {
+        fGlobalConvexity = fPoly.fContinuousInSlope;
       }
     }
   }

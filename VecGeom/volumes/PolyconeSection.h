@@ -9,6 +9,8 @@
 
 #include "VecGeom/volumes/RadialConeStruct.h"
 
+#include <type_traits>
+
 namespace vecgeom {
 
 // helper structure to encapsulate a section
@@ -22,6 +24,9 @@ struct PolyconeSection {
   bool fTubular;
   bool fConvex; // True when the outer face supports the complete polycone RZ contour.
 };
+
+static_assert(std::is_trivially_copyable<PolyconeSection>::value,
+              "PolyconeSection must stay a trivially copyable view");
 } // namespace vecgeom
 
 #endif
