@@ -42,7 +42,7 @@ void FreeFromGpu(Type *const ptr)
 }
 
 template <typename Type>
-void CopyToGpu(Type const *const src, Type *const tgt, const unsigned size)
+void CopyToGpu(Type const *const src, Type *const tgt, const std::size_t size)
 {
   VECGEOM_DEVICE_API_CALL(Memcpy(tgt, src, size, VECGEOM_DEVICE_API_SYMBOL(MemcpyHostToDevice)));
 }
@@ -53,7 +53,7 @@ void CopyToGpu(Type const *const src, Type *const tgt)
   CopyToGpu<Type>(src, tgt, sizeof(Type));
 }
 
-inline void CopyFromGpu(void const *const src, void *const tgt, const unsigned size)
+inline void CopyFromGpu(void const *const src, void *const tgt, const std::size_t size)
 {
   VECGEOM_DEVICE_API_CALL(Memcpy(tgt, src, size, VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost)));
 }
