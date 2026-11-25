@@ -51,7 +51,7 @@ The table below shows the available CMake options for VecGeom that may be used t
 |VECGEOM_DOXYGEN|OFF|Enable Doxygen docs|
 |VECGEOM_EMBREE|OFF|Enable Intel Embree|
 |VECGEOM_ENABLE_CUDA|OFF|Enable compilation for CUDA|
-|VECGEOM_ENABLE_HIP|OFF|Enable compilation for HIP (AMD GPUs); needs `BUILD_SHARED_LIBS=OFF`, the ROCm clang++ and a HIP-aware VecCore (`VECGEOM_BUILTIN_VECCORE=ON` patches it)|
+|VECGEOM_ENABLE_HIP|OFF|Enable compilation for HIP (AMD GPUs); needs the ROCm clang++ and a HIP-aware VecCore (`VECGEOM_BUILTIN_VECCORE=ON` patches it)|
 |VECGEOM_FAST_MATH|OFF|Enable the -ffast-math compiler option in Release builds|
 |VECGEOM_GDML|OFF|Enable GDML persistency. Requires Xerces-C|
 |VECGEOM_GDMLDEBUG|OFF|Enable additional debug information in GDML module|

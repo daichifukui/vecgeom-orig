@@ -218,6 +218,11 @@ endif()
 ################################################################################
 add_subdirectory(VecGeomTest)
 
+# HIP relocatable device code across libraries, as experiments link it
+if(VECGEOM_ENABLE_HIP)
+  add_subdirectory(hip_rdc)
+endif()
+
 
 ################################################################################
 # Define executables
