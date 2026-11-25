@@ -16,7 +16,7 @@ namespace vecgeom {
  * @brief Pointer and size of a contiguous array; never allocates or frees.
  * @details Runtime geometry structs hold their arrays as spans: on the host the span views storage owned next to
  * it (a host-only std::vector), and in a device image it views the copied elements. Trivially copyable, so the
- * image builder only rewrites its pointer. Bounds are checked in debug builds only.
+ * image builder only rewrites its pointer. Element access is bounds-checked on the host in debug builds only.
  */
 template <typename T>
 class Span {
@@ -70,7 +70,9 @@ public:
   VECGEOM_FORCE_INLINE
   T &operator[](size_type i) const
   {
-    VECGEOM_ASSERT(i < fSize);
+#if !VECGEOM_DEVICE_COMPILE
+    VECGEOM_ASSERT(i < fSize); // unchecked on the device: navigation loops index spans
+#endif
     return fData[i];
   }
 
