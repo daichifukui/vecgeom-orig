@@ -12,6 +12,7 @@
 #include "VecGeom/base/RNG.h"
 #include "VecGeom/base/Config.h"
 #include "VecGeom/volumes/Tile.h"
+#include <memory>
 #include <vector>
 #include <map>
 
@@ -122,14 +123,14 @@ class TessellatedStruct {
   };
 
 public:
-  bool fSolidClosed   = false;   ///< Closure of the solid
-  T fCubicVolume      = 0;       ///< Cubic volume
-  T fSurfaceArea      = 0;       ///< Surface area
-  GridHelper *fHelper = nullptr; ///< Grid helper
-  Vector3D<T> fMinExtent;        ///< Minimum extent
-  Vector3D<T> fMaxExtent;        ///< Maximum extent
-  Vector3D<T> fInvExtSize;       ///< Inverse extent size
-  Vector3D<T> fTestDir;          ///< Test direction for Inside function
+  bool fSolidClosed = false;           ///< Closure of the solid
+  T fCubicVolume    = 0;               ///< Cubic volume
+  T fSurfaceArea    = 0;               ///< Surface area
+  std::shared_ptr<GridHelper> fHelper; ///< Grid helper, shared by copies
+  Vector3D<T> fMinExtent;              ///< Minimum extent
+  Vector3D<T> fMaxExtent;              ///< Maximum extent
+  Vector3D<T> fInvExtSize;             ///< Inverse extent size
+  Vector3D<T> fTestDir;                ///< Test direction for Inside function
 
   FacetBVH_t *fBVH = nullptr; ///< The BVH structure
 
@@ -166,11 +167,8 @@ public:
   {
     fMinExtent = InfinityLength<T>();
     fMaxExtent = -InfinityLength<T>();
-    fHelper    = new GridHelper();
+    fHelper    = std::make_shared<GridHelper>();
   }
-
-  /// Destructor.
-  ~TessellatedStruct() { delete fHelper; }
 
   /// Adds a pre-defined facet and re-computes the extent.
   /** The vertices are added to the list of all vertices (including duplications) and the extent
