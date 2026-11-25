@@ -961,6 +961,32 @@ endfunction()
 # Replacement for target_link_libraries that is aware of
 # the 3 libraries (static, middle, final) libraries needed
 # for a separatable CUDA library
+# Without a device compiler a consumer has no device code: an executable or module links the final library of its
+# relocatable dependencies; a shared library leaves it to the program that loads it, as with a device compiler
+function(cuda_rdc_host_consumer_link target)
+  cuda_rdc_strip_alias(target ${target})
+  get_target_property(_type ${target} TYPE)
+  if(NOT _type MATCHES "^(EXECUTABLE|MODULE_LIBRARY)$" OR CMAKE_VERSION VERSION_LESS "3.24")
+    return()
+  endif()
+  # Drop a final library chosen by an earlier call
+  get_target_property(_libs ${target} LINK_LIBRARIES)
+  if(_libs)
+    list(FILTER _libs EXCLUDE REGEX "^\\$<LINK_LIBRARY:rdc_no_as_needed,")
+    set_property(TARGET ${target} PROPERTY LINK_LIBRARIES "${_libs}")
+  endif()
+  set_property(TARGET ${target} PROPERTY CUDA_RDC_CACHED_LIB_DEPENDENCIES)
+  cuda_rdc_cuda_gather_dependencies(_deps ${target})
+  cuda_rdc_find_final_library(_finallibs "${_deps}")
+  list(LENGTH _finallibs _final_count)
+  if(_final_count EQUAL 1)
+    set_property(TARGET ${target} APPEND PROPERTY LINK_LIBRARIES "$<LINK_LIBRARY:rdc_no_as_needed,${_finallibs}>")
+  elseif(_final_count GREATER 1)
+    message(FATAL_ERROR "${target} links several libraries with relocatable device code (${_finallibs}): their "
+      "device link needs the CUDA or HIP language enabled in this project")
+  endif()
+endfunction()
+
 function(cuda_rdc_target_link_libraries target)
   if(NOT CMAKE_CUDA_COMPILER AND CMAKE_HIP_COMPILER)
     cuda_rdc_hip_target_link_libraries(${ARGV})
@@ -968,6 +994,7 @@ function(cuda_rdc_target_link_libraries target)
   endif()
   if(NOT CMAKE_CUDA_COMPILER)
     target_link_libraries(${ARGV})
+    cuda_rdc_host_consumer_link(${target})
     return()
   endif()
 

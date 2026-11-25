@@ -203,7 +203,9 @@ copy of the Celeritas helpers with a HIP branch) as three libraries:
 - a shared library without device code links `libX.so` only: the program that loads it brings the final library;
 - a target with its own device code, or that depends on several libraries with device code, does its own device
   link from the static archives;
-- device sources added to a target later (`cuda_rdc_target_sources`) re-decide the rule.
+- device sources added to a target later (`cuda_rdc_target_sources`) re-decide the rule;
+- in a project that enables neither CUDA nor HIP, the same rule applies to host targets (an executable or module gets
+  the final library); several libraries with device code then need a device compiler, and the configuration stops.
 
 This is what lets frameworks without a GPU compiler use VecGeom and AdePT: ATLAS Athena links AdePT in its own CMake,
 LHCb Gaussino loads it as a plugin, and CMSSW names the installed libraries.
