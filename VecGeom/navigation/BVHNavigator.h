@@ -519,8 +519,7 @@ protected:
   static VECGEOM_FORCE_INLINE Daughter GetPlacedVolume(int aLVIndex, int index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    VECGEOM_VALIDATE(vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes != nullptr,
-                     << "Logical volumes not copied to device");
+    // gDeviceLogicalVolumes is checked once, when DeviceManager::Synchronize() sets it
     return vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes[aLVIndex].GetDaughters()[index];
 #else
 #ifndef VECCORE_CUDA
@@ -543,8 +542,7 @@ protected:
   static VECGEOM_FORCE_INLINE vecgeom::VPlacedVolume *GetPlacedVolume(int global_index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    VECGEOM_VALIDATE(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr,
-                     << "Placed volumes not copied to device");
+    // gCompactPlacedVolBuffer is checked once, when DeviceManager::Synchronize() sets it
     return &vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer[global_index];
 #else
 #ifndef VECCORE_CUDA

@@ -23,6 +23,7 @@ __global__ void InitDeviceCompactPlacedVolBufferPtrCudaKernel(void *gpu_ptr)
 
 void InitDeviceCompactPlacedVolBufferPtr(void *gpu_ptr)
 {
+  VECGEOM_VALIDATE(gpu_ptr != nullptr, << "Placed volumes not copied to device");
   InitDeviceCompactPlacedVolBufferPtrCudaKernel<<<1, 1>>>(gpu_ptr);
   VECGEOM_DEVICE_API_CALL(GetLastError());
 }
@@ -35,6 +36,7 @@ __global__ void InitDeviceLogicalVolumesPtrCudaKernel(void *gpu_ptr)
 
 void InitDeviceLogicalVolumesPtr(void *gpu_ptr)
 {
+  VECGEOM_VALIDATE(gpu_ptr != nullptr, << "Logical volumes not copied to device");
   InitDeviceLogicalVolumesPtrCudaKernel<<<1, 1>>>(gpu_ptr);
   VECGEOM_DEVICE_API_CALL(GetLastError());
 }
