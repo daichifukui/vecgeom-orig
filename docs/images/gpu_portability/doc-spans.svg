@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="480" viewBox="0 0 520 480"><defs><marker id="a_muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#586474"/></marker><marker id="a_host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#a8601a"/></marker><marker id="a_dev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#0d7480"/></marker><marker id="a_acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#2c4aa8"/></marker><marker id="a_del_" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#b0402d"/></marker><marker id="a_add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#2d7a4c"/></marker></defs><rect width="520" height="480" style="fill:#ffffff"/><text x="20" y="30" style="font-family:'IBM Plex Sans Condensed', 'IBM Plex Sans', 'DejaVu Sans Condensed', Arial, sans-serif;font-weight:600;font-size:19px;fill:#16202a" text-anchor="start">Runtime arrays: spans over host storage</text>
+<text x="30" y="72" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-weight:500;font-size:11px;letter-spacing:0.08em;fill:#586474" text-anchor="start">HOST</text>
+<rect x="30" y="84" width="165" height="62" rx="3" style="fill:#f6eadc;stroke:#a8601a;stroke-width:1.5"/>
+<text x="42" y="104" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">UnplacedPolycone</text>
+<text x="42" y="121" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">vptr · fData (by value)</text>
+<text x="42" y="138" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">+ PolyconeStore</text>
+<rect x="215" y="84" width="210" height="108" rx="3" style="fill:#f6eadc;stroke:#a8601a;stroke-width:1.5"/>
+<text x="227" y="104" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">PolyconeStruct</text>
+<text x="227" y="120" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">Span fZs  (pointer, size)</text>
+<text x="227" y="136" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">Span fSections ...</text>
+<text x="227" y="152" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">scalars, raw pointers</text>
+<text x="227" y="168" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">trivially copyable view</text>
+<text x="227" y="184" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">(static_assert)</text>
+<rect x="440" y="102" width="50" height="30" rx="3" style="fill:#ffffff;stroke:#c9d1da;stroke-width:1.2"/>
+<text x="449" y="122" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">T[n]</text>
+<path d="M195 112 L215 112" style="fill:none;stroke:#a8601a;stroke-width:4"/>
+<path d="M405 117 L438 117" style="fill:none;stroke:#a8601a;stroke-width:1.4" marker-end="url(#a_host)"/>
+<text x="30" y="232" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-weight:500;font-size:11px;letter-spacing:0.08em;fill:#586474" text-anchor="start">DEVICE</text>
+<rect x="30" y="244" width="165" height="62" rx="3" style="fill:#dcefee;stroke:#0d7480;stroke-width:1.5"/>
+<text x="42" y="264" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">UnplacedPolycone</text>
+<text x="42" y="281" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">vptr · fData (by value)</text>
+<text x="42" y="298" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">view copied from image</text>
+<rect x="215" y="244" width="210" height="108" rx="3" style="fill:#dcefee;stroke:#0d7480;stroke-width:1.5"/>
+<text x="227" y="264" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">PolyconeStruct</text>
+<text x="227" y="280" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">Span fZs</text>
+<text x="227" y="296" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">Span fSections ...</text>
+<text x="227" y="312" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">same bytes as on the host</text>
+<text x="227" y="328" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">no store on the device</text>
+<text x="227" y="344" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">no constructor, no destructor</text>
+<rect x="440" y="262" width="50" height="30" rx="3" style="fill:#ffffff;stroke:#c9d1da;stroke-width:1.2"/>
+<text x="449" y="282" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">T[n]</text>
+<path d="M195 272 L215 272" style="fill:none;stroke:#0d7480;stroke-width:4"/>
+<path d="M405 277 L438 277" style="fill:none;stroke:#0d7480;stroke-width:1.4" marker-end="url(#a_dev)"/>
+<text x="438" y="156" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">host</text>
+<text x="438" y="172" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">store</text>
+<text x="438" y="314" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">in image</text>
+<path d="M320 196 L320 240" style="fill:none;stroke:#2c4aa8;stroke-width:2" marker-end="url(#a_acc)"/>
+<text x="330" y="222" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">DeviceImage writes the elements</text>
+<text x="30" y="360" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">LogicalVolume daughters</text>
+<rect x="30" y="372" width="186" height="44" rx="3" style="fill:#ffffff;stroke:#c9d1da;stroke-width:1.2"/>
+<text x="38" y="390" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">LogicalVolume</text>
+<text x="38" y="406" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">Span&lt;Daughter&gt; fDaughters</text>
+<rect x="240" y="380" width="130" height="28" rx="3" style="fill:#ffffff;stroke:#c9d1da;stroke-width:1.2"/>
+<text x="248" y="398" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">VPlacedVolume*[n]</text>
+<path d="M216 394 L238 394" style="fill:none;stroke:#586474;stroke-width:1.4" marker-end="url(#a_muted)"/>
+<text x="30" y="436" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:12px;fill:#2d7a4c" text-anchor="start">one load; host store: std::vector&lt;Daughter&gt; *</text>
+<text x="30" y="452" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">Shells hold the view struct by value; host shells also hold the store,</text>
+<text x="30" y="468" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">device shells copy the view from the image.</text></svg>

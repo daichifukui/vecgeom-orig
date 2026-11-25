@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600"><defs><marker id="a_muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#586474"/></marker><marker id="a_host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#a8601a"/></marker><marker id="a_dev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#0d7480"/></marker><marker id="a_acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#2c4aa8"/></marker><marker id="a_del_" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#b0402d"/></marker><marker id="a_add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#2d7a4c"/></marker></defs><rect width="1000" height="600" style="fill:#ffffff"/><text x="20" y="30" style="font-family:'IBM Plex Sans Condensed', 'IBM Plex Sans', 'DejaVu Sans Condensed', Arial, sans-serif;font-weight:600;font-size:19px;fill:#16202a" text-anchor="start">Libraries with relocatable device code: same layout on CUDA and HIP</text>
+<text x="20" y="62" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-weight:500;font-size:11px;letter-spacing:0.08em;fill:#586474" text-anchor="start">BUILT BY cuda_rdc_add_library (CudaRdcUtils.cmake)</text>
+<rect x="20" y="76" width="960" height="44" rx="3" style="fill:#eef1f4;stroke:#586474;stroke-width:1.2"/>
+<text x="32" y="103" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:13px;fill:#16202a" text-anchor="start">objects compiled as relocatable device code:  CUDA -rdc=true  ·  HIP -fgpu-rdc</text>
+<rect x="20" y="150" width="300" height="84" rx="3" style="fill:#f6eadc;stroke:#a8601a;stroke-width:1.5"/>
+<text x="32" y="172" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">libvecgeom.so</text>
+<text x="32" y="190" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">host code, one copy per process</text>
+<text x="32" y="208" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">device symbols left undefined</text>
+<text x="32" y="226" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">(the "middle" library)</text>
+<rect x="350" y="150" width="300" height="84" rx="3" style="fill:#eef1f4;stroke:#586474;stroke-width:1.2"/>
+<text x="362" y="172" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">libvecgeom_static.a</text>
+<text x="362" y="190" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">every object: host + device code</text>
+<text x="362" y="208" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">input of every device link</text>
+<rect x="680" y="150" width="300" height="84" rx="3" style="fill:#dcefee;stroke:#0d7480;stroke-width:1.5"/>
+<text x="692" y="172" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">libvecgeom_final.so</text>
+<text x="692" y="190" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">the one device link of the library</text>
+<text x="692" y="208" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">CUDA: nvcc -dlink  ·  HIP: clang --hip-link</text>
+<text x="692" y="226" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">no host code</text>
+<path d="M170 120 L170 148" style="fill:none;stroke:#586474;stroke-width:1.4" marker-end="url(#a_muted)"/>
+<path d="M500 120 L500 148" style="fill:none;stroke:#586474;stroke-width:1.4" marker-end="url(#a_muted)"/>
+<path d="M830 120 L830 148" style="fill:none;stroke:#586474;stroke-width:1.4" marker-end="url(#a_muted)"/>
+<rect x="350" y="270" width="300" height="92" rx="3" style="fill:#e3e9fa;stroke:#2c4aa8;stroke-width:1.5"/>
+<text x="362" y="292" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">HIP: device parts</text>
+<text x="362" y="310" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">CudaRdcHipDevicePart.py keeps, per object,</text>
+<text x="362" y="328" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">.llvm.offloading + kernel entry table</text>
+<text x="362" y="346" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">kernel handles left undefined</text>
+<path d="M500 234 L500 268" style="fill:none;stroke:#2c4aa8;stroke-width:1.4" marker-end="url(#a_acc)"/>
+<path d="M650 316 C 760 316, 830 300, 830 236" style="fill:none;stroke:#2c4aa8;stroke-width:1.4" marker-end="url(#a_acc)"/>
+<text x="670" y="300" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">HIP final library</text>
+<text x="20" y="270" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">Why device parts on HIP:</text>
+<text x="20" y="290" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">clang puts kernel registration in the host</text>
+<text x="20" y="306" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">objects. A final library linked from whole</text>
+<text x="20" y="322" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">archives carries the host code a second time:</text>
+<text x="20" y="338" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">static objects built and destroyed twice</text>
+<text x="20" y="354" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">(AdePT: double free at exit, 39 failures).</text>
+<text x="670" y="360" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">CUDA keeps nvcc -dlink on the archive</text>
+<line x1="20" y1="392" x2="980" y2="392" style="stroke:#c9d1da;stroke-width:1.2;stroke-dasharray:4 3"/>
+<text x="20" y="418" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-weight:500;font-size:11px;letter-spacing:0.08em;fill:#586474" text-anchor="start">HOW CLIENTS LINK</text>
+<rect x="20" y="432" width="460" height="120" rx="3" style="fill:#e2f2e8;stroke:#2d7a4c;stroke-width:1.5"/>
+<text x="32" y="454" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">Client without device code</text>
+<text x="32" y="472" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">Athena (links AdePT in its own CMake), Gaussino,</text>
+<text x="32" y="490" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">CMSSW (names installed libraries), plugins</text>
+<text x="32" y="508" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:11px;fill:#586474" text-anchor="start">executable or module: libX.so + libX_final.so</text>
+<text x="32" y="526" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">shared library: libX.so only; the program brings</text>
+<text x="32" y="544" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">the final library</text>
+<rect x="520" y="432" width="460" height="120" rx="3" style="fill:#dcefee;stroke:#0d7480;stroke-width:1.5"/>
+<text x="532" y="454" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">Client with device code</text>
+<text x="532" y="472" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">AdePT, VecGeom tests</text>
+<text x="532" y="490" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">does its own device link: its objects +</text>
+<text x="532" y="508" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">libX_static.a (CUDA) or the device parts (HIP)</text>
+<text x="532" y="526" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">several final libraries: device-link instead</text>
+<text x="532" y="544" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">device sources added later re-decide the rule</text>
+<text x="20" y="580" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">The rule is applied by cuda_rdc_target_link_libraries; test/hip_rdc covers each pattern on HIP.</text></svg>
