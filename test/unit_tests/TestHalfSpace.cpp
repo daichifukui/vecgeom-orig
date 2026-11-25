@@ -29,8 +29,8 @@ class HalfSpaceGuardMultiUnion : public vecgeom::UnplacedMultiUnion {
 public:
   void AddGuardNode(vecgeom::VPlacedVolume const *volume)
   {
-    fMultiUnion->fVolumeStore.push_back(volume);
-    fMultiUnion->fVolumes = vecgeom::make_span(fMultiUnion->fVolumeStore);
+    fStore.fVolumes.push_back(volume);
+    fMultiUnion.fVolumes = vecgeom::make_span(fStore.fVolumes);
   }
 };
 

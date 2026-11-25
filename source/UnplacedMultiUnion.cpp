@@ -9,25 +9,25 @@ namespace vecgeom {
 
 Precision UnplacedMultiUnionT<MemSpace::native>::Capacity() const
 {
-  if (fMultiUnion->fCapacity >= 0.) {
-    return fMultiUnion->fCapacity;
+  if (fMultiUnion.fCapacity >= 0.) {
+    return fMultiUnion.fCapacity;
   }
   // Sample in the solid extent and estimate capacity by counting how many points are
   // sampled inside
-  const size_t nsamples  = 100000;
-  fMultiUnion->fCapacity = EstimateCapacity(nsamples);
-  return fMultiUnion->fCapacity;
+  const size_t nsamples = 100000;
+  fMultiUnion.fCapacity = EstimateCapacity(nsamples);
+  return fMultiUnion.fCapacity;
 }
 
 Precision UnplacedMultiUnionT<MemSpace::native>::SurfaceArea() const
 {
-  if (fMultiUnion->fSurfaceArea >= 0.) {
-    return fMultiUnion->fSurfaceArea;
+  if (fMultiUnion.fSurfaceArea >= 0.) {
+    return fMultiUnion.fSurfaceArea;
   }
   // Sample points on components, count how many are on the solid surface to correct
   // the surface area of each component
-  const size_t nsamples     = 10000;
-  fMultiUnion->fSurfaceArea = 0.;
+  const size_t nsamples    = 10000;
+  fMultiUnion.fSurfaceArea = 0.;
   for (size_t i = 0; i < GetNumberOfSolids(); ++i) {
     size_t nsurf = 0;
     for (size_t ip = 0; ip < nsamples; ++ip) {
@@ -35,9 +35,9 @@ Precision UnplacedMultiUnionT<MemSpace::native>::SurfaceArea() const
           GetNode(i)->GetTransformation()->InverseTransform(GetNode(i)->GetUnplacedVolume()->SamplePointOnSurface());
       if (Inside(point) == vecgeom::kSurface) nsurf++;
     }
-    fMultiUnion->fSurfaceArea += GetNode(i)->SurfaceArea() * nsurf / nsamples;
+    fMultiUnion.fSurfaceArea += GetNode(i)->SurfaceArea() * nsurf / nsamples;
   }
-  return fMultiUnion->fSurfaceArea;
+  return fMultiUnion.fSurfaceArea;
 }
 
 Vector3D<Precision> UnplacedMultiUnionT<MemSpace::native>::SamplePointOnSurface() const
@@ -63,7 +63,7 @@ bool UnplacedMultiUnionT<MemSpace::native>::Normal(Vector3D<Precision> const &po
 {
   // Compute normal to solid in a point
   bool valid = false;
-  normal     = MultiUnionImplementation::NormalKernel<Precision>(*fMultiUnion, point, valid);
+  normal     = MultiUnionImplementation::NormalKernel<Precision>(fMultiUnion, point, valid);
   return valid;
 }
 
