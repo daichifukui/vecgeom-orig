@@ -168,7 +168,7 @@ A new backend whose runtime follows the CUDA model needs a new prefix in these m
 | `VECGEOM_ENABLE_HIP=ON` | HIP backend; set `CMAKE_HIP_ARCHITECTURES` (for example `gfx1100`) |
 | `BUILD_SHARED_LIBS` | shared (with final library, section 7) or static libraries; both backends |
 
-The two backends are exclusive. HIP needs CMake 3.21 or newer, the ROCm `clang++` as `CMAKE_CXX_COMPILER` (it does
+The two backends are exclusive. HIP needs CMake 3.24 or newer, the ROCm `clang++` as `CMAKE_CXX_COMPILER` (it does
 the device link), and a VecCore with HIP support: apply `cmake/patches/veccore-hip.patch` or configure with
 `VECGEOM_BUILTIN_VECCORE=ON`.
 

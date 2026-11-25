@@ -1468,6 +1468,7 @@ function(cuda_rdc_hip_device_part_archive OUTFILE OUTTARGET static)
       list(APPEND _depends ${static})
     endif()
     add_custom_command(OUTPUT "${_file}"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/CudaRdcHip"
       COMMAND "${Python3_EXECUTABLE}" "${_CUDA_RDC_HIP_DEVICE_PART}" --archive "$<TARGET_FILE:${static}>" "${_file}"
         "${CMAKE_HIP_COMPILER}" "${CMAKE_AR}"
       DEPENDS ${_depends}
@@ -1488,11 +1489,23 @@ function(cuda_rdc_hip_set_device_parts target)
     list(APPEND _files "${_file}")
     add_dependencies(${target} ${_custom})
   endforeach()
-  set_target_properties(${target} PROPERTIES CUDA_RDC_HIP_DEVICE_LINK "${_files}")
+  # The archives reach the linker through options only: make them link dependencies, replacing an earlier set
+  get_target_property(_previous ${target} CUDA_RDC_HIP_DEVICE_LINK)
+  get_target_property(_linkdeps ${target} LINK_DEPENDS)
+  if(NOT _linkdeps)
+    set(_linkdeps "")
+  endif()
+  if(_previous)
+    list(REMOVE_ITEM _linkdeps ${_previous})
+  endif()
+  list(APPEND _linkdeps ${_files})
+  set_target_properties(${target} PROPERTIES CUDA_RDC_HIP_DEVICE_LINK "${_files}" LINK_DEPENDS "${_linkdeps}")
 endfunction()
 
 function(cuda_rdc_hip_target_link_libraries target)
   cuda_rdc_strip_alias(target ${target})
+  # Reset the cached dependency list, as the CUDA entry point does
+  set_property(TARGET ${target} PROPERTY CUDA_RDC_CACHED_LIB_DEPENDENCIES)
   get_target_property(_targettype ${target} CUDA_RDC_LIBRARY_TYPE)
   if(_targettype)
     get_target_property(_middle ${target} CUDA_RDC_MIDDLE_LIBRARY)
@@ -1501,6 +1514,7 @@ function(cuda_rdc_hip_target_link_libraries target)
     get_target_property(_final ${target} CUDA_RDC_FINAL_LIBRARY)
     cuda_rdc_strip_alias(_middle ${_middle})
     cuda_rdc_strip_alias(_static ${_static})
+    set_property(TARGET ${_middle} PROPERTY CUDA_RDC_CACHED_LIB_DEPENDENCIES)
     target_link_libraries(${_middle} ${ARGN})
     if(_object)
       target_link_libraries(${_object} ${ARGN})
