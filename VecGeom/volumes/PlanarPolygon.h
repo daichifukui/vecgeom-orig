@@ -3,6 +3,7 @@
 
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/SOA3D.h"
+#include "VecGeom/base/SOA3DSpan.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/Span.h"
 #include <VecCore/VecCore>
@@ -21,7 +22,14 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE size_t HostPlanarPolygonVectorSize(
 #endif
 }
 
-// a class representing a 2D convex or concav polygon
+/// Host-only storage behind a PlanarPolygon view, filled by PlanarPolygon::Init
+struct PlanarPolygonStore {
+  SOA3D<Precision> fVertices;     ///< vertices, padded to a multiple of the host vector size
+  std::vector<Precision> fArrays; ///< the seven per-edge arrays, one padded block each
+};
+
+// a class representing a 2D convex or concave polygon
+// A trivially copyable view: its arrays live in a PlanarPolygonStore on the host, or in the device image.
 class PlanarPolygon {
 
   friend struct SExtruImplementation;
@@ -29,9 +37,9 @@ class PlanarPolygon {
 protected:
   // we have to work on the "ideal" memory layout/placement for this
   // this is WIP
-  SOA3D<Precision> fVertices; // a vector of vertices with links between
-                              // note that the z component will hold the slopes between 2 links
-                              // We assume a clockwise order of points
+  SOA3DSpan<Precision> fVertices; // a vector of vertices with links between
+                                  // note that the z component will hold the slopes between 2 links
+                                  // We assume a clockwise order of points
   Span<Precision> fShiftedXJ;
   Span<Precision> fShiftedYJ;
   Span<Precision> fLengthSqr;    // the lengths of each segment
@@ -39,7 +47,6 @@ protected:
   Span<Precision> fA;            // the "a"=x coefficient in the plane equation
   Span<Precision> fB;            // the "b"=y coefficient in the plane equation
   Span<Precision> fD;            // the "d" coefficient in the plane equation
-  std::vector<Precision> fStore; // host-only storage of the seven arrays above, one block each
 
   bool fIsConvex;  // convexity property to be calculated a construction time
   Precision fMinX; // the extent of the polygon
@@ -62,7 +69,6 @@ public:
     v(fA);
     v(fB);
     v(fD);
-    v.HostOnly(fStore);
   }
 
 protected:
@@ -75,21 +81,13 @@ public:
   {
   }
 
-  // constructor (not taking ownership of the pointers)
-  PlanarPolygon(int nvertices, Precision *x, Precision *y)
-      : fVertices(nvertices), fIsConvex(false), fMinX(kInfLength), fMinY(kInfLength), fMaxX(-kInfLength),
-        fMaxY(-kInfLength), fNVertices(nvertices)
+  /// Build the polygon into store, which must outlive the view (vertices are not taken over)
+  PlanarPolygon(PlanarPolygonStore &store, int nvertices, Precision *x, Precision *y) : PlanarPolygon()
   {
-    Init(nvertices, x, y);
+    Init(store, nvertices, x, y);
   }
 
-  // Copies would view the original's storage
-  PlanarPolygon(PlanarPolygon const &)            = delete;
-  PlanarPolygon &operator=(PlanarPolygon const &) = delete;
-  PlanarPolygon(PlanarPolygon &&)                 = default;
-  PlanarPolygon &operator=(PlanarPolygon &&)      = default;
-
-  void Init(int nvertices, Precision *x, Precision *y)
+  void Init(PlanarPolygonStore &store, int nvertices, Precision *x, Precision *y)
   {
     // allocating more space than nvertices, in order
     // to accommodate an internally vectorized treatment without tails
@@ -100,17 +98,18 @@ public:
     const auto bs = numberOfVectorChunks * kVS;
     VECGEOM_ASSERT(bs > 0);
     fNVertices = nvertices;
-    fVertices.reserve(bs);
-    fVertices.resize(nvertices);
-    fStore.assign(7 * bs, 0.);
-    Span<Precision> const store = make_span(fStore);
-    fShiftedXJ                  = store.subspan(0 * bs, bs);
-    fShiftedYJ                  = store.subspan(1 * bs, bs);
-    fLengthSqr                  = store.subspan(2 * bs, bs);
-    fInvLengthSqr               = store.subspan(3 * bs, bs);
-    fA                          = store.subspan(4 * bs, bs);
-    fB                          = store.subspan(5 * bs, bs);
-    fD                          = store.subspan(6 * bs, bs);
+    store.fVertices.reserve(bs);
+    store.fVertices.resize(nvertices);
+    fVertices = SOA3DSpan<Precision>(store.fVertices.x(), store.fVertices.y(), store.fVertices.z(), nvertices);
+    store.fArrays.assign(7 * bs, 0.);
+    Span<Precision> const arrays = make_span(store.fArrays);
+    fShiftedXJ                   = arrays.subspan(0 * bs, bs);
+    fShiftedYJ                   = arrays.subspan(1 * bs, bs);
+    fLengthSqr                   = arrays.subspan(2 * bs, bs);
+    fInvLengthSqr                = arrays.subspan(3 * bs, bs);
+    fA                           = arrays.subspan(4 * bs, bs);
+    fB                           = arrays.subspan(5 * bs, bs);
+    fD                           = arrays.subspan(6 * bs, bs);
 
     int inc = (GetOrientation(x, y, nvertices) > 0) ? -1 : 1;
     size_t i, j;
@@ -213,7 +212,7 @@ public:
   Precision GetMaxY() const { return fMaxY; }
 
   VECCORE_ATT_HOST_DEVICE
-  SOA3D<Precision> const &GetVertices() const { return fVertices; }
+  SOA3DSpan<Precision> const &GetVertices() const { return fVertices; }
 
   VECCORE_ATT_HOST_DEVICE
   size_t GetNVertices() const { return fNVertices; }
@@ -431,6 +430,8 @@ private:
     fIsConvex = (size_t)Abs(counter) == kS;
   }
 };
+
+static_assert(std::is_trivially_copyable<PlanarPolygon>::value, "PlanarPolygon must stay a trivially copyable view");
 
 // template specialization for scalar case
 #define SPECIALIZE

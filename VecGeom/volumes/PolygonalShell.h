@@ -12,10 +12,18 @@
 
 namespace vecgeom {
 
+/// Host-only storage behind a PolygonalShell view, filled by PolygonalShell::Init
+struct PolygonalShellStore {
+  PlanarPolygonStore fPolygon;
+  std::vector<Precision> fSideLength;
+  std::vector<int> fSideFlags; ///< fReentrant, then fSideSupports
+};
+
 /// @brief Side-shell representation for a polygon extruded between two z planes.
 /// @details Each polygon edge defines one z-aligned rectangular side surface.
 /// The shell provides side-only distance helpers used by `SExtruImplementation`;
-/// cap handling stays in the SExtru kernel.
+/// cap handling stays in the SExtru kernel. A trivially copyable view over a PolygonalShellStore (host) or the
+/// device image.
 class PolygonalShell : AlignedBase {
 
 private:
@@ -25,9 +33,7 @@ private:
   Precision fUpperZ; // upper z plane
   Span<Precision> fSideLength;
   Span<int> fReentrant;
-  Span<int> fSideSupports;                 ///< Whether each outward side plane supports the complete polygon
-  std::vector<Precision> fSideLengthStore; ///< Host-only storage of fSideLength
-  std::vector<int> fSideFlagStore;         ///< Host-only storage of fReentrant, then fSideSupports
+  Span<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
 
 public:
   /// Members a device image rewrites (see DeviceImage)
@@ -38,8 +44,6 @@ public:
     v(fSideLength);
     v(fReentrant);
     v(fSideSupports);
-    v.HostOnly(fSideLengthStore);
-    v.HostOnly(fSideFlagStore);
   }
 
 private:
@@ -103,14 +107,14 @@ private:
   }
 
   /// @brief Cache whether each side plane leaves the complete polygon behind.
-  void CacheSideSupport()
+  void CacheSideSupport(PolygonalShellStore &store)
   {
     const size_t sideCount = fPolygon.GetNVertices();
-    fSideLengthStore.assign(sideCount, Precision(0.));
-    fSideFlagStore.assign(2 * sideCount, 0);
-    fSideLength   = make_span(fSideLengthStore);
-    fReentrant    = make_span(fSideFlagStore).first(sideCount);
-    fSideSupports = make_span(fSideFlagStore).last(sideCount);
+    store.fSideLength.assign(sideCount, Precision(0.));
+    store.fSideFlags.assign(2 * sideCount, 0);
+    fSideLength   = make_span(store.fSideLength);
+    fReentrant    = make_span(store.fSideFlags).first(sideCount);
+    fSideSupports = make_span(store.fSideFlags).last(sideCount);
     for (size_t i = 0; i < sideCount; ++i)
       fSideSupports[i] = 1;
     for (size_t i = 0; i < sideCount; ++i) {
@@ -143,33 +147,28 @@ private:
 public:
   PolygonalShell() : fPolygon() {}
 
-  PolygonalShell(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
-      : fPolygon(nvertices, x, y), fLowerZ(lowerz), fUpperZ(upperz)
+  /// Build the shell into store, which must outlive the view
+  PolygonalShell(PolygonalShellStore &store, int nvertices, Precision *x, Precision *y, Precision lowerz,
+                 Precision upperz)
   {
-    CacheSideSupport();
+    Init(store, nvertices, x, y, lowerz, upperz);
   }
 
-  // Copies would view the original's storage; Clone builds an independent shell
-  PolygonalShell(PolygonalShell const &)            = delete;
-  PolygonalShell &operator=(PolygonalShell const &) = delete;
-  PolygonalShell(PolygonalShell &&)                 = default;
-  PolygonalShell &operator=(PolygonalShell &&)      = default;
-
-  /// @brief New shell built from this one's (already ordered) vertices
-  PolygonalShell *Clone() const
+  void Init(PolygonalShellStore &store, int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
   {
-    const size_t n = fPolygon.GetNVertices();
-    std::vector<Precision> x(fPolygon.GetVertices().x(), fPolygon.GetVertices().x() + n);
-    std::vector<Precision> y(fPolygon.GetVertices().y(), fPolygon.GetVertices().y() + n);
-    return new PolygonalShell(n, x.data(), y.data(), fLowerZ, fUpperZ);
-  }
-
-  void Init(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
-  {
-    fPolygon.Init(nvertices, x, y);
+    fPolygon.Init(store.fPolygon, nvertices, x, y);
     fLowerZ = lowerz;
     fUpperZ = upperz;
-    CacheSideSupport();
+    CacheSideSupport(store);
+  }
+
+  /// @brief Rebuild other into store, from its (already ordered) vertices
+  void InitCopy(PolygonalShellStore &store, PolygonalShell const &other)
+  {
+    const size_t n = other.fPolygon.GetNVertices();
+    std::vector<Precision> x(other.fPolygon.GetVertices().x(), other.fPolygon.GetVertices().x() + n);
+    std::vector<Precision> y(other.fPolygon.GetVertices().y(), other.fPolygon.GetVertices().y() + n);
+    Init(store, n, x.data(), y.data(), other.fLowerZ, other.fUpperZ);
   }
 
   // the area of the shell ( does not include the area of the planar polygon )
@@ -489,6 +488,8 @@ public:
   }
 
 }; // end class
+
+static_assert(std::is_trivially_copyable<PolygonalShell>::value, "PolygonalShell must stay a trivially copyable view");
 
 #define SPECIALIZATION
 #ifdef SPECIALIZATION

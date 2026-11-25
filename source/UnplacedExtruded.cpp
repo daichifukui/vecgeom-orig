@@ -201,6 +201,7 @@ G4VSolid const *UnplacedExtrudedT<MemSpace::native>::ConvertToGeant4(char const 
 #endif
 #endif
 
+#if !VECGEOM_DEVICE_SOURCE // host factory
 template <>
 UnplacedExtrudedT<MemSpace::native> *Maker<UnplacedExtrudedT<MemSpace::native>>::MakeInstance(
     const size_t nvertices, XtruVertex2 const *vertices, const int nsections, XtruSection const *sections)
@@ -235,6 +236,7 @@ UnplacedExtrudedT<MemSpace::native> *Maker<UnplacedExtrudedT<MemSpace::native>>:
   return new UnplacedExtrudedT<MemSpace::native>(nvertices, vertices, nsections, sections);
 #endif
 }
+#endif
 
 VECCORE_ATT_HOST_DEVICE
 void UnplacedExtrudedT<MemSpace::native>::Print() const
@@ -285,11 +287,11 @@ VECCORE_ATT_HOST_DEVICE
 void UnplacedExtrudedT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // TODO: this differentiated treatment seems not to be needed
-  if (fXtru->fIsSxtru) {
-    fXtru->fSxtruHelper.Extent(aMin, aMax);
+  if (fXtru.fIsSxtru) {
+    fXtru.fSxtruHelper.Extent(aMin, aMax);
   } else {
-    aMin = fXtru->fTslRuntimeHelper.fMinExtent;
-    aMax = fXtru->fTslRuntimeHelper.fMaxExtent;
+    aMin = fXtru.fTslRuntimeHelper.fMinExtent;
+    aMax = fXtru.fTslRuntimeHelper.fMaxExtent;
   }
 }
 
@@ -298,15 +300,15 @@ bool UnplacedExtrudedT<MemSpace::native>::CalculateClippedExtent(Axis axis, Voxe
                                                                  Transformation3D const &transform, Precision &min,
                                                                  Precision &max) const
 {
-  if (fXtru->fIsSxtru) {
+  if (fXtru.fIsSxtru) {
     BoundingEnvelope envelope;
-    if (!AddPolygonShellEnvelope(envelope, fXtru->fSxtruHelper))
+    if (!AddPolygonShellEnvelope(envelope, fXtru.fSxtruHelper))
       return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
     return envelope.CalculateExtent(axis, limits, transform, min, max);
   }
 
   BoundingEnvelope envelope;
-  if (!AddExtrudedStructEnvelope(envelope, *fXtru))
+  if (!AddExtrudedStructEnvelope(envelope, fXtru))
     return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
   return envelope.CalculateExtent(axis, limits, transform, min, max);
@@ -317,7 +319,7 @@ bool UnplacedSExtruVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &
                                                   Precision &max) const
 {
   BoundingEnvelope envelope;
-  if (!AddPolygonShellEnvelope(envelope, *fPolyShell))
+  if (!AddPolygonShellEnvelope(envelope, fPolyShell))
     return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
   return envelope.CalculateExtent(axis, limits, transform, min, max);
 }
@@ -325,37 +327,37 @@ bool UnplacedSExtruVolume::CalculateClippedExtent(Axis axis, VoxelLimits const &
 
 Precision UnplacedExtrudedT<MemSpace::native>::Capacity() const
 {
-  if (fXtru->fCubicVolume != 0.) return fXtru->fCubicVolume;
+  if (fXtru.fCubicVolume != 0.) return fXtru.fCubicVolume;
 
-  if (fXtru->fIsSxtru) {
-    fXtru->fCubicVolume =
-        fXtru->fSxtruHelper.GetPolygon().Area() * (fXtru->fSxtruHelper.GetUpperZ() - fXtru->fSxtruHelper.GetLowerZ());
+  if (fXtru.fIsSxtru) {
+    fXtru.fCubicVolume =
+        fXtru.fSxtruHelper.GetPolygon().Area() * (fXtru.fSxtruHelper.GetUpperZ() - fXtru.fSxtruHelper.GetLowerZ());
   } else {
-    int size = fXtru->fTslRuntimeHelper.fNFacets;
+    int size = fXtru.fTslRuntimeHelper.fNFacets;
     for (int i = 0; i < size; ++i) {
-      const auto &facet = fXtru->fTslRuntimeHelper.fFacets[i];
+      const auto &facet = fXtru.fTslRuntimeHelper.fFacets[i];
       Precision area    = facet.SurfaceArea();
-      fXtru->fCubicVolume += area * (facet.fVertices[0].Dot(facet.fNormal));
+      fXtru.fCubicVolume += area * (facet.fVertices[0].Dot(facet.fNormal));
     }
-    fXtru->fCubicVolume /= 3.;
+    fXtru.fCubicVolume /= 3.;
   }
-  return fXtru->fCubicVolume;
+  return fXtru.fCubicVolume;
 }
 
 Precision UnplacedExtrudedT<MemSpace::native>::SurfaceArea() const
 {
-  if (fXtru->fSurfaceArea != 0.) return fXtru->fSurfaceArea;
+  if (fXtru.fSurfaceArea != 0.) return fXtru.fSurfaceArea;
 
-  if (fXtru->fIsSxtru) {
-    fXtru->fSurfaceArea = fXtru->fSxtruHelper.SurfaceArea() + 2. * fXtru->fSxtruHelper.GetPolygon().Area();
+  if (fXtru.fIsSxtru) {
+    fXtru.fSurfaceArea = fXtru.fSxtruHelper.SurfaceArea() + 2. * fXtru.fSxtruHelper.GetPolygon().Area();
   } else {
-    int size = fXtru->fTslRuntimeHelper.fNFacets;
+    int size = fXtru.fTslRuntimeHelper.fNFacets;
     for (int i = 0; i < size; ++i) {
-      const auto &facet = fXtru->fTslRuntimeHelper.fFacets[i];
-      fXtru->fSurfaceArea += facet.SurfaceArea();
+      const auto &facet = fXtru.fTslRuntimeHelper.fFacets[i];
+      fXtru.fSurfaceArea += facet.SurfaceArea();
     }
   }
-  return fXtru->fSurfaceArea;
+  return fXtru.fSurfaceArea;
 }
 
 int UnplacedExtrudedT<MemSpace::native>::ChooseSurface() const
@@ -366,8 +368,8 @@ int UnplacedExtrudedT<MemSpace::native>::ChooseSurface() const
   // random value to choose surface to place the point
   Precision rand = RNG::Instance().uniform() * Stotal;
 
-  while (rand > fXtru->fTslRuntimeHelper.fFacets[choice].SurfaceArea())
-    rand -= fXtru->fTslRuntimeHelper.fFacets[choice].SurfaceArea(), choice++;
+  while (rand > fXtru.fTslRuntimeHelper.fFacets[choice].SurfaceArea())
+    rand -= fXtru.fTslRuntimeHelper.fFacets[choice].SurfaceArea(), choice++;
 
   return choice;
 }
@@ -381,7 +383,7 @@ Vector3D<Precision> UnplacedExtrudedT<MemSpace::native>::SamplePointOnSurface() 
     r1 = 1. - r1;
     r2 = 1. - r2;
   }
-  const auto &facet = fXtru->fTslRuntimeHelper.fFacets[surface];
+  const auto &facet = fXtru.fTslRuntimeHelper.fFacets[surface];
   return (facet.fVertices[0] + r1 * (facet.fVertices[1] - facet.fVertices[0]) +
           r2 * (facet.fVertices[2] - facet.fVertices[0]));
 }
@@ -391,10 +393,10 @@ bool UnplacedExtrudedT<MemSpace::native>::Normal(Vector3D<Precision> const &poin
 {
   // Redirect to normal implementation
   bool valid = false;
-  if (fXtru->fIsSxtru) {
-    norm = SExtruImplementation::NormalKernel(fXtru->fSxtruHelper, point, valid);
+  if (fXtru.fIsSxtru) {
+    norm = SExtruImplementation::NormalKernel(fXtru.fSxtruHelper, point, valid);
   } else {
-    norm = TessellatedImplementation::NormalKernel<Precision>(fXtru->fTslRuntimeHelper, point, valid);
+    norm = TessellatedImplementation::NormalKernel<Precision>(fXtru.fTslRuntimeHelper, point, valid);
   }
   return valid;
 }

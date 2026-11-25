@@ -24,80 +24,79 @@ class UnplacedExtrudedT<MemSpace::native> : public UnplacedVolumeImplHelper<Extr
   using vector_t = std::vector<U>;
 
 private:
-  ExtrudedStruct *fXtru{nullptr}; ///< Structure storing the data for the tessellated solid
-  bool fOwnsData{false};          ///< True for host-built shells; image shells only view their data
+  ExtrudedStruct fXtru; ///< View of the data, by value
+#if !VECGEOM_DEVICE_SOURCE
+  /// Host storage behind fXtru, shared by copies (Geant4's G4UExtrudedSolid copies its shell); image shells have none
+  std::shared_ptr<ExtrudedStore> fStore{std::make_shared<ExtrudedStore>()};
+#endif
 
 public:
   /** @brief Dummy constructor */
-  UnplacedExtrudedT() : fXtru(new ExtrudedStruct), fOwnsData(true) { ComputeBBox(); }
+  UnplacedExtrudedT() { ComputeBBox(); }
 
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
   /** @brief Constructor providing polygon vertices and sections */
   UnplacedExtrudedT(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
-      : fXtru(new ExtrudedStruct(nvertices, vertices, nsections, sections)), fOwnsData(true)
   {
-    fGlobalConvexity = (nsections == 2) && fXtru->IsConvexPolygon();
+    fXtru.Initialize(*fStore, nvertices, vertices, nsections, sections);
+    fGlobalConvexity = (nsections == 2) && fXtru.IsConvexPolygon();
     ComputeBBox();
   }
 
   UnplacedExtrudedT(int nvertices, const Precision *x, const Precision *y, Precision zmin, Precision zmax)
-      : fXtru(new ExtrudedStruct(nvertices, x, y, zmin, zmax)), fOwnsData(true)
   {
-    fGlobalConvexity = fXtru->IsConvexPolygon();
+    fXtru            = ExtrudedStruct(*fStore, nvertices, x, y, zmin, zmax);
+    fGlobalConvexity = fXtru.IsConvexPolygon();
     ComputeBBox();
   }
-
-  /// @brief Construct around existing extruded data, as the device manager does in a device image.
-  /// @details The data is neither copied nor owned. Convexity and bounding box come with the host base-class state.
-  VECCORE_ATT_HOST_DEVICE
-  explicit UnplacedExtrudedT(ExtrudedStruct &data) : fXtru(&data) {}
-
-  UnplacedExtrudedT(UnplacedExtrudedT const &)            = delete;
-  UnplacedExtrudedT &operator=(UnplacedExtrudedT const &) = delete;
-
-  VECCORE_ATT_HOST_DEVICE
-  ~UnplacedExtrudedT()
-  {
-#if !VECGEOM_DEVICE_COMPILE
-    if (fOwnsData) delete fXtru;
 #endif
-  }
+
+  /// @brief Construct around extruded data in a device image, as the device manager does.
+  /// @details The view is copied; its arrays stay in the image. Convexity and bounding box come with the host
+  /// base-class state.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedExtrudedT(ExtrudedStruct const &data) : fXtru(data) {}
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::extruded; }
 
   VECCORE_ATT_HOST_DEVICE
-  ExtrudedStruct const &GetStruct() const { return *fXtru; }
+  ExtrudedStruct const &GetStruct() const { return fXtru; }
 
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
   /** @brief Initialize */
   void Initialize(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
   {
-    fXtru->Initialize(nvertices, vertices, nsections, sections);
-    fGlobalConvexity = (nsections == 2) && fXtru->IsConvexPolygon();
+    if (fXtru.fInitialized) return;
+    fStore = std::make_shared<ExtrudedStore>(); // a copy of this empty shell may share the old store
+    fXtru.Initialize(*fStore, nvertices, vertices, nsections, sections);
+    fGlobalConvexity = (nsections == 2) && fXtru.IsConvexPolygon();
     ComputeBBox();
   }
+#endif
 
   /** @brief GetThe number of sections */
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  size_t GetNSections() const { return fXtru->GetNSections(); }
+  size_t GetNSections() const { return fXtru.GetNSections(); }
 
   /** @brief Get section i */
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  XtruSection GetSection(int i) const { return fXtru->GetSection(i); }
+  XtruSection GetSection(int i) const { return fXtru.GetSection(i); }
 
   /** @brief Get the number of vertices */
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  size_t GetNVertices() const { return fXtru->GetNVertices(); }
+  size_t GetNVertices() const { return fXtru.GetNVertices(); }
 
-  auto GetMeshHelper() const { return fXtru->GetMeshHelper(); }
+  auto GetMeshHelper() const { return fXtru.GetMeshHelper(); }
 
   /** @brief Get the polygon vertex i */
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  void GetVertex(int i, Precision &x, Precision &y) const { fXtru->GetVertex(i, x, y); }
+  void GetVertex(int i, Precision &x, Precision &y) const { fXtru.GetVertex(i, x, y); }
 
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override;
