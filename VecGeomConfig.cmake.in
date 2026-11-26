@@ -104,8 +104,9 @@ include(CMakeFindDependencyMacro)
 
 # Always VecCore
 if(VecGeom_BUILTIN_VECCORE)
-  # Must find our builtin where we expect
-  find_dependency(VecCore @VecCore_VERSION@ NO_DEFAULT_PATH COMPONENTS @VecCore_COMPONENTS@ )
+  # Must find our builtin where we expect: the build-tree copy (VecCore_DIR hint) or the one installed with us
+  find_dependency(VecCore @VecCore_VERSION@ NO_DEFAULT_PATH PATHS "@PACKAGE_VECCORE_PREFIX@"
+    COMPONENTS @VecCore_COMPONENTS@ )
 else()
   find_dependency(VecCore @VecCore_VERSION@ COMPONENTS @VecCore_COMPONENTS@)
 endif()
