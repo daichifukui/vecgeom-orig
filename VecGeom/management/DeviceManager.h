@@ -32,6 +32,7 @@ struct ShellRecord;
 void DeviceManagerPrintGeometry(VPlacedVolumeT<MemSpace::device> const *const world);
 void InitDeviceCompactPlacedVolBufferPtr(void *);
 void InitDeviceLogicalVolumesPtr(void *);
+void CheckDeviceCodeLoaded();
 void InitDeviceNavIndexPtr(void *gpu_ptr, int maxdepth);
 /// Construct the shells of `n` records (DeviceShells.h) stored on the device
 void ConstructDeviceShells(void const *records, std::size_t n);

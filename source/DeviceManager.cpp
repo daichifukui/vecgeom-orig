@@ -311,6 +311,7 @@ vecgeom::DevicePtr<const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device>> Dev
     throw std::runtime_error("VECGEOM_USE_NAVINDEX is defined but navigation index table is not built");
 #endif
 
+  CheckDeviceCodeLoaded();
   CleanGpu();
 
   if (options.fVolumes && world_) {

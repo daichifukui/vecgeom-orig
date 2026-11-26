@@ -210,6 +210,11 @@ copy of the Celeritas helpers with a HIP branch) as three libraries:
 This is what lets frameworks without a GPU compiler use VecGeom and AdePT: ATLAS Athena links AdePT in its own CMake,
 LHCb Gaussino loads it as a plugin, and CMSSW names the installed libraries.
 
+The rule follows the targets passed to `cuda_rdc_target_link_libraries` and their link dependencies, but not the
+dependencies of a plain CMake `INTERFACE` library: list the libraries with device code directly. Otherwise the final
+library is missing, which fails at link time on CUDA and is reported by `DeviceManager::Synchronize()` on HIP (whose
+first kernel launch would crash instead of returning an error).
+
 **HIP device parts.** With clang the kernel registration lives in the host objects. A final library linked from the
 whole static archive would therefore carry the host code a second time, and static objects would be constructed and
 destroyed twice in a process. On HIP the final library is linked from device parts instead:

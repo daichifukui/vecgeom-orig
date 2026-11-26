@@ -6,6 +6,8 @@
 #include "VecGeom/base/Assert.h"
 
 #include <stdio.h>
+#include <stdexcept>
+#include <string>
 
 #include "VecGeom/backend/cuda/Backend.h"
 
@@ -32,6 +34,24 @@ __global__ void InitDeviceLogicalVolumesPtrCudaKernel(void *gpu_ptr)
 {
   // gpu_ptr is some pointer on the device that was allocated by some other means
   globaldevicegeomdata::gDeviceLogicalVolumes = (vecgeom::LogicalVolumeT<vecgeom::MemSpace::device> *)gpu_ptr;
+}
+
+// The kernels of a shared VecGeom are in libvecgeom_final, or in the device link of the program. Without them a
+// HIP launch crashes instead of returning an error, so check that one kernel is registered before the first launch.
+// (CUDA reports the missing final library at link time.)
+void CheckDeviceCodeLoaded()
+{
+#ifdef VECGEOM_ENABLE_HIP
+  hipFuncAttributes attributes;
+  auto const status =
+      hipFuncGetAttributes(&attributes, reinterpret_cast<const void *>(&InitDeviceLogicalVolumesPtrCudaKernel));
+  if (status != hipSuccess) {
+    (void)hipGetLastError();
+    throw std::runtime_error(std::string("VecGeom device code is not loaded (") + hipGetErrorString(status) +
+                             "): link libvecgeom_final (the final library of a shared VecGeom) or device-link "
+                             "libvecgeom_static");
+  }
+#endif
 }
 
 void InitDeviceLogicalVolumesPtr(void *gpu_ptr)
