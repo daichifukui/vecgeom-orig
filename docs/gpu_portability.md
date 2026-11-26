@@ -222,7 +222,8 @@ destroyed twice in a process. On HIP the final library is linked from device par
 (`.llvm.offloading`) and the kernel entry table, leaving the kernel handles undefined so that they resolve to the
 host library. The script checks the offload format version and stops the build on anything it does not know,
 including a kernel with internal linkage launched from another library: such kernels must have external (or
-`inline`) linkage.
+`inline`) linkage. The script is a workaround, to be replaced as soon as clang/ROCm provides an nvcc-like
+separate device link (device code linked into its own object or library, without the host code).
 
 ## 8. Rules for new code
 
