@@ -215,6 +215,12 @@ dependencies of a plain CMake `INTERFACE` library: list the libraries with devic
 library is missing, which fails at link time on CUDA and is reported by `DeviceManager::Synchronize()` on HIP (whose
 first kernel launch would crash instead of returning an error).
 
+With static HIP libraries (`BUILD_SHARED_LIBS=OFF`) the consumer's link does the device link, which only the clang
+driver can do: a HIP link, or a C++ link with clang. A consumer linked by another compiler (GCC) gets the host code
+only, and the device link must come from a target linked by clang; Athena links Geant4 into shared libraries with a
+HIP source for that, as it does for CUDA. A program without such a target links, and `DeviceManager::Synchronize()`
+reports the missing device code.
+
 **HIP device parts.** With clang the kernel registration lives in the host objects. A final library linked from the
 whole static archive would therefore carry the host code a second time, and static objects would be constructed and
 destroyed twice in a process. On HIP the final library is linked from device parts instead:
