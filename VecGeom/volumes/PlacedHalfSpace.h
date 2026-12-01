@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDHALFSPACE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolImplHelper.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedHalfSpace.h"
@@ -13,16 +14,14 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedHalfSpace;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedHalfSpace);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Placed representation of an infinite half-space.
 /// @details Half-spaces are intended as Boolean CSG operands. They can be
 /// placed inside Boolean trees, but geometry placement guards reject direct
 /// use as world or daughter volumes.
-class PlacedHalfSpace : public PlacedVolumeImplHelper<UnplacedHalfSpace, VPlacedVolume> {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedHalfSpaceT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedHalfSpace, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedHalfSpace, VPlacedVolume>;
 
 public:
@@ -32,29 +31,29 @@ public:
   /// @param label Placed volume label.
   /// @param logicalVolume Logical volume owning the unplaced half-space.
   /// @param transformation Transform from the mother frame to the half-space frame.
-  PlacedHalfSpace(char const *const label, LogicalVolume const *const logicalVolume,
-                  Transformation3D const *const transformation)
+  PlacedHalfSpaceT(char const *const label, LogicalVolume const *const logicalVolume,
+                   Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
   /// @brief Construct an unnamed placed half-space.
-  PlacedHalfSpace(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedHalfSpace("", logicalVolume, transformation)
+  PlacedHalfSpaceT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedHalfSpaceT("", logicalVolume, transformation)
   {
   }
 #else
   /// @brief Device-side constructor used by CUDA geometry copying.
   VECCORE_ATT_DEVICE
-  PlacedHalfSpace(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation, const int id,
-                  const int copy_no, const int child_id)
+  PlacedHalfSpaceT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation, const int id,
+                   const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedHalfSpace() {}
+  virtual ~PlacedHalfSpaceT() {}
 
   /// @brief Return one point on the local limiting plane.
   VECCORE_ATT_HOST_DEVICE
@@ -83,8 +82,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDHALFSPACE_H_

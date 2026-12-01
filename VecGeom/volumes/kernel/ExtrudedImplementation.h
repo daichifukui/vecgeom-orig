@@ -8,6 +8,7 @@
 #define VECGEOM_VOLUMES_KERNEL_EXTRUDEDIMPLEMENTATION_H_
 
 #include <cstdio>
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <VecCore/VecCore>
 #include "VecGeom/base/Config.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -20,14 +21,7 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ExtrudedImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ExtrudedImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedExtruded;
 class ExtrudedStruct;
-class UnplacedExtruded;
 
 /// @brief Dispatches extruded-solid navigation to SExtru or tessellated helpers.
 /// @details Single-section simple extrusions use `SExtruImplementation`.
@@ -35,9 +29,12 @@ class UnplacedExtruded;
 /// per-section path when `fUseTslSections` is enabled.
 struct ExtrudedImplementation {
 
-  using PlacedShape_t    = PlacedExtruded;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedExtrudedT<M>;
   using UnplacedStruct_t = ExtrudedStruct;
-  using UnplacedVolume_t = UnplacedExtruded;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedExtrudedT<M>;
 
 private:
   // Classify the rare z-plane band separately to keep ordinary section queries compact.
@@ -563,7 +560,6 @@ public:
 
 }; // end ExtrudedImplementation
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_EXTRUDEDIMPLEMENTATION_H_

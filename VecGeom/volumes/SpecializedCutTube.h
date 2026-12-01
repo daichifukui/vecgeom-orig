@@ -9,12 +9,14 @@
 #include "VecGeom/volumes/UnplacedCutTube.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedCutTube = SpecializedVolImplHelper<CutTubeImplementation>;
+template <MemSpace M>
+using SpecializedCutTubeT = SpecializedVolImplHelperT<M, CutTubeImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedCutTube)
 
-using SimpleCutTube = SpecializedCutTube;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleCutTubeT = SpecializedCutTubeT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleCutTube)
 } // namespace vecgeom
 
 #endif

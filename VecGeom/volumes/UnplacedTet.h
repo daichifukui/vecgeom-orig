@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTET_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -20,16 +21,14 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTet;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTet);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for tetrahedron shape primitive
 ///
 /// Tetrahedron, also known as a triangular pyramid, is a polyhedron composed
 /// by four triangular faces. It is completely defined by its four vertices.
-class UnplacedTet : public UnplacedVolumeImplHelper<TetImplementation>, public AlignedBase {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTetT<MemSpace::native> : public UnplacedVolumeImplHelper<TetImplementation>, public AlignedBase {
 
 private:
   TetStruct<Precision> fTet; ///< The structure with the tetrahedron data members
@@ -37,7 +36,7 @@ private:
 public:
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTet();
+  UnplacedTetT();
 
   /// Constructor from four points
   /// @param [in] p0 Point given as 3D vector
@@ -45,8 +44,8 @@ public:
   /// @param [in] p2 Point given as 3D vector
   /// @param [in] p3 Point given as 3D vector
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTet(const Vector3D<Precision> &p0, const Vector3D<Precision> &p1, const Vector3D<Precision> &p2,
-              const Vector3D<Precision> &p3);
+  UnplacedTetT(const Vector3D<Precision> &p0, const Vector3D<Precision> &p1, const Vector3D<Precision> &p2,
+               const Vector3D<Precision> &p3);
 
   /// Constructor from four points
   /// @param [in] p0 Point given as array
@@ -54,10 +53,18 @@ public:
   /// @param [in] p2 Point given as array
   /// @param [in] p3 Point given as array
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTet(const Precision p0[], const Precision p1[], const Precision p2[], const Precision p3[])
+  UnplacedTetT(const Precision p0[], const Precision p1[], const Precision p2[], const Precision p3[])
       : fTet(p0, p1, p2, p3)
   {
     fGlobalConvexity = true;
+  }
+
+  /// @brief Construct from the tetrahedron data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTetT(TetStruct<Precision> const &data) : fTet(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -134,12 +141,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedTet>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
   /// Templated factory for creating a placed volume
 #ifndef VECCORE_CUDA
   static VPlacedVolume *Create(LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
@@ -159,7 +160,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

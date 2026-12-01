@@ -15,9 +15,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedHype;
 template <typename T>
 struct HypeStruct;
 
@@ -650,7 +647,6 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VOLUMES_HYPEUTILITIES_H_ */

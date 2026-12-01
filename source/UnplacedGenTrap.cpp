@@ -14,7 +14,7 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 namespace {
@@ -49,7 +49,7 @@ void AddGenTrapEnvelope(BoundingEnvelope &envelope, Vector3D<Precision> const *v
 #endif
 
 //______________________________________________________________________________
-Vector3D<Precision> UnplacedGenTrap::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedGenTrapT<MemSpace::native>::SamplePointOnSurface() const
 {
   // Generate randomly a point on one of the surfaces
   // Select randomly a surface
@@ -134,7 +134,7 @@ Vector3D<Precision> UnplacedGenTrap::SamplePointOnSurface() const
 }
 
 //______________________________________________________________________________
-Precision UnplacedGenTrap::SurfaceArea() const
+Precision UnplacedGenTrapT<MemSpace::native>::SurfaceArea() const
 {
   // Computes analytically the surface area of the trapezoid. The formula is
   // computed by integrating along Z axis the sum of areas for infinitezimal
@@ -163,7 +163,7 @@ Precision UnplacedGenTrap::SurfaceArea() const
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedGenTrap::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
+bool UnplacedGenTrapT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   bool valid;
   GenTrapImplementation::NormalKernel<Precision>(fGenTrap, point, normal, valid);
@@ -171,7 +171,7 @@ bool UnplacedGenTrap::Normal(Vector3D<Precision> const &point, Vector3D<Precisio
 }
 
 //______________________________________________________________________________
-Precision UnplacedGenTrap::volume() const
+Precision UnplacedGenTrapT<MemSpace::native>::volume() const
 {
   // Computes analytically the capacity of the trapezoid
   int i, j;
@@ -188,13 +188,13 @@ Precision UnplacedGenTrap::volume() const
 }
 
 //______________________________________________________________________________
-void UnplacedGenTrap::Print(std::ostream &os) const
+void UnplacedGenTrapT<MemSpace::native>::Print(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "--------------------------------------------------------\n"
      //     << "    *** Dump for solid - " << GetName() << " *** \n"
      << "    =================================================== \n"
-     << " Solid type: UnplacedGenTrap \n"
+     << " Solid type: UnplacedGenTrapT<MemSpace::native> \n"
      << "   half length Z: " << fGenTrap.fDz << " mm \n"
      << "   list of vertices:\n";
 
@@ -207,13 +207,13 @@ void UnplacedGenTrap::Print(std::ostream &os) const
 }
 
 //______________________________________________________________________________
-std::ostream &UnplacedGenTrap::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedGenTrapT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "--------------------------------------------------------\n"
      //     << "    *** Dump for solid - " << GetName() << " *** \n"
      << "    =================================================== \n"
-     << " Solid type: UnplacedGenTrap \n"
+     << " Solid type: UnplacedGenTrapT<MemSpace::native> \n"
      << "   half length Z: " << fGenTrap.fDz << " mm \n"
      << "   list of vertices:\n";
 
@@ -227,7 +227,7 @@ std::ostream &UnplacedGenTrap::StreamInfo(std::ostream &os) const
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedGenTrap::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedGenTrapT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   SolidMesh *sm = new SolidMesh();
@@ -277,8 +277,9 @@ SolidMesh *UnplacedGenTrap::CreateMesh3D(Transformation3D const &trans, size_t n
   return sm;
 }
 
-bool UnplacedGenTrap::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                             Precision &min, Precision &max) const
+bool UnplacedGenTrapT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                Transformation3D const &transform, Precision &min,
+                                                                Precision &max) const
 {
   BoundingEnvelope envelope;
   AddGenTrapEnvelope(envelope, fGenTrap.fVertices);
@@ -288,28 +289,29 @@ bool UnplacedGenTrap::CalculateClippedExtent(Axis axis, VoxelLimits const &limit
 
 //______________________________________________________________________________
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedGenTrap::SpecializedVolume(LogicalVolume const *const volume,
-                                                  Transformation3D const *const transformation,
+VPlacedVolume *UnplacedGenTrapT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                     Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                  const int id, const int copy_no, const int child_id,
+                                                                     const int id, const int copy_no,
+                                                                     const int child_id,
 #endif
-                                                  VPlacedVolume *const placement) const
+                                                                     VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedGenTrap>(volume, transformation,
+  return VolumeFactory::CreateByTransformation<UnplacedGenTrapT<MemSpace::native>>(volume, transformation,
 #ifdef VECCORE_CUDA
-                                                                id, copy_no, child_id,
+                                                                                   id, copy_no, child_id,
 #endif
-                                                                placement);
+                                                                                   placement);
 }
 
 //______________________________________________________________________________
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedGenTrap::Create(LogicalVolume const *const logical_volume,
-                                       Transformation3D const *const transformation,
+VPlacedVolume *UnplacedGenTrapT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                          Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                       const int id, const int copy_no, const int child_id,
+                                                          const int id, const int copy_no, const int child_id,
 #endif
-                                       VPlacedVolume *const placement)
+                                                          VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedGenTrap(logical_volume, transformation
@@ -328,63 +330,6 @@ VPlacedVolume *UnplacedGenTrap::Create(LogicalVolume const *const logical_volume
   );
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-//______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrap::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  // Copy vertices on GPU, then create the object
-  Precision *xv_gpu_ptr = AllocateOnGpu<Precision>(8 * sizeof(Precision));
-  Precision *yv_gpu_ptr = AllocateOnGpu<Precision>(8 * sizeof(Precision));
-  Precision verticesx[8], verticesy[8];
-  for (auto i = 0; i < 8; ++i) {
-    verticesx[i] = fGenTrap.fVertices[i].x();
-    verticesy[i] = fGenTrap.fVertices[i].y();
-  }
-
-  vecgeom::CopyToGpu(verticesx, xv_gpu_ptr, 8 * sizeof(Precision));
-  vecgeom::CopyToGpu(verticesy, yv_gpu_ptr, 8 * sizeof(Precision));
-
-  cuda::TessellatedSection<Precision> *tsl_helper_gpu_ptr = nullptr;
-  DevicePtr<cuda::TessellatedSection<Precision>> gpu_tsl_helper;
-  if (fGenTrap.fTslHelper != nullptr) {
-    auto nfacets        = fGenTrap.fTslHelper->GetNfacets();
-    auto gpu_facets_ptr = AllocateOnGpu<cuda::Tile<4, Precision>>(nfacets * sizeof(QuadrilateralFacet<Precision>));
-    auto const *facets  = fGenTrap.fTslHelper->GetFacetData();
-    vecgeom::CopyToGpu((char *)facets, (char *)gpu_facets_ptr, nfacets * sizeof(QuadrilateralFacet<Precision>));
-
-    // The device section wraps the copied facet buffer; it does not rebuild the
-    // helper with device-side allocation.
-    gpu_tsl_helper.Allocate();
-    gpu_tsl_helper.Construct(gpu_facets_ptr, nfacets, -GetDZ(), GetDZ());
-    tsl_helper_gpu_ptr = gpu_tsl_helper.GetPtr();
-  }
-
-  DevicePtr<cuda::VUnplacedVolume> gpugentrap =
-      CopyToGpuImpl<UnplacedGenTrap>(in_gpu_ptr, xv_gpu_ptr, yv_gpu_ptr, GetDZ(), tsl_helper_gpu_ptr);
-  FreeFromGpu(xv_gpu_ptr);
-  FreeFromGpu(yv_gpu_ptr);
-  return gpugentrap;
-}
-
-//______________________________________________________________________________
-DevicePtr<cuda::VUnplacedVolume> UnplacedGenTrap::CopyToGpu() const { return CopyToGpuImpl<UnplacedGenTrap>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedGenTrap>::SizeOf();
-template void DevicePtr<cuda::UnplacedGenTrap>::Construct(Precision *, Precision *, Precision) const;
-template void DevicePtr<cuda::UnplacedGenTrap>::Construct(Precision *, Precision *, Precision,
-                                                          cuda::TessellatedSection<Precision> *) const;
-
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

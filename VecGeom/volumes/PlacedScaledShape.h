@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDSCALEDSHAPE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedScaledShape.h"
 #include "VecGeom/volumes/kernel/ScaledShapeImplementation.h"
@@ -12,41 +13,38 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedScaledShape;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedScaledShape);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedScaledShape : public PlacedVolumeImplHelper<UnplacedScaledShape, VPlacedVolume> {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedScaledShapeT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedScaledShape, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedScaledShape, VPlacedVolume>;
 
 public:
 #ifndef VECCORE_CUDA
 
   using Base::Base;
-  PlacedScaledShape(char const *const label, LogicalVolume const *const logicalVolume,
-                    Transformation3D const *const transformation)
+  PlacedScaledShapeT(char const *const label, LogicalVolume const *const logicalVolume,
+                     Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedScaledShape(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedScaledShape("", logicalVolume, transformation)
+  PlacedScaledShapeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedScaledShapeT("", logicalVolume, transformation)
   {
   }
 
 #else
 
-  VECCORE_ATT_DEVICE PlacedScaledShape(LogicalVolume const *const logicalVolume,
-                                       Transformation3D const *const transformation, const int id, const int copy_no,
-                                       const int child_id)
+  VECCORE_ATT_DEVICE PlacedScaledShapeT(LogicalVolume const *const logicalVolume,
+                                        Transformation3D const *const transformation, const int id, const int copy_no,
+                                        const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedScaledShape() {}
+  virtual ~PlacedScaledShapeT() {}
 
   // Accessors
 
@@ -81,7 +79,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDSCALEDSHAPE_H_

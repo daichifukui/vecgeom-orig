@@ -9,7 +9,7 @@
 #include <sstream>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 // returning a "delta" transformation that can transform
 // coordinates given in reference frame of this->Top() to the reference frame of other->Top()
@@ -199,5 +199,5 @@ int NavStateIndex::Distance(NavStateIndex const &other) const
   return (thislevel - lastcommonlevel) + (otherlevel - lastcommonlevel);
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace vecgeom

@@ -9,7 +9,7 @@
 #include "VecGeom/base/Global.h"
 
 #include "VecGeom/base/Vector3D.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
@@ -18,19 +18,6 @@
 #include <cstring>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class Scale3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-#ifndef VECCORE_CUDA
-}
-namespace cuda {
-class Scale3D;
-}
-inline namespace VECGEOM_IMPL_NAMESPACE {
-// class vecgeom::cuda::Scale3D;
-#endif
 
 class Scale3D {
 
@@ -69,24 +56,12 @@ public:
   /**
    * Copy constructor.
    */
-  VECCORE_ATT_HOST_DEVICE
-  Scale3D(Scale3D const &other)
-      : fScale(other.fScale), fInvScale(other.fInvScale), fSclLocal(other.fSclLocal), fSclMaster(other.fSclMaster)
-  {
-  }
+  Scale3D(Scale3D const &other) = default;
 
   /**
    * Assignment operator
    */
-  VECCORE_ATT_HOST_DEVICE
-  Scale3D &operator=(Scale3D const &other)
-  {
-    fScale     = other.fScale;
-    fInvScale  = other.fInvScale;
-    fSclLocal  = other.fSclLocal;
-    fSclMaster = other.fSclMaster;
-    return *this;
-  }
+  Scale3D &operator=(Scale3D const &other) = default;
 
   /**
    * Update the backed-up inverse scale and special conversion factors based
@@ -264,7 +239,6 @@ public:
 }; // End class Scale3D
 
 std::ostream &operator<<(std::ostream &os, Scale3D const &scale);
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SCALE3D_H_

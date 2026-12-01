@@ -46,7 +46,7 @@ int LoadGDML(const char *gdml_name, bool ongpu, int min_per_scene, double mmunit
 
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
-  vecgeom::cxx::BVHManager::Init();
+  vecgeom::BVHManager::Init();
   return 0;
 }
 

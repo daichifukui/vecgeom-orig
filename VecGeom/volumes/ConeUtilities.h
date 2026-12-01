@@ -12,14 +12,10 @@
 #include "VecGeom/volumes/kernel/TubeImplementation.h"
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedCone;
 template <typename T>
 struct ConeStruct;
-using UnplacedStruct_t = ConeStruct<Precision>;
-
 namespace ConeUtilities {
+using UnplacedStruct_t = ConeStruct<Precision>;
 
 /// @brief Return the cached or runtime phi-span category used by sector tests.
 /// @tparam ShapeType Cone shape tag carrying the phi-sector category.
@@ -1093,7 +1089,6 @@ public:
     if (completelyinside) inside = EInside::kInside;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

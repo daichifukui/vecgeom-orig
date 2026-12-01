@@ -15,7 +15,7 @@ set(VecGeomTest_sources
   NavigationBenchmarker.cpp
   VolumePointers.h
   VolumePointers.cpp)
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_DEVICE)
   list(APPEND VecGeomTest_sources
     Benchmarker.cu
     NavigationBenchmarker.cu

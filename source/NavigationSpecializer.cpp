@@ -528,10 +528,9 @@ void NavigationSpecializer::DumpNamespaceOpening(std::ostream &outstream)
 {
   outstream << "\n\n";
   outstream << "namespace vecgeom {\n";
-  outstream << "inline namespace VECGEOM_IMPL_NAMESPACE {\n";
 }
 
-void NavigationSpecializer::DumpNamespaceClosing(std::ostream &outstream) { outstream << "}} // end namespace\n"; }
+void NavigationSpecializer::DumpNamespaceClosing(std::ostream &outstream) { outstream << "} // end namespace\n"; }
 
 void NavigationSpecializer::DumpPrivateClassDefinitions(std::ostream &outstream)
 {

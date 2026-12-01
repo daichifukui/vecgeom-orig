@@ -14,7 +14,6 @@
 #include "VecGeom/volumes/PlacedVolume.h"
 
 namespace vecgeom {
-inline namespace cxx {
 
 // Class providing functions for volumes placements with a general
 // transformation that may contain reflection.
@@ -136,7 +135,6 @@ private:
   ReflectedVolumesMap fReflectedLVMap;
 };
 
-} // namespace cxx
 } // namespace vecgeom
 
 #endif

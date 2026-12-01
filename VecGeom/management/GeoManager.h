@@ -10,6 +10,7 @@
 #define VECGEOM_MANAGEMENT_GEOMANAGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/LogicalVolume.h"
@@ -21,16 +22,12 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-class UnplacedScaledShape;
-class VUnplacedVolume;
 class Scale3D;
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
 bool IsFiniteBody(VPlacedVolume const *placed);
 }
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 /**
  * @brief A class serving as central registry for VecGeom geometries.
@@ -139,10 +136,9 @@ public:
 
   /// A factory for unplaced scaled shapes
   template <typename BaseShape_t, typename... ArgTypes>
-  static VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape *MakeScaledInstance(const VECGEOM_IMPL_NAMESPACE::Scale3D &scale,
-                                                                         ArgTypes... args)
+  static UnplacedScaledShape *MakeScaledInstance(const Scale3D &scale, ArgTypes... args)
   {
-    return Maker<VECGEOM_IMPL_NAMESPACE::UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
+    return Maker<UnplacedScaledShape>::MakeInstance<BaseShape_t>(scale, args...);
   }
 #endif
   /** Compactify memory space used by VecGeom geometry objects.

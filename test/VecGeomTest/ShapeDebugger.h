@@ -5,13 +5,11 @@
 #define VECGEOM_UTILITIES_SHAPEDEBUGGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 namespace vecgeom {
-inline namespace cxx {
-
 template <typename T>
 class Vector3D;
-class VPlacedVolume;
 
 /// \brief Contains methods to debug and verify correctness of shape algorithms.
 class ShapeDebugger {
@@ -75,7 +73,6 @@ private:
 
 #endif
 };
-} // namespace cxx
 } // End namespace vecgeom
 
 #endif // VECGEOM_UTILITIES_SHAPEDEBUGGER_H_

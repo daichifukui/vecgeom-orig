@@ -19,10 +19,10 @@
 
 using namespace vecgeom;
 
-int TestNavIndexCPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth);
+int TestNavIndexCPU(vecgeom::VPlacedVolume const *const world, int maxdepth);
 
-#ifdef VECGEOM_ENABLE_CUDA
-int TestNavIndexGPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth);
+#ifdef VECGEOM_ENABLE_DEVICE
+int TestNavIndexGPU(vecgeom::VPlacedVolume const *const world, int maxdepth);
 #endif
 
 namespace visitorcxx {
@@ -101,7 +101,7 @@ int visitAllPlacedVolumesPassNavTuple(VPlacedVolume const *currentvolume, Toucha
 
 } // namespace visitorcxx
 
-int TestNavIndexCPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth)
+int TestNavIndexCPU(vecgeom::VPlacedVolume const *const world, int maxdepth)
 {
   // Check performance
   using namespace visitorcxx;
@@ -149,7 +149,7 @@ int main(int argc, char *argv[])
   auto ierr = 0;
   timer.Start();
   if (on_gpu) {
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
     ierr = TestNavIndexGPU(GeoManager::Instance().GetWorld(), maxdepth);
 #else

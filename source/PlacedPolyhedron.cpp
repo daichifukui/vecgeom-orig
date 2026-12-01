@@ -15,15 +15,18 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedPolyhedron::PrintType() const { printf("PlacedPolyhedron"); }
+void PlacedPolyhedronT<MemSpace::native>::PrintType() const { printf("PlacedPolyhedronT<MemSpace::native>"); }
 
-void PlacedPolyhedron::PrintType(std::ostream &s) const { s << "PlacedPolyhedron"; }
+void PlacedPolyhedronT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedPolyhedronT<MemSpace::native>";
+}
 
 VECCORE_ATT_HOST_DEVICE
-int PlacedPolyhedron::PhiSegmentIndex(Vector3D<Precision> const &point) const
+int PlacedPolyhedronT<MemSpace::native>::PhiSegmentIndex(Vector3D<Precision> const &point) const
 {
   Vector3D<Precision> localPoint = VPlacedVolume::GetTransformation()->Transform(point);
   return PolyhedronImplementation<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>::FindPhiSegment<
@@ -32,13 +35,13 @@ int PlacedPolyhedron::PhiSegmentIndex(Vector3D<Precision> const &point) const
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedPolyhedron::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedPolyhedronT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimplePolyhedron(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedPolyhedron::ConvertToRoot() const
+TGeoShape const *PlacedPolyhedronT<MemSpace::native>::ConvertToRoot() const
 {
 
   const int zPlaneCount = GetZSegmentCount() + 1;
@@ -57,7 +60,7 @@ TGeoShape const *PlacedPolyhedron::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedPolyhedron::ConvertToGeant4() const
+G4VSolid const *PlacedPolyhedronT<MemSpace::native>::ConvertToGeant4() const
 {
 
   return new G4Polyhedra(GetLabel().c_str(), GetPhiStart(), GetPhiDelta(), GetSideCount(), GetZSegmentCount() + 1,
@@ -66,12 +69,6 @@ G4VSolid const *PlacedPolyhedron::ConvertToGeant4() const
 #endif
 #endif // !VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_4(SpecializedPolyhedron)
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

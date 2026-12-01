@@ -12,7 +12,6 @@
 #include "SimpleSafetyEstimator.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // A very basic implementation of a navigator ( brute force which scales linearly with the number of daughters )
 template <bool MotherIsConvex = false>
@@ -94,7 +93,6 @@ public:
   static constexpr const char *gClassNameString = "NewSimpleNavigator";
   typedef SimpleSafetyEstimator SafetyEstimator_t;
 }; // end of class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_NEWSIMPLENAVIGATOR_H_ */

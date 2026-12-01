@@ -16,7 +16,7 @@ foreach(_vgdml_test TestXercesBackend TestXercesFrontend TestXercesMiddleware Re
 endforeach()
 
 add_executable(BVHNavigationBenchmark BVHNavigationBenchmark/BVHNavigationBenchmark.cpp)
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_DEVICE)
   cuda_rdc_target_sources(BVHNavigationBenchmark PRIVATE BVHNavigationBenchmark/BVHNavigationBenchmark.cu)
 endif()
 cuda_rdc_target_link_libraries(BVHNavigationBenchmark PUBLIC ${_exec_extra_libs} vgdml)

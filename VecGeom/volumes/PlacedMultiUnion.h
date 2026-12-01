@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDMULTIUNION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/UnplacedMultiUnion.h"
@@ -13,38 +14,35 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedMultiUnion;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedMultiUnion);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedMultiUnion : public PlacedVolumeImplHelper<UnplacedMultiUnion, VPlacedVolume> {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedMultiUnionT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedMultiUnion, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedMultiUnion, VPlacedVolume>;
 
 public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
   using Base::Base;
-  PlacedMultiUnion(char const *const label, LogicalVolume const *const logicalVolume,
-                   Transformation3D const *const transformation)
+  PlacedMultiUnionT(char const *const label, LogicalVolume const *const logicalVolume,
+                    Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedMultiUnion(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedMultiUnion("", logicalVolume, transformation)
+  PlacedMultiUnionT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedMultiUnionT("", logicalVolume, transformation)
   {
   }
 #else
-  __device__ PlacedMultiUnion(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                              const int id, const int copy_no, const int child_id)
+  __device__ PlacedMultiUnionT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                               const int id, const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedMultiUnion() {}
+  virtual ~PlacedMultiUnionT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -73,7 +71,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDMULTIUNION_H_

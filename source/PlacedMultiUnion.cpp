@@ -19,22 +19,25 @@
 #endif // VECCORE_CUDA
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedMultiUnion::PrintType() const { printf("PlacedMultiUnion"); }
+void PlacedMultiUnionT<MemSpace::native>::PrintType() const { printf("PlacedMultiUnionT<MemSpace::native>"); }
 
-void PlacedMultiUnion::PrintType(std::ostream &s) const { s << "PlacedMultiUnion"; }
+void PlacedMultiUnionT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedMultiUnionT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedMultiUnion::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedMultiUnionT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleMultiUnion(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedMultiUnion::ConvertToRoot() const
+TGeoShape const *PlacedMultiUnionT<MemSpace::native>::ConvertToRoot() const
 {
   auto const *multi = GetUnplacedVolume();
   const auto count  = multi->GetNumberOfSolids();
@@ -61,7 +64,7 @@ TGeoShape const *PlacedMultiUnion::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedMultiUnion::ConvertToGeant4() const
+G4VSolid const *PlacedMultiUnionT<MemSpace::native>::ConvertToGeant4() const
 {
   G4MultiUnion *munion               = new G4MultiUnion("g4multiunion");
   const UnplacedMultiUnion *unplaced = GetUnplacedVolume();
@@ -89,12 +92,6 @@ G4VSolid const *PlacedMultiUnion::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedMultiUnion)
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

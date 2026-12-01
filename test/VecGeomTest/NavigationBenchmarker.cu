@@ -6,15 +6,14 @@
 #include "VecGeom/navigation/NewSimpleNavigator.h"
 #include "VecGeom/navigation/NavigationState.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/backend/cuda/Backend.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 namespace vecgeom {
-inline namespace cuda {
 
 __global__ void NavigationKernel(void *gpu_ptr /* a pointer to buffer of current navigation states */,
                                  void *gpu_out_ptr /* a pointer to buffer for next states */,
@@ -23,7 +22,7 @@ __global__ void NavigationKernel(void *gpu_ptr /* a pointer to buffer of current
                                  Precision *const steps)
 {
 
-  using vecgeom::cuda::NavigationState;
+  using vecgeom::NavigationState;
   auto nav = NewSimpleNavigator<>::Instance(); // pointer to a navigator
   Precision step;
   auto *inStates  = reinterpret_cast<NavigationState *>(gpu_ptr);
@@ -46,27 +45,24 @@ __global__ void NavigationKernel(void *gpu_ptr /* a pointer to buffer of current
   }
 }
 
-} // end of namespace cuda
-
 // Should this function be moved to NavigationBenchmarker.cpp?
-Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const cxx::VPlacedVolume *const volume, unsigned npoints,
-                            Precision const *const posX, Precision const *const posY, Precision const *const posZ,
-                            Precision const *const dirX, Precision const *const dirY, Precision const *const dirZ,
-                            Precision const *const maxSteps, Precision *const propSteps)
+Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const VPlacedVolumeT<MemSpace::host> *const volume,
+                            unsigned npoints, Precision const *const posX, Precision const *const posY,
+                            Precision const *const posZ, Precision const *const dirX, Precision const *const dirY,
+                            Precision const *const dirZ, Precision const *const maxSteps, Precision *const propSteps)
 {
   // transfer geometry to GPU
-  using CudaVolume = cuda::VPlacedVolume const *;
-  using CudaSOA3D  = cuda::SOA3D<Precision>;
-  using cxx::CudaManager;
+  using CudaVolume = VPlacedVolumeT<MemSpace::device> const *;
+  using CudaSOA3D  = SOA3D<Precision>;
 
   // build a list of GPU volume pointers - needed?
 
   // copy points to the GPU
-  cxx::DevicePtr<Precision> posXGpu;
+  DevicePtr<Precision> posXGpu;
   posXGpu.Allocate(npoints);
-  cxx::DevicePtr<Precision> posYGpu;
+  DevicePtr<Precision> posYGpu;
   posYGpu.Allocate(npoints);
-  cxx::DevicePtr<Precision> posZGpu;
+  DevicePtr<Precision> posZGpu;
   posZGpu.Allocate(npoints);
   posXGpu.ToDevice(posX, npoints);
   posYGpu.ToDevice(posY, npoints);
@@ -74,48 +70,48 @@ Precision runNavigationCuda(void *gpu_ptr, void *gpu_out_ptr, const cxx::VPlaced
   CudaSOA3D positionGpu = CudaSOA3D(posXGpu, posYGpu, posZGpu, npoints);
 
   // copy directions to the GPU
-  cxx::DevicePtr<Precision> dirXGpu;
+  DevicePtr<Precision> dirXGpu;
   dirXGpu.Allocate(npoints);
-  cxx::DevicePtr<Precision> dirYGpu;
+  DevicePtr<Precision> dirYGpu;
   dirYGpu.Allocate(npoints);
-  cxx::DevicePtr<Precision> dirZGpu;
+  DevicePtr<Precision> dirZGpu;
   dirZGpu.Allocate(npoints);
   dirXGpu.ToDevice(dirX, npoints);
   dirYGpu.ToDevice(dirY, npoints);
   dirZGpu.ToDevice(dirZ, npoints);
   CudaSOA3D directionGpu = CudaSOA3D(dirXGpu, dirYGpu, dirZGpu, npoints);
 
-  cxx::DevicePtr<Precision> maxStepsGpu;
+  DevicePtr<Precision> maxStepsGpu;
   maxStepsGpu.Allocate(npoints);
   maxStepsGpu.ToDevice(maxSteps, npoints);
 
   // allocate space for kernel output
-  Precision *propStepsGpu = cxx::AllocateOnGpu<Precision>(npoints * sizeof(Precision));
+  Precision *propStepsGpu = AllocateOnGpu<Precision>(npoints * sizeof(Precision));
 
   // launch kernel in GPU
-  vecgeom::cuda::LaunchParameters launch(npoints);
-  vecgeom::cuda::Stopwatch timer;
+  vecgeom::LaunchParameters launch(npoints);
+  vecgeom::Stopwatch timer;
 
   timer.Start();
-  vecgeom::cuda::NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(), positionGpu,
-                                            directionGpu, maxStepsGpu, 1, propStepsGpu);
-  cudaDeviceSynchronize();
+  NavigationKernel<<<1, 1>>>(gpu_ptr, gpu_out_ptr, DeviceManager::Instance().world_gpu(), positionGpu, directionGpu,
+                             maxStepsGpu, 1, propStepsGpu);
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedWarmup = timer.Stop();
   printf("GPU config <<<1,1>>> - warm-up time: %f ms\n", 1000. * elapsedWarmup);
 
   timer.Start();
-  vecgeom::cuda::NavigationKernel<<<launch.grid_size, launch.block_size>>>(
-      gpu_ptr, gpu_out_ptr, CudaManager::Instance().world_gpu(), positionGpu, directionGpu, maxStepsGpu, npoints,
-      propStepsGpu);
-  cudaDeviceSynchronize();
+  NavigationKernel<<<launch.grid_size, launch.block_size>>>(gpu_ptr, gpu_out_ptr, DeviceManager::Instance().world_gpu(),
+                                                            positionGpu, directionGpu, maxStepsGpu, npoints,
+                                                            propStepsGpu);
+  VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)();
   Precision elapsedCuda = timer.Stop();
   printf("GPU config <<<%i,%i>>> - navigation time: %f ms\n", launch.grid_size.x, launch.block_size.x,
          1000. * elapsedCuda);
 
-  cxx::CopyFromGpu(propStepsGpu, propSteps, npoints * sizeof(Precision));
+  CopyFromGpu(propStepsGpu, propSteps, npoints * sizeof(Precision));
 
   // cleanup
-  cxx::FreeFromGpu(propStepsGpu);
+  FreeFromGpu(propStepsGpu);
   posXGpu.Deallocate();
   posYGpu.Deallocate();
   posZGpu.Deallocate();

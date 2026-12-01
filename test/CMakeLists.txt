@@ -57,7 +57,7 @@ function(vecgeom_add_test dir classname problem)
   endif()
 
   add_executable("${_target}" "${_source}")
-  if(VECGEOM_ENABLE_CUDA AND _ARGS_CUDA)
+  if(VECGEOM_ENABLE_DEVICE AND _ARGS_CUDA)
     target_sources(${_target} PRIVATE "${_cuda_source}")
   endif()
   set_property(TARGET ${_target} PROPERTY
@@ -218,6 +218,11 @@ endif()
 ################################################################################
 add_subdirectory(VecGeomTest)
 
+# HIP relocatable device code across libraries, as experiments link it
+if(VECGEOM_ENABLE_HIP)
+  add_subdirectory(hip_rdc)
+endif()
+
 
 ################################################################################
 # Define executables
@@ -237,8 +242,9 @@ endif()
 # - Core Tests
 vecgeom_add_test("" TestMacros "")
 
-vecgeom_basic_add_test(core/TestVector.cpp)
 vecgeom_basic_add_test(core/TestVoxelHashMap.cpp)
+vecgeom_basic_add_test(core/TestDeviceImage.cpp)
+vecgeom_basic_add_test(core/TestSpan.cpp)
 
 set(TEST_EXECUTABLES_CORE
   core/RNGTest.cpp
@@ -300,7 +306,7 @@ if (VECGEOM_USE_SURF)
 
   if (VECGEOM_GDML)
     get_files_in_directory("${CMAKE_SOURCE_DIR}/test/gdml/gdmls/unit_tests" SURFACE_MODEL_TESTS)
-    if (VECGEOM_ENABLE_CUDA)
+    if (VECGEOM_ENABLE_DEVICE)
       add_executable(testRaytracing surfaces/testRaytracing.cpp surfaces/testRaytracing.cu)
       cuda_rdc_target_link_libraries(testRaytracing PUBLIC vgdml)
       add_test(NAME testRaytracing COMMAND testRaytracing -gdml_name ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
@@ -315,9 +321,9 @@ if (VECGEOM_USE_SURF)
     cuda_rdc_target_link_libraries(testBVH PUBLIC vgdml)
   endif()
 
-  if (VECGEOM_ENABLE_CUDA AND VECGEOM_GDML)
+  if (VECGEOM_ENABLE_DEVICE AND VECGEOM_GDML)
     add_executable(testCUDA surfaces/testCUDA.cpp surfaces/testCUDA.cu)
-    cuda_rdc_target_link_libraries(testCUDA PUBLIC vecgeom vgdml)
+    cuda_rdc_target_link_libraries(testCUDA PUBLIC vgdml vecgeom)
     add_test(NAME testCUDA COMMAND testCUDA)
   endif()
 endif()
@@ -797,7 +803,7 @@ if(VECGEOM_ROOT)
     # visualization/VisualizeExtruded.cpp
     )
 
-  if(NOT VECGEOM_ENABLE_CUDA)
+  if(NOT VECGEOM_ENABLE_DEVICE)
     list(APPEND TEST_EXECUTABLES_VISUALIZATION visualization/VisualizeMultiUnion.cpp)
   endif()
 
@@ -834,12 +840,22 @@ set(TEST_EXECUTABLES_SHAPES
   unit_tests/TestTessellated.cpp
   unit_tests/TestVECGEOM-601.cpp)
 
-if(NOT VECGEOM_ENABLE_CUDA)
+if(NOT VECGEOM_ENABLE_DEVICE)
   list(APPEND TEST_EXECUTABLES_SHAPES
     unit_tests/TestMesh.cpp)
 endif()
 
 build_executables("${TEST_EXECUTABLES_SHAPES}")
+
+# Device-compiled VecGeom sources must contain no host code duplicating the C++ build
+if(VECGEOM_ENABLE_CUDA AND CMAKE_NM)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME DeviceOnlyObjects
+      COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/test/scripts/check_device_only_objects.py
+              ${CMAKE_NM} "$<TARGET_OBJECTS:vecgeom_objects>")
+  endif()
+endif()
 # add unit tests
 add_test(NAME TestBox COMMAND TestBox)
 add_test(NAME TestCone COMMAND TestCons)
@@ -868,7 +884,7 @@ add_test(NAME TestTessellated COMMAND TestTessellated)
 
 ################################################################################
 # - CUDA tests
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_DEVICE)
   add_executable(IndexedBVHVolumeDeviceProbe cuda/IndexedBVHVolumeDeviceProbe.cu
                                              cuda/IndexedBVHVolumeDeviceProbe.cpp)
   cuda_rdc_target_link_libraries(IndexedBVHVolumeDeviceProbe PUBLIC vecgeom)
@@ -883,9 +899,9 @@ if(VECGEOM_ENABLE_CUDA)
     add_executable(BVHDeviceInitProbe cuda/BVHDeviceInitProbe.cu cuda/BVHDeviceInitProbe.cpp)
     add_executable(GeometryTest cuda/GeometryTest.cpp cuda/GeometryTest.cu)
 
-    cuda_rdc_target_link_libraries(BVHTest      PUBLIC vecgeom vgdml)
-    cuda_rdc_target_link_libraries(BVHDeviceInitProbe PUBLIC vecgeom vgdml)
-    cuda_rdc_target_link_libraries(GeometryTest PUBLIC vecgeom vgdml)
+    cuda_rdc_target_link_libraries(BVHTest      PUBLIC vgdml vecgeom)
+    cuda_rdc_target_link_libraries(BVHDeviceInitProbe PUBLIC vgdml vecgeom)
+    cuda_rdc_target_link_libraries(GeometryTest PUBLIC vgdml vecgeom)
 
     add_test(NAME BVHTest      COMMAND BVHTest ${PROJECT_SOURCE_DIR}/test/gdml/gdmls/trackML.gdml)
     add_test(NAME BVHDeviceInitProbe

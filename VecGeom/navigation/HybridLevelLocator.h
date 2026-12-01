@@ -16,7 +16,6 @@
 #include "VecGeom/navigation/SimpleLevelLocator.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // a LevelLocator using a flat list of bounding boxes
 template <bool IsAssemblyAware = false>
@@ -173,7 +172,6 @@ inline std::string THybridLevelLocator<true>::GetClassName()
 {
   return "AssemblyAwareHybridLevelLocator";
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_HYBRIDLEVELLOCATOR_H_ */

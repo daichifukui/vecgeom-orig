@@ -13,8 +13,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct with data members of the UnplacedEllipsoid class
 template <typename T = double>
 struct EllipsoidStruct {
@@ -49,7 +47,6 @@ struct EllipsoidStruct {
   T fQ2; ///< 2nd coefficient in the approximation of dist = Q1*(x^2+y^2+z^2) - Q2
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

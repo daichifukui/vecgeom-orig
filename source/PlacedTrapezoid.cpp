@@ -7,26 +7,22 @@
 #include <cstdio>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTrapezoid::PrintType() const { printf("PlacedTrapezoid"); }
+void PlacedTrapezoidT<MemSpace::native>::PrintType() const { printf("PlacedTrapezoidT<MemSpace::native>"); }
 
-void PlacedTrapezoid::PrintType(std::ostream &s) const { s << "PlacedTrapezoid"; }
+void PlacedTrapezoidT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedTrapezoidT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedTrapezoid::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedTrapezoidT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleTrapezoid(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedTrapezoid)
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

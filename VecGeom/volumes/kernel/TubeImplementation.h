@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TUBEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/kernel/shapetypes/TubeTypes.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -13,10 +14,6 @@
 #include <cstdio>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TubeImplementation, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace TubeUtilities {
 
@@ -391,10 +388,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool IsMovingInsideTubeSurface(Unpl
 
 } // namespace TubeUtilities
 
-template <typename T>
-class SPlacedTube;
-template <typename T>
-class SUnplacedTube;
 template <typename tubeTypeT>
 struct TubeImplementation {
 
@@ -474,8 +467,10 @@ struct TubeImplementation {
       break;
     }
   }
-  using UnplacedVolume_t = SUnplacedTube<tubeTypeT>;
-  using PlacedShape_t    = SPlacedTube<UnplacedVolume_t>;
+  template <MemSpace M>
+  using UnplacedVolume_t = SUnplacedTubeT<M, tubeTypeT>;
+  template <MemSpace M>
+  using PlacedShape_t = SPlacedTubeT<M, UnplacedVolume_t<M>>;
 
   /**
    * @brief Shared scalar kernel for `Contains` and `Inside`.
@@ -1430,7 +1425,6 @@ public:
 
 }; // End of struct TubeImplementation
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

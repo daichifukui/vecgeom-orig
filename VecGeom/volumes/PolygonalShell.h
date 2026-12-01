@@ -5,19 +5,25 @@
 #define VECGEOM_POLYGONAL_SHELL_H
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlanarPolygon.h"
+
+#include <vector>
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PolygonalShell;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PolygonalShell);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
+/// Host-only storage behind a PolygonalShell view, filled by PolygonalShell::Init
+struct PolygonalShellStore {
+  PlanarPolygonStore fPolygon;
+  std::vector<Precision> fSideLength;
+  std::vector<int> fSideFlags; ///< fReentrant, then fSideSupports
+};
 
 /// @brief Side-shell representation for a polygon extruded between two z planes.
 /// @details Each polygon edge defines one z-aligned rectangular side surface.
 /// The shell provides side-only distance helpers used by `SExtruImplementation`;
-/// cap handling stays in the SExtru kernel.
+/// cap handling stays in the SExtru kernel. A trivially copyable view over a PolygonalShellStore (host) or the
+/// device image.
 class PolygonalShell : AlignedBase {
 
 private:
@@ -25,10 +31,22 @@ private:
   PlanarPolygon fPolygon;
   Precision fLowerZ; // lower z plane
   Precision fUpperZ; // upper z plane
-  Vector<Precision> fSideLength;
-  Vector<int> fReentrant;
-  Vector<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
+  Span<Precision> fSideLength;
+  Span<int> fReentrant;
+  Span<int> fSideSupports; ///< Whether each outward side plane supports the complete polygon
 
+public:
+  /// Members a device image rewrites (see DeviceImage)
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fPolygon);
+    v(fSideLength);
+    v(fReentrant);
+    v(fSideSupports);
+  }
+
+private:
   /// @brief Clip an outward side-plane hit to its segment and forward material ownership.
   /// @details The caller establishes plane membership. Cached folds qualify
   /// endpoint hits using only the adjacent inward normal.
@@ -89,13 +107,16 @@ private:
   }
 
   /// @brief Cache whether each side plane leaves the complete polygon behind.
-  VECCORE_ATT_HOST_DEVICE
-  void CacheSideSupport()
+  void CacheSideSupport(PolygonalShellStore &store)
   {
     const size_t sideCount = fPolygon.GetNVertices();
-    fSideSupports.resize(sideCount, 1);
-    fReentrant.resize(sideCount, 0);
-    fSideLength.resize(sideCount, Precision(0.));
+    store.fSideLength.assign(sideCount, Precision(0.));
+    store.fSideFlags.assign(2 * sideCount, 0);
+    fSideLength   = make_span(store.fSideLength);
+    fReentrant    = make_span(store.fSideFlags).first(sideCount);
+    fSideSupports = make_span(store.fSideFlags).last(sideCount);
+    for (size_t i = 0; i < sideCount; ++i)
+      fSideSupports[i] = 1;
     for (size_t i = 0; i < sideCount; ++i) {
       fSideLength[i]    = Sqrt(fPolygon.fLengthSqr[i]);
       const size_t next = (i + 1) % sideCount;
@@ -120,26 +141,34 @@ private:
 
   friend class SimpleExtruPolygon;
   friend struct SExtruImplementation;
-  friend class UnplacedSExtruVolume;
+  template <MemSpace>
+  friend class UnplacedSExtruVolumeT;
 
 public:
-  VECCORE_ATT_HOST_DEVICE
   PolygonalShell() : fPolygon() {}
 
-  VECCORE_ATT_HOST_DEVICE
-  PolygonalShell(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
-      : fPolygon(nvertices, x, y), fLowerZ(lowerz), fUpperZ(upperz)
+  /// Build the shell into store, which must outlive the view
+  PolygonalShell(PolygonalShellStore &store, int nvertices, Precision *x, Precision *y, Precision lowerz,
+                 Precision upperz)
   {
-    CacheSideSupport();
+    Init(store, nvertices, x, y, lowerz, upperz);
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  void Init(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
+  void Init(PolygonalShellStore &store, int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
   {
-    fPolygon.Init(nvertices, x, y);
+    fPolygon.Init(store.fPolygon, nvertices, x, y);
     fLowerZ = lowerz;
     fUpperZ = upperz;
-    CacheSideSupport();
+    CacheSideSupport(store);
+  }
+
+  /// @brief Rebuild other into store, from its (already ordered) vertices
+  void InitCopy(PolygonalShellStore &store, PolygonalShell const &other)
+  {
+    const size_t n = other.fPolygon.GetNVertices();
+    std::vector<Precision> x(other.fPolygon.GetVertices().x(), other.fPolygon.GetVertices().x() + n);
+    std::vector<Precision> y(other.fPolygon.GetVertices().y(), other.fPolygon.GetVertices().y() + n);
+    Init(store, n, x.data(), y.data(), other.fLowerZ, other.fUpperZ);
   }
 
   // the area of the shell ( does not include the area of the planar polygon )
@@ -460,6 +489,8 @@ public:
 
 }; // end class
 
+static_assert(std::is_trivially_copyable<PolygonalShell>::value, "PolygonalShell must stay a trivially copyable view");
+
 #define SPECIALIZATION
 #ifdef SPECIALIZATION
 // template specialization for Distance functions
@@ -544,7 +575,6 @@ VECCORE_ATT_HOST_DEVICE inline Precision PolygonalShell::DistanceToInConvex(Vect
 
 #endif
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

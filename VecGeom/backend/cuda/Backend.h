@@ -11,10 +11,6 @@
 #include "VecGeom/backend/cuda/Interface.h"
 
 namespace vecgeom {
-#ifdef VECCORE_CUDA
-inline
-#endif
-    namespace cuda {
 
 struct kCuda {
   typedef int int_v;
@@ -36,7 +32,7 @@ typedef kCuda::int_v CudaInt;
 typedef kCuda::precision_v CudaPrecision;
 typedef kCuda::bool_v CudaBool;
 
-#if defined(VECGEOM_ENABLE_CUDA) && !defined(VECGEOM_BACKEND_TYPE)
+#if defined(VECGEOM_ENABLE_DEVICE) && !defined(VECGEOM_BACKEND_TYPE)
 constexpr size_t kVectorSize = 1;
 #define VECGEOM_BACKEND_TYPE vecgeom::kScalar
 #define VECGEOM_BACKEND_PRECISION_FROM_PTR(P) (*(P))
@@ -89,7 +85,6 @@ struct LaunchParameters {
     }
   }
 };
-} // namespace cuda
 } // namespace vecgeom
 
 #endif // VECGEOM_BACKEND_CUDABACKEND_H_

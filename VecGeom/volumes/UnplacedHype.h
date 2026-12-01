@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDHYPE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,12 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedHype;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedHype);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedHype, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /** Class for hyperboloid shape primitive.
 
@@ -38,7 +33,9 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
   surface.
   a = distance between hyperbola and Z axis at z=0
 */
-class UnplacedHype : public VUnplacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedHypeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
   HypeStruct<Precision> fHype; ///< Structure holding the data for Hype
@@ -53,9 +50,17 @@ public:
       @param dz    Half length in Z.
   */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedHype(const Precision rMin, const Precision rMax, const Precision stIn, const Precision stOut,
-               const Precision dz)
+  UnplacedHypeT(const Precision rMin, const Precision rMax, const Precision stIn, const Precision stOut,
+                const Precision dz)
       : fHype(rMin, rMax, stIn, stOut, dz)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
+  /// @brief Construct from the hyperboloid data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedHypeT(HypeStruct<Precision> const &data) : fHype(data)
   {
     DetectConvexity();
     ComputeBBox();
@@ -323,7 +328,7 @@ public:
   void GetParametersList(int unused, Precision *aArray) const;
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedHype *Clone() const;
+  UnplacedHypeT *Clone() const;
 
   std::ostream &StreamInfo(std::ostream &os) const;
 
@@ -341,15 +346,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<cuda::SUnplacedHype<cuda::HypeTypes::UniversalHype>>::SizeOf();
-  }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA
@@ -371,8 +367,10 @@ struct Maker<UnplacedHype> {
 };
 
 /** Specialized version of the unplaced hyperboloid, supporting universal/hollow/non-hollow types.*/
-template <typename HypeType = HypeTypes::UniversalHype>
-class SUnplacedHype : public UnplacedVolumeImplHelper<HypeImplementation<HypeType>, UnplacedHype>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename HypeType>
+class SUnplacedHypeT<MemSpace::native, HypeType>
+    : public UnplacedVolumeImplHelper<HypeImplementation<HypeType>, UnplacedHype>, public AlignedBase {
 public:
   using BaseType_t = UnplacedVolumeImplHelper<HypeImplementation<HypeType>, UnplacedHype>;
   using BaseType_t::BaseType_t;
@@ -406,9 +404,10 @@ private:
 #endif
 };
 
-using GenericUnplacedHype = SUnplacedHype<HypeTypes::UniversalHype>;
+template <MemSpace M>
+using GenericUnplacedHypeT = SUnplacedHypeT<M, HypeTypes::UniversalHype>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedHype)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #include "VecGeom/volumes/SpecializedHype.h"

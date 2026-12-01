@@ -11,12 +11,14 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedTessellated = SpecializedVolImplHelper<TessellatedImplementation>;
+template <MemSpace M>
+using SpecializedTessellatedT = SpecializedVolImplHelperT<M, TessellatedImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedTessellated)
 
-using SimpleTessellated = SpecializedTessellated;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleTessellatedT = SpecializedTessellatedT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTessellated)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDTESSELLATED_H_

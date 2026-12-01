@@ -10,7 +10,6 @@
 #include "VecGeom/backend/scalar/Backend.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <typename Type>
 class Array : public AlignedBase {
@@ -23,16 +22,20 @@ private:
 public:
   Array() = default;
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Array(const unsigned int size);
 
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  Array(const unsigned int size, AlignedAllocator &a);
-
   VECGEOM_FORCE_INLINE
   Array(Array<Type> const &other);
+
+  /// Takes over the storage (owned or viewed) of other, which is left empty
+  VECCORE_ATT_HOST_DEVICE
+  Array(Array<Type> &&other) : fData(other.fData), fSize(other.fSize), fAllocated(other.fAllocated)
+  {
+    other.fData      = nullptr;
+    other.fSize      = 0;
+    other.fAllocated = false;
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -58,15 +61,9 @@ public:
   VECGEOM_FORCE_INLINE
   int size() const { return fSize; }
 
-  template <typename... Args>
-  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE static size_t aligned_sizeof_data(const size_t initSize,
-                                                                                 const Args... args);
-
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void Allocate(const unsigned int size);
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void Deallocate();
 
@@ -91,16 +88,9 @@ public:
 };
 
 template <typename Type>
-VECCORE_ATT_HOST_DEVICE Array<Type>::Array(const unsigned int initSize)
+Array<Type>::Array(const unsigned int initSize)
 {
   Allocate(initSize);
-}
-
-template <typename Type>
-VECCORE_ATT_HOST_DEVICE Array<Type>::Array(const unsigned int initSize, AlignedAllocator &a)
-    : fSize(initSize), fAllocated(false)
-{
-  fData = a.aligned_alloc<Type>(initSize, kAlignmentBoundary);
 }
 
 template <typename Type>
@@ -119,26 +109,19 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type>::Array(Type *data, unsi
 template <typename Type>
 VECCORE_ATT_HOST_DEVICE Array<Type>::~Array()
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   if (fAllocated) vecCore::AlignedFree(fData);
 #endif
 }
 
-template <class Type>
-template <class... Args>
-VECCORE_ATT_HOST_DEVICE size_t Array<Type>::aligned_sizeof_data(const size_t numElements, const Args... args)
-{
-  return (AlignedAllocator::aligned_sizeof<Type>(numElements, kAlignmentBoundary, args...));
-}
-
 template <typename Type>
-VECCORE_ATT_HOST_DEVICE void Array<Type>::Allocate(const unsigned int initSize)
+void Array<Type>::Allocate(const unsigned int initSize)
 {
   Deallocate();
   fSize = initSize;
   if (initSize == 0) return;
 
-#ifndef VECCORE_CUDA
+#if !VECGEOM_DEVICE_COMPILE
   fData = static_cast<Type *>(vecCore::AlignedAlloc(kAlignmentBoundary, fSize * sizeof(Type)));
 #else
   fData = static_cast<Type *>(malloc(fSize * sizeof(Type))); // new Type[fSize];
@@ -147,10 +130,10 @@ VECCORE_ATT_HOST_DEVICE void Array<Type>::Allocate(const unsigned int initSize)
 }
 
 template <typename Type>
-VECCORE_ATT_HOST_DEVICE void Array<Type>::Deallocate()
+void Array<Type>::Deallocate()
 {
   if (fAllocated) {
-#ifndef VECCORE_CUDA
+#if !VECGEOM_DEVICE_COMPILE
     vecCore::AlignedFree(fData);
 #else
     free(fData);
@@ -164,7 +147,7 @@ VECCORE_ATT_HOST_DEVICE void Array<Type>::Deallocate()
 template <typename Type>
 VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type> &Array<Type>::operator=(Array<Type> const &other)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   Deallocate();
   Allocate(other.fSize);
   copy(other.fData, other.fData + other.fSize, fData);
@@ -175,7 +158,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Array<Type> &Array<Type>::operator=
 #endif
   return *this;
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_ARRAY_H_

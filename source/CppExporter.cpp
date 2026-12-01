@@ -37,7 +37,6 @@
 #include <iomanip>
 
 namespace vecgeom {
-inline namespace cxx {
 
 template <typename IterableContainer, typename ElementType>
 bool ContainerContains(IterableContainer const &c, ElementType const &e)
@@ -790,5 +789,4 @@ void GeomCppExporter::DumpGeometry(std::ostream &s)
   s << "//std::cerr << \"loaded geometry has \" << geom.getMaxDepth() << \" levels \" << std::endl;\n";
   s << "// return 0;}\n";
 }
-} // namespace cxx
 } // namespace vecgeom

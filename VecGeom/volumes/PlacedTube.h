@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_PLACEDTUBE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/TubeImplementation.h"
@@ -10,41 +11,39 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedTube);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // the base class of all placed tubes
 // exists for stronger typing reasons and to be able
 // to do runtime type inference on placed volumes
 
-class PlacedTube : public VPlacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedTubeT<MemSpace::native> : public VPlacedVolume {
   // some common functionality for all placed tubes
   // like constructors
 public:
   using VPlacedVolume::VPlacedVolume;
 
 #ifndef VECCORE_CUDA
-  PlacedTube(char const *const label, LogicalVolume const *const logical_volume,
-             Transformation3D const *const transformation)
+  PlacedTubeT(char const *const label, LogicalVolume const *const logical_volume,
+              Transformation3D const *const transformation)
       : VPlacedVolume(label, logical_volume, transformation)
   {
   }
 
-  PlacedTube(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
-      : PlacedTube("", logical_volume, transformation)
+  PlacedTubeT(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
+      : PlacedTubeT("", logical_volume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedTube(LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
-                                const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedTubeT(LogicalVolume const *const logical_volume,
+                                 Transformation3D const *const transformation, const int id, const int copy_no,
+                                 const int child_id)
       : VPlacedVolume(logical_volume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedTube() {}
+  virtual ~PlacedTubeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -64,15 +63,17 @@ public:
 };
 
 // a placed tube knowing abouts its volume/structural specialization
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedTube_t>
-class SPlacedTube : public PlacedVolumeImplHelper<UnplacedTube_t, PlacedTube> {
+class SPlacedTubeT<MemSpace::native, UnplacedTube_t> : public PlacedVolumeImplHelper<UnplacedTube_t, PlacedTube> {
   using Base = PlacedVolumeImplHelper<UnplacedTube_t, PlacedTube>;
 
 public:
   typedef UnplacedTube UnplacedShape_t;
   using Base::Base;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDTUBE_H_

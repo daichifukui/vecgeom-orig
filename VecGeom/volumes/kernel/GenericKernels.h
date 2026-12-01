@@ -9,7 +9,6 @@
 #include "VecGeom/base/Vector3D.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // FMA
 template <typename T>
@@ -295,8 +294,6 @@ VECCORE_ATT_HOST_DEVICE bool TriangleUnitNormalRobust(const Vector3D<Real_t> &a,
   dist = -Dot_fma(n, V3d(a));
   return true;
 }
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

@@ -4,43 +4,42 @@
 #define VECGEOM_PLACEDASSEMBLY_H
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/UnplacedAssembly.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedAssembly;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedAssembly);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // class NavigationState;
 
 // placed version of an assembly
 // simple and unspecialized implementation
-class PlacedAssembly : public VPlacedVolume {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedAssemblyT<MemSpace::native> : public VPlacedVolume {
 
 private:
 public:
 #ifndef VECCORE_CUDA
   VECCORE_ATT_HOST_DEVICE
-  PlacedAssembly(char const *const label, LogicalVolume const *const logicalVolume,
-                 Transformation3D const *const transformation)
+  PlacedAssemblyT(char const *const label, LogicalVolume const *const logicalVolume,
+                  Transformation3D const *const transformation)
       : VPlacedVolume(label, logicalVolume, transformation)
   {
   } // the constructor
 #else
-  VECCORE_ATT_DEVICE PlacedAssembly(char const *const label, LogicalVolume const *const logical_volume,
-                                    Transformation3D const *const transformation, const int id, const int copy_no,
-                                    const int child_id)
+  VECCORE_ATT_DEVICE PlacedAssemblyT(char const *const label, LogicalVolume const *const logical_volume,
+                                     Transformation3D const *const transformation, const int id, const int copy_no,
+                                     const int child_id)
       : VPlacedVolume(logical_volume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedAssembly() {}
+  virtual ~PlacedAssemblyT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -156,31 +155,7 @@ public:
 #endif
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  // TBD properly
-  virtual size_t DeviceSizeOf() const override { return 0; /*DevicePtr<cuda::PlacedAssembly>::SizeOf();*/ }
-  virtual DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const /*logical_volume*/,
-                                                   DevicePtr<cuda::Transformation3D> const /*transform*/,
-                                                   DevicePtr<cuda::VPlacedVolume> const /*gpu_ptr*/) const override
-  {
-    return DevicePtr<cuda::VPlacedVolume>(nullptr);
-  }
-  virtual DevicePtr<cuda::VPlacedVolume> CopyToGpu(DevicePtr<cuda::LogicalVolume> const /*logical_volume*/,
-                                                   DevicePtr<cuda::Transformation3D> const /*transform*/) const override
-  {
-    return DevicePtr<cuda::VPlacedVolume>(nullptr);
-  }
-
-  /// Not implemented.
-  virtual void CopyManyToGpu(std::vector<VPlacedVolume const *> const &host_volumes,
-                             std::vector<DevicePtr<cuda::LogicalVolume>> const &logical_volumes,
-                             std::vector<DevicePtr<cuda::Transformation3D>> const &transforms,
-                             std::vector<DevicePtr<cuda::VPlacedVolume>> const &in_gpu_ptrs) const override
-  {
-  }
-#endif
-
-  // specific PlacedAssembly Interfaces ---------
+  // specific PlacedAssemblyT Interfaces ---------
 
   // an extended contains functions needed for navigation
   // if this function returns true it modifies the navigation state to point to the first non-assembly volume
@@ -198,9 +173,8 @@ public:
     if (!indaughter) state.Pop();
     return indaughter;
   }
-
-}; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
+};
+// end class
 } // namespace vecgeom
 
 #endif // PLACEDASSEMBLY_H

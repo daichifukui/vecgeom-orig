@@ -4,6 +4,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTORUS2_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Array.h"
@@ -15,15 +16,13 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTorus2;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTorus2);
 // VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SIMDUnplacedTorus, typename);  // maybe needed w/TorusTypes
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // Introduce Intermediate class ( so that we can do typecasting )
-class UnplacedTorus2 : public UnplacedVolumeImplHelper<TorusImplementation2>, public AlignedBase {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTorus2T<MemSpace::native> : public UnplacedVolumeImplHelper<TorusImplementation2>, public AlignedBase {
 private:
   // tube defining parameters
   TorusStruct2<Precision> fTorus;
@@ -51,12 +50,20 @@ private:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTorus2(Precision const &_rmin, Precision const &_rmax, Precision const &_rtor, Precision const &_sphi,
-                 Precision const &_dphi)
+  UnplacedTorus2T(Precision const &_rmin, Precision const &_rmax, Precision const &_rtor, Precision const &_sphi,
+                  Precision const &_dphi)
       : fTorus(_rmin, _rmax, _rtor, _sphi, _dphi)
   {
     calculateCached();
 
+    DetectConvexity();
+    ComputeBBox();
+  }
+
+  /// @brief Construct from the torus data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTorus2T(TorusStruct2<Precision> const &data) : fTorus(data)
+  {
     DetectConvexity();
     ComputeBBox();
   }
@@ -178,11 +185,15 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  GenericUnplacedTube const &GetBoundingTube() const { return fTorus.fBoundingTube; }
+  TubeStruct<Precision> const &GetBoundingTube() const { return fTorus.fBoundingTube; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  void Extent(Vector3D<Precision> &min, Vector3D<Precision> &max) const override { GetBoundingTube().Extent(min, max); }
+  void Extent(Vector3D<Precision> &min, Vector3D<Precision> &max) const override
+  {
+    auto const &t = GetBoundingTube();
+    GenericUnplacedTube(t.fRmin, t.fRmax, t.fZ, t.fSphi, t.fDphi).Extent(min, max);
+  }
 
 #ifndef VECCORE_CUDA
   /// @brief Calculate a conservative clipped extent from the torus annular bounding tube.
@@ -219,12 +230,6 @@ public:
 #endif
                                VPlacedVolume *const placement = NULL);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedTorus2>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 private:
 #ifndef VECCORE_CUDA
   virtual VPlacedVolume *SpecializedVolume(LogicalVolume const *const volume,
@@ -239,8 +244,6 @@ private:
 
 #endif
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDTORUS2_H_

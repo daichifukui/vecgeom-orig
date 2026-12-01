@@ -300,7 +300,7 @@ inline void AdvanceBVHPhysicsTransportStep(vecgeom::Vector3D<vecgeom::Precision>
       nextDirection, boundaryState);
 }
 
-#if defined(VECGEOM_CUDA_INTERFACE) || defined(VECCORE_CUDA)
+#if defined(VECGEOM_DEVICE_INTERFACE) || defined(VECCORE_CUDA)
 int RunBVHNavigationBenchmarkOnGpu(GpuStepData const *steps, void const *initialStates, void const *inputStates,
                                    void const *nextStates, void const *outStates, GpuTrackRange const *trackRanges,
                                    int nTracks, int nSteps, int repeat, double absTol, double relTol, double normalTol,

@@ -12,7 +12,6 @@
 #include "VecGeom/volumes/CoaxialCones.h"
 #include "VecGeom/volumes/GenericPolycone.h"
 #include "ApproxEqual.h"
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/volumes/GenericPolyconeStruct.h"
 #include "VecGeom/base/FpeEnable.h"
 bool testvecgeom = false;

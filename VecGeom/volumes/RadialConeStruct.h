@@ -8,10 +8,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, RadialConeStruct, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename T = double>
 struct RadialConeStruct {
   T fRmin1{0.};
@@ -206,7 +202,6 @@ struct RadialConeStruct {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

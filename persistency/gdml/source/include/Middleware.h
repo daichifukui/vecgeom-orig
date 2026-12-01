@@ -10,6 +10,7 @@
 #define VGDMLMiddleware_h
 
 #include <string>
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <vector>
 #include <map>
 
@@ -31,12 +32,8 @@ class DOMNamedNodeMap;
 XERCES_CPP_NAMESPACE_END
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-class VUnplacedVolume;
-class UnplacedTessellated;
 // class UnplacedOrb;
 // class UnplacedBox;
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 namespace vgdml {
@@ -84,72 +81,45 @@ private:
   bool processAuxiliary(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode, Auxiliary &aux);
   bool processUserInfo(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
 
-  bool processFacet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode,
-                    vecgeom::VECGEOM_IMPL_NAMESPACE::UnplacedTessellated &storage);
+  bool processFacet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode, vecgeom::UnplacedTessellated &storage);
   template <vecgeom::BooleanOperation Op>
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *processBoolean(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *processMultiUnion(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VPlacedVolume const *processMultiUnionNode(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  vecgeom::VUnplacedVolume const *processBoolean(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  vecgeom::VUnplacedVolume const *processMultiUnion(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  vecgeom::VPlacedVolume const *processMultiUnionNode(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
 
-  vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *processOrb(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processBox(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTube(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processElTube(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processCutTube(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processCone(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processElCone(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processPolycone(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processGenPolycone(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processPolyhedron(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTorus(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processSphere(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processEllipsoid(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processParallelepiped(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTrd(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTrapezoid(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processGenTrap(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processParaboloid(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processHype(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTesselated(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processExtruded(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processTet(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
-  const vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume *processScaledShape(
-      XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  vecgeom::VUnplacedVolume const *processOrb(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processBox(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processTube(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processElTube(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processCutTube(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processCone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processElCone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processPolycone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processGenPolycone(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processPolyhedron(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processTorus(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processSphere(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processEllipsoid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processParallelepiped(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processTrd(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processTrapezoid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processGenTrap(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processParaboloid(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processHype(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processTesselated(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processExtruded(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processTet(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
+  const vecgeom::VUnplacedVolume *processScaledShape(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
 
   double GetLengthMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
   double GetAngleMultiplier(XERCES_CPP_NAMESPACE_QUALIFIER DOMNode const *aDOMNode);
 
 private:
-  std::map<std::string, vecgeom::VECGEOM_IMPL_NAMESPACE::VUnplacedVolume const *> unplacedVolumeMap;
+  std::map<std::string, vecgeom::VUnplacedVolume const *> unplacedVolumeMap;
   std::map<std::string, double> constantMap;
-  std::map<std::string, vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>> positionMap;
-  std::map<std::string, vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>> scaleMap;
-  std::map<std::string, vecgeom::VECGEOM_IMPL_NAMESPACE::Vector3D<double>> rotationMap;
+  std::map<std::string, vecgeom::Vector3D<double>> positionMap;
+  std::map<std::string, vecgeom::Vector3D<double>> scaleMap;
+  std::map<std::string, vecgeom::Vector3D<double>> rotationMap;
   std::map<std::string, vgdml::Isotope> isotopeMap;
   std::map<std::string, vgdml::Element> elementMap;
 

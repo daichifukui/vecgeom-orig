@@ -1,7 +1,7 @@
 // Purpose: Simple Unit test for flattening Boolean volumes
 #include "VecGeom/base/Config.h"
 
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
 
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeomTest/Benchmarker.h"
@@ -21,7 +21,7 @@ using namespace vecgeom;
 
 int main(int argc, char *argv[])
 {
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
   OPTION_INT(opt, 0);
   OPTION_INT(npoints, 1024);
   OPTION_INT(nrep, 4);

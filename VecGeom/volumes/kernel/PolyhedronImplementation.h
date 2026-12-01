@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_KERNEL_POLYHEDRONIMPLEMENTATION_H_
 
 #include <cstdio>
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -16,23 +17,15 @@
 
 namespace vecgeom {
 
-// VECGEOM_DEVICE_FORWARD_DECLARE(struct PolyhedronImplementation;);
-
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2v(struct, PolyhedronImplementation, Polyhedron::EInnerRadii,
-                                        Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout,
-                                        Polyhedron::EPhiCutout::kGeneric);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedPolyhedron;
-class UnplacedPolyhedron;
-
 template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
 struct PolyhedronImplementation {
 
-  using PlacedShape_t    = PlacedPolyhedron;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedPolyhedronT<M>;
   using UnplacedStruct_t = PolyhedronStruct<Precision>;
-  using UnplacedVolume_t = UnplacedPolyhedron;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedPolyhedronT<M>;
 
   /// @brief Boundary family selected by a `DistanceToOut` query.
   enum class ExitSurface { kNone, kInner, kPhi, kOuter, kZMin, kZMax };
@@ -515,6 +508,18 @@ struct PolyhedronImplementation {
 
 }; // End struct PolyhedronImplementation
 
+#ifndef VECCORE_CUDA
+/// Device type of a host Polyhedron kernel: without CUDA volume specialization, the generic one
+template <Polyhedron::EInnerRadii R, Polyhedron::EPhiCutout P>
+struct kCudaType<PolyhedronImplementation<R, P>> {
+#ifdef VECGEOM_CUDA_VOLUME_SPECIALIZATION
+  using type_t = PolyhedronImplementation<R, P>;
+#else
+  using type_t = PolyhedronImplementation<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>;
+#endif
+};
+#endif
+
 namespace {
 
 /// @brief Decide whether inner radii participate in the current query.
@@ -629,8 +634,8 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE int PolyhedronImplementation<innerR
   // point is in front of a plane, but behind the subsequent plane, it must be
   // between them.
 
-  int index                           = -1;
-  SOA3D<Precision> const &phiSections = unplaced.fPhiSections;
+  int index                               = -1;
+  SOA3DSpan<Precision> const &phiSections = unplaced.fPhiSections;
   Real_v projectionFirst, projectionSecond;
   projectionFirst = point[0] * phiSections.x(0) + point[1] * phiSections.y(0) + point[2] * phiSections.z(0);
   for (int i = 1, iMax = unplaced.fSideCount + 1; i < iMax; ++i) {
@@ -884,7 +889,7 @@ PolyhedronImplementation<innerRadiiT, phiCutoutT>::SafetyToZSegmentSquared(Unpla
     }
   }
 
-  if (in_cutout && segmentIndex > 0 && segmentIndex < unplaced.fZSegments.size() - 1 &&
+  if (in_cutout && segmentIndex > 0 && segmentIndex < int(unplaced.fZSegments.size()) - 1 &&
       unplaced.fZPlanes[segmentIndex] == unplaced.fZPlanes[segmentIndex + 1]) {
     // We are checking a segment at same Z. We have to check the inner and outer
     // quadrilaterals for first and last phi
@@ -1025,7 +1030,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   if (hit.surface == ExitSurface::kZMin || hit.surface == ExitSurface::kZMax) {
     leftBehind = true;
     normal.Set(0., 0., hit.surface == ExitSurface::kZMin ? -1. : 1.);
-  } else if (segmentIndex >= 0 && segmentIndex < unplaced.fZSegments.size() && hit.face >= 0) {
+  } else if (segmentIndex >= 0 && segmentIndex < int(unplaced.fZSegments.size()) && hit.face >= 0) {
     ZSegment const &segment = unplaced.fZSegments[segmentIndex];
     if (hit.surface == ExitSurface::kOuter) {
       leftBehind = segment.outerSupports;
@@ -1267,7 +1272,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
 
   // Find correct segment by checking Z-bounds.
   int zIndex = FindZSegment<Precision>(unplaced, localPoint[2]);
-  if (!(zIndex >= 0 && zIndex < unplaced.fZSegments.size())) {
+  if (!(zIndex >= 0 && zIndex < int(unplaced.fZSegments.size()))) {
     inside = false;
     return;
   }
@@ -1354,7 +1359,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   // neighbor. The enlarged bounding tube can still accept points outside the
   // actual Z range, so the explicit segment-range rejection remains necessary.
   int zIndex = FindZSegment<Precision>(unplaced, localPoint[2]);
-  if (zIndex < 0 || zIndex > (unplaced.fZSegments.size() - 1)) {
+  if (zIndex < 0 || zIndex > (int(unplaced.fZSegments.size()) - 1)) {
     inside = EInside::kOutside;
     return;
   }
@@ -1901,7 +1906,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void PolyhedronImplementation<inner
   safety = Sqrt(Min(rzResult, phiSquared));
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_POLYHEDRONIMPLEMENTATION_H_

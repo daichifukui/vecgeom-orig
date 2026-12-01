@@ -24,6 +24,7 @@
 #define VECGEOM_VOLUMES_KERNEL_GENTRAPIMPLEMENTATION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector2D.h"
 
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -35,23 +36,17 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct GenTrapImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, GenTrapImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedGenTrap;
-class UnplacedGenTrap;
-
 template <typename T>
 struct GenTrapStruct;
 
 struct GenTrapImplementation {
 
-  using Vertex_t         = Vector3D<Precision>;
-  using PlacedShape_t    = PlacedGenTrap;
+  using Vertex_t = Vector3D<Precision>;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedGenTrapT<M>;
   using UnplacedStruct_t = GenTrapStruct<Precision>;
-  using UnplacedVolume_t = UnplacedGenTrap;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedGenTrapT<M>;
 
   /// Boundary selected by the existing DistanceToOut minimization.
   enum class ExitSurface : signed char { kNone = -1, kZMin, kZMax, kLateral0, kLateral1, kLateral2, kLateral3 };
@@ -1714,7 +1709,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Real_v GenTrapImplementation::Safet
   return (inside) ? -safety : safety;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* GENTRAPIMPLEMENTATION_H_ */

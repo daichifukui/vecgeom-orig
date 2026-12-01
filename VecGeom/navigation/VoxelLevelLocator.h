@@ -17,7 +17,6 @@
 #include "VecGeom/management/ABBoxManager.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //! A LevelLocator using voxel hash-maps containing candidate volume ids to quickly
 //! decide in which volume a point is.
@@ -177,7 +176,6 @@ inline std::string TVoxelLevelLocator<true>::GetClassName()
 {
   return "AssemblyAwareVoxelLevelLocator";
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_VOXELLEVELLOCATOR_H_ */

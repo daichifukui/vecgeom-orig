@@ -11,16 +11,10 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_NS_CONV(TrdTypes, struct, UniversalTrd, UniversalTrd);
-
 #ifndef VECGEOM_NO_SPECIALIZATION
-
-VECGEOM_DEVICE_DECLARE_NS_CONV(TrdTypes, struct, Trd1, UniversalTrd);
-VECGEOM_DEVICE_DECLARE_NS_CONV(TrdTypes, struct, Trd2, UniversalTrd);
 
 #endif // VECGEOM_NO_SPECIALIZATION
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace TrdTypes {
 
 #define DEFINE_TRD_TYPE(name)                       \
@@ -73,7 +67,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool checkVaryingY(const TrdStruct<
 }
 
 } // namespace TrdTypes
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_SHAPETYPES_TRDTYPES_H_

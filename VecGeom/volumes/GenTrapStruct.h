@@ -35,8 +35,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 namespace arb4helpers {
 
 /**
@@ -496,6 +494,13 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
 
   TessellatedSection<T> *fTslHelper = nullptr; ///< Section helper for the planar case
 
+  /// Members a device image rewrites (see DeviceImage); the section helper is owned
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fTslHelper);
+  }
+
   GenTrapStruct() = default;
 
   /**
@@ -638,9 +643,8 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
 
     // fSurfaceShell.Initialize(fVertices, fDz);
 
-#ifndef VECCORE_CUDA
-    // Create the planar helper on host; CopyToGpu preserves this dispatch by
-    // copying the scalar facet buffer and constructing a device wrapper.
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+    // Create the planar helper on host; the device image carries it, preserving this dispatch.
     if (IsPlanar()) {
       fTslHelper = new TessellatedSection<T>(4, -fDz, fDz);
       fTslHelper->AddQuadrilateralFacet(fVertices[0], fVertices[4], fVertices[5], fVertices[1]);
@@ -940,7 +944,6 @@ struct alignas(kGenTrapStructAlignment) GenTrapStruct {
     return true;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

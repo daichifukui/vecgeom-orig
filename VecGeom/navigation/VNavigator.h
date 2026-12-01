@@ -9,6 +9,7 @@
 #define NAVIGATION_VNAVIGATOR_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Transformation3D.h"
@@ -20,15 +21,12 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-// some forward declarations
 template <typename T>
 class Vector3D;
-// class NavigationState;
-class LogicalVolume;
 class Transformation3D;
-class VPlacedVolume;
+
+// some forward declarations
+// class NavigationState;
 
 //! base class defining basic interface for navigation ( hit-detection )
 //! sub classes implement optimized algorithms for logical volumes
@@ -453,7 +451,6 @@ public:
 
   virtual const char *GetName() const override { return GetClassName(); }
 }; // end class VNavigatorHelper
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_VNAVIGATOR_H_ */

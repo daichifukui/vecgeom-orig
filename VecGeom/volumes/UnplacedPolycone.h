@@ -12,21 +12,17 @@
 #define VECGEOM_VOLUMES_UNPLACEDPOLYCONE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
+#include <memory>
 #include "VecGeom/volumes/PolyconeStruct.h"
 #include "VecGeom/volumes/kernel/PolyconeImplementation.h"
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 #include "VecGeom/volumes/kernel/shapetypes/ConeTypes.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedPolycone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedPolycone);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedPolycone, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Unplaced classic polycone.
@@ -43,55 +39,58 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
  * - the outer and inner `(r,z)` contour polylines
  * - the optional phi wedge
  */
-class UnplacedPolycone : public VUnplacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedPolyconeT<MemSpace::native> : public VUnplacedVolume {
 
 private:
-  PolyconeStruct<Precision> *fPolycone{nullptr};
-  bool fAllocated{false};
-  const void *fBuffer{nullptr};
+  PolyconeStruct<Precision> fData;
+#if !VECGEOM_DEVICE_SOURCE
+  /// Host storage behind fData, shared by copies (Geant4's G4UPolycone copies its shell); image shells have none
+  std::shared_ptr<PolyconeStore> fStore{std::make_shared<PolyconeStore>()};
+#endif
 
 public:
+#if !VECGEOM_DEVICE_SOURCE
   /// @brief Construct a two-plane polycone equivalent to one cone section.
-  UnplacedPolycone(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz, Precision phistart,
-                   Precision deltaphi)
-      : fPolycone(new PolyconeStruct<Precision>)
+  UnplacedPolyconeT(Precision rmin1, Precision rmax1, Precision rmin2, Precision rmax2, Precision dz,
+                    Precision phistart, Precision deltaphi)
   {
     int Nz = 2;
     Precision rMin[2];
     Precision rMax[2];
     Precision z[2];
-    rMin[0]                       = rmin1;
-    rMin[1]                       = rmin2;
-    rMax[0]                       = rmax1;
-    rMax[1]                       = rmax2;
-    z[0]                          = -dz;
-    z[1]                          = dz;
-    fPolycone->fContinuityOverAll = true;
-    fPolycone->fConvexityPossible = true;
-    fPolycone->fEqualRmax         = true;
-    fPolycone->Init(phistart, deltaphi, Nz, z, rMin, rMax);
+    rMin[0]                  = rmin1;
+    rMin[1]                  = rmin2;
+    rMax[0]                  = rmax1;
+    rMax[1]                  = rmax2;
+    z[0]                     = -dz;
+    z[1]                     = dz;
+    fData.fContinuityOverAll = true;
+    fData.fConvexityPossible = true;
+    fData.fEqualRmax         = true;
+    fData.Init(*fStore, phistart, deltaphi, Nz, z, rMin, rMax);
     DetectConvexity();
     ComputeBBox();
   }
 
   /// @brief Construct a two-plane polycone equivalent to one tube section.
-  UnplacedPolycone(Precision rmin, Precision rmax, Precision dz, Precision phistart, Precision deltaphi)
-      : fPolycone(new PolyconeStruct<Precision>)
+  UnplacedPolyconeT(Precision rmin, Precision rmax, Precision dz, Precision phistart, Precision deltaphi)
   {
     int Nz = 2;
     Precision rMin[2];
     Precision rMax[2];
     Precision z[2];
-    rMin[0]                       = rmin;
-    rMin[1]                       = rmin;
-    rMax[0]                       = rmax;
-    rMax[1]                       = rmax;
-    z[0]                          = -dz;
-    z[1]                          = dz;
-    fPolycone->fContinuityOverAll = true;
-    fPolycone->fConvexityPossible = true;
-    fPolycone->fEqualRmax         = true;
-    fPolycone->Init(phistart, deltaphi, Nz, z, rMin, rMax);
+    rMin[0]                  = rmin;
+    rMin[1]                  = rmin;
+    rMax[0]                  = rmax;
+    rMax[1]                  = rmax;
+    z[0]                     = -dz;
+    z[1]                     = dz;
+    fData.fContinuityOverAll = true;
+    fData.fConvexityPossible = true;
+    fData.fEqualRmax         = true;
+    fData.Init(*fStore, phistart, deltaphi, Nz, z, rMin, rMax);
     DetectConvexity();
     ComputeBBox();
   }
@@ -106,37 +105,27 @@ public:
    * @param rmin Inner radii at the planes.
    * @param rmax Outer radii at the planes.
    */
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedPolycone(Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin,
-                   Precision const *rmax)
-      : fPolycone(new PolyconeStruct<Precision>)
+  UnplacedPolyconeT(Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin,
+                    Precision const *rmax)
   {
     // init internal members
-    fPolycone->fContinuityOverAll = true;
-    fPolycone->fConvexityPossible = true;
-    fPolycone->fEqualRmax         = true;
-    fPolycone->Init(phistart, deltaphi, Nz, z, rmin, rmax);
+    fData.fContinuityOverAll = true;
+    fData.fConvexityPossible = true;
+    fData.fEqualRmax         = true;
+    fData.Init(*fStore, phistart, deltaphi, Nz, z, rmin, rmax);
     DetectConvexity();
     ComputeBBox();
   }
 
+#endif
+
   /**
-   * @brief GPU-side constructor using a preallocated aligned buffer.
-   *
-   * This constructor is used when the polycone data model must be built in a
-   * caller-provided buffer instead of normal host allocation.
+   * @brief Construct around existing polycone data, as the device manager does in a device image.
+   * @details The view is copied; its arrays stay in the image.
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
-                   Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
-                   Precision const *rmax, size_t const buff_size, void const *buffer)
+  explicit UnplacedPolyconeT(PolyconeStruct<Precision> const &polycone) : fData(polycone)
   {
-    fAllocated = (buffer == nullptr);
-    fBuffer    = fAllocated ? new char[buff_size] : buffer;
-    AlignedAllocator a((void *)fBuffer, buff_size);
-    fPolycone = a.aligned_alloc<PolyconeStruct<Precision>>(1, 0, continuityOverAll, convexityPossible, equalRmax,
-                                                           phistart, deltaphi, nsections, nz, z, rmin, rmax, a);
-
     DetectConvexity();
     ComputeBBox();
   }
@@ -147,97 +136,95 @@ public:
    * The input contour is reduced to the internal section representation before
    * the standard kernels are used.
    */
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedPolycone(Precision phiStart,  // initial phi starting angle
-                   Precision phiTotal,  // total phi angle
-                   int numRZ,           // number corners in r,z space
-                   Precision const *r,  // r coordinate of these corners
-                   Precision const *z); // z coordinate of these corners
+  UnplacedPolyconeT(Precision phiStart,  // initial phi starting angle
+                    Precision phiTotal,  // total phi angle
+                    int numRZ,           // number corners in r,z space
+                    Precision const *r,  // r coordinate of these corners
+                    Precision const *z); // z coordinate of these corners
 
   /// @brief Recompute the convexity flags cached in the internal section model.
   VECCORE_ATT_HOST_DEVICE
   void DetectConvexity();
 
   /// @brief Reset the internal state after geometry reconfiguration.
-  VECCORE_ATT_HOST_DEVICE
   void Reset();
 
   /// @brief Return the historical input parameter block, when available.
   VECCORE_ATT_HOST_DEVICE
-  PolyconeHistorical *GetOriginalParameters() const { return fPolycone->GetOriginalParameters(); }
+  PolyconeHistorical *GetOriginalParameters() const { return fData.GetOriginalParameters(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::polycone; }
 
   VECCORE_ATT_HOST_DEVICE
-  PolyconeStruct<Precision> const &GetStruct() const { return *fPolycone; }
+  PolyconeStruct<Precision> const &GetStruct() const { return fData; }
   /// @brief Return the number of original z planes.
   VECCORE_ATT_HOST_DEVICE
-  unsigned int GetNz() const { return fPolycone->fNz; }
+  unsigned int GetNz() const { return fData.fNz; }
   /// @brief Return the number of cone sections in the reduced internal model.
   VECCORE_ATT_HOST_DEVICE
-  int GetNSections() const { return fPolycone->fSections.size(); }
+  int GetNSections() const { return fData.fSections.size(); }
   /// @brief Return the starting phi angle in radians.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetStartPhi() const { return fPolycone->fStartPhi; }
+  Precision GetStartPhi() const { return fData.fStartPhi; }
   /// @brief Return the total phi opening in radians.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetDeltaPhi() const { return fPolycone->fDeltaPhi; }
+  Precision GetDeltaPhi() const { return fData.fDeltaPhi; }
   /// @brief Return the ending phi angle in radians.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetEndPhi() const { return fPolycone->fStartPhi + fPolycone->fDeltaPhi; }
+  Precision GetEndPhi() const { return fData.fStartPhi + fData.fDeltaPhi; }
   /// @brief Return the phi-wedge helper used by phi-limited kernels.
   VECCORE_ATT_HOST_DEVICE
-  evolution::Wedge const &GetWedge() const { return fPolycone->fPhiWedge; }
+  evolution::Wedge const &GetWedge() const { return fData.fPhiWedge; }
 
   /// @brief Return the section index owning the given z coordinate.
   VECCORE_ATT_HOST_DEVICE
-  int GetSectionIndex(Precision zposition) const { return fPolycone->GetSectionIndex(zposition); }
+  int GetSectionIndex(Precision zposition) const { return fData.GetSectionIndex(zposition); }
 
   /// @brief Return the section owning the given z coordinate.
   VECCORE_ATT_HOST_DEVICE
-  PolyconeSection const &GetSection(Precision zposition) const { return fPolycone->GetSection(zposition); }
+  PolyconeSection const &GetSection(Precision zposition) const { return fData.GetSection(zposition); }
 
   /// @brief Return the section by explicit section index.
   VECCORE_ATT_HOST_DEVICE
-  PolyconeSection const &GetSection(int index) const { return fPolycone->fSections[index]; }
+  PolyconeSection const &GetSection(int index) const { return fData.fSections[index]; }
 
   /// @brief Return the inner radius at plane `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetRminAtPlane(int index) const { return fPolycone->GetRminAtPlane(index); }
+  Precision GetRminAtPlane(int index) const { return fData.GetRminAtPlane(index); }
 
   /// @brief Return the outer radius at plane `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetRmaxAtPlane(int index) const { return fPolycone->GetRmaxAtPlane(index); }
+  Precision GetRmaxAtPlane(int index) const { return fData.GetRmaxAtPlane(index); }
 
   /// @brief Return the z coordinate of plane `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetZAtPlane(int index) const { return fPolycone->GetZAtPlane(index); }
+  Precision GetZAtPlane(int index) const { return fData.GetZAtPlane(index); }
 
   /// @brief Return the inner radius at the lower end of section `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetRmin1AtSection(int index) const { return fPolycone->GetRmin1AtSection(index); }
+  Precision GetRmin1AtSection(int index) const { return fData.GetRmin1AtSection(index); }
 
   /// @brief Return the outer radius at the lower end of section `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetRmax1AtSection(int index) const { return fPolycone->GetRmax1AtSection(index); }
+  Precision GetRmax1AtSection(int index) const { return fData.GetRmax1AtSection(index); }
 
   /// @brief Return the inner radius at the upper end of section `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetRmin2AtSection(int index) const { return fPolycone->GetRmin2AtSection(index); }
+  Precision GetRmin2AtSection(int index) const { return fData.GetRmin2AtSection(index); }
 
   /// @brief Return the outer radius at the upper end of section `index`.
   VECCORE_ATT_HOST_DEVICE
-  Precision GetRmax2AtSection(int index) const { return fPolycone->GetRmax2AtSection(index); }
+  Precision GetRmax2AtSection(int index) const { return fData.GetRmax2AtSection(index); }
 
   /// @brief Return the polycone capacity as the sum of section volumes.
   Precision Capacity() const override
   {
     Precision cubicVolume = 0.;
     for (int i = 0; i < GetNSections(); i++) {
-      PolyconeSection const &section = fPolycone->fSections[i];
-      cubicVolume += section.fSolid.Capacity(fPolycone->fDeltaPhi);
+      PolyconeSection const &section = fData.fSections[i];
+      cubicVolume += section.fSolid.Capacity(fData.fDeltaPhi);
     }
     return cubicVolume;
   }
@@ -301,6 +288,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   /// @brief Print a short human-readable summary to the default stream.
+  VECCORE_ATT_HOST_DEVICE
   virtual void Print() const final;
   /// @brief Print a short human-readable summary to `os`.
   virtual void Print(std::ostream &os) const final;
@@ -315,21 +303,6 @@ public:
   /// @brief Return the logical solid type name.
   std::string GetEntityType() const { return "Polycone"; }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  /// @brief Return the size of the corresponding CUDA-side unplaced object.
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<cuda::SUnplacedPolycone<cuda::ConeTypes::UniversalCone>>::SizeOf();
-  }
-  /// @brief Copy this solid to GPU memory, allocating the destination object.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  /// @brief Copy this solid to a caller-provided GPU destination object.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-  /// @brief Copy several unplaced polycones to GPU memory in one call.
-  static void CopyToGpu(std::vector<VUnplacedVolume const *> const &volumes,
-                        std::vector<DevicePtr<cuda::VUnplacedVolume>> const &devicePointers);
-#endif
-
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
   /// @brief Convert the polycone to the corresponding ROOT shape.
@@ -341,8 +314,8 @@ public:
   G4VSolid const *ConvertToGeant4(char const *label) const;
 #endif
 #endif
-
-}; // end class UnplacedPolycone
+};
+// end class UnplacedPolycone
 
 template <>
 struct Maker<UnplacedPolycone> {
@@ -354,9 +327,10 @@ struct Maker<UnplacedPolycone> {
                                         Precision const *z);
 };
 
-template <typename PolyconeType = ConeTypes::UniversalCone>
-class SUnplacedPolycone : public UnplacedVolumeImplHelper<PolyconeImplementation<PolyconeType>, UnplacedPolycone>,
-                          public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename PolyconeType>
+class SUnplacedPolyconeT<MemSpace::native, PolyconeType>
+    : public UnplacedVolumeImplHelper<PolyconeImplementation<PolyconeType>, UnplacedPolycone>, public AlignedBase {
 public:
   using BaseType_t = UnplacedVolumeImplHelper<PolyconeImplementation<PolyconeType>, UnplacedPolycone>;
   using BaseType_t::BaseType_t;
@@ -389,9 +363,9 @@ public:
 #endif
 };
 
-using GenericUnplacedPolycone = SUnplacedPolycone<ConeTypes::UniversalCone>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using GenericUnplacedPolyconeT = SUnplacedPolyconeT<M, ConeTypes::UniversalCone>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedPolycone)
 
 } // namespace vecgeom
 

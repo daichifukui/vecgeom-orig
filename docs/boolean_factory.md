@@ -54,7 +54,7 @@ Created solids, component logical volumes, placements, and
 transforms follow the usual geometry lifetime; the factory destructor releases
 only its lookup tables. Original graphs are retained, so conversion adds host
 construction work and memory. MultiUnion builds its BVH and neighbour lists
-once, at construction. Only reachable geometry is copied by `CudaManager`.
+once, at construction. Only reachable geometry is copied by `DeviceManager`.
 
 ROOT export expands MultiUnions into regular `TGeoUnion`/`TGeoCompositeShape`
 objects. Surface conversion expands them into ordinary Boolean OR expressions

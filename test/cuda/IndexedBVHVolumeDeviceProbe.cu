@@ -41,14 +41,14 @@ __global__ void ValidateKernel(IndexedBVH<float> const *bvh, bool *valid)
   *valid = result;
 }
 
-bool ValidateIndexedBVHVolumeOnDevice(cuda::IndexedBVH<float> const *deviceBVH)
+bool ValidateIndexedBVHVolumeOnDevice(IndexedBVH<float> const *deviceBVH)
 {
-  bool *deviceValid = cxx::AllocateOnGpu<bool>();
+  bool *deviceValid = AllocateOnGpu<bool>();
   ValidateKernel<<<1, 1>>>(deviceBVH, deviceValid);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
   bool valid = false;
-  cxx::CopyFromGpu(deviceValid, &valid, sizeof(valid));
-  cxx::FreeFromGpu(deviceValid);
+  CopyFromGpu(deviceValid, &valid, sizeof(valid));
+  FreeFromGpu(deviceValid);
   return valid;
 }

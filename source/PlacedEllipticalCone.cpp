@@ -15,22 +15,25 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedEllipticalCone::PrintType() const { printf("PlacedEllipticalCone"); }
+void PlacedEllipticalConeT<MemSpace::native>::PrintType() const { printf("PlacedEllipticalConeT<MemSpace::native>"); }
 
-void PlacedEllipticalCone::PrintType(std::ostream &s) const { s << "PlacedEllipticalCone"; }
+void PlacedEllipticalConeT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedEllipticalConeT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedEllipticalCone::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedEllipticalConeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleEllipticalCone(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedEllipticalCone::ConvertToGeant4() const
+G4VSolid const *PlacedEllipticalConeT<MemSpace::native>::ConvertToGeant4() const
 {
   return new G4EllipticalCone("", GetSemiAxisX(), GetSemiAxisY(), GetZMax(), GetZTopCut());
 }
@@ -38,12 +41,6 @@ G4VSolid const *PlacedEllipticalCone::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedEllipticalCone)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

@@ -16,24 +16,10 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, UniversalCone, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, UniversalConeWithoutPhi, UniversalConeWithoutPhi);
-
 #ifndef VECGEOM_NO_SPECIALIZATION
-
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, NonHollowCone, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, NonHollowConeWithSmallerThanPiSector, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, NonHollowConeWithBiggerThanPiSector, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, NonHollowConeWithPiSector, UniversalCone);
-
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, HollowCone, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, HollowConeWithSmallerThanPiSector, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, HollowConeWithBiggerThanPiSector, UniversalCone);
-VECGEOM_DEVICE_DECLARE_NS_CONV(ConeTypes, struct, HollowConeWithPiSector, UniversalCone);
 
 #endif // VECGEOM_NO_SPECIALIZATION
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace ConeTypes {
 
 #define DEFINE_CONE_TYPE(name)                      \
@@ -204,7 +190,6 @@ struct SectorType<HollowConeWithBiggerThanPiSector> {
 #endif // VECGEOM_NO_SPECIALIZATION
 
 } // namespace ConeTypes
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_SHAPETYPES_CONETYPES_H_

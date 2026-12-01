@@ -30,13 +30,13 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 using Vec3D = Vector3D<Precision>;
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedTrapezoid::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedTrapezoidT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   return new TGeoTrap(label, dz(), theta() * kRadToDeg, phi() * kRadToDeg, dy1(), dx1(), dx2(), alpha1() * kRadToDeg,
                       dy2(), dx3(), dx4(), alpha2() * kRadToDeg);
@@ -44,7 +44,7 @@ TGeoShape const *UnplacedTrapezoid::ConvertToRoot(char const *label) const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedTrapezoid::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedTrapezoidT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
   return new G4Trap(label, dz(), theta(), phi(), dy1(), dx1(), dx2(), alpha1(), dy2(), dx3(), dx4(), alpha2());
 }
@@ -52,22 +52,21 @@ G4VSolid const *UnplacedTrapezoid::ConvertToGeant4(char const *label) const
 #endif
 
 template <>
-UnplacedTrapezoid *Maker<UnplacedTrapezoid>::MakeInstance(const Precision dz, const Precision theta,
-                                                          const Precision phi, const Precision dy1, const Precision dx1,
-                                                          const Precision dx2, const Precision Alpha1,
-                                                          const Precision dy2, const Precision dx3, const Precision dx4,
-                                                          const Precision Alpha2)
+UnplacedTrapezoidT<MemSpace::native> *Maker<UnplacedTrapezoidT<MemSpace::native>>::MakeInstance(
+    const Precision dz, const Precision theta, const Precision phi, const Precision dy1, const Precision dx1,
+    const Precision dx2, const Precision Alpha1, const Precision dy2, const Precision dx3, const Precision dx4,
+    const Precision Alpha2)
 {
 
 #if !defined(VECGEOM_NO_SPECIALIZATION) && !defined(VECCORE_CUDA)
   return GetSpecialized(dz, theta, phi, dy1, dx1, dx2, Alpha1, dy2, dx3, dx4, Alpha2);
 #else
-  return new UnplacedTrapezoid(dz, theta, phi, dy1, dx1, dx2, Alpha1, dy2, dx3, dx4, Alpha2);
+  return new UnplacedTrapezoidT<MemSpace::native>(dz, theta, phi, dy1, dx1, dx2, Alpha1, dy2, dx3, dx4, Alpha2);
 #endif
 }
 
 template <>
-UnplacedTrapezoid *Maker<UnplacedTrapezoid>::MakeInstance(TrapCorners const pt)
+UnplacedTrapezoidT<MemSpace::native> *Maker<UnplacedTrapezoidT<MemSpace::native>>::MakeInstance(TrapCorners const pt)
 {
 #if !defined(VECGEOM_NO_SPECIALIZATION) && !defined(VECCORE_CUDA)
 
@@ -94,41 +93,44 @@ UnplacedTrapezoid *Maker<UnplacedTrapezoid>::MakeInstance(TrapCorners const pt)
 
   return GetSpecialized(dz, theta, phi, dy1, dx1, dx2, Alpha1, dy2, dx3, dx4, Alpha2);
 #else
-  return new UnplacedTrapezoid(pt);
+  return new UnplacedTrapezoidT<MemSpace::native>(pt);
 #endif
 }
 
 #if !defined(VECGEOM_NO_SPECIALIZATION) && !defined(VECCORE_CUDA)
-UnplacedTrapezoid *GetSpecialized(const Precision dz, const Precision theta, const Precision phi, const Precision dy1,
-                                  const Precision dx1, const Precision dx2, const Precision Alpha1, const Precision dy2,
-                                  const Precision dx3, const Precision dx4, const Precision Alpha2)
+UnplacedTrapezoidT<MemSpace::native> *GetSpecialized(const Precision dz, const Precision theta, const Precision phi,
+                                                     const Precision dy1, const Precision dx1, const Precision dx2,
+                                                     const Precision Alpha1, const Precision dy2, const Precision dx3,
+                                                     const Precision dx4, const Precision Alpha2)
 {
 
   // Box Like Trapezoid
   if (theta == 0. && phi == 0. && Alpha1 == 0. && Alpha2 == 0 && dx1 == dx2 && dx2 == dx3 && dx3 == dx4 && dy1 == dy2) {
-    return new SUnplacedImplAs<UnplacedTrapezoid, UnplacedBox>(dx1, dy1, dz);
+    return new SUnplacedImplAs<UnplacedTrapezoidT<MemSpace::native>, UnplacedBox>(dx1, dy1, dz);
   }
   // Trd1 Like Trapezoid
   if (theta == 0. && phi == 0. && Alpha1 == 0. && Alpha2 == 0 && dx1 == dx2 && dx3 == dx4 && dx2 != dx3 && dy1 == dy2) {
-    return new SUnplacedImplAs<UnplacedTrapezoid, SUnplacedTrd<TrdTypes::Trd1>>(dx1, dx3, dy1, dz);
+    return new SUnplacedImplAs<UnplacedTrapezoidT<MemSpace::native>, SUnplacedTrd<TrdTypes::Trd1>>(dx1, dx3, dy1, dz);
   }
   // Trd2 Like Trapezoid
   if (theta == 0. && phi == 0. && Alpha1 == 0. && Alpha2 == 0 && dx1 == dx2 && dx3 == dx4 && dx2 != dx3 && dy1 != dy2) {
-    return new SUnplacedImplAs<UnplacedTrapezoid, SUnplacedTrd<TrdTypes::Trd2>>(dx1, dx3, dy1, dy2, dz);
+    return new SUnplacedImplAs<UnplacedTrapezoidT<MemSpace::native>, SUnplacedTrd<TrdTypes::Trd2>>(dx1, dx3, dy1, dy2,
+                                                                                                   dz);
   }
 
   // Parallelepiped Like Trapezoid
   if (Alpha1 == Alpha2 && dx1 == dx2 && dx2 == dx3 && dx3 == dx4 && dy1 == dy2) {
-    return new SUnplacedImplAs<UnplacedTrapezoid, UnplacedParallelepiped>(dx1, dy1, dz, Alpha1, theta, phi);
+    return new SUnplacedImplAs<UnplacedTrapezoidT<MemSpace::native>, UnplacedParallelepiped>(dx1, dy1, dz, Alpha1,
+                                                                                             theta, phi);
   }
 
   // if none of the above then return the full Trapezoid.
-  return new UnplacedTrapezoid(dz, theta, phi, dy1, dx1, dx2, Alpha1, dy2, dx3, dx4, Alpha2);
+  return new UnplacedTrapezoidT<MemSpace::native>(dz, theta, phi, dy1, dx1, dx2, Alpha1, dy2, dx3, dx4, Alpha2);
 }
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedTrapezoid::UnplacedTrapezoid(TrapCorners const corners) : fTrap()
+UnplacedTrapezoidT<MemSpace::native>::UnplacedTrapezoidT(TrapCorners const corners) : fTrap()
 {
   // fill data members
   fromCornersToParameters(corners);
@@ -136,7 +138,7 @@ UnplacedTrapezoid::UnplacedTrapezoid(TrapCorners const corners) : fTrap()
 }
 
 /*VECCORE_ATT_HOST_DEVICE
-UnplacedTrapezoid::UnplacedTrapezoid(Precision dx, Precision dy, Precision dz, Precision)
+UnplacedTrapezoidT<MemSpace::native>::UnplacedTrapezoidT(Precision dx, Precision dy, Precision dz, Precision)
     : fTrap(dz, 0., 0., dy, dx, dx, 0., dy, dx, dx, 0.)
 {
 // TODO: this needs a proper logger treatment as per geantv conventions
@@ -147,7 +149,7 @@ UnplacedTrapezoid::UnplacedTrapezoid(Precision dx, Precision dy, Precision dz, P
 }*/
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedTrapezoid::UnplacedTrapezoid(Precision dx1, Precision dx2, Precision dy, Precision dz)
+UnplacedTrapezoidT<MemSpace::native>::UnplacedTrapezoidT(Precision dx1, Precision dx2, Precision dy, Precision dz)
     : fTrap(dz, 0., 0., dy, dx1, dx1, 0., dy, dx2, dx2, 0.)
 {
   MakePlanes();
@@ -155,16 +157,17 @@ UnplacedTrapezoid::UnplacedTrapezoid(Precision dx1, Precision dx2, Precision dy,
   ComputeBBox();
 }
 
-UnplacedTrapezoid::UnplacedTrapezoid(Precision dx1, Precision dx2, Precision dy1, Precision dy2, Precision dz)
-    : UnplacedTrapezoid(dz, 0., 0., dy1, dx1, dx1, 0., dy2, dx2, dx2, 0.)
+UnplacedTrapezoidT<MemSpace::native>::UnplacedTrapezoidT(Precision dx1, Precision dx2, Precision dy1, Precision dy2,
+                                                         Precision dz)
+    : UnplacedTrapezoidT<MemSpace::native>(dz, 0., 0., dy1, dx1, dx1, 0., dy2, dx2, dx2, 0.)
 {
   MakePlanes();
   fGlobalConvexity = true;
   ComputeBBox();
 }
 
-UnplacedTrapezoid::UnplacedTrapezoid(Precision dx, Precision dy, Precision dz, Precision alpha, Precision theta,
-                                     Precision phi)
+UnplacedTrapezoidT<MemSpace::native>::UnplacedTrapezoidT(Precision dx, Precision dy, Precision dz, Precision alpha,
+                                                         Precision theta, Precision phi)
     : fTrap(dz, theta, phi, dy, dx, dx, Tan(alpha), dy, dx, dx, Tan(alpha))
 {
   MakePlanes();
@@ -172,7 +175,7 @@ UnplacedTrapezoid::UnplacedTrapezoid(Precision dx, Precision dy, Precision dz, P
   ComputeBBox();
 }
 VECCORE_ATT_HOST_DEVICE
-UnplacedTrapezoid::UnplacedTrapezoid(Precision xbox, Precision ybox, Precision zbox)
+UnplacedTrapezoidT<MemSpace::native>::UnplacedTrapezoidT(Precision xbox, Precision ybox, Precision zbox)
     : fTrap(zbox, 0., 0., ybox, xbox, xbox, 0., ybox, xbox, xbox, 0.)
 {
   // validity check
@@ -180,7 +183,7 @@ UnplacedTrapezoid::UnplacedTrapezoid(Precision xbox, Precision ybox, Precision z
 #ifndef VECCORE_CUDA
   if (xbox <= 0 || ybox <= 0 || zbox <= 0) {
     VECGEOM_LOG(warning) << "Invalid input length parameters for Solid: "
-                            "UnplacedTrapezoid X="
+                            "UnplacedTrapezoidT<MemSpace::native> X="
                          << xbox << ", Y=" << ybox << ", Z=" << zbox;
   }
 #endif
@@ -190,7 +193,7 @@ UnplacedTrapezoid::UnplacedTrapezoid(Precision xbox, Precision ybox, Precision z
   ComputeBBox();
 }
 
-Precision UnplacedTrapezoid::Capacity() const
+Precision UnplacedTrapezoidT<MemSpace::native>::Capacity() const
 {
   // cubic approximation used in Geant4
   Precision vol = fTrap.fDz * ((fTrap.fDx1 + fTrap.fDx2 + fTrap.fDx3 + fTrap.fDx4) * (fTrap.fDy1 + fTrap.fDy2) +
@@ -222,7 +225,7 @@ Precision UnplacedTrapezoid::Capacity() const
 }
 
 /*
-Precision UnplacedTrapezoid::SurfaceArea() const
+Precision UnplacedTrapezoidT<MemSpace::native>::SurfaceArea() const
 {
 
   Vec3D ba(fDx1 - fDx2 + fTanAlpha1 * 2 * fDy1, 2 * fDy1, 0);
@@ -257,7 +260,7 @@ Precision UnplacedTrapezoid::SurfaceArea() const
   return surfArea;
 }
 */
-Precision UnplacedTrapezoid::SurfaceArea() const
+Precision UnplacedTrapezoidT<MemSpace::native>::SurfaceArea() const
 {
   const TrapezoidStruct<Precision> &t = fTrap;
   Vec3D ba(t.fDx1 - t.fDx2 + t.fTanAlpha1 * 2 * t.fDy1, 2 * t.fDy1, 0);
@@ -296,7 +299,7 @@ Precision UnplacedTrapezoid::SurfaceArea() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrapezoid::Extent(Vec3D &aMin, Vec3D &aMax) const
+void UnplacedTrapezoidT<MemSpace::native>::Extent(Vec3D &aMin, Vec3D &aMax) const
 {
   aMin.z() = -fTrap.fDz;
   aMax.z() = fTrap.fDz;
@@ -338,8 +341,9 @@ void UnplacedTrapezoid::Extent(Vec3D &aMin, Vec3D &aMax) const
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedTrapezoid::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                               Precision &min, Precision &max) const
+bool UnplacedTrapezoidT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                  Transformation3D const &transform, Precision &min,
+                                                                  Precision &max) const
 {
   TrapCorners corners;
   FromParametersToCorners(corners);
@@ -351,7 +355,7 @@ bool UnplacedTrapezoid::CalculateClippedExtent(Axis axis, VoxelLimits const &lim
 }
 #endif
 
-Vector3D<Precision> UnplacedTrapezoid::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedTrapezoidT<MemSpace::native>::SamplePointOnSurface() const
 {
   TrapCorners pt;
   this->fromPlanesToCorners(pt);
@@ -393,7 +397,8 @@ Vector3D<Precision> UnplacedTrapezoid::SamplePointOnSurface() const
   return Vec3D(0., 0., 0.);
 }
 
-Vec3D UnplacedTrapezoid::GetPointOnPlane(Vec3D const &p0, Vec3D const &p1, Vec3D const &p2, Vec3D const &p3) const
+Vec3D UnplacedTrapezoidT<MemSpace::native>::GetPointOnPlane(Vec3D const &p0, Vec3D const &p1, Vec3D const &p2,
+                                                            Vec3D const &p3) const
 {
   Precision lambda1, lambda2, chose, aOne, aTwo;
   Vec3D t, u, v, w, Area, normal;
@@ -428,35 +433,39 @@ Vec3D UnplacedTrapezoid::GetPointOnPlane(Vec3D const &p0, Vec3D const &p1, Vec3D
 
 /*
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrapezoid::GetParametersList(int, Precision *aArray) const
+void UnplacedTrapezoidT<MemSpace::native>::GetParametersList(int, Precision *aArray) const
 {
   aArray[0] = GetRadius();
 }
 */
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedTrapezoid *UnplacedTrapezoid::Clone() const { return new UnplacedTrapezoid(*this); }
+UnplacedTrapezoidT<MemSpace::native> *UnplacedTrapezoidT<MemSpace::native>::Clone() const
+{
+  return new UnplacedTrapezoidT<MemSpace::native>(*this);
+}
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrapezoid::Print() const
+void UnplacedTrapezoidT<MemSpace::native>::Print() const
 {
   // Note: units printed out chosen such that same numbers can be used as arguments to full constructor
-  printf("UnplacedTrapezoid {%.3fmm, %.3frad, %.3frad, %.3fmm, %.3fmm, %.3fmm, %.3frad, %.3fmm, %.3fmm, %.3fmm, "
+  printf("UnplacedTrapezoidT<MemSpace::native> {%.3fmm, %.3frad, %.3frad, %.3fmm, %.3fmm, %.3fmm, %.3frad, %.3fmm, "
+         "%.3fmm, %.3fmm, "
          "%.3frad}\n",
          fTrap.fDz, this->theta(), this->phi(), fTrap.fDy1, fTrap.fDx1, fTrap.fDx2, this->alpha1(), fTrap.fDy2,
          fTrap.fDx3, fTrap.fDx4, this->alpha2());
 }
 
-void UnplacedTrapezoid::Print(std::ostream &os) const
+void UnplacedTrapezoidT<MemSpace::native>::Print(std::ostream &os) const
 {
   // Note: units printed out chosen such that same numbers can be used as arguments to full constructor
-  os << "UnplacedTrapezoid { " << fTrap.fDz << "mm, " << this->theta() << "rad, " << this->phi() << "rad, "
-     << fTrap.fDy1 << "mm, " << fTrap.fDx1 << "mm, " << fTrap.fDx2 << "mm, " << this->alpha1() << "rad, " << fTrap.fDy2
-     << "mm, " << fTrap.fDx3 << "mm, " << fTrap.fDx4 << "mm, " << this->alpha2() << "rad }\n";
+  os << "UnplacedTrapezoidT<MemSpace::native> { " << fTrap.fDz << "mm, " << this->theta() << "rad, " << this->phi()
+     << "rad, " << fTrap.fDy1 << "mm, " << fTrap.fDx1 << "mm, " << fTrap.fDx2 << "mm, " << this->alpha1() << "rad, "
+     << fTrap.fDy2 << "mm, " << fTrap.fDx3 << "mm, " << fTrap.fDx4 << "mm, " << this->alpha2() << "rad }\n";
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrapezoid::FromParametersToCorners(TrapCorners pt) const
+void UnplacedTrapezoidT<MemSpace::native>::FromParametersToCorners(TrapCorners pt) const
 {
   const TrapezoidStruct<Precision> &t = fTrap;
 
@@ -477,7 +486,7 @@ void UnplacedTrapezoid::FromParametersToCorners(TrapCorners pt) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrapezoid::fromPlanesToCorners(TrapCorners pt) const
+void UnplacedTrapezoidT<MemSpace::native>::fromPlanesToCorners(TrapCorners pt) const
 {
   const TrapezoidStruct<Precision> &t = fTrap;
   using TrapSidePlane                 = TrapezoidStruct<Precision>::TrapSidePlane;
@@ -505,7 +514,7 @@ void UnplacedTrapezoid::fromPlanesToCorners(TrapCorners pt) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTrapezoid::fromCornersToParameters(TrapCorners const pt)
+void UnplacedTrapezoidT<MemSpace::native>::fromCornersToParameters(TrapCorners const pt)
 {
   fTrap.fDz         = pt[7].z();
   Precision DzRecip = 1.0 / fTrap.fDz;
@@ -543,7 +552,7 @@ void UnplacedTrapezoid::fromCornersToParameters(TrapCorners const pt)
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedTrapezoid::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedTrapezoidT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
   SolidMesh *sm = new SolidMesh();
   sm->ResetMesh(8, 6);
@@ -586,11 +595,12 @@ using TrapSidePlane = TrapezoidStruct<Precision>::TrapSidePlane;
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedTrapezoid::MakeAPlane(const Vec3D &p1, const Vec3D &p2, const Vec3D &p3, const Vec3D &p4,
+bool UnplacedTrapezoidT<MemSpace::native>::MakeAPlane(const Vec3D &p1, const Vec3D &p2, const Vec3D &p3,
+                                                      const Vec3D &p4,
 #ifdef VECGEOM_PLANESHELL
-                                   unsigned int iplane)
+                                                      unsigned int iplane)
 #else
-                                   TrapSidePlane &plane)
+                                                      TrapSidePlane &plane)
 #endif
 {
   // Let create diagonals 3-1 and 4-2 than (3-1)x(4-2) provides
@@ -648,7 +658,7 @@ bool UnplacedTrapezoid::MakeAPlane(const Vec3D &p1, const Vec3D &p2, const Vec3D
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedTrapezoid::MakePlanes()
+bool UnplacedTrapezoidT<MemSpace::native>::MakePlanes()
 {
   TrapCorners pt;
   FromParametersToCorners(pt);
@@ -656,7 +666,7 @@ bool UnplacedTrapezoid::MakePlanes()
 }
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedTrapezoid::MakePlanes(TrapCorners const pt)
+bool UnplacedTrapezoidT<MemSpace::native>::MakePlanes(TrapCorners const pt)
 {
 
   // Checking coplanarity of all four side faces
@@ -670,7 +680,7 @@ bool UnplacedTrapezoid::MakePlanes(TrapCorners const pt)
 #endif
 
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-  if (!good) VECGEOM_LOG(error) << "Face at ~-Y not planar for Solid: UnplacedTrapezoid";
+  if (!good) VECGEOM_LOG(error) << "Face at ~-Y not planar for Solid: UnplacedTrapezoidT<MemSpace::native>";
 #endif
 
 // Top side with normal approx. +Y
@@ -681,7 +691,7 @@ bool UnplacedTrapezoid::MakePlanes(TrapCorners const pt)
 #endif
 
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-  if (!good) VECGEOM_LOG(error) << "Face at ~+Y not planar for Solid: UnplacedTrapezoid";
+  if (!good) VECGEOM_LOG(error) << "Face at ~+Y not planar for Solid: UnplacedTrapezoidT<MemSpace::native>";
 #endif
 
 // Front side with normal approx. -X
@@ -692,7 +702,7 @@ bool UnplacedTrapezoid::MakePlanes(TrapCorners const pt)
 #endif
 
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-  if (!good) VECGEOM_LOG(error) << "Face at ~-X not planar for Solid: UnplacedTrapezoid";
+  if (!good) VECGEOM_LOG(error) << "Face at ~-X not planar for Solid: UnplacedTrapezoidT<MemSpace::native>";
 #endif
 
 // Back side with normal approx. +X
@@ -703,7 +713,7 @@ bool UnplacedTrapezoid::MakePlanes(TrapCorners const pt)
 #endif
 
 #ifndef VECCORE_CUDA_DEVICE_COMPILATION
-  if (!good) VECGEOM_LOG(error) << "Face at ~+X not planar for Solid: UnplacedTrapezoid";
+  if (!good) VECGEOM_LOG(error) << "Face at ~+X not planar for Solid: UnplacedTrapezoidT<MemSpace::native>";
 #endif
 
   // include areas for -Z,+Z surfaces
@@ -718,8 +728,9 @@ bool UnplacedTrapezoid::MakePlanes(TrapCorners const pt)
 //===================== specialization stuff
 #ifndef VECCORE_CUDA
 
-VPlacedVolume *UnplacedTrapezoid::Create(LogicalVolume const *const logical_volume,
-                                         Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedTrapezoidT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                            Transformation3D const *const transformation,
+                                                            VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedTrapezoid(logical_volume, transformation);
@@ -728,19 +739,20 @@ VPlacedVolume *UnplacedTrapezoid::Create(LogicalVolume const *const logical_volu
   return new SpecializedTrapezoid(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedTrapezoid::SpecializedVolume(LogicalVolume const *const volume,
-                                                    Transformation3D const *const transformation,
-                                                    VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedTrapezoidT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                       Transformation3D const *const transformation,
+                                                                       VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedTrapezoid>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedTrapezoidT<MemSpace::native>>(volume, transformation, placement);
 }
 
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedTrapezoid::Create(LogicalVolume const *const logical_volume,
-                                         Transformation3D const *const transformation, const int id, const int copy_no,
-                                         const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedTrapezoidT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                            Transformation3D const *const transformation, const int id,
+                                                            const int copy_no, const int child_id,
+                                                            VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedTrapezoid(logical_volume, transformation, id, copy_no, child_id);
@@ -749,48 +761,17 @@ VPlacedVolume *UnplacedTrapezoid::Create(LogicalVolume const *const logical_volu
   return new SpecializedTrapezoid(logical_volume, transformation, id, copy_no, child_id);
 }
 
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedTrapezoid::SpecializedVolume(LogicalVolume const *const volume,
-                                                                       Transformation3D const *const transformation,
-                                                                       const int id, const int copy_no,
-                                                                       const int child_id,
-                                                                       VPlacedVolume *const placement) const
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedTrapezoidT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation, const int id, const int copy_no,
+    const int child_id, VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedTrapezoid>(volume, transformation, id, copy_no, child_id,
-                                                                  placement);
+  return VolumeFactory::CreateByTransformation<UnplacedTrapezoidT<MemSpace::native>>(volume, transformation, id,
+                                                                                     copy_no, child_id, placement);
 }
 
 #endif
 
 //========== CUDA stuff
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedTrapezoid::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedTrapezoid>(in_gpu_ptr, fTrap.fDz, fTrap.fTheta, fTrap.fPhi, fTrap.fDy1, fTrap.fDx1,
-                                          fTrap.fDx2, this->alpha1(), fTrap.fDy2, fTrap.fDx3, fTrap.fDx4,
-                                          this->alpha2());
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedTrapezoid::CopyToGpu() const { return CopyToGpuImpl<UnplacedTrapezoid>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-template size_t DevicePtr<cuda::UnplacedTrapezoid>::SizeOf();
-
-template void DevicePtr<cuda::UnplacedTrapezoid>::Construct(const Precision dz, const Precision theta,
-                                                            const Precision phi, const Precision dy1,
-                                                            const Precision dx1, const Precision dx2,
-                                                            const Precision tanAlpha1, const Precision dy2,
-                                                            const Precision dx3, const Precision dx4,
-                                                            const Precision tanAlpha2) const;
-
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

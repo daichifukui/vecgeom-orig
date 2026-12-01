@@ -16,6 +16,7 @@
 #define VECGEOM_VOLUMES_KERNEL_POLYCONEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PolyconeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -26,15 +27,6 @@
 #include <cstdio>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, PolyconeImplementation, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-template <typename T>
-class SPlacedPolycone;
-template <typename T>
-class SUnplacedPolycone;
 
 template <typename polyconeTypeT>
 /**
@@ -48,11 +40,13 @@ template <typename polyconeTypeT>
 struct PolyconeImplementation {
 
   using UnplacedStruct_t = PolyconeStruct<Precision>;
-  using UnplacedVolume_t = SUnplacedPolycone<polyconeTypeT>;
-  using PlacedShape_t    = SPlacedPolycone<UnplacedVolume_t>;
-  using SectionStruct_t  = RadialConeStruct<Precision>;
-  using SectionCone_t    = ConeTypes::UniversalConeWithoutPhi;
-  using SectionImpl_t    = ConeImplementation<SectionCone_t, SectionStruct_t>;
+  template <MemSpace M>
+  using UnplacedVolume_t = SUnplacedPolyconeT<M, polyconeTypeT>;
+  template <MemSpace M>
+  using PlacedShape_t   = SPlacedPolyconeT<M, UnplacedVolume_t<M>>;
+  using SectionStruct_t = RadialConeStruct<Precision>;
+  using SectionCone_t   = ConeTypes::UniversalConeWithoutPhi;
+  using SectionImpl_t   = ConeImplementation<SectionCone_t, SectionStruct_t>;
 
   /** Record a phi-plane exit, which supports the solid only for an opening no larger than pi. */
   template <typename Real_v>
@@ -1200,8 +1194,8 @@ struct PolyconeImplementation {
       innerRadius = GetRadiusOfConeAtPoint<Real_v, true>(sec.fSolid, clampedLocalZ);
     }
 
-    const Vector<Vector3D<Precision>> *contour = nullptr;
-    const Real_v outerLimit                    = outerRadius + Real_v(kTolerance);
+    const Span<const Vector3D<Precision>> *contour = nullptr;
+    const Real_v outerLimit                        = outerRadius + Real_v(kTolerance);
     if (rho2 > outerLimit * outerLimit) {
       contour = &polycone.fRMaxTwoDVec;
     } else if (sec.fSolid.fRmin1 > 0. || sec.fSolid.fRmin2 > 0.) {
@@ -1325,7 +1319,6 @@ struct PolyconeImplementation {
     }
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_polyconeIMPLEMENTATION_H_

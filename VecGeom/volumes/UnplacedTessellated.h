@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTESSELLATED_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,11 +19,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTessellated;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTessellated);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /** Class for tessellated shape primitive.
 
@@ -35,10 +31,27 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
   The class uses scalar navigation interfaces, but has internal vectorization on the triangle components and on
   the navigation optimizer.
 */
-class UnplacedTessellated : public UnplacedVolumeImplHelper<TessellatedImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTessellatedT<MemSpace::native> : public UnplacedVolumeImplHelper<TessellatedImplementation>,
+                                               public AlignedBase {
 protected:
   TessellatedRuntimeStruct<Precision> fTessellatedRuntime;
-  mutable TessellatedStruct<3, Precision> fTessellated; ///< Structure with Tessellated parameters
+#if !VECGEOM_DEVICE_SOURCE
+  mutable TessellatedStruct<3, Precision> fTessellated; ///< Construction mesh, host only (Geant4 reads it)
+#else
+  TessellatedStruct<3, Precision> *fTessellated{nullptr}; ///< Device shells have no construction mesh
+#endif
+
+  /// Construction mesh; host shells only
+  TessellatedStruct<3, Precision> &Mesh() const
+  {
+#if !VECGEOM_DEVICE_SOURCE
+    return fTessellated;
+#else
+    return *fTessellated;
+#endif
+  }
 
 public:
   class TessellatedMeshHelper {
@@ -64,15 +77,14 @@ public:
   };
 
   /// Default constructor for the unplaced tessellated shape class.
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellated() : fTessellated() { fGlobalConvexity = false; }
+  UnplacedTessellatedT() { fGlobalConvexity = false; }
 
-  /// Special constructor where we can inject existing tessellated data. Useful for GPU instanteation
+  /// @brief Construct from the runtime data, as the device manager does from a device image.
+  /// @details The facets and hierarchy live in the image; the construction mesh stays empty.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTessellated(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh,
-                      unsigned char *facetSupports)
-      : fTessellatedRuntime(ntriangles, triangle_ptr, bvh, facetSupports), fTessellated()
+  explicit UnplacedTessellatedT(TessellatedRuntimeStruct<Precision> const &data) : fTessellatedRuntime(data)
   {
+    fGlobalConvexity = false;
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -92,11 +104,10 @@ public:
         anti-clockwise order looking from the outsider. If false the vertices are relative
         to the first: vt0, vt0+vt1, vt0+vt2, in anti-clockwise order when looking from the outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddTriangularFacet(Vector3D<Precision> const &vt0, Vector3D<Precision> const &vt1,
                           Vector3D<Precision> const &vt2, bool absolute = true)
   {
-    bool result = fTessellated.AddTriangularFacet(vt0, vt1, vt2, absolute);
+    bool result = Mesh().AddTriangularFacet(vt0, vt1, vt2, absolute);
     return result;
   }
 
@@ -110,45 +121,46 @@ public:
         to the first: vt0, vt0+vt1, vt0+vt2, vt0+vt3 in anti-clockwise order when looking from the
         outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddQuadrilateralFacet(Vector3D<Precision> const &vt0, Vector3D<Precision> const &vt1,
                              Vector3D<Precision> const &vt2, Vector3D<Precision> const &vt3, bool absolute = true)
   {
-    bool result = fTessellated.AddQuadrilateralFacet(vt0, vt1, vt2, vt3, absolute);
+    bool result = Mesh().AddQuadrilateralFacet(vt0, vt1, vt2, vt3, absolute);
     return result;
   }
 
   /// Getter for the number of facets.
   VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  size_t GetNFacets() const { return fTessellated.fFacets.size(); }
+  size_t GetNFacets() const { return Mesh().fFacets.size(); }
 
   /// Getter for a facet with a given index.
   /** @param ifacet Index of the facet
       @return Triangle facet pointer at the given index
   */
   VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  TriangleFacet<Precision> *GetFacet(int ifacet) const { return fTessellated.fFacets[ifacet]; }
+  TriangleFacet<Precision> *GetFacet(int ifacet) const { return Mesh().fFacets[ifacet]; }
 
-  TessellatedMeshHelper GetMeshHelper() const { return TessellatedMeshHelper(fTessellated); }
+  TessellatedMeshHelper GetMeshHelper() const { return TessellatedMeshHelper(Mesh()); }
 
   /// Closing method to be called mandatory by the user once all facets are defined.
   void Close();
 
   /// Check if the tessellated solid is closed.
-  VECCORE_ATT_HOST_DEVICE
-  bool IsClosed() const { return fTessellated.fSolidClosed; }
+  bool IsClosed() const { return Mesh().fSolidClosed; }
 
   /// static factory method returning a closed tessellated solid, constructed from an OBJ file
-  static UnplacedTessellated *CreateFromObjFile(std::string const &, bool close = true);
+  static UnplacedTessellatedT *CreateFromObjFile(std::string const &, bool close = true);
   /// fill an existing tessellated object with triangles from OBJ file --> returns number of facets filled
   size_t FillFromObjFile(std::string const &, bool close = true);
 
   virtual int memory_size() const { return sizeof(*this); }
 
   VECCORE_ATT_HOST_DEVICE
-  void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override { fTessellated.Extent(aMin, aMax); }
+  void Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const override
+  {
+    // The runtime data holds the extent on the host and on the device (where the build mesh is empty)
+    aMin = fTessellatedRuntime.fMinExtent;
+    aMax = fTessellatedRuntime.fMaxExtent;
+  }
 
 #ifndef VECCORE_CUDA
   /// @brief Calculate a conservative clipped extent from tessellated bounding limits.
@@ -203,20 +215,13 @@ public:
 #endif
                                            VPlacedVolume *const placement = NULL) const override;
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedTessellated>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
-  /// Stream the UnplacedTessellated to an ostream.
+  /// Stream the UnplacedTessellatedT to an ostream.
   std::ostream &StreamInfo(std::ostream &os) const;
 
   virtual void Print(std::ostream &os) const override;
 
 private:
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDTESSELLATED_H_

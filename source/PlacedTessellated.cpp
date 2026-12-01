@@ -16,22 +16,25 @@
 #endif // VECCORE_CUDA
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedTessellated::PrintType() const { printf("PlacedTessellated"); }
+void PlacedTessellatedT<MemSpace::native>::PrintType() const { printf("PlacedTessellatedT<MemSpace::native>"); }
 
-void PlacedTessellated::PrintType(std::ostream &s) const { s << "PlacedTessellated"; }
+void PlacedTessellatedT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedTessellatedT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedTessellated::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedTessellatedT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleTessellated(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedTessellated::ConvertToRoot() const
+TGeoShape const *PlacedTessellatedT<MemSpace::native>::ConvertToRoot() const
 {
   using Vertex_t = Tessellated::Vertex_t;
   auto tsl       = new TGeoTessellated();
@@ -47,7 +50,7 @@ TGeoShape const *PlacedTessellated::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedTessellated::ConvertToGeant4() const
+G4VSolid const *PlacedTessellatedT<MemSpace::native>::ConvertToGeant4() const
 {
   G4TessellatedSolid *tsl = new G4TessellatedSolid("");
   for (size_t ifacet = 0; ifacet < GetUnplacedVolume()->GetNFacets(); ++ifacet) {
@@ -64,24 +67,6 @@ G4VSolid const *PlacedTessellated::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-// VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedTessellated)
-
-namespace cxx {
-template size_t DevicePtr<cuda::SpecializedTessellated>::SizeOf();
-template void DevicePtr<cuda::SpecializedTessellated>::Construct(DevicePtr<cuda::LogicalVolume> const logical_volume,
-                                                                 DevicePtr<cuda::Transformation3D> const transform,
-                                                                 const unsigned int id, const int copy_no,
-                                                                 const int child_id) const;
-// template void ConstructManyOnGpu<cuda::SpecializedTessellated>( std::size_t nElement, DevicePtr<cuda::VPlacedVolume>
-// const *gpu_ptrs, DevicePtr<cuda::LogicalVolume> const *logical, DevicePtr<cuda::Transformation3D> const *trafo,
-// decltype(std::declval<VPlacedVolume>().id()) const *ids, decltype(std::declval<VPlacedVolume>().GetCopyNo()) const
-// *copyNos, decltype(std::declval<VPlacedVolume>().GetChildId()) const *childIds); }
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

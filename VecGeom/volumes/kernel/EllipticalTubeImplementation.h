@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ELLIPTICALTUBEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/EllipticalTubeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -19,15 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipticalTubeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalTubeImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedEllipticalTube;
 template <typename T>
 struct EllipticalTubeStruct;
-class UnplacedEllipticalTube;
 
 /// @brief Implements scalar navigation kernels for `UnplacedEllipticalTube`.
 ///
@@ -37,9 +31,12 @@ class UnplacedEllipticalTube;
 /// with the z-slab interval for distance queries.
 struct EllipticalTubeImplementation {
 
-  using PlacedShape_t    = PlacedEllipticalTube;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedEllipticalTubeT<M>;
   using UnplacedStruct_t = EllipticalTubeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedEllipticalTube;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedEllipticalTubeT<M>;
 
   // x/y and residual are in the auxiliary cylinder frame. Compare the
   // implicit residual with kTolerance times its physical gradient, squared.
@@ -396,7 +393,6 @@ struct EllipticalTubeImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPTICALTUBEIMPLEMENTATION_H_

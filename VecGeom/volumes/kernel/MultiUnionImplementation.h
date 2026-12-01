@@ -8,6 +8,7 @@
 #define VECGEOM_VOLUMES_KERNEL_MULTIUNIONIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/MultiUnionStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -17,20 +18,14 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct MultiUnionImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, MultiUnionImplementation);
+template <MemSpace M>
+struct MultiUnionImplementationT {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedMultiUnion;
-struct MultiUnionStruct;
-class UnplacedMultiUnion;
-
-struct MultiUnionImplementation {
-
-  using PlacedShape_t    = PlacedMultiUnion;
-  using UnplacedStruct_t = MultiUnionStruct;
-  using UnplacedVolume_t = UnplacedMultiUnion;
+  template <MemSpace N>
+  using PlacedShape_t    = PlacedMultiUnionT<N>;
+  using UnplacedStruct_t = MultiUnionStructT<M>;
+  template <MemSpace N>
+  using UnplacedVolume_t = UnplacedMultiUnionT<N>;
 
   /**
    * Visit component boxes containing @p point until the visitor accepts one.
@@ -44,13 +39,8 @@ struct MultiUnionImplementation {
                                                                                 Vector3D<Real_v> const &point,
                                                                                 Visitor &&visit)
   {
-#if defined(__clang__) && !defined(VECCORE_CUDA_DEVICE_COMPILATION)
-// Prevent Clang from widening three float operations into a fourth poison lane under trapped FPEs.
-#pragma STDC FENV_ACCESS ON
-#pragma clang fp exceptions(strict)
-#endif
-    using BVH_t        = UnplacedStruct_t::BVHStructure;
-    using BVHReal_t    = UnplacedStruct_t::BVHReal_t;
+    using BVH_t        = typename UnplacedStruct_t::BVHStructure;
+    using BVHReal_t    = typename UnplacedStruct_t::BVHReal_t;
     auto const &bvh    = *munion.fNavHelper;
     auto const *nodes  = bvh.GetNodes();
     auto const *primId = bvh.GetPrimId();
@@ -102,13 +92,8 @@ struct MultiUnionImplementation {
                                                                               Vector3D<Real_v> const &direction,
                                                                               Real_v const &stepMax, Visitor &&visit)
   {
-#if defined(__clang__) && !defined(VECCORE_CUDA_DEVICE_COMPILATION)
-// Prevent Clang from widening three float operations into a fourth poison lane under trapped FPEs.
-#pragma STDC FENV_ACCESS ON
-#pragma clang fp exceptions(strict)
-#endif
-    using BVH_t        = UnplacedStruct_t::BVHStructure;
-    using BVHReal_t    = UnplacedStruct_t::BVHReal_t;
+    using BVH_t        = typename UnplacedStruct_t::BVHStructure;
+    using BVHReal_t    = typename UnplacedStruct_t::BVHReal_t;
     auto const &bvh    = *munion.fNavHelper;
     auto const *nodes  = bvh.GetNodes();
     auto const *primId = bvh.GetPrimId();
@@ -356,7 +341,7 @@ struct MultiUnionImplementation {
       // Propagate to exit of current component
       pnew += (dstep + eps) * direction;
       // Try to relocate inside the cluster of neighbours
-      MultiUnionImplementation::InsideCluster(munion, pnew, direction, comp);
+      MultiUnionImplementationT<M>::InsideCluster(munion, pnew, direction, comp);
       if constexpr (RecordHitInfo) {
         if (comp < 0) SetExitHit(munion, pnew - eps * direction, component, componentHit, componentNormal, hitInfo);
       }
@@ -404,8 +389,8 @@ struct MultiUnionImplementation {
                                                                           Vector3D<Real_v> const &point, Real_v &safety,
                                                                           int &component)
   {
-    using BVH_t        = UnplacedStruct_t::BVHStructure;
-    using BVHReal_t    = UnplacedStruct_t::BVHReal_t;
+    using BVH_t        = typename UnplacedStruct_t::BVHStructure;
+    using BVHReal_t    = typename UnplacedStruct_t::BVHReal_t;
     auto const &bvh    = *munion.fNavHelper;
     auto const *nodes  = bvh.GetNodes();
     auto const *primId = bvh.GetPrimId();
@@ -471,7 +456,7 @@ struct MultiUnionImplementation {
   {
     // Locate the component containing the point
     int comp;
-    MultiUnionImplementation::InsideComponent(munion, point, comp);
+    MultiUnionImplementationT<M>::InsideComponent(munion, point, comp);
     if (comp < 0) {
       safety = -1.; // Point not inside
       return;
@@ -513,9 +498,9 @@ struct MultiUnionImplementation {
     if (valid) direction = munion.fVolumes[comp]->GetTransformation()->InverseTransformDirection(ldir);
     return direction;
   }
-
-}; // end MultiUnionImplementation
-} // namespace VECGEOM_IMPL_NAMESPACE
+};
+VECGEOM_MEMSPACE_ALIASES(MultiUnionImplementation)
+// end MultiUnionImplementation
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_MULTIUNIONIMPLEMENTATION_H_

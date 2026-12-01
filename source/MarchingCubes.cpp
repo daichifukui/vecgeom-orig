@@ -336,7 +336,6 @@ static constexpr int triangles[256][16] = {{-1, -1, -1, -1, -1, -1, -1, -1, -1, 
                                            {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
 
 namespace vecgeom {
-inline namespace cxx {
 
 static Vector3D<Precision> interpolate(VUnplacedVolume const *const v, Vector3D<Precision> a, Vector3D<Precision> b)
 {
@@ -401,5 +400,4 @@ SolidMesh *MarchingCubes(VUnplacedVolume const *const v, Precision h)
   return mesh;
 }
 
-} // namespace cxx
 } // namespace vecgeom

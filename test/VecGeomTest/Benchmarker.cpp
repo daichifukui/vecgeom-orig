@@ -14,10 +14,10 @@
 #include <TGeoShape.h>
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Backend.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #endif
 
 #ifdef VECGEOM_GEANT4
@@ -131,7 +131,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
 #ifdef VECGEOM_GEANT4
                                   Precision const *const geant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                   Precision const *const cuda,
 #endif
                                   char const *const method, bool toIn)
@@ -148,7 +148,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
 #ifdef VECGEOM_GEANT4
   if (fOkToRunG4) outputLabelsStream << " / Geant4";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   outputLabelsStream << " / CUDA";
 #endif
 
@@ -204,7 +204,7 @@ int Benchmarker::CompareDistances(SOA3D<Precision> *points, SOA3D<Precision> *di
         }
       }
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
       if (fVerbosity > 2) mismatchOutput << " / " << cuda[i];
       if (!agree(cuda[i])) {
         mismatch = true;
@@ -244,7 +244,7 @@ int Benchmarker::CheckDistancesFromBoundary(Precision expected, SOA3D<Precision>
 #ifdef VECGEOM_GEANT4
                                             Precision const *const geant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                             Precision const *const cuda,
 #endif
                                             char const *const method)
@@ -261,7 +261,7 @@ int Benchmarker::CheckDistancesFromBoundary(Precision expected, SOA3D<Precision>
 #ifdef VECGEOM_GEANT4
   if (fOkToRunG4) outputLabelsStream << " / Geant4";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   outputLabelsStream << " / CUDA";
 #endif
 
@@ -307,7 +307,7 @@ int Benchmarker::CheckDistancesFromBoundary(Precision expected, SOA3D<Precision>
         }
       }
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
       if (std::fabs(specialized[i] - cuda[i]) > fTolerance &&
           !(specialized[i] == kInfLength && cuda[i] == kInfLength)) {
         mismatch = true;
@@ -347,7 +347,7 @@ int Benchmarker::CompareSafeties(SOA3D<Precision> *points, SOA3D<Precision> *dir
 #ifdef VECGEOM_GEANT4
                                  Precision const *const geant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                  Precision const *const cuda,
 #endif
                                  char const *const method) const
@@ -364,7 +364,7 @@ int Benchmarker::CompareSafeties(SOA3D<Precision> *points, SOA3D<Precision> *dir
 #ifdef VECGEOM_GEANT4
   if (fOkToRunG4) outputLabelsStream << " / Geant4";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   outputLabelsStream << " / CUDA";
 #endif
   if (fPoolMultiplier == 1 && fVerbosity > 0) {
@@ -408,7 +408,7 @@ int Benchmarker::CompareSafeties(SOA3D<Precision> *points, SOA3D<Precision> *dir
         }
       }
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
       if (std::fabs(specialized[i] - cuda[i]) > fSafetyTolerance &&
           !(specialized[i] == kInfLength && cuda[i] == kInfLength)) {
         mismatch = true;
@@ -446,7 +446,7 @@ int Benchmarker::CheckSafetiesOnBoundary(SOA3D<Precision> *points, SOA3D<Precisi
 #ifdef VECGEOM_GEANT4
                                          Precision const *const geant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                          Precision const *const cuda,
 #endif
                                          char const *const method) const
@@ -463,7 +463,7 @@ int Benchmarker::CheckSafetiesOnBoundary(SOA3D<Precision> *points, SOA3D<Precisi
 #ifdef VECGEOM_GEANT4
   if (fOkToRunG4) outputLabelsStream << " / Geant4";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   outputLabelsStream << " / CUDA";
 #endif
   if (fPoolMultiplier == 1 && fVerbosity > 0) {
@@ -506,7 +506,7 @@ int Benchmarker::CheckSafetiesOnBoundary(SOA3D<Precision> *points, SOA3D<Precisi
         }
       }
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
       if (std::fabs(specialized[i] - cuda[i]) > fSafetyTolerance &&
           !(specialized[i] == kInfLength && cuda[i] == kInfLength)) {
         mismatch = true;
@@ -586,7 +586,7 @@ int Benchmarker::RunInsideBenchmark()
   ::EInside *const insideGeant4 = AllocateAligned<::EInside>();
   if (fOkToRunG4) outputLabelsInside << " - Geant4";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   bool *const containsCuda   = AllocateAligned<bool>();
   Inside_t *const insideCuda = AllocateAligned<Inside_t>();
   outputLabelsContains << " - CUDA";
@@ -618,7 +618,7 @@ int Benchmarker::RunInsideBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunInsideRoot(containsRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunInsideCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), containsCuda, insideCuda);
 #endif
   }
@@ -650,7 +650,7 @@ int Benchmarker::RunInsideBenchmark()
       if (fOkToRunG4 && fVerbosity > 2)
         mismatchOutput << " / " << (insideGeant4[i] == EInside::kInside || insideGeant4[i] == EInside::kSurface);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
       if (containsSpecialized[i] != containsCuda[i]) mismatch = true;
       if (fVerbosity > 2) mismatchOutput << " / " << containsCuda[i];
 #endif
@@ -692,7 +692,7 @@ int Benchmarker::RunInsideBenchmark()
         if (fVerbosity > 2) mismatchOutput << " / " << insideGeant4[i];
       }
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
       if (insideSpecialized[i] != insideCuda[i]) mismatch = true;
       if (fVerbosity > 2) mismatchOutput << " / " << insideCuda[i];
 #endif
@@ -723,7 +723,7 @@ int Benchmarker::RunInsideBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(containsRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(containsCuda);
   FreeAligned(insideCuda);
 #endif
@@ -812,7 +812,7 @@ int Benchmarker::RunToInBenchmark()
   Precision *const safetiesRoot  = AllocateAligned<Precision>();
   outputLabels << " - ROOT";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *const distancesCuda = AllocateAligned<Precision>();
   Precision *const safetiesCuda  = AllocateAligned<Precision>();
   outputLabels << " - CUDA";
@@ -843,7 +843,7 @@ int Benchmarker::RunToInBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunToInRoot(distancesRoot, safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunToInCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), fDirectionPool->x(), fDirectionPool->y(),
                 fDirectionPool->z(), distancesCuda, safetiesCuda);
 #endif
@@ -855,7 +855,7 @@ int Benchmarker::RunToInBenchmark()
 #ifdef VECGEOM_GEANT4
                                    distancesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                    distancesCuda,
 #endif
                                    "DistanceToIn", true);
@@ -869,7 +869,7 @@ int Benchmarker::RunToInBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(distancesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(distancesCuda);
 #endif
 
@@ -882,7 +882,7 @@ int Benchmarker::RunToInBenchmark()
 #ifdef VECGEOM_GEANT4
                   safetiesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                   safetiesCuda,
 #endif
                   "SafetyToIn");
@@ -895,7 +895,7 @@ int Benchmarker::RunToInBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(safetiesCuda);
 #endif
   return (errorcode) ? 1 : 0;
@@ -964,7 +964,7 @@ int Benchmarker::RunToOutBenchmark()
   Precision *const safetiesRoot  = AllocateAligned<Precision>();
   outputLabels << " - ROOT";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *const distancesCuda = AllocateAligned<Precision>();
   Precision *const safetiesCuda  = AllocateAligned<Precision>();
   outputLabels << " - CUDA";
@@ -995,7 +995,7 @@ int Benchmarker::RunToOutBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunToOutRoot(distancesRoot, safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunToOutCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), fDirectionPool->x(), fDirectionPool->y(),
                  fDirectionPool->z(), distancesCuda, safetiesCuda);
 #endif
@@ -1008,7 +1008,7 @@ int Benchmarker::RunToOutBenchmark()
 #ifdef VECGEOM_GEANT4
                                    distancesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                    distancesCuda,
 #endif
                                    "DistanceToOut", false);
@@ -1022,7 +1022,7 @@ int Benchmarker::RunToOutBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(distancesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(distancesCuda);
 #endif
 
@@ -1034,7 +1034,7 @@ int Benchmarker::RunToOutBenchmark()
 #ifdef VECGEOM_GEANT4
                   safetiesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                   safetiesCuda,
 #endif
                   "SafetyToOut");
@@ -1047,7 +1047,7 @@ int Benchmarker::RunToOutBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(safetiesCuda);
 #endif
   return (errorcode) ? 1 : 0;
@@ -1129,7 +1129,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
   Precision *const safetiesRoot  = AllocateAligned<Precision>();
   outputLabels << " - ROOT";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *const distancesCuda = AllocateAligned<Precision>();
   Precision *const safetiesCuda  = AllocateAligned<Precision>();
   outputLabels << " - CUDA";
@@ -1160,7 +1160,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunToOutRoot(distancesRoot, safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunToOutCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), fDirectionPool->x(), fDirectionPool->y(),
                  fDirectionPool->z(), distancesCuda, safetiesCuda);
 #endif
@@ -1173,7 +1173,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
 #ifdef VECGEOM_GEANT4
                                    distancesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                    distancesCuda,
 #endif
                                    "DistanceToOutFromBoundary", false);
@@ -1187,7 +1187,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(distancesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(distancesCuda);
 #endif
 
@@ -1198,7 +1198,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
 #ifdef VECGEOM_GEANT4
                                        safetiesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                        safetiesCuda,
 #endif
                                        "SafetyToOutONBDR");
@@ -1211,7 +1211,7 @@ int Benchmarker::RunToOutFromBoundaryBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(safetiesCuda);
 #endif
   return (errorcode) ? 1 : 0;
@@ -1292,7 +1292,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
   Precision *const safetiesRoot  = AllocateAligned<Precision>();
   outputLabels << " - ROOT";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *const distancesCuda = AllocateAligned<Precision>();
   Precision *const safetiesCuda  = AllocateAligned<Precision>();
   outputLabels << " - CUDA";
@@ -1308,7 +1308,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunToOutRoot(distancesRoot, safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunToOutCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), fDirectionPool->x(), fDirectionPool->y(),
                  fDirectionPool->z(), distancesCuda, safetiesCuda);
 #endif
@@ -1321,7 +1321,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_GEANT4
                                    distancesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                    distancesCuda,
 #endif
                                    "DistanceToOutFromBoundaryExiting", false);
@@ -1335,7 +1335,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(distancesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(distancesCuda);
 #endif
 
@@ -1346,7 +1346,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_GEANT4
                                        safetiesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                        safetiesCuda,
 #endif
                                        "SafetyToOutONBDR");
@@ -1359,7 +1359,7 @@ int Benchmarker::RunToOutFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(safetiesCuda);
 #endif
   return (errorcode) ? 1 : 0;
@@ -1437,7 +1437,7 @@ int Benchmarker::RunToInFromBoundaryBenchmark()
   Precision *const safetiesRoot  = AllocateAligned<Precision>();
   outputLabels << " - ROOT";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *const distancesCuda = AllocateAligned<Precision>();
   Precision *const safetiesCuda  = AllocateAligned<Precision>();
   outputLabels << " - CUDA";
@@ -1453,7 +1453,7 @@ int Benchmarker::RunToInFromBoundaryBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunToInRoot(distancesRoot, safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunToInCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), fDirectionPool->x(), fDirectionPool->y(),
                 fDirectionPool->z(), distancesCuda, safetiesCuda);
 #endif
@@ -1467,7 +1467,7 @@ int Benchmarker::RunToInFromBoundaryBenchmark()
 #ifdef VECGEOM_GEANT4
                                  distancesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                  distancesCuda,
 #endif
                                  "DistanceToInFromBoundary");
@@ -1481,7 +1481,7 @@ int Benchmarker::RunToInFromBoundaryBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(distancesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(distancesCuda);
 #endif
 
@@ -1492,7 +1492,7 @@ int Benchmarker::RunToInFromBoundaryBenchmark()
 #ifdef VECGEOM_GEANT4
                                        safetiesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                        safetiesCuda,
 #endif
                                        "SafetyToInONBDR");
@@ -1505,7 +1505,7 @@ int Benchmarker::RunToInFromBoundaryBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(safetiesCuda);
 #endif
   return (errorcode) ? 1 : 0;
@@ -1586,7 +1586,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
   Precision *const safetiesRoot  = AllocateAligned<Precision>();
   outputLabels << " - ROOT";
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   Precision *const distancesCuda = AllocateAligned<Precision>();
   Precision *const safetiesCuda  = AllocateAligned<Precision>();
   outputLabels << " - CUDA";
@@ -1602,7 +1602,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ROOT
     if (fOkToRunROOT) RunToInRoot(distancesRoot, safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
     RunToInCuda(fPointPool->x(), fPointPool->y(), fPointPool->z(), fDirectionPool->x(), fDirectionPool->y(),
                 fDirectionPool->z(), distancesCuda, safetiesCuda);
 #endif
@@ -1615,7 +1615,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_GEANT4
                                    distancesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                                    distancesCuda,
 #endif
                                    "DistanceToInFromBoundary", true);
@@ -1629,7 +1629,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(distancesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(distancesCuda);
 #endif
 
@@ -1641,7 +1641,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_GEANT4
                           safetiesGeant4,
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
                           safetiesCuda,
 #endif
                           "SafetyToInONBDR");
@@ -1654,7 +1654,7 @@ int Benchmarker::RunToInFromBoundaryExitingBenchmark()
 #ifdef VECGEOM_ROOT
   FreeAligned(safetiesRoot);
 #endif
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   FreeAligned(safetiesCuda);
 #endif
   return (errorcode) ? 1 : 0;
@@ -2154,14 +2154,14 @@ void Benchmarker::FreeAligned(Type *const distance)
   }
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-void Benchmarker::GetVolumePointers(std::list<DevicePtr<cuda::VPlacedVolume>> &volumesGpu)
+#ifdef VECGEOM_DEVICE_INTERFACE
+void Benchmarker::GetVolumePointers(std::list<DevicePtr<VPlacedVolumeT<MemSpace::device>>> &volumesGpu)
 {
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
-  CudaManager::Instance().LoadGeometry(GetWorld());
-  CudaManager::Instance().Synchronize();
+  DeviceManager::Instance().LoadGeometry(GetWorld());
+  DeviceManager::Instance().Synchronize();
   for (std::list<VolumePointers>::const_iterator v = fVolumes.begin(); v != fVolumes.end(); ++v) {
-    volumesGpu.push_back(CudaManager::Instance().LookupPlaced(v->Specialized()));
+    volumesGpu.push_back(DeviceManager::Instance().LookupPlaced(v->Specialized()));
   }
 }
 #endif

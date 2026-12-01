@@ -109,7 +109,7 @@ bool TestTubs()
 
   {
     // add a test for a previously fixed bug -- point near phi-surface of a wedged tube
-    using vecgeom::cxx::kDegToRad;
+    using vecgeom::kDegToRad;
 
     Tube_t jira174Tube("jira174Tube", 57.555599999999998, 205.55599999999998, 348, -5.5747247 * kDegToRad,
                        5.5747247 * kDegToRad);

@@ -7,15 +7,14 @@
 
 #include "VecGeom/volumes/ReducedPolycone.h"
 #include <iostream>
-#include "VecGeom/base/Vector.h"
+#include <vector>
 // #include "VecGeom/volumes/CoaxialConesStruct.h"
 
 namespace vecgeom {
+#if VECGEOM_EMIT_DEFINITIONS
 
-VECCORE_ATT_HOST_DEVICE
-ReducedPolycone::ReducedPolycone(Vector<Vector2D<Precision>> const &rzVect) { SetRZ(rzVect); }
+ReducedPolycone::ReducedPolycone(std::vector<Vector2D<Precision>> const &rzVect) { SetRZ(rzVect); }
 
-VECCORE_ATT_HOST_DEVICE
 void ReducedPolycone::SetRMax()
 {
   fRMax = fRZVect[0].x();
@@ -25,8 +24,7 @@ void ReducedPolycone::SetRMax()
   fRMax += 10.;
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::SetRZ(Vector<Vector2D<Precision>> const &rzVect)
+void ReducedPolycone::SetRZ(std::vector<Vector2D<Precision>> const &rzVect)
 {
   // The RZ vector must have at least 3 RZ points and two different z values
   VECGEOM_VALIDATE(rzVect.size() > 2, << "Cannot setup reduced polycone with less than 3 points");
@@ -41,11 +39,9 @@ void ReducedPolycone::SetRZ(Vector<Vector2D<Precision>> const &rzVect)
   SetRMax();
 }
 
-VECCORE_ATT_HOST_DEVICE
 ReducedPolycone::~ReducedPolycone() {}
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::ConvertToUniqueVector(Vector<Precision> &vect)
+void ReducedPolycone::ConvertToUniqueVector(std::vector<Precision> &vect)
 {
   /* Logic to sort : Currently using bubble sort, but if required
    * then some more efficient sorting algorithm can be used.
@@ -64,7 +60,7 @@ void ReducedPolycone::ConvertToUniqueVector(Vector<Precision> &vect)
   }
 
   // Copy the sorted vector to temporary vector to remove the duplicate
-  Vector<Precision> tempVect;
+  std::vector<Precision> tempVect;
   tempVect.push_back(vect[0]);
   for (unsigned int i = 1; i < vect.size(); i++) {
     if (tempVect[tempVect.size() - 1] != vect[i]) tempVect.push_back(vect[i]);
@@ -77,8 +73,7 @@ void ReducedPolycone::ConvertToUniqueVector(Vector<Precision> &vect)
   }
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::GetUniqueZVector(Vector<Precision> &z)
+void ReducedPolycone::GetUniqueZVector(std::vector<Precision> &z)
 {
   z.clear();
   for (unsigned int i = 0; i < fRZVect.size(); i++) {
@@ -88,7 +83,6 @@ void ReducedPolycone::GetUniqueZVector(Vector<Precision> &z)
   VECGEOM_VALIDATE(z.size() > 1., << "Not enough vertices at different Z");
 }
 
-VECCORE_ATT_HOST_DEVICE
 bool ReducedPolycone::GetLineIntersection(Precision p0_x, Precision p0_y, Precision p1_x, Precision p1_y,
                                           Precision p2_x, Precision p2_y, Precision p3_x, Precision p3_y,
                                           Precision *i_x, Precision *i_y)
@@ -128,15 +122,13 @@ bool ReducedPolycone::GetLineIntersection(Precision p0_x, Precision p0_y, Precis
 
   return false; // No collision
 }
-VECCORE_ATT_HOST_DEVICE
 bool ReducedPolycone::GetLineIntersection(Line2D const &l1, Line2D const &l2)
 {
   Vector2D<Precision> poi(0., 0.);
   return GetLineIntersection(l1.p1.x(), l1.p1.y(), l1.p2.x(), l1.p2.y(), l2.p1.x(), l2.p1.y(), l2.p2.x(), l2.p2.y(),
                              &poi.x(), &poi.y());
 }
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::GetLineVector(Vector<Line2D> &lineVect)
+void ReducedPolycone::GetLineVector(std::vector<Line2D> &lineVect)
 {
   lineVect.clear();
   const auto size = fRZVect.size();
@@ -144,8 +136,8 @@ void ReducedPolycone::GetLineVector(Vector<Line2D> &lineVect)
     lineVect.push_back(Line2D(fRZVect[i], fRZVect[(i + 1) % size]));
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::CalcPoIVectorFor2DPolygon(Vector<Vector2D<Precision>> &poiVect, Vector<Precision> const &z)
+void ReducedPolycone::CalcPoIVectorFor2DPolygon(std::vector<Vector2D<Precision>> &poiVect,
+                                                std::vector<Precision> const &z)
 {
 
   for (unsigned int i = 0; i < fRZVect.size(); i++) {
@@ -165,8 +157,7 @@ void ReducedPolycone::CalcPoIVectorFor2DPolygon(Vector<Vector2D<Precision>> &poi
     }
   }
 }
-VECCORE_ATT_HOST_DEVICE
-bool ReducedPolycone::Contour(Vector<Precision> const &z)
+bool ReducedPolycone::Contour(std::vector<Precision> const &z)
 {
   bool contour = ContourCheck(z);
   if (!contour) {
@@ -180,7 +171,8 @@ bool ReducedPolycone::Contour(Vector<Precision> const &z)
   }
 
   // Getting vector of all the line
-  Vector<Line2D> lineVect(fRZVect.size());
+  std::vector<Line2D> lineVect;
+  lineVect.reserve(fRZVect.size());
   GetLineVector(lineVect);
 
   for (int unsigned i = 2; i < lineVect.size(); i++) {
@@ -201,8 +193,7 @@ bool ReducedPolycone::Contour(Vector<Precision> const &z)
   return contour;
 }
 
-VECCORE_ATT_HOST_DEVICE
-bool ReducedPolycone::ContourCheck(Vector<Precision> const &z)
+bool ReducedPolycone::ContourCheck(std::vector<Precision> const &z)
 {
   // A reducible contour has exactly two edges spanning every open Z interval.
   for (unsigned int i = 0; (i + 1) < z.size(); i++) {
@@ -218,7 +209,6 @@ bool ReducedPolycone::ContourCheck(Vector<Precision> const &z)
   return true;
 }
 
-VECCORE_ATT_HOST_DEVICE
 bool ReducedPolycone::PointExist(Vector2D<Precision> const &pt)
 {
   bool exist = false;
@@ -229,21 +219,21 @@ bool ReducedPolycone::PointExist(Vector2D<Precision> const &pt)
   return exist;
 }
 
-VECCORE_ATT_HOST_DEVICE
 void ReducedPolycone::CreateNewContour()
 {
   // Sort all z coordinates and remove duplicates
-  Vector<Precision> z;
+  std::vector<Precision> z;
   for (unsigned int i = 0; i < fRZVect.size(); i++) {
     z.push_back(fRZVect[i].y());
   }
   ConvertToUniqueVector(z);
-  Vector<Line2D> lineVect(fRZVect.size());
+  std::vector<Line2D> lineVect;
+  lineVect.reserve(fRZVect.size());
   int numOfIterationsForContourModification = z.size();
   for (int i = 0; i < numOfIterationsForContourModification; i++) {
     GetLineVector(lineVect);
-    Vector<Vector2D<Precision>> modifiedRZ;
-    Vector<Vector2D<Precision>> poiVect;
+    std::vector<Vector2D<Precision>> modifiedRZ;
+    std::vector<Vector2D<Precision>> poiVect;
     for (unsigned int j = 0; j < lineVect.size(); j++) {
       Vector2D<Precision> poi;
       bool valid = GetLineIntersection(lineVect[j], Line2D(fRMax, z[i]), poi);
@@ -269,12 +259,11 @@ void ReducedPolycone::CreateNewContour()
   }
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::GetRandZVectorAtDiffZ(Vector<Vector2D<Precision>> const &poiVect, Vector<Precision> &dz,
-                                            Vector<Vector<Precision>> &supVect)
+void ReducedPolycone::GetRandZVectorAtDiffZ(std::vector<Vector2D<Precision>> const &poiVect, std::vector<Precision> &dz,
+                                            std::vector<std::vector<Precision>> &supVect)
 {
 
-  Vector<Precision> zVect;
+  std::vector<Precision> zVect;
   for (unsigned int i = 0; i < poiVect.size(); i++)
     zVect.push_back(poiVect[i].y());
   ConvertToUniqueVector(zVect);
@@ -283,7 +272,8 @@ void ReducedPolycone::GetRandZVectorAtDiffZ(Vector<Vector2D<Precision>> const &p
   supVect.reserve(nz);
   dz.reserve(nz);
   for (unsigned int i = 0; i < nz; i++) {
-    Vector<Precision> rVect(poiVect.size());
+    std::vector<Precision> rVect;
+    rVect.reserve(poiVect.size());
     for (unsigned int j = 0; j < poiVect.size(); j++) {
       if (poiVect[j].y() == zVect[i]) rVect.push_back(poiVect[j].x());
     }
@@ -292,14 +282,13 @@ void ReducedPolycone::GetRandZVectorAtDiffZ(Vector<Vector2D<Precision>> const &p
   }
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::ProcessContour(Vector<Precision> const &z)
+void ReducedPolycone::ProcessContour(std::vector<Precision> const &z)
 {
 
-  Vector<Vector2D<Precision>> poiVect;
+  std::vector<Vector2D<Precision>> poiVect;
   CalcPoIVectorFor2DPolygon(poiVect, z);
-  Vector<Precision> zV;
-  Vector<Vector<Precision>> supVect;
+  std::vector<Precision> zV;
+  std::vector<std::vector<Precision>> supVect;
   GetRandZVectorAtDiffZ(poiVect, zV, supVect);
   // Make Unique R vector at different Z
   for (unsigned int i = 0; i < supVect.size(); i++)
@@ -307,10 +296,12 @@ void ReducedPolycone::ProcessContour(Vector<Precision> const &z)
 
   VECGEOM_VALIDATE(supVect.size() == z.size(), << "Inconsistent vector sizes");
 
-  Vector<Line2D> lineVect(fRZVect.size());
+  std::vector<Line2D> lineVect;
+
+  lineVect.reserve(fRZVect.size());
   GetLineVector(lineVect);
   for (unsigned int i = 0; (i + 1) < z.size(); i++) {
-    Vector<Line2D> sectionLine;
+    std::vector<Line2D> sectionLine;
     for (unsigned int j = 0; j < supVect[i].size(); j++) {
 
       Precision rval = supVect[i][j];
@@ -337,7 +328,6 @@ void ReducedPolycone::ProcessContour(Vector<Precision> const &z)
   }
 }
 
-VECCORE_ATT_HOST_DEVICE
 Section ReducedPolycone::CreateSectionFromTwoLines(Line2D const &l1, Line2D const &l2)
 {
   Precision rmin1 = 0., rmin2 = 0., rmax1 = 0., rmax2 = 0., z1 = 0., z2 = 0.;
@@ -366,7 +356,6 @@ Section ReducedPolycone::CreateSectionFromTwoLines(Line2D const &l1, Line2D cons
   // fSectionVect.push_back(s);
 }
 
-VECCORE_ATT_HOST_DEVICE
 void ReducedPolycone::Swap(Precision &a, Precision &b)
 {
   Precision temp;
@@ -375,11 +364,10 @@ void ReducedPolycone::Swap(Precision &a, Precision &b)
   b    = temp;
 }
 
-VECCORE_ATT_HOST_DEVICE
 bool ReducedPolycone::Check()
 {
   CreateNewContour();
-  Vector<Precision> zVect;
+  std::vector<Precision> zVect;
   GetUniqueZVector(zVect);
   bool contour = Contour(zVect);
   if (contour) {
@@ -388,8 +376,8 @@ bool ReducedPolycone::Check()
   return contour;
 }
 
-VECCORE_ATT_HOST_DEVICE
-bool ReducedPolycone::GetPolyconeParameters(Vector<Precision> &rmin, Vector<Precision> &rmax, Vector<Precision> &z)
+bool ReducedPolycone::GetPolyconeParameters(std::vector<Precision> &rmin, std::vector<Precision> &rmax,
+                                            std::vector<Precision> &z)
 {
   bool contour = Check();
   if (contour) {
@@ -408,13 +396,13 @@ bool ReducedPolycone::GetPolyconeParameters(Vector<Precision> &rmin, Vector<Prec
 
 // New Functions explicitly for GenericPolycone
 
-VECCORE_ATT_HOST_DEVICE
-bool ReducedPolycone::ContourGeneric(Vector<Precision> const &z)
+bool ReducedPolycone::ContourGeneric(std::vector<Precision> const &z)
 {
   bool contour = true;
 
   // Getting vector of all the line
-  Vector<Line2D> lineVect(fRZVect.size());
+  std::vector<Line2D> lineVect;
+  lineVect.reserve(fRZVect.size());
   GetLineVector(lineVect);
 
   for (int unsigned i = 2; i < lineVect.size(); i++) {
@@ -435,16 +423,15 @@ bool ReducedPolycone::ContourGeneric(Vector<Precision> const &z)
   return contour;
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::ProcessGenericContour(Vector<Precision> const &z)
+void ReducedPolycone::ProcessGenericContour(std::vector<Precision> const &z)
 {
   VECGEOM_VALIDATE(z.size() > 1, << "Not enough Z points in the contour");
   for (unsigned int i = 0; (i + 1) < z.size(); i++) {
-    Vector<Line2D> sortedLinesVect;
+    std::vector<Line2D> sortedLinesVect;
     sortedLinesVect = GetVectorOfSortedLinesByHorizontalDistance(i);
     VECGEOM_VALIDATE(sortedLinesVect.size() > 0 && sortedLinesVect.size() % 2 == 0,
                      << "Expected paired contour edges in Z section " << i << ", got " << sortedLinesVect.size());
-    Vector<Section> coaxialCones;
+    std::vector<Section> coaxialCones;
     for (unsigned int j = 0; j < sortedLinesVect.size();) {
 
       Section s = CreateSectionFromTwoLines(sortedLinesVect[j], sortedLinesVect[j + 1]);
@@ -455,11 +442,10 @@ void ReducedPolycone::ProcessGenericContour(Vector<Precision> const &z)
   }
 }
 
-VECCORE_ATT_HOST_DEVICE
 bool ReducedPolycone::CheckGeneric()
 {
   CreateNewContour();
-  Vector<Precision> zVect;
+  std::vector<Precision> zVect;
   GetUniqueZVector(zVect);
   bool contour = ContourGeneric(zVect);
   if (contour) {
@@ -476,14 +462,14 @@ bool ReducedPolycone::CheckGeneric()
   return contour;
 }
 
-VECCORE_ATT_HOST_DEVICE
-Vector<Line2D> ReducedPolycone::FindLinesInASection(unsigned int secIndex)
+std::vector<Line2D> ReducedPolycone::FindLinesInASection(unsigned int secIndex)
 {
-  Vector<Line2D> lineVect(fRZVect.size());
+  std::vector<Line2D> lineVect;
+  lineVect.reserve(fRZVect.size());
   GetLineVector(lineVect);
-  Vector<Precision> zVect;
+  std::vector<Precision> zVect;
   GetUniqueZVector(zVect);
-  Vector<Line2D> secLineVect;
+  std::vector<Line2D> secLineVect;
   for (unsigned int j = 0; j < lineVect.size(); j++) {
     Line2D line = lineVect[j];
     if ((line.p1.y() == zVect[secIndex] && line.p2.y() == zVect[secIndex + 1]) ||
@@ -495,14 +481,13 @@ Vector<Line2D> ReducedPolycone::FindLinesInASection(unsigned int secIndex)
   return secLineVect;
 }
 
-VECCORE_ATT_HOST_DEVICE
-Vector<Line2D> ReducedPolycone::GetVectorOfSortedLinesByHorizontalDistance(unsigned int secIndex)
+std::vector<Line2D> ReducedPolycone::GetVectorOfSortedLinesByHorizontalDistance(unsigned int secIndex)
 {
-  Vector<Precision> zVect;
+  std::vector<Precision> zVect;
   GetUniqueZVector(zVect);
-  Vector<IndexStruct> indexStructVect;
-  Vector<Line2D> secLineVect = FindLinesInASection(secIndex);
-  double midVal              = (zVect[secIndex] + zVect[secIndex + 1]) * 0.5;
+  std::vector<IndexStruct> indexStructVect;
+  std::vector<Line2D> secLineVect = FindLinesInASection(secIndex);
+  double midVal                   = (zVect[secIndex] + zVect[secIndex + 1]) * 0.5;
   for (unsigned int i = 0; i < secLineVect.size(); i++) {
     indexStructVect.push_back(IndexStruct(i, secLineVect[i].GetHorizontalDistance(midVal)));
   }
@@ -516,7 +501,7 @@ Vector<Line2D> ReducedPolycone::GetVectorOfSortedLinesByHorizontalDistance(unsig
     }
   }
 
-  Vector<Line2D> finalSecLineVect;
+  std::vector<Line2D> finalSecLineVect;
   for (unsigned int i = 0; i < indexStructVect.size(); i++) {
     finalSecLineVect.push_back(secLineVect[indexStructVect[i].index]);
   }
@@ -524,12 +509,12 @@ Vector<Line2D> ReducedPolycone::GetVectorOfSortedLinesByHorizontalDistance(unsig
   return finalSecLineVect;
 }
 
-VECCORE_ATT_HOST_DEVICE
-void ReducedPolycone::GetPolyconeParameters(Vector<Vector<Precision>> &vectOfRmin1Vect,
-                                            Vector<Vector<Precision>> &vectOfRmax1Vect,
-                                            Vector<Vector<Precision>> &vectOfRmin2Vect,
-                                            Vector<Vector<Precision>> &vectOfRmax2Vect, Vector<Precision> &zS,
-                                            Vector3D<Precision> &aMin, Vector3D<Precision> &aMax)
+void ReducedPolycone::GetPolyconeParameters(std::vector<std::vector<Precision>> &vectOfRmin1Vect,
+                                            std::vector<std::vector<Precision>> &vectOfRmax1Vect,
+                                            std::vector<std::vector<Precision>> &vectOfRmin2Vect,
+                                            std::vector<std::vector<Precision>> &vectOfRmax2Vect,
+                                            std::vector<Precision> &zS, Vector3D<Precision> &aMin,
+                                            Vector3D<Precision> &aMax)
 {
 
   bool contour = CheckGeneric();
@@ -537,7 +522,8 @@ void ReducedPolycone::GetPolyconeParameters(Vector<Vector<Precision>> &vectOfRmi
 
     // Simplest way to calculate extent, but needs to be improved later on
     GetUniqueZVector(zS);
-    Vector<Line2D> lineVect(fRZVect.size());
+    std::vector<Line2D> lineVect;
+    lineVect.reserve(fRZVect.size());
     GetLineVector(lineVect);
     Precision tempMax = 0.;
     for (unsigned int j = 0; j < lineVect.size(); j++) {
@@ -550,10 +536,10 @@ void ReducedPolycone::GetPolyconeParameters(Vector<Vector<Precision>> &vectOfRmi
 
     for (unsigned int i = 0; i < fCoaxialConesSectionVect.size(); i++) {
 
-      Vector<Precision> rmin1Vect;
-      Vector<Precision> rmax1Vect;
-      Vector<Precision> rmin2Vect;
-      Vector<Precision> rmax2Vect;
+      std::vector<Precision> rmin1Vect;
+      std::vector<Precision> rmax1Vect;
+      std::vector<Precision> rmin2Vect;
+      std::vector<Precision> rmax2Vect;
 
       for (unsigned int j = 0; j < fCoaxialConesSectionVect[i].size(); j++) {
         Section sec = fCoaxialConesSectionVect[i][j];
@@ -571,4 +557,5 @@ void ReducedPolycone::GetPolyconeParameters(Vector<Vector<Precision>> &vectOfRmi
   }
 }
 
+#endif // VECGEOM_EMIT_DEFINITIONS
 } /* namespace vecgeom */

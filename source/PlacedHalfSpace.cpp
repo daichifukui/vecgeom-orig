@@ -5,28 +5,25 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedHalfSpace::PrintType() const { printf("PlacedHalfSpace"); }
+void PlacedHalfSpaceT<MemSpace::native>::PrintType() const { printf("PlacedHalfSpaceT<MemSpace::native>"); }
 
-void PlacedHalfSpace::PrintType(std::ostream &os) const { os << "PlacedHalfSpace"; }
+void PlacedHalfSpaceT<MemSpace::native>::PrintType(std::ostream &os) const
+{
+  os << "PlacedHalfSpaceT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedHalfSpace::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedHalfSpaceT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleHalfSpace(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedHalfSpace)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

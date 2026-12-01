@@ -11,19 +11,19 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * @brief Kernel implementation for Boolean intersection volumes.
  * @details The implementation delegates to the two placed constituents and
  * combines their answers using the intersection convention: a point belongs to
  * the solid only when it belongs to both constituents.
  */
-template <>
-struct BooleanImplementation<kIntersection> {
-  using PlacedShape_t    = PlacedBooleanVolume<kIntersection>;
-  using UnplacedVolume_t = UnplacedBooleanVolume<kIntersection>;
-  using UnplacedStruct_t = BooleanStruct;
+template <MemSpace M>
+struct BooleanImplementationT<M, kIntersection> {
+  template <MemSpace N>
+  using PlacedShape_t = PlacedBooleanVolumeT<N, kIntersection>;
+  template <MemSpace N>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<N, kIntersection>;
+  using UnplacedStruct_t = BooleanStructT<M>;
 
   /**
    * @brief Test whether a point is contained in both constituents.
@@ -31,7 +31,7 @@ struct BooleanImplementation<kIntersection> {
    * point on a constituent boundary can still be contained by the intersection.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(BooleanStructT<M> const &unplaced,
                                                                     Vector3D<Real_v> const &point, bool &inside)
   {
     const bool insideA = unplaced.fLeftVolume->Contains(point);
@@ -48,7 +48,7 @@ struct BooleanImplementation<kIntersection> {
    * classification.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStructT<M> const &unplaced,
                                                                   Vector3D<Real_v> const &point,
                                                                   vecgeom::Inside_t &inside)
   {
@@ -80,7 +80,7 @@ struct BooleanImplementation<kIntersection> {
    * scores gate bounds screening for the initial classifications.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStructT<M> const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> const &dir,
                                                                         Real_v const &stepMax, Real_v &distance)
@@ -185,7 +185,8 @@ struct BooleanImplementation<kIntersection> {
   // local until the winner is known, so a losing operand cannot overwrite it.
   // Ordinary inlining breaks the forced-inline chain for nested Boolean hits.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStruct const &unplaced, Vector3D<Real_v> const &point,
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStructT<M> const &unplaced,
+                                                           Vector3D<Real_v> const &point,
                                                            Vector3D<Real_v> const &direction, Real_v const &stepMax,
                                                            Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
@@ -225,7 +226,7 @@ struct BooleanImplementation<kIntersection> {
    * leave normal storage untouched.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStructT<M> const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
                                                                          Real_v const &stepMax, Real_v &distance,
@@ -246,7 +247,7 @@ struct BooleanImplementation<kIntersection> {
    * is used, following the Geant4-style approximation kept by the legacy code.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(BooleanStructT<M> const &unplaced,
                                                                       Vector3D<Real_v> const &point, Real_v &safety)
   {
     // This is the Geant4 algorithm
@@ -275,7 +276,7 @@ struct BooleanImplementation<kIntersection> {
    * constituent safeties retain explicit wrong-side classification.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStructT<M> const &unplaced,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
 #ifdef VECGEOM_NO_WRONGSIDE_CONV
@@ -303,7 +304,7 @@ struct BooleanImplementation<kIntersection> {
    * then rotate the selected normal back to the intersection frame.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStructT<M> const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> &normal, bool &valid)
   {
@@ -333,8 +334,6 @@ struct BooleanImplementation<kIntersection> {
     owner->GetTransformation()->InverseTransformDirection(localNormal, normal);
   }
 }; // End struct BooleanImplementation
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

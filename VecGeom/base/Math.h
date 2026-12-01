@@ -18,8 +18,6 @@ using Precision = float;
 using Precision = double;
 #endif
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 #ifdef __CUDA_ARCH__
 #define VECGEOM_CONST static __constant__ const
 #else
@@ -199,7 +197,6 @@ template <template <typename, typename> class ImplementationType, typename T, ty
 struct Tiny<ImplementationType<T, Q>> {
   static constexpr typename ImplementationType<T, Q>::value_type kValue = 1.e-30;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

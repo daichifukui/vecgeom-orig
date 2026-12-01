@@ -42,7 +42,7 @@ set(TEST_EXECUTABLES_BENCHMARK
 
 build_executables("${TEST_EXECUTABLES_BENCHMARK}")
 
-if(VECGEOM_ENABLE_CUDA)
+if(VECGEOM_ENABLE_DEVICE)
   add_test(NAME MultiUnionDeviceProbe
     COMMAND MultiUnionBenchmark -nsolids 16 -npoints 1024 -nrep 1)
   set_tests_properties(MultiUnionDeviceProbe PROPERTIES LABELS "cuda;multiunion")
@@ -53,7 +53,7 @@ endif()
 
 if(VECGEOM_GDML)
   build_executables(${PROJECT_SOURCE_DIR}/test/benchmark/TestNavIndex.cpp)
-  if(VECGEOM_ENABLE_CUDA)
+  if(VECGEOM_ENABLE_DEVICE)
     cuda_rdc_target_sources(TestNavIndex PRIVATE TestNavIndex.cu)
   endif()
   cuda_rdc_target_link_libraries(TestNavIndex PUBLIC vgdml)

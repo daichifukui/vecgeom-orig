@@ -9,27 +9,24 @@
 
 #include "VecGeom/volumes/RadialConeStruct.h"
 
+#include <type_traits>
+
 namespace vecgeom {
 
 // helper structure to encapsulate a section
-VECGEOM_DEVICE_FORWARD_DECLARE(struct PolyconeSection;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, PolyconeSection);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 struct PolyconeSection {
   VECCORE_ATT_HOST_DEVICE
   PolyconeSection() : fShift(0.0), fTubular(0), fConvex(0) {}
-
-  VECCORE_ATT_HOST_DEVICE
-  ~PolyconeSection() {}
 
   RadialConeStruct<Precision> fSolid;
   Precision fShift;
   bool fTubular;
   bool fConvex; // True when the outer face supports the complete polycone RZ contour.
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
+static_assert(std::is_trivially_copyable<PolyconeSection>::value,
+              "PolyconeSection must stay a trivially copyable view");
 } // namespace vecgeom
 
 #endif

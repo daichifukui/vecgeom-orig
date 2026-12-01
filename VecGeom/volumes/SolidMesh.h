@@ -12,7 +12,6 @@
 #include "VecGeom/base/Utils3D.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class SolidMesh {
 private:
@@ -53,7 +52,6 @@ public:
     return true;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

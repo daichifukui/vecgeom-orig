@@ -12,8 +12,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct encapsulating data members of the unplaced parallelepiped
 template <typename T = double>
 struct ParallelepipedStruct {
@@ -115,7 +113,6 @@ struct ParallelepipedStruct {
     fCty = Abs(fNormals[1].y());
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

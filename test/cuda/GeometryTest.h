@@ -2,6 +2,7 @@
 // Shared C++/Cuda infrastructure for a geometry test.
 
 #include "VecGeom/volumes/PlacedVolume.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,8 +11,6 @@
 #include "VecGeom/base/Assert.h"
 
 namespace vecgeom {
-VECGEOM_DEVICE_FORWARD_DECLARE(class VPlacedVolume;);
-VECGEOM_HOST_FORWARD_DECLARE(class VPlacedVolume;);
 } // namespace vecgeom
 
 struct GeometryInfo {
@@ -22,7 +21,7 @@ struct GeometryInfo {
   decltype(std::declval<vecgeom::LogicalVolume>().id()) logicalId       = 0;
   vecgeom::Transformation3D trans;
   // Don't use Vector3D which changes layout from device to host in vector mode
-  // so cudaMemcpy gets wrong data
+  // so VECGEOM_DEVICE_API_SYMBOL(Memcpy) gets wrong data
   vecgeom::Precision amin[3];
   vecgeom::Precision amax[3];
   vecgeom::Precision unplacedSafety = 0.;
@@ -72,5 +71,5 @@ struct GeometryInfo {
   }
 };
 
-std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::cuda::VPlacedVolume *volume, std::size_t numVols,
-                                              std::size_t stackCapacity);
+std::vector<GeometryInfo> visitDeviceGeometry(const vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> *volume,
+                                              std::size_t numVols, std::size_t stackCapacity);

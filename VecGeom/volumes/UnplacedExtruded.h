@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDEXTRUDED_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -14,74 +15,47 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedExtruded;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedExtruded);
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedExtrudedT<MemSpace::native> : public UnplacedVolumeImplHelper<ExtrudedImplementation>,
+                                            public AlignedBase {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedExtruded : public UnplacedVolumeImplHelper<ExtrudedImplementation>, public AlignedBase {
-
-  // template <typename U>
-  // using vector_t = vecgeom::Vector<U>;
   template <typename U>
   using vector_t = std::vector<U>;
 
 private:
-  ExtrudedStruct fXtru; ///< Structure storing the data for the tessellated solid
+  ExtrudedStruct fXtru; ///< View of the data, by value
+#if !VECGEOM_DEVICE_SOURCE
+  /// Host storage behind fXtru, shared by copies (Geant4's G4UExtrudedSolid copies its shell); image shells have none
+  std::shared_ptr<ExtrudedStore> fStore{std::make_shared<ExtrudedStore>()};
+#endif
 
 public:
   /** @brief Dummy constructor */
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded() : fXtru() { ComputeBBox(); }
+  UnplacedExtrudedT() { ComputeBBox(); }
 
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
   /** @brief Constructor providing polygon vertices and sections */
-  UnplacedExtruded(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
-      : fXtru(nvertices, vertices, nsections, sections)
+  UnplacedExtrudedT(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
   {
+    fXtru.Initialize(*fStore, nvertices, vertices, nsections, sections);
     fGlobalConvexity = (nsections == 2) && fXtru.IsConvexPolygon();
     ComputeBBox();
   }
 
-  UnplacedExtruded(int nvertices, const Precision *x, const Precision *y, Precision zmin, Precision zmax)
-      : fXtru(nvertices, x, y, zmin, zmax)
+  UnplacedExtrudedT(int nvertices, const Precision *x, const Precision *y, Precision zmin, Precision zmax)
   {
+    fXtru            = ExtrudedStruct(*fStore, nvertices, x, y, zmin, zmax);
     fGlobalConvexity = fXtru.IsConvexPolygon();
     ComputeBBox();
   }
+#endif
 
+  /// @brief Construct around extruded data in a device image, as the device manager does.
+  /// @details The view is copied; its arrays stay in the image. Convexity and bounding box come with the host
+  /// base-class state.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity)
-      : fXtru()
-  {
-    // CUDA copies use the compact tessellated runtime helper; host section data is not needed on device.
-    fXtru.fInitialized      = true;
-    fXtru.fIsSxtru          = false;
-    fXtru.fTslRuntimeHelper = TessellatedRuntimeStruct<Precision>(ntriangles, triangle_ptr, bvh);
-    fGlobalConvexity        = globalConvexity;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(size_t ntriangles, TriangularTile<Precision> *triangle_ptr, FacetBVH_t *bvh, bool globalConvexity,
-                   Precision *zplanes, XtruSection *sections, size_t nsections,
-                   TessellatedSection<Precision> **tslSections, size_t ntslSections, bool useTslSections,
-                   unsigned char *facetSupports)
-      : fXtru(ntriangles, triangle_ptr, bvh, zplanes, sections, nsections, tslSections, ntslSections, useTslSections,
-              facetSupports)
-  {
-    // Preserve the host section-helper dispatch on CUDA copies when available.
-    fGlobalConvexity = globalConvexity;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedExtruded(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz, bool globalConvexity)
-      : fXtru()
-  {
-    // Preserve the host SExtru dispatch on CUDA copies so safeties use the same helper.
-    fXtru.fInitialized = true;
-    fXtru.fIsSxtru     = true;
-    fXtru.fSxtruHelper.Init(nvertices, x, y, lowerz, upperz);
-    fGlobalConvexity = globalConvexity;
-  }
+  explicit UnplacedExtrudedT(ExtrudedStruct const &data) : fXtru(data) {}
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -90,13 +64,17 @@ public:
   VECCORE_ATT_HOST_DEVICE
   ExtrudedStruct const &GetStruct() const { return fXtru; }
 
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
   /** @brief Initialize */
   void Initialize(int nvertices, XtruVertex2 const *vertices, int nsections, XtruSection const *sections)
   {
-    fXtru.Initialize(nvertices, vertices, nsections, sections);
+    if (fXtru.fInitialized) return;
+    fStore = std::make_shared<ExtrudedStore>(); // a copy of this empty shell may share the old store
+    fXtru.Initialize(*fStore, nvertices, vertices, nsections, sections);
     fGlobalConvexity = (nsections == 2) && fXtru.IsConvexPolygon();
     ComputeBBox();
   }
+#endif
 
   /** @brief GetThe number of sections */
   VECCORE_ATT_HOST_DEVICE
@@ -166,11 +144,6 @@ public:
                                const int id, const int copy_no, const int child_id,
 #endif
                                VPlacedVolume *const placement = NULL);
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedExtruded>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
 
   std::ostream &StreamInfo(std::ostream &os) const;
 
@@ -201,9 +174,10 @@ struct Maker<UnplacedExtruded> {
                                         XtruSection const *sections);
 };
 
-using GenericUnplacedExtruded = UnplacedExtruded;
+template <MemSpace M>
+using GenericUnplacedExtrudedT = UnplacedExtrudedT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedExtruded)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDEXTRUDED_H_

@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDELLIPTICALCONE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -19,11 +20,6 @@
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedEllipticalCone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedEllipticalCone);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Class for elliptical cone shape primitive.
 ///
@@ -40,7 +36,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///
 /// The semi-major axes at the z=0 plane are equal to a*h and b*h
 ///
-class UnplacedEllipticalCone : public UnplacedVolumeImplHelper<EllipticalConeImplementation>, public AlignedBase {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedEllipticalConeT<MemSpace::native> : public UnplacedVolumeImplHelper<EllipticalConeImplementation>,
+                                                  public AlignedBase {
 
 private:
   EllipticalConeStruct<Precision> fEllipticalCone; ///< Structure holding the data for Elliptical Cone
@@ -60,7 +60,15 @@ public:
   /// @param h Height
   /// @param zcut cut in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipticalCone(Precision a, Precision b, Precision h, Precision zcut);
+  UnplacedEllipticalConeT(Precision a, Precision b, Precision h, Precision zcut);
+
+  /// @brief Construct from the elliptical cone data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedEllipticalConeT(EllipticalConeStruct<Precision> const &data) : fEllipticalCone(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -160,12 +168,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedEllipticalCone>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 #ifndef VECCORE_CUDA
   /// Templated factory for creating a placed volume
   static VPlacedVolume *Create(LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
@@ -185,7 +187,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

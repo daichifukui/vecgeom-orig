@@ -14,7 +14,6 @@
 
 namespace vecgeom {
 namespace evolution {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * A class representing a wedge which is represented by an angle. It
@@ -60,9 +59,6 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   Wedge() {}
-
-  VECCORE_ATT_HOST_DEVICE
-  ~Wedge() {}
 
   VECCORE_ATT_HOST_DEVICE
   void Init(Precision const &dphi, Precision const &sphi)
@@ -565,7 +561,6 @@ VECCORE_ATT_HOST_DEVICE void Wedge::DistanceToOut(Vector3D<Real_v> const &point,
     if (tmp >= Real_v(0.)) distWedge2 = tmp;
   }
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace evolution
 } // namespace vecgeom
 

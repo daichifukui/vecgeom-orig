@@ -5,7 +5,7 @@
 #include "VecGeom/surfaces/Navigator.h"
 #include "VecGeom/surfaces/BVHSurfNavigator.h"
 #include "VecGeom/management/BVHManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/navigation/BVHNavigator.h"
 #include "VecGeom/navigation/LoopNavigator.h"
 #include "VecGeom/base/Stopwatch.h"
@@ -617,8 +617,9 @@ void PropagateRaysSurfBVHSplit(int initThreads, Vector3D<Precision> *points, Vec
 //==================================================================================
 int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfData &surfdata, TestConfig &config)
 {
-  BrepCudaManager::Instance().TransferSurfData(surfdata);
+  // Transferred by DeviceManager::Synchronize
   auto surfdata_D = BrepCudaManager::Instance().GetDevicePtr();
+  if (!surfdata_D) return 5;
 
   auto pointsh = new Vec3D[config.nrays];
   auto dirsh   = new Vec3D[config.nrays];
@@ -665,6 +666,9 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
 
   constexpr int initThreads = 32;
   int initBlocks            = (config.nrays + initThreads - 1) / initThreads;
+  // Device allocations are uninitialized: start every state empty
+  for (auto *states : {origStates, outputStates, outputStatesBVH})
+    ResetStates<<<initBlocks, initThreads>>>(config.nrays, states);
 
   Stopwatch timer;
   double time_locate_solids{0}, time_locate_solids_bvh{0}, time_locate_surf{0}, time_locate_surf_bvh{0},
@@ -685,7 +689,7 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
 
   // Locating the global points with solid model
   if (!config.only_surf) {
-    auto world_dev = vecgeom::cxx::CudaManager::Instance().world_gpu();
+    auto world_dev = vecgeom::DeviceManager::Instance().world_gpu();
     timer.Start();
     LocateSolids<<<initBlocks, initThreads>>>(points, origStates, world_dev, config);
     VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
@@ -884,7 +888,7 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
   auto time_traverse_surf_bvh_single_split = timer.Stop();
 
   if (!config.only_surf && config.validate_results) {
-    auto world_dev = vecgeom::cxx::CudaManager::Instance().world_gpu();
+    auto world_dev = vecgeom::DeviceManager::Instance().world_gpu();
     ValidateTraversal<<<initBlocks, initThreads>>>(points, dirs, origStates, length_over_crossings,
                                                    refLength_over_crossings, num_errors_dist_d, world_dev, surfdata_D,
                                                    /*use_bvh=*/false, config);
@@ -946,4 +950,13 @@ int testRaytracingCUDA(Vec3Dc const *pointsc, Vec3Dc const *dirsc, const SurfDat
   }
   if (config.only_surf) return 0;
   return num_errors;
+}
+
+//==================================================================================
+int CleanOnGPU()
+{
+  // One clean-up releases the volumes, the BVH and the surface model
+  DeviceManager::Instance().CleanGpu();
+  if (BrepCudaManager::Instance().GetDevicePtr() || BVHManager::GetDeviceBVH()) return 6;
+  return 0;
 }

@@ -7,8 +7,8 @@
 #include "VecGeom/management/ABBoxManager.h"
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/HybridManager2.h"
-#ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#ifdef VECGEOM_DEVICE_INTERFACE
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/navigation/BVHNavigator.h"
@@ -144,7 +144,7 @@ struct Options {
   std::string bvhAABBRecipeOut;
   unsigned bvhBuildThreads                      = vecgeom::BVHManager::kCPUCount;
   vecgeom::AABBSubdivisionMode bvhAABBSplitMode = vecgeom::AABBSubdivisionMode::kFast;
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   bool onGpu = true;
 #else
   bool onGpu = false;
@@ -652,7 +652,7 @@ void Usage(char const *prog)
       << "  -benchCalls 0|1     Benchmark independent safety and distance calls [1]\n"
       << "  -bvhTraversalStats 0|1 Collect untimed BVH traversal/candidate statistics from a full reference [0]\n"
       << "  -ongpu 0|1          Run CUDA replay and benchmarks when available"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
       << " [1]\n"
 #else
       << " [0]\n"
@@ -1014,7 +1014,7 @@ bool ParseOptions(int argc, char **argv, Options &opt)
   }
   if (opt.safetyBoundaryCheck) opt.stepModel = StepLimitModel::Exponential;
   if (opt.transportMode == TransportMode::Physics) opt.stepModel = StepLimitModel::Exponential;
-#ifndef VECGEOM_CUDA_INTERFACE
+#ifndef VECGEOM_DEVICE_INTERFACE
   if (opt.onGpu) {
     std::cerr << "-ongpu requires a CUDA-enabled build\n";
     return false;
@@ -1338,7 +1338,7 @@ int LimitedSafetyChange(double actual, double expected, double limit, double abs
   return actualEffective < expectedEffective ? -1 : 1;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 bool IsZeroReferenceStep(double step) { return std::abs(step) < 10000. * vecgeom::kToleranceStrict<Precision>; }
 #endif
 
@@ -1349,7 +1349,7 @@ bool Close(Vector3D<Precision> const &a, Vector3D<Precision> const &b, double ab
 
 char const *BoolLabel(bool value) { return value ? "true" : "false"; }
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 char const *InsideLabel(vecgeom::EnumInside inside)
 {
   if (inside == vecgeom::kInside) return "inside";
@@ -1432,7 +1432,7 @@ void PrintBooleanOperands(char const *prefix, VPlacedVolume const *placed)
   }
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 void PrintCandidateProbe(char const *label, NavigationState const &state, char const *sample,
                          Vector3D<Precision> const &point, Vector3D<Precision> const &direction, Precision stepLimit)
 {
@@ -3582,7 +3582,7 @@ void PrintBVHSafetyTraversalStats(BVHSafetyTraversalStats const &stats)
   PrintBVHVolumeHotspots(stats.volumes, "safety");
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 bool ResetExpectedStateFromPath(VPlacedVolume const *world, std::string const &path, NavigationState &state)
 {
   if (path == "outside") {
@@ -4514,7 +4514,7 @@ void PrintBVHBuildStatistics(bool reportSplitVolumes)
   }
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 void PrintBVHDeviceBuildStatistics()
 {
   auto const stats = vecgeom::BVHManager::GetBuildStatistics();
@@ -4676,7 +4676,7 @@ int main(int argc, char **argv)
   if (opt.printChecksums) PrintReferenceChecksums(reference);
   if (opt.debugTrack >= 0) {
     if (!ReplaySelectedDebug(world, opt, reference)) return EXIT_FAILURE;
-#ifndef VECGEOM_CUDA_INTERFACE
+#ifndef VECGEOM_DEVICE_INTERFACE
     return EXIT_SUCCESS;
 #else
     if (!opt.onGpu) return EXIT_SUCCESS;
@@ -4754,7 +4754,7 @@ int main(int argc, char **argv)
     }
   }
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   if (opt.onGpu && reference.format == ReferenceFormat::Compact) {
     std::cout << "compact_reference_skip section=gpu_replay reason=no_per_step_reference\n";
   } else if (opt.onGpu) {
@@ -4772,7 +4772,7 @@ int main(int argc, char **argv)
     PrintTimingPhase("gpu_replay_prepare", timings.gpuReplayPrepare);
 
     timer.Start();
-    auto &cudaManager = vecgeom::CudaManager::Instance();
+    auto &cudaManager = vecgeom::DeviceManager::Instance();
     cudaManager.set_verbose(0);
     VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 64 * 1024));
     VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitMallocHeapSize), 512 * 1024 * 1024));

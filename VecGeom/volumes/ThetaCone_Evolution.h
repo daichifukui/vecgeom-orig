@@ -11,7 +11,6 @@
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include <VecCore/VecCore>
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * A class representing a ThetaCone (basically a double cone) which is represented by an angle theta ( 0 < theta < Pi).
@@ -84,9 +83,6 @@ public:
     sinETheta = Sin(fETheta);
     cosETheta = fETheta == kHalfPi ? 0. : Cos(fETheta);
   }
-
-  VECCORE_ATT_HOST_DEVICE
-  ~ThetaCone() {}
 
   VECCORE_ATT_HOST_DEVICE
   Precision GetSlope1() const { return slope1; }
@@ -540,7 +536,6 @@ public:
   }
 
 }; // end of class ThetaCone
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_THETACONE_EVOLUTION_H_ */

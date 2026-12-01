@@ -113,7 +113,7 @@ void help()
 
 int main(int argc, char *argv[])
 {
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
   OPTION_INT(npoints, 1000000);
   // OPTION_INT(nrep, 4);
   OPTION_INT(test, -1);

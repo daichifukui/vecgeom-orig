@@ -31,12 +31,12 @@ __global__ void CheckBoundaryNormalsKernel(NavParams<MemSpace::device> setup, bo
 
 bool CheckBoundaryNormalsOnDevice(NavParams<MemSpace::device> setup)
 {
-  bool *device_passed = cxx::AllocateOnGpu<bool>(6 * sizeof(bool));
+  bool *device_passed = AllocateOnGpu<bool>(6 * sizeof(bool));
   CheckBoundaryNormalsKernel<<<1, 32>>>(setup, device_passed);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
   bool passed[6];
-  cxx::CopyFromGpu(device_passed, passed, sizeof(passed));
-  cxx::FreeFromGpu(device_passed);
+  CopyFromGpu(device_passed, passed, sizeof(passed));
+  FreeFromGpu(device_passed);
   for (bool value : passed)
     if (!value) return false;
   return true;

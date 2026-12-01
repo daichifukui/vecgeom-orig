@@ -5,7 +5,7 @@
 #include "VecGeom/volumes/TessellatedSection.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> const &ts)
@@ -17,13 +17,6 @@ std::ostream &operator<<(std::ostream &os, vecgeom::TessellatedSection<double> c
   return os;
 }
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
-#ifdef VECCORE_CUDA
-namespace cxx {
-template size_t DevicePtr<cuda::TessellatedSection<Precision>>::SizeOf();
-template void DevicePtr<cuda::TessellatedSection<Precision>>::Construct(cuda::Tile<4, Precision> *, size_t, Precision,
-                                                                        Precision) const;
-} // namespace cxx
-#endif
 } // namespace vecgeom

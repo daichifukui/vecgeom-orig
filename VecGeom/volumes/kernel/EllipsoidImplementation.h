@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ELLIPSOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/EllipsoidStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -20,15 +21,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipsoidImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, EllipsoidImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedEllipsoid;
 template <typename T>
 struct EllipsoidStruct;
-class UnplacedEllipsoid;
 
 /// @brief Implements Ellipsoid classification, distance, safety, and normal kernels.
 ///
@@ -38,9 +32,12 @@ class UnplacedEllipsoid;
 /// back to conservative local-space bounds where needed.
 struct EllipsoidImplementation {
 
-  using PlacedShape_t    = PlacedEllipsoid;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedEllipsoidT<M>;
   using UnplacedStruct_t = EllipsoidStruct<Precision>;
-  using UnplacedVolume_t = UnplacedEllipsoid;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedEllipsoidT<M>;
 
   // Coordinates and residual are in the auxiliary sphere frame. Compare the
   // implicit residual with kTolerance times its physical gradient, squared.
@@ -412,7 +409,6 @@ struct EllipsoidImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPSOIDIMPLEMENTATION_H_

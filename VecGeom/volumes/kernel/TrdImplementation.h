@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TRDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/TrdStruct.h"
@@ -19,9 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TrdImplementation, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <typename T>
+struct TrdStruct;
 
 namespace TrdUtilities {
 
@@ -240,22 +240,16 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void UnplacedInside(TrdStruc
 
 } // namespace TrdUtilities
 
-template <typename T>
-class SPlacedTrd;
-template <typename T>
-class SUnplacedTrd;
-
-template <typename T>
-struct TrdStruct;
-
 /// @brief Kernel implementation for Trd point classification, distances, and safeties.
 /// @tparam trdTypeT Trd specialization tag controlling whether Y varies with Z.
 template <typename trdTypeT>
 struct TrdImplementation {
 
   using UnplacedStruct_t = TrdStruct<Precision>;
-  using UnplacedVolume_t = SUnplacedTrd<trdTypeT>;
-  using PlacedShape_t    = SPlacedTrd<UnplacedVolume_t>;
+  template <MemSpace M>
+  using UnplacedVolume_t = SUnplacedTrdT<M, trdTypeT>;
+  template <MemSpace M>
+  using PlacedShape_t = SPlacedTrdT<M, UnplacedVolume_t<M>>;
 
   /// @brief Tests whether a local point is inside or on the unplaced Trd.
   /// @tparam Real_v Scalar floating-point type.
@@ -500,7 +494,6 @@ struct TrdImplementation {
     Safety<Real_v, trdTypeT, true>(trd, point, safety);
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TRDIMPLEMENTATION_H_

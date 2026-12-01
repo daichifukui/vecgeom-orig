@@ -9,6 +9,7 @@
 #define VECGEOM_MANAGEMENT_EMBREEMANAGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/GeoManager.h"
@@ -17,9 +18,6 @@
 #include <embree3/rtcore.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class VPlacedVolume;
 
 // enumeration used to decide how to build the structure
 enum class EmbreeBuildMode {
@@ -108,7 +106,6 @@ private:
   EmbreeBuildMode fBuildMode = EmbreeBuildMode::kAABBox;
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* MANAGEMENT_EMBREEMANAGER_H_ */

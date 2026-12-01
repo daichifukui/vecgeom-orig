@@ -5,20 +5,14 @@
 #define VECGEOM_VOLUMES_KERNEL_SEXTRUIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/PolygonalShell.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct SExtruImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, SExtruImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedSExtru;
 class PolygonalShell;
-class UnplacedSExtruVolume;
 
 /// @brief Implements scalar navigation for `UnplacedSExtruVolume`.
 /// @details The solid is represented by a planar polygon extruded between two
@@ -27,9 +21,12 @@ class UnplacedSExtruVolume;
 /// strict wrong-side starts in notches from tolerated side or cap surface starts.
 struct SExtruImplementation {
 
-  using PlacedShape_t    = PlacedSExtru;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedSExtruT<M>;
   using UnplacedStruct_t = PolygonalShell;
-  using UnplacedVolume_t = UnplacedSExtruVolume;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedSExtruVolumeT<M>;
 
   /// @brief Test whether a point is outside the cached XY extent plus tolerance.
   /// @param unplaced Runtime SExtru shell data.
@@ -513,7 +510,6 @@ struct SExtruImplementation {
   }
 
 }; // End struct SExtruImplementation
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDPARALLELEPIPED_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/kernel/ParallelepipedImplementation.h"
@@ -18,13 +19,11 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedParallelepiped;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedParallelepiped);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for the positioned parallelepiped volume
-class PlacedParallelepiped : public PlacedVolumeImplHelper<UnplacedParallelepiped, VPlacedVolume> {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedParallelepipedT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedParallelepiped, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedParallelepiped, VPlacedVolume>;
 
 public:
@@ -34,8 +33,8 @@ public:
   /// @param label Name of logical volume.
   /// @param logical_volume The logical volume to be positioned.
   /// @param transformation The positioning transformation.
-  PlacedParallelepiped(char const *const label, LogicalVolume const *const logical_volume,
-                       Transformation3D const *const transformation)
+  PlacedParallelepipedT(char const *const label, LogicalVolume const *const logical_volume,
+                        Transformation3D const *const transformation)
       : Base(label, logical_volume, transformation)
   {
   }
@@ -43,16 +42,16 @@ public:
   /// Constructor
   /// @param logical_volume The logical volume to be positioned.
   /// @param transformation The positioning transformation.
-  PlacedParallelepiped(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
-      : PlacedParallelepiped("", logical_volume, transformation)
+  PlacedParallelepipedT(LogicalVolume const *const logical_volume, Transformation3D const *const transformation)
+      : PlacedParallelepipedT("", logical_volume, transformation)
   {
   }
 
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedParallelepiped(LogicalVolume const *const logical_volume,
-                                          Transformation3D const *const transformation, const int id, const int copy_no,
-                                          const int child_id)
+  VECCORE_ATT_DEVICE PlacedParallelepipedT(LogicalVolume const *const logical_volume,
+                                           Transformation3D const *const transformation, const int id,
+                                           const int copy_no, const int child_id)
       : Base(logical_volume, transformation, id, copy_no, child_id)
   {
   }
@@ -60,7 +59,7 @@ public:
 #endif
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedParallelepiped() {}
+  virtual ~PlacedParallelepipedT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -123,7 +122,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDPARALLELEPIPED_H_

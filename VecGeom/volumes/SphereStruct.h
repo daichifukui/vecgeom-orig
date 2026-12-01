@@ -16,8 +16,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <typename T = double>
 struct SphereStruct {
   T fRmin;
@@ -243,7 +241,7 @@ struct SphereStruct {
     fRmin          = newRmin;
     fRminTolerance = (fRmin) ? Max(kRadTolerance, fEpsilon * fRmin) : 0;
     Initialize();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -261,7 +259,7 @@ struct SphereStruct {
     mkTolerance = Max(kRadTolerance,
                       fEpsilon * fRmax); // RELOOK at kTolerance, may be we will take directly from base/global.h
     Initialize();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -280,7 +278,7 @@ struct SphereStruct {
       InitializePhiTrigonometry();
     }
     Initialize();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -292,7 +290,7 @@ struct SphereStruct {
   {
     CheckPhiAngles(fSPhi, newDPhi);
     Initialize();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -304,7 +302,7 @@ struct SphereStruct {
   {
     CheckThetaAngles(newSTheta, fDTheta);
     Initialize();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -316,7 +314,7 @@ struct SphereStruct {
   {
     CheckThetaAngles(fSTheta, newDTheta);
     Initialize();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -350,7 +348,7 @@ struct SphereStruct {
     CheckPhiAngles(pSPhi, pDPhi);
     CheckThetaAngles(pSTheta, pDTheta);
     InitializeRadialOrigin();
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
     CalcCapacity();
     CalcSurfaceArea();
 #endif
@@ -409,7 +407,6 @@ struct SphereStruct {
   }
   // #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VOLUMES_SPHERESTRUCT_H_ */

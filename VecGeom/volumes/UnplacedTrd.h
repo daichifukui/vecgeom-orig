@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTRD_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -19,25 +20,22 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTrd;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTrd);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedTrd, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for the Trd shape primitive
 ///
 /// Trd is a trapezoid with x and y dimensions varying along z:
 /// - bases at z = -dz and z = +dz are rectangles
 /// - lateral surface consists of four isosceles trapeziums
-class UnplacedTrd : public VUnplacedVolume {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTrdT<MemSpace::native> : public VUnplacedVolume {
 private:
   TrdStruct<Precision> fTrd; ///< Structure with trapezoid parameters
 
 public:
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd() : fTrd()
+  UnplacedTrdT() : fTrd()
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -48,7 +46,7 @@ public:
   /// @param y Half-length in y
   /// @param z Half-length in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd(const Precision x, const Precision y, const Precision z) : fTrd(x, y, z)
+  UnplacedTrdT(const Precision x, const Precision y, const Precision z) : fTrd(x, y, z)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -60,7 +58,7 @@ public:
   /// @param y Half-length in y
   /// @param z Half-length in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd(const Precision x1, const Precision x2, const Precision y, const Precision z) : fTrd(x1, x2, y, z)
+  UnplacedTrdT(const Precision x1, const Precision x2, const Precision y, const Precision z) : fTrd(x1, x2, y, z)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -73,8 +71,16 @@ public:
   /// @param y2 Half-length along y at the surface positioned at +dz
   /// @param z Half-length along z axis
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrd(const Precision x1, const Precision x2, const Precision y1, const Precision y2, const Precision z)
+  UnplacedTrdT(const Precision x1, const Precision x2, const Precision y1, const Precision y2, const Precision z)
       : fTrd(x1, x2, y1, y2, z)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
+  /// @brief Construct from the trapezoid data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTrdT(TrdStruct<Precision> const &data) : fTrd(data)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -282,16 +288,6 @@ public:
   /// @return Name of the solid type
   std::string GetEntityType() const { return "Trd"; }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<cuda::SUnplacedTrd<cuda::TrdTypes::UniversalTrd>>::SizeOf();
-  }
-
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
   std::ostream &StreamInfo(std::ostream &os) const;
 
 #ifndef VECCORE_CUDA
@@ -314,8 +310,10 @@ struct Maker<UnplacedTrd> {
   static UnplacedTrd *MakeInstance(const Precision x1, const Precision x2, const Precision y1, const Precision z);
 };
 
-template <typename TrdType = TrdTypes::UniversalTrd>
-class SUnplacedTrd : public UnplacedVolumeImplHelper<TrdImplementation<TrdType>, UnplacedTrd>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename TrdType>
+class SUnplacedTrdT<MemSpace::native, TrdType>
+    : public UnplacedVolumeImplHelper<TrdImplementation<TrdType>, UnplacedTrd>, public AlignedBase {
 public:
   using Kernel     = TrdImplementation<TrdType>;
   using BaseType_t = UnplacedVolumeImplHelper<TrdImplementation<TrdType>, UnplacedTrd>;
@@ -349,9 +347,10 @@ public:
 #endif
 };
 
-using GenericUnplacedTrd = SUnplacedTrd<TrdTypes::UniversalTrd>;
+template <MemSpace M>
+using GenericUnplacedTrdT = SUnplacedTrdT<M, TrdTypes::UniversalTrd>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedTrd)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #include "VecGeom/volumes/SpecializedTrd.h"

@@ -7,6 +7,7 @@
 */
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -17,69 +18,58 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedMultiUnion);
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedMultiUnion;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedMultiUnion : public UnplacedVolumeImplHelper<MultiUnionImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedMultiUnionT<MemSpace::native> : public UnplacedVolumeImplHelper<MultiUnionImplementation>,
+                                              public AlignedBase {
 
 protected:
-  mutable MultiUnionStruct fMultiUnion; ///< Structure storing multi-union parameters
+  MultiUnionStruct fMultiUnion; ///< View of the data, by value
+#if !VECGEOM_DEVICE_SOURCE
+  MultiUnionStore fStore; ///< Host storage behind fMultiUnion; image shells view the image instead
+#endif
 
 public:
   // the constructor
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedMultiUnion() : fMultiUnion()
+  UnplacedMultiUnionT()
   {
     fGlobalConvexity = false;
     ComputeBBox();
   }
 
-#ifdef VECCORE_CUDA
-  /**
-   * Construct a non-owning runtime view over device-resident MultiUnion data.
-   * @param nvolumes Number of component volumes.
-   * @param volumes Device array of component placed-volume pointers.
-   * @param bvh Device-resident component hierarchy.
-   * @param neighbourOffsets CSR neighbour offsets.
-   * @param neighbours CSR neighbour indices, or null when no components overlap.
-   * @param minX Minimum X extent.
-   * @param minY Minimum Y extent.
-   * @param minZ Minimum Z extent.
-   * @param maxX Maximum X extent.
-   * @param maxY Maximum Y extent.
-   * @param maxZ Maximum Z extent.
-   */
-  VECCORE_ATT_DEVICE
-  UnplacedMultiUnion(size_t nvolumes, VPlacedVolume const **volumes, MultiUnionStruct::BVHStructure *bvh,
-                     size_t *neighbourOffsets, size_t *neighbours, Precision minX, Precision minY, Precision minZ,
-                     Precision maxX, Precision maxY, Precision maxZ)
-      : fMultiUnion(nvolumes, volumes, bvh, neighbourOffsets, neighbours, minX, minY, minZ, maxX, maxY, maxZ)
+  /// @brief Construct around multi-union data in a device image, as the device manager does.
+  /// @details The view is copied; its arrays stay in the image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedMultiUnionT(MultiUnionStruct const &data) : fMultiUnion(data)
   {
     fGlobalConvexity = false;
+    ComputeBBox();
   }
-#endif
 
+  UnplacedMultiUnionT(UnplacedMultiUnionT const &)            = delete;
+  UnplacedMultiUnionT &operator=(UnplacedMultiUnionT const &) = delete;
+
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
   VECCORE_ATT_HOST
   VECGEOM_FORCE_INLINE
   void AddNode(VUnplacedVolume const *volume, Transformation3D const &transform)
   {
     LogicalVolume *lvol = new LogicalVolume(volume);
     VPlacedVolume *pvol = lvol->Place(new Transformation3D(transform));
-    fMultiUnion.AddNode(pvol);
+    fMultiUnion.AddNode(fStore, pvol);
   }
 
   VECCORE_ATT_HOST
   VECGEOM_FORCE_INLINE
-  void AddNode(VPlacedVolume const *volume) { fMultiUnion.AddNode(volume); }
+  void AddNode(VPlacedVolume const *volume) { fMultiUnion.AddNode(fStore, volume); }
 
   VECCORE_ATT_HOST
   void Close()
   {
-    fMultiUnion.Close();
+    fMultiUnion.Close(fStore);
     ComputeBBox();
   }
+#endif
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -135,12 +125,6 @@ public:
 #endif
                                VPlacedVolume *const placement = NULL);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedMultiUnion>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 private:
   VECCORE_ATT_DEVICE
   virtual VPlacedVolume *SpecializedVolume(LogicalVolume const *const volume,
@@ -149,9 +133,8 @@ private:
                                            const int id, const int copy_no, const int child_id,
 #endif
                                            VPlacedVolume *const placement = NULL) const override;
-
-}; // End class
-} // namespace VECGEOM_IMPL_NAMESPACE
+};
+// End class
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_UNPLACEDMULTIUNION_H_ */

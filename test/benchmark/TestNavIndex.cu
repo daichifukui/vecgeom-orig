@@ -3,7 +3,7 @@
 
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/management/TouchablePath.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -15,11 +15,12 @@
 
 using namespace vecgeom;
 
-void check_cuda(cudaError_t result, char const *const func, const char *const file, int const line)
+void check_cuda(VECGEOM_DEVICE_API_SYMBOL(Error_t) result, char const *const func, const char *const file,
+                int const line)
 {
   if (result) {
-    fprintf(stderr, "CUDA error = %s at %s:%d\n", cudaGetErrorString(result), file, line);
-    cudaDeviceReset();
+    fprintf(stderr, "CUDA error = %s at %s:%d\n", VECGEOM_DEVICE_API_SYMBOL(GetErrorString)(result), file, line);
+    VECGEOM_DEVICE_API_SYMBOL(DeviceReset)();
     exit(1);
   }
 }
@@ -112,7 +113,8 @@ int visitAllPlacedVolumesPassNavTuple(VPlacedVolume const *currentvolume, Toucha
 
 } // namespace visitorcuda
 
-__global__ void TestNavIndexGPUKernel(vecgeom::cuda::VPlacedVolume const *const gpu_world, int *ierr)
+__global__ void TestNavIndexGPUKernel(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::device> const *const gpu_world,
+                                      int *ierr)
 {
   using namespace visitorcuda;
   auto reference     = TouchablePath::MakeWorld(gpu_world);
@@ -126,29 +128,29 @@ __global__ void TestNavIndexGPUKernel(vecgeom::cuda::VPlacedVolume const *const 
 #endif
 }
 
-int TestNavIndexGPU(vecgeom::cxx::VPlacedVolume const *const world, int maxdepth)
+int TestNavIndexGPU(vecgeom::VPlacedVolumeT<vecgeom::MemSpace::host> const *const world, int maxdepth)
 {
   // Load and synchronize the geometry on the GPU
   (void)maxdepth;
 
-  vecgeom::cxx::CudaManager::Instance().LoadGeometry(world);
-  vecgeom::cxx::CudaManager::Instance().Synchronize();
+  vecgeom::DeviceManager::Instance().LoadGeometry(world);
+  vecgeom::DeviceManager::Instance().Synchronize();
 
-  auto gpu_world = vecgeom::cxx::CudaManager::Instance().world_gpu();
+  auto gpu_world = vecgeom::DeviceManager::Instance().world_gpu();
   VECGEOM_VALIDATE(gpu_world, << "GPU world volume is a null pointer");
 
   int ierr;
   int *d_ierr;
-  cudaMalloc(&d_ierr, sizeof(int));
+  VECGEOM_DEVICE_API_SYMBOL(Malloc)(&d_ierr, sizeof(int));
 
   Stopwatch timer;
   timer.Start();
   TestNavIndexGPUKernel<<<1, 1>>>(gpu_world, d_ierr);
-  cudaMemcpy(&ierr, d_ierr, sizeof(int), cudaMemcpyDeviceToHost);
-  cudaFree(d_ierr);
+  VECGEOM_DEVICE_API_SYMBOL(Memcpy)(&ierr, d_ierr, sizeof(int), VECGEOM_DEVICE_API_SYMBOL(MemcpyDeviceToHost));
+  VECGEOM_DEVICE_API_SYMBOL(Free)(d_ierr);
 
-  checkCudaErrors(cudaGetLastError());
-  checkCudaErrors(cudaDeviceSynchronize());
+  checkCudaErrors(VECGEOM_DEVICE_API_SYMBOL(GetLastError)());
+  checkCudaErrors(VECGEOM_DEVICE_API_SYMBOL(DeviceSynchronize)());
 
   auto tvalidate = timer.Stop();
   if (!ierr) std::cout << "=== Info navigation table validation on GPU took: " << tvalidate << " sec.\n";

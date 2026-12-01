@@ -24,6 +24,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTRAPEZOID_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -34,14 +35,12 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTrapezoid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTrapezoid);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 typedef Vector3D<Precision> TrapCorners[8];
 
-class UnplacedTrapezoid : public UnplacedVolumeImplHelper<TrapezoidImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTrapezoidT<MemSpace::native> : public UnplacedVolumeImplHelper<TrapezoidImplementation>,
+                                             public AlignedBase {
 
 private:
   TrapezoidStruct<Precision> fTrap;
@@ -53,9 +52,9 @@ public:
   // full constructor
   // Note: theta, phi are assumed to be in radians, for compatibility with Geant4
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrapezoid(const Precision dz, const Precision theta, const Precision phi, const Precision dy1,
-                    const Precision dx1, const Precision dx2, const Precision Alpha1, const Precision dy2,
-                    const Precision dx3, const Precision dx4, const Precision Alpha2)
+  UnplacedTrapezoidT(const Precision dz, const Precision theta, const Precision phi, const Precision dy1,
+                     const Precision dx1, const Precision dx2, const Precision Alpha1, const Precision dy2,
+                     const Precision dx3, const Precision dx4, const Precision Alpha2)
       : fTrap(dz, theta, phi, dy1, dx1, dx2, Tan(Alpha1), dy2, dx3, dx4, Tan(Alpha2))
   {
     fGlobalConvexity = true;
@@ -65,7 +64,7 @@ public:
 
   // default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrapezoid() : fTrap(0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.)
+  UnplacedTrapezoidT() : fTrap(0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -73,9 +72,9 @@ public:
 
   /// \brief Fast constructor: all parameters from one array
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrapezoid(Precision const *params)
-      : UnplacedTrapezoid(params[0], params[1], params[2], params[3], params[4], params[5], params[6], params[7],
-                          params[8], params[9], params[10])
+  UnplacedTrapezoidT(Precision const *params)
+      : UnplacedTrapezoidT(params[0], params[1], params[2], params[3], params[4], params[5], params[6], params[7],
+                           params[8], params[9], params[10])
   {
     ComputeBBox();
   }
@@ -83,23 +82,31 @@ public:
   /// \brief Constructor based on 8 corner points
   // convention: p0(---); p1(+--); p2(-+-); p3(++-); p4(--+); p5(+-+); p6(-++); p7(+++)
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrapezoid(TrapCorners const corners);
+  UnplacedTrapezoidT(TrapCorners const corners);
 
   /// \brief Constructor for masquerading a box (test purposes)
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrapezoid(Precision xbox, Precision ybox, Precision zbox);
+  UnplacedTrapezoidT(Precision xbox, Precision ybox, Precision zbox);
 
   /// \brief Constructor required by Geant4
   VECCORE_ATT_HOST_DEVICE
   // Constructor corresponding to Trd1
-  UnplacedTrapezoid(Precision dx1, Precision dx2, Precision dy, Precision dz);
+  UnplacedTrapezoidT(Precision dx1, Precision dx2, Precision dy, Precision dz);
 
   // Constructor corresponding to Trd2
   /// \brief Constructor for a Trd-like trapezoid
-  UnplacedTrapezoid(Precision dx1, Precision dx2, Precision dy1, Precision dy2, Precision dz);
+  UnplacedTrapezoidT(Precision dx1, Precision dx2, Precision dy1, Precision dy2, Precision dz);
 
   /// \brief Constructor for a Parallelepiped-like trapezoid (Note: still to be validated)
-  UnplacedTrapezoid(Precision dx, Precision dy, Precision dz, Precision alpha, Precision theta, Precision phi);
+  UnplacedTrapezoidT(Precision dx, Precision dy, Precision dz, Precision alpha, Precision theta, Precision phi);
+
+  /// @brief Construct from the trapezoid data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTrapezoidT(TrapezoidStruct<Precision> const &data) : fTrap(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
 
   /// \brief Accessors
   /// @{
@@ -327,7 +334,7 @@ public:
   VECCORE_ATT_HOST_DEVICE void GetParametersList(int, T *aArray) const;
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTrapezoid *Clone() const;
+  UnplacedTrapezoidT *Clone() const;
 
 public:
   VECCORE_ATT_HOST_DEVICE
@@ -337,14 +344,6 @@ public:
 
 #ifndef VECCORE_CUDA
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
-#endif
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedTrapezoid>::SizeOf(); }
-
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
 #endif
 
 #ifndef VECCORE_CUDA
@@ -461,9 +460,10 @@ UnplacedTrapezoid *GetSpecialized(const Precision dz, const Precision theta, con
                                   const Precision dx3, const Precision dx4, const Precision Alpha2);
 #endif
 
-using GenericUnplacedTrapezoid = UnplacedTrapezoid;
+template <MemSpace M>
+using GenericUnplacedTrapezoidT = UnplacedTrapezoidT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedTrapezoid)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

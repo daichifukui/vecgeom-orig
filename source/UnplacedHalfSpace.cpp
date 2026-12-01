@@ -11,10 +11,12 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedHalfSpace::UnplacedHalfSpace(Vector3D<Precision> const &point, Vector3D<Precision> const &normal) : fHalfSpace()
+UnplacedHalfSpaceT<MemSpace::native>::UnplacedHalfSpaceT(Vector3D<Precision> const &point,
+                                                         Vector3D<Precision> const &normal)
+    : fHalfSpace()
 {
   fHalfSpace       = HalfSpaceStruct<Precision>(point, normal);
   fGlobalConvexity = true;
@@ -22,15 +24,16 @@ UnplacedHalfSpace::UnplacedHalfSpace(Vector3D<Precision> const &point, Vector3D<
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedHalfSpace::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedHalfSpaceT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   aMin.Set(-kInfLength);
   aMax.Set(kInfLength);
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedHalfSpace::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &,
-                                               Precision &min, Precision &max) const
+bool UnplacedHalfSpaceT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                  Transformation3D const &, Precision &min,
+                                                                  Precision &max) const
 {
   if (limits.IsEmpty()) return false;
 
@@ -42,25 +45,28 @@ bool UnplacedHalfSpace::CalculateClippedExtent(Axis axis, VoxelLimits const &lim
 }
 #endif
 
-Vector3D<Precision> UnplacedHalfSpace::SamplePointOnSurface() const { return fHalfSpace.fPoint; }
+Vector3D<Precision> UnplacedHalfSpaceT<MemSpace::native>::SamplePointOnSurface() const { return fHalfSpace.fPoint; }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedHalfSpace::Print() const
+void UnplacedHalfSpaceT<MemSpace::native>::Print() const
 {
-  printf("UnplacedHalfSpace {point=(%.2f, %.2f, %.2f), normal=(%.2f, %.2f, %.2f)}", GetPoint().x(), GetPoint().y(),
-         GetPoint().z(), GetNormal().x(), GetNormal().y(), GetNormal().z());
+  printf("UnplacedHalfSpaceT<MemSpace::native> {point=(%.2f, %.2f, %.2f), normal=(%.2f, %.2f, %.2f)}", GetPoint().x(),
+         GetPoint().y(), GetPoint().z(), GetNormal().x(), GetNormal().y(), GetNormal().z());
 }
 
-void UnplacedHalfSpace::Print(std::ostream &os) const
+void UnplacedHalfSpaceT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedHalfSpace {point=" << GetPoint() << ", normal=" << GetNormal() << "}";
+  os << "UnplacedHalfSpaceT<MemSpace::native> {point=" << GetPoint() << ", normal=" << GetNormal() << "}";
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedHalfSpace::CreateMesh3D(Transformation3D const &, size_t) const { return new SolidMesh(); }
+SolidMesh *UnplacedHalfSpaceT<MemSpace::native>::CreateMesh3D(Transformation3D const &, size_t) const
+{
+  return new SolidMesh();
+}
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedHalfSpace::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedHalfSpaceT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   double point[3]  = {GetPoint().x(), GetPoint().y(), GetPoint().z()};
   double normal[3] = {GetNormal().x(), GetNormal().y(), GetNormal().z()};
@@ -68,8 +74,9 @@ TGeoShape const *UnplacedHalfSpace::ConvertToRoot(char const *label) const
 }
 #endif
 
-VPlacedVolume *UnplacedHalfSpace::Create(LogicalVolume const *const logical_volume,
-                                         Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedHalfSpaceT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                            Transformation3D const *const transformation,
+                                                            VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedHalfSpace(logical_volume, transformation);
@@ -78,18 +85,19 @@ VPlacedVolume *UnplacedHalfSpace::Create(LogicalVolume const *const logical_volu
   return new SpecializedHalfSpace(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedHalfSpace::SpecializedVolume(LogicalVolume const *const volume,
-                                                    Transformation3D const *const transformation,
-                                                    VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedHalfSpaceT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                       Transformation3D const *const transformation,
+                                                                       VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedHalfSpace>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedHalfSpaceT<MemSpace::native>>(volume, transformation, placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedHalfSpace::Create(LogicalVolume const *const logical_volume,
-                                         Transformation3D const *const transformation, const int id, const int copy_no,
-                                         const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedHalfSpaceT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                            Transformation3D const *const transformation, const int id,
+                                                            const int copy_no, const int child_id,
+                                                            VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedHalfSpace(logical_volume, transformation, id, copy_no, child_id);
@@ -99,41 +107,18 @@ VPlacedVolume *UnplacedHalfSpace::Create(LogicalVolume const *const logical_volu
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedHalfSpace::SpecializedVolume(LogicalVolume const *const volume,
-                                                    Transformation3D const *const transformation, const int id,
-                                                    const int copy_no, const int child_id,
-                                                    VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedHalfSpaceT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                       Transformation3D const *const transformation,
+                                                                       const int id, const int copy_no,
+                                                                       const int child_id,
+                                                                       VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedHalfSpace>(volume, transformation, id, copy_no, child_id,
-                                                                  placement);
+  return VolumeFactory::CreateByTransformation<UnplacedHalfSpaceT<MemSpace::native>>(volume, transformation, id,
+                                                                                     copy_no, child_id, placement);
 }
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedHalfSpace::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedHalfSpace>(in_gpu_ptr, GetPoint().x(), GetPoint().y(), GetPoint().z(), GetNormal().x(),
-                                          GetNormal().y(), GetNormal().z());
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedHalfSpace::CopyToGpu() const { return CopyToGpuImpl<UnplacedHalfSpace>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedHalfSpace>::SizeOf();
-template void DevicePtr<cuda::UnplacedHalfSpace>::Construct(Precision px, Precision py, Precision pz, Precision nx,
-                                                            Precision ny, Precision nz) const;
-
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

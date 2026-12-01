@@ -15,22 +15,22 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedEllipsoid::PrintType() const { printf("PlacedEllipsoid"); }
+void PlacedEllipsoidT<MemSpace::native>::PrintType() const { printf("PlacedEllipsoidT<MemSpace::native>"); }
 
-void PlacedEllipsoid::PrintType(std::ostream &s) const { s << "PlacedEllipsoid"; }
+void PlacedEllipsoidT<MemSpace::native>::PrintType(std::ostream &s) const { s << "PlacedEllipsoidT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedEllipsoid::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedEllipsoidT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleEllipsoid(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedEllipsoid::ConvertToGeant4() const
+G4VSolid const *PlacedEllipsoidT<MemSpace::native>::ConvertToGeant4() const
 {
   return new G4Ellipsoid("", GetDx(), GetDy(), GetDz(), GetZBottomCut(), GetZTopCut());
 }
@@ -38,12 +38,6 @@ G4VSolid const *PlacedEllipsoid::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedEllipsoid)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

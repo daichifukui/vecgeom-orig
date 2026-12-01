@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TETIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TetStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -19,15 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TetImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TetImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedTet;
 template <typename T>
 struct TetStruct;
-class UnplacedTet;
 
 /// @brief Kernel implementation for tetrahedra.
 /// @details A tetrahedron is represented as the intersection of four outward
@@ -36,9 +30,12 @@ class UnplacedTet;
 /// tolerance-scale boundary crossings to the VecGeom zero-distance convention.
 struct TetImplementation {
 
-  using PlacedShape_t    = PlacedTet;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedTetT<M>;
   using UnplacedStruct_t = TetStruct<Precision>;
-  using UnplacedVolume_t = UnplacedTet;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTetT<M>;
 
   /// @brief Test whether a point is inside or on the tolerated tet boundary.
   /// @tparam Real_v Floating-point scalar type.
@@ -290,7 +287,6 @@ struct TetImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TETIMPLEMENTATION_H_

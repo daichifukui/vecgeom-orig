@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDBOX_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -12,36 +13,41 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedBox;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedBox);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedBox : public UnplacedVolumeImplHelper<BoxImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedBoxT<MemSpace::native> : public UnplacedVolumeImplHelper<BoxImplementation>, public AlignedBase {
 
 private:
   BoxStruct<Precision> fBox;
 
 public:
   using Kernel = BoxImplementation;
-  UnplacedBox(Vector3D<Precision> const &dim) : fBox(dim)
+  UnplacedBoxT(Vector3D<Precision> const &dim) : fBox(dim)
   {
     fGlobalConvexity = true;
     ComputeBBox();
   }
-  UnplacedBox(char const *, Vector3D<Precision> const &dim) : fBox(dim)
+  UnplacedBoxT(char const *, Vector3D<Precision> const &dim) : fBox(dim)
   {
     fGlobalConvexity = true;
     ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedBox(const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
+  UnplacedBoxT(const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
   {
     fGlobalConvexity = true;
     ComputeBBox();
   }
-  UnplacedBox(char const *, const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
+  UnplacedBoxT(char const *, const Precision dx, const Precision dy, const Precision dz) : fBox(dx, dy, dz)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
+  /// @brief Construct from the box data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedBoxT(BoxStruct<Precision> const &box) : fBox(box)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -122,12 +128,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedBox>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 #ifndef VECCORE_CUDA
   // this is the function called from the VolumeFactory
   // this may be specific to the shape
@@ -148,7 +148,7 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
 } // namespace vecgeom
 
 #endif

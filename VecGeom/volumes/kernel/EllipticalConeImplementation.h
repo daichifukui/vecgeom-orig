@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ELLIPTICALCONEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/EllipticalConeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -20,15 +21,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct EllipticalConeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, EllipticalConeImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedEllipticalCone;
 template <typename T>
 struct EllipticalConeStruct;
-class UnplacedEllipticalCone;
 
 /// @brief Implements classification, distance, safety, and normal queries for an elliptical cone.
 /// @details The lateral surface is evaluated in scaled cone coordinates,
@@ -37,9 +31,12 @@ class UnplacedEllipticalCone;
 /// interval against the z planes and the physical lower nappe.
 struct EllipticalConeImplementation {
 
-  using PlacedShape_t    = PlacedEllipticalCone;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedEllipticalConeT<M>;
   using UnplacedStruct_t = EllipticalConeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedEllipticalCone;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedEllipticalConeT<M>;
 
   // The conservative lateral safety bounds physical normal distance from below.
   // Refine only its near-zero band; at the axis the minimum-slope bound is exact.
@@ -577,7 +574,6 @@ struct EllipticalConeImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_ELLIPTICALCONEIMPLEMENTATION_H_

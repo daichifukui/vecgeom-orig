@@ -7,21 +7,22 @@
 #include "VecGeom/management/VolumeFactory.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTorus2::Print() const
+void UnplacedTorus2T<MemSpace::native>::Print() const
 {
-  printf("UnplacedTorus2 {%.2f, %.2f, %.2f, %.2f, %.2f}", rmin(), rmax(), rtor(), sphi(), dphi());
+  printf("UnplacedTorus2T<MemSpace::native> {%.2f, %.2f, %.2f, %.2f, %.2f}", rmin(), rmax(), rtor(), sphi(), dphi());
 }
 
-void UnplacedTorus2::Print(std::ostream &os) const
+void UnplacedTorus2T<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedTorus2 {" << rmin() << ", " << rmax() << ", " << rtor() << ", " << sphi() << ", " << dphi();
+  os << "UnplacedTorus2T<MemSpace::native> {" << rmin() << ", " << rmax() << ", " << rtor() << ", " << sphi() << ", "
+     << dphi();
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedTorus2::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedTorus2T<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
   typedef Vector3D<Precision> Vec_t;
   bool isFull   = dphi() == 2 * kPi;
@@ -86,8 +87,9 @@ SolidMesh *UnplacedTorus2::CreateMesh3D(Transformation3D const &trans, size_t nS
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedTorus2::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                            Precision &min, Precision &max) const
+bool UnplacedTorus2T<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                               Transformation3D const &transform, Precision &min,
+                                                               Precision &max) const
 {
   const Precision router = rtor() + rmax() + kTolerance;
   if (rmax() <= kTolerance || router <= kTolerance || dphi() <= 0.)
@@ -102,24 +104,23 @@ bool UnplacedTorus2::CalculateClippedExtent(Axis axis, VoxelLimits const &limits
 #endif
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedTorus2::SpecializedVolume(LogicalVolume const *const volume,
-                                                 Transformation3D const *const transformation,
-                                                 VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedTorus2T<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                    Transformation3D const *const transformation,
+                                                                    VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedTorus2>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedTorus2T<MemSpace::native>>(volume, transformation, placement);
 }
 #else
-__device__ VPlacedVolume *UnplacedTorus2::SpecializedVolume(LogicalVolume const *const volume,
-                                                            Transformation3D const *const transformation, const int id,
-                                                            const int copy_no, const int child_id,
-                                                            VPlacedVolume *const placement) const
+__device__ VPlacedVolume *UnplacedTorus2T<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation, const int id, const int copy_no,
+    const int child_id, VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedTorus2>(volume, transformation, id, copy_no, child_id,
-                                                               placement);
+  return VolumeFactory::CreateByTransformation<UnplacedTorus2T<MemSpace::native>>(volume, transformation, id, copy_no,
+                                                                                  child_id, placement);
 }
 #endif
 
-Vector3D<Precision> UnplacedTorus2::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedTorus2T<MemSpace::native>::SamplePointOnSurface() const
 {
   // taken from Geant4
   Precision cosu, sinu, cosv, sinv, aOut, aIn, aSide, chose, phi, theta, rRand;
@@ -161,7 +162,7 @@ Vector3D<Precision> UnplacedTorus2::SamplePointOnSurface() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTorus2::DetectConvexity()
+void UnplacedTorus2T<MemSpace::native>::DetectConvexity()
 {
   // Default safe convexity value
   fGlobalConvexity = false;
@@ -175,12 +176,12 @@ void UnplacedTorus2::DetectConvexity()
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedTorus2::Create(LogicalVolume const *const logical_volume,
-                                      Transformation3D const *const transformation,
+VPlacedVolume *UnplacedTorus2T<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                         Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                      const int id, const int copy_no, const int child_id,
+                                                         const int id, const int copy_no, const int child_id,
 #endif
-                                      VPlacedVolume *const placement)
+                                                         VPlacedVolume *const placement)
 {
   (void)placement;
   return new SimpleTorus2(logical_volume, transformation
@@ -191,23 +192,11 @@ VPlacedVolume *UnplacedTorus2::Create(LogicalVolume const *const logical_volume,
   );
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedTorus2>(in_gpu_ptr, fTorus.fRmin, fTorus.fRmax, fTorus.fRtor, fTorus.fSphi,
-                                       fTorus.fDphi);
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedTorus2::CopyToGpu() const { return CopyToGpuImpl<UnplacedTorus2>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
 // Return unit normal of surface closest to p
 // - note if point on z axis, ignore phi divided sides
 // - unsafe if point close to z axis a rmin=0 - no explicit checks
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+bool UnplacedTorus2T<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
 
   int noSurfaces = 0;
@@ -283,19 +272,6 @@ bool UnplacedTorus2::Normal(Vector3D<Precision> const &point, Vector3D<Precision
   return valid;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedTorus2>::SizeOf();
-template void DevicePtr<cuda::UnplacedTorus2>::Construct(const Precision rmin, const Precision rmax,
-                                                         const Precision rtor, const Precision sphi,
-                                                         const Precision dphi) const;
-
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

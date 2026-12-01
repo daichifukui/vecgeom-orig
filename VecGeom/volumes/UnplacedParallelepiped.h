@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDPARALLELEPIPED_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -19,11 +20,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedParallelepiped;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedParallelepiped);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for parallelepiped shape primitive.
 ///
 /// Parallepiped is a `skewed' box with half lengths dx, dy, dz.
@@ -32,7 +28,10 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// Angle alpha is formed by the y-axis and the line joining
 /// centres of the faces at +/- dy.
 
-class UnplacedParallelepiped : public UnplacedVolumeImplHelper<ParallelepipedImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedParallelepipedT<MemSpace::native> : public UnplacedVolumeImplHelper<ParallelepipedImplementation>,
+                                                  public AlignedBase {
 
 private:
   ParallelepipedStruct<Precision> fPara; ///< The parallelepiped structure
@@ -46,8 +45,8 @@ public:
   /// @param theta Polar angle
   /// @param phi Azimuthal angle
   VECCORE_ATT_HOST_DEVICE
-  UnplacedParallelepiped(Vector3D<Precision> const &dimensions, const Precision alpha, const Precision theta,
-                         const Precision phi)
+  UnplacedParallelepipedT(Vector3D<Precision> const &dimensions, const Precision alpha, const Precision theta,
+                          const Precision phi)
       : fPara(dimensions, alpha, theta, phi)
   {
     fGlobalConvexity = true;
@@ -62,9 +61,17 @@ public:
   /// @param theta Polar angle
   /// @param phi Azimuthal angle
   VECCORE_ATT_HOST_DEVICE
-  UnplacedParallelepiped(const Precision dx, const Precision dy, const Precision dz, const Precision alpha,
-                         const Precision theta, const Precision phi)
+  UnplacedParallelepipedT(const Precision dx, const Precision dy, const Precision dz, const Precision alpha,
+                          const Precision theta, const Precision phi)
       : fPara(dx, dy, dz, alpha, theta, phi)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
+
+  /// @brief Construct from the parallelepiped data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedParallelepipedT(ParallelepipedStruct<Precision> const &data) : fPara(data)
   {
     fGlobalConvexity = true;
     ComputeBBox();
@@ -72,7 +79,7 @@ public:
 
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedParallelepiped() : fPara(0., 0., 0., 0., 0., 0.) { fGlobalConvexity = true; }
+  UnplacedParallelepipedT() : fPara(0., 0., 0., 0., 0., 0.) { fGlobalConvexity = true; }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -249,12 +256,6 @@ public:
 #endif
                                VPlacedVolume *const placement = NULL);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedParallelepiped>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 #ifdef VECCORE_CUDA
   VECCORE_ATT_DEVICE
 #endif
@@ -265,7 +266,6 @@ public:
 #endif
                                            VPlacedVolume *const placement = NULL) const final;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDPARALLELEPIPED_H_

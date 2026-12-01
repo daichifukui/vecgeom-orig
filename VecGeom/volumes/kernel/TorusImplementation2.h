@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TORUSIMPLEMENTATION2_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -15,11 +16,6 @@
 #include <VecCore/VecCore>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TorusImplementation2;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TorusImplementation2);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //_____________________________________________________________________________
 /// @brief Solve a monic cubic equation and keep its real roots.
@@ -229,10 +225,8 @@ VECCORE_ATT_HOST_DEVICE int SolveQuartic(T a, T b, T c, T d, T *x)
   return ireal;
 }
 
-class PlacedTorus2;
 template <typename T>
 struct TorusStruct2;
-class UnplacedTorus2;
 
 class SIMDUnplacedTorus2;
 
@@ -248,9 +242,11 @@ class SIMDUnplacedTorus2;
 /// therefore favors local scalar predicates and direct access to cached wedge
 /// state in hot paths instead of broader shape classification helpers.
 struct TorusImplementation2 {
-  using PlacedShape_t    = PlacedTorus2;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedTorus2T<M>;
   using UnplacedStruct_t = TorusStruct2<Precision>;
-  using UnplacedVolume_t = UnplacedTorus2;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTorus2T<M>;
 
   enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd };
 
@@ -1071,24 +1067,24 @@ struct TorusImplementation2 {
 #ifndef VECGEOM_NO_SPECIALIZATION
     // call the tube functionality -- first of all we check whether we are inside
     // bounding volume
-    TubeImplementation<TubeTypes::HollowTube>::Contains(torus.GetBoundingTube().GetStruct(), localPoint, inBounds);
+    TubeImplementation<TubeTypes::HollowTube>::Contains(torus.GetBoundingTube(), localPoint, inBounds);
 
     // only need to do this check if the scalar point is outside.
     if (!inBounds) {
-      TubeImplementation<TubeTypes::HollowTube>::DistanceToIn(torus.GetBoundingTube().GetStruct(), localPoint,
-                                                              localDirection, stepMax, tubeDistance);
+      TubeImplementation<TubeTypes::HollowTube>::DistanceToIn(torus.GetBoundingTube(), localPoint, localDirection,
+                                                              stepMax, tubeDistance);
     } else {
       tubeDistance = 0.;
     }
 #else
     // call the tube functionality -- first of all we check whether we are inside
     // bounding volume
-    TubeImplementation<TubeTypes::UniversalTube>::Contains(torus.GetBoundingTube().GetStruct(), localPoint, inBounds);
+    TubeImplementation<TubeTypes::UniversalTube>::Contains(torus.GetBoundingTube(), localPoint, inBounds);
 
     // only need to do this check if the scalar point is outside.
     if (!inBounds) {
-      TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(torus.GetBoundingTube().GetStruct(), localPoint,
-                                                                 localDirection, stepMax, tubeDistance);
+      TubeImplementation<TubeTypes::UniversalTube>::DistanceToIn(torus.GetBoundingTube(), localPoint, localDirection,
+                                                                 stepMax, tubeDistance);
     } else {
       tubeDistance = 0.;
     }
@@ -1215,7 +1211,6 @@ struct TorusImplementation2 {
   }
 
 }; // end struct
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TORUSIMPLEMENTATION2_H_

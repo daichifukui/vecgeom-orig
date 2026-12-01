@@ -16,7 +16,6 @@
 #include <new>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class NavIndexTable;
 
@@ -312,7 +311,6 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

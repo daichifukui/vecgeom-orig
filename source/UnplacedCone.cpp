@@ -27,11 +27,11 @@
 #include "VecGeom/management/VolumeFactory.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedCone::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedConeT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   if (GetDPhi() == 2. * M_PI) {
     return new TGeoCone(label, GetDz(), GetRmin1(), GetRmax1(), GetRmin2(), GetRmax2());
@@ -43,7 +43,7 @@ TGeoShape const *UnplacedCone::ConvertToRoot(char const *label) const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedCone::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedConeT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
   return new G4Cons(label, GetRmin1(), GetRmax1(), GetRmin2(), GetRmax2(), GetDz(), GetSPhi(), GetDPhi());
 }
@@ -51,17 +51,20 @@ G4VSolid const *UnplacedCone::ConvertToGeant4(char const *label) const
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCone::Print() const
+void UnplacedConeT<MemSpace::native>::Print() const
 {
-  printf("UnplacedCone {rmin1 %.2f, rmax1 %.2f, rmin2 %.2f, "
+  printf("UnplacedConeT<MemSpace::native> {rmin1 %.2f, rmax1 %.2f, rmin2 %.2f, "
          "rmax2 %.2f, dz %.2f, phistart %.2f, deltaphi %.2f}",
          fCone.fRmin1, fCone.fRmax1, fCone.fRmin2, fCone.fRmax2, fCone.fDz, fCone.fSPhi, fCone.fDPhi);
 }
 
-void UnplacedCone::Print(std::ostream &os) const { os << "UnplacedCone; please implement Print to outstream\n"; }
+void UnplacedConeT<MemSpace::native>::Print(std::ostream &os) const
+{
+  os << "UnplacedConeT<MemSpace::native>; please implement Print to outstream\n";
+}
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedCone::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedConeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -119,8 +122,9 @@ SolidMesh *UnplacedCone::CreateMesh3D(Transformation3D const &trans, size_t nSeg
 #endif
 
 #ifndef VECCORE_CUDA
-bool UnplacedCone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                          Precision &min, Precision &max) const
+bool UnplacedConeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                             Transformation3D const &transform, Precision &min,
+                                                             Precision &max) const
 {
   ConeStruct<Precision> const &cone = GetStruct();
   if (cone.fDz <= kTolerance || cone.fDPhi <= 0.)
@@ -135,7 +139,7 @@ bool UnplacedCone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, 
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCone::DetectConvexity()
+void UnplacedConeT<MemSpace::native>::DetectConvexity()
 {
 
   // Default safe convexity value
@@ -149,7 +153,7 @@ void UnplacedCone::DetectConvexity()
 
 #if (0)
 // Simplest Extent definition, that does not take PHI into consideration
-void UnplacedCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedConeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Precision max = fCone.fRmax1 > fCone.fRmax2 ? fCone.fRmax1 : fCone.fRmax2;
   aMin          = Vector3D<Precision>(-max, -max, -fDz);
@@ -160,7 +164,7 @@ void UnplacedCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
 #if (1)
 // Improved Extent definition, that takes PHI also into consideration
 VECCORE_ATT_HOST_DEVICE
-void UnplacedCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedConeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // most general case
 
@@ -227,13 +231,13 @@ void UnplacedCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-bool UnplacedCone::Normal(Vector3D<Precision> const &p, Vector3D<Precision> &norm) const
+bool UnplacedConeT<MemSpace::native>::Normal(Vector3D<Precision> const &p, Vector3D<Precision> &norm) const
 {
   return fCone.Normal(p, norm);
 }
 
 template <bool top>
-bool UnplacedCone::IsOnZPlane(Vector3D<Precision> const &point) const
+bool UnplacedConeT<MemSpace::native>::IsOnZPlane(Vector3D<Precision> const &point) const
 {
   if (top) {
     return (point.z() < (fCone.fDz + kTolerance)) && (point.z() > (fCone.fDz - kTolerance));
@@ -243,7 +247,7 @@ bool UnplacedCone::IsOnZPlane(Vector3D<Precision> const &point) const
 }
 
 template <bool start>
-bool UnplacedCone::IsOnPhiWedge(Vector3D<Precision> const &point) const
+bool UnplacedConeT<MemSpace::native>::IsOnPhiWedge(Vector3D<Precision> const &point) const
 {
   if (start) {
     // return GetWedge().IsOnSurfaceGeneric<kScalar>(GetWedge().GetAlong1(), GetWedge().GetNormal1(), point);
@@ -255,7 +259,7 @@ bool UnplacedCone::IsOnPhiWedge(Vector3D<Precision> const &point) const
 }
 
 template <bool inner>
-Precision UnplacedCone::GetRadiusOfConeAtPoint(Precision const pointZ) const
+Precision UnplacedConeT<MemSpace::native>::GetRadiusOfConeAtPoint(Precision const pointZ) const
 {
   if (inner) {
     return GetInnerSlope() * pointZ + GetInnerOffset();
@@ -266,7 +270,7 @@ Precision UnplacedCone::GetRadiusOfConeAtPoint(Precision const pointZ) const
 }
 
 template <bool inner>
-bool UnplacedCone::IsOnConicalSurface(Vector3D<Precision> const &point) const
+bool UnplacedConeT<MemSpace::native>::IsOnConicalSurface(Vector3D<Precision> const &point) const
 {
 
   Precision rho      = point.Perp2();
@@ -276,7 +280,7 @@ bool UnplacedCone::IsOnConicalSurface(Vector3D<Precision> const &point) const
          (Abs(point.z()) < (GetDz() + kTolerance));
 }
 
-bool UnplacedCone::IsOnEdge(Vector3D<Precision> &point) const
+bool UnplacedConeT<MemSpace::native>::IsOnEdge(Vector3D<Precision> &point) const
 {
   int count = 0;
   if (IsOnZPlane<true>(point) || IsOnZPlane<false>(point)) count++;
@@ -289,7 +293,7 @@ bool UnplacedCone::IsOnEdge(Vector3D<Precision> &point) const
 }
 
 #if (0) // Old buggy definition as pointed in Jira-433
-Vector3D<Precision> UnplacedCone::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedConeT<MemSpace::native>::SamplePointOnSurface() const
 {
   // implementation taken from UCons; not verified
   //
@@ -365,7 +369,7 @@ Vector3D<Precision> UnplacedCone::SamplePointOnSurface() const
 #endif
 
 #if (1) // New Simplified and accurate definition to sample points on the surface of Cone
-Vector3D<Precision> UnplacedCone::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedConeT<MemSpace::native>::SamplePointOnSurface() const
 {
   // implementation taken from UCons; not verified
   //
@@ -433,7 +437,7 @@ Vector3D<Precision> UnplacedCone::SamplePointOnSurface() const
 }
 #endif
 
-std::ostream &UnplacedCone::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedConeT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -455,9 +459,9 @@ std::ostream &UnplacedCone::StreamInfo(std::ostream &os) const
 
 // this is repetitive code:
 template <>
-UnplacedCone *Maker<UnplacedCone>::MakeInstance(const Precision &rmin1, const Precision &rmax1, const Precision &rmin2,
-                                                const Precision &rmax2, const Precision &dz, const Precision &phimin,
-                                                const Precision &deltaphi)
+UnplacedConeT<MemSpace::native> *Maker<UnplacedConeT<MemSpace::native>>::MakeInstance(
+    const Precision &rmin1, const Precision &rmax1, const Precision &rmin2, const Precision &rmax2, const Precision &dz,
+    const Precision &phimin, const Precision &deltaphi)
 {
 // #ifdef GENERATE_CONE_SPECIALIZATIONS
 #if !defined(VECGEOM_NO_SPECIALIZATION) && !defined(VECCORE_CUDA)
@@ -556,33 +560,6 @@ UnplacedCone *Maker<UnplacedCone>::MakeInstance(const Precision &rmin1, const Pr
 #endif
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<cuda::VUnplacedVolume> UnplacedCone::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<SUnplacedCone<ConeTypes::UniversalCone>>(in_gpu_ptr, GetRmin1(), GetRmax1(), GetRmin2(),
-                                                                GetRmax2(), GetDz(), GetSPhi(), GetDPhi());
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedCone::CopyToGpu() const
-{
-  return CopyToGpuImpl<SUnplacedCone<ConeTypes::UniversalCone>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedCone<cuda::ConeTypes::UniversalCone>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedCone<cuda::ConeTypes::UniversalCone>>::Construct(
-    const Precision rmin1, const Precision rmax1, const Precision rmin2, const Precision rmax2, const Precision z,
-    const Precision sphi, const Precision dphi) const;
-
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

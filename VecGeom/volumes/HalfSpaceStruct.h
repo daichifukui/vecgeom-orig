@@ -10,8 +10,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Plane point and normalized outward normal defining a half-space.
 /// @details The material side satisfies `(p - fPoint).Dot(fNormal) <= 0`.
 template <typename T = double>
@@ -36,7 +34,6 @@ struct HalfSpaceStruct {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_HALFSPACESTRUCT_H_

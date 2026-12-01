@@ -14,20 +14,22 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename coneTypeT>
-using SpecializedCone = SpecializedVolImplHelper<ConeImplementation<coneTypeT>>;
+template <MemSpace M, typename coneTypeT>
+using SpecializedConeT = SpecializedVolImplHelperT<M, ConeImplementation<coneTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedCone, )
 
-using SimpleCone = SpecializedCone<ConeTypes::UniversalCone>;
+template <MemSpace M>
+using SimpleConeT = SpecializedConeT<M, ConeTypes::UniversalCone>;
+VECGEOM_MEMSPACE_ALIASES(SimpleCone)
 
 template <typename Type>
-VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedCone<Type>::Create(LogicalVolume const *const logical_volume,
-                                                              Transformation3D const *const transformation,
+VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedConeT<MemSpace::native, Type>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                              const int id, const int copy_no, const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                              VPlacedVolume *const placement)
+    VPlacedVolume *const placement)
 {
   (void)placement;
   return new SpecializedCone<Type>(logical_volume, transformation
@@ -38,7 +40,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedCone<Type>::Create(LogicalVolume cons
   );
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDCONE_H_

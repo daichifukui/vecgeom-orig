@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_KERNEL_SCALEDSHAPEIMPLEMENTATION_H_
 
 #include "VecGeom/volumes/kernel/GenericKernels.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/ScaledShapeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -13,24 +14,18 @@
 #include <cstdio>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ScaledShapeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ScaledShapeImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedScaledShape;
-class UnplacedScaledShape;
-
 // template <typename T>
 // struct ScaledShapeStruct;
 
 /// @brief Delegate navigation to a constituent in its unscaled frame.
-struct ScaledShapeImplementation {
+template <MemSpace M>
+struct ScaledShapeImplementationT {
 
-  using PlacedShape_t    = PlacedScaledShape;
-  using UnplacedStruct_t = ScaledShapeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedScaledShape;
+  template <MemSpace N>
+  using PlacedShape_t    = PlacedScaledShapeT<N>;
+  using UnplacedStruct_t = ScaledShapeStructT<M, Precision>;
+  template <MemSpace N>
+  using UnplacedVolume_t = UnplacedScaledShapeT<N>;
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,
@@ -74,14 +69,17 @@ struct ScaledShapeImplementation {
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(UnplacedStruct_t const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> &normal, bool &valid);
-
-}; // End struct ScaledShapeImplementation
+};
+VECGEOM_MEMSPACE_ALIASES(ScaledShapeImplementation)
+// End struct ScaledShapeImplementation
 
 // Implementations start here
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Contains(UnplacedStruct_t const &unplaced,
-                                                                 Vector3D<Real_v> const &point, bool &inside)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::Contains(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    bool &inside)
 {
 
   // Transform local point to unscaled shape frame
@@ -92,9 +90,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Contains(UnplacedStruct_
   inside = unplaced.fPlaced->Contains(ulocalPoint);
 }
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Inside(UnplacedStruct_t const &unplaced,
-                                                               Vector3D<Real_v> const &point, Inside_t &inside)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::Inside(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    Inside_t &inside)
 {
 
   // Transform local point to unscaled shape frame
@@ -105,11 +105,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::Inside(UnplacedStruct_t 
   inside = unplaced.fPlaced->Inside(ulocalPoint);
 }
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToIn(UnplacedStruct_t const &unplaced,
-                                                                     Vector3D<Real_v> const &point,
-                                                                     Vector3D<Real_v> const &direction,
-                                                                     Real_v const &stepMax, Real_v &distance)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::DistanceToIn(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    Vector3D<Real_v> const &direction, Real_v const &stepMax, Real_v &distance)
 {
 
   // Transform point, direction and stepMax to unscaled shape frame
@@ -136,12 +136,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToIn(UnplacedStr
   if (distance < InfinityLength<Real_v>()) distance = unplaced.fScale.InverseTransformDistance(distance, ulocalDir);
 }
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedStruct_t const &unplaced,
-                                                                      Vector3D<Real_v> const &point,
-                                                                      Vector3D<Real_v> const &direction,
-                                                                      Real_v const &stepMax, Real_v &distance,
-                                                                      SurfaceHitView<Real_v> *hitInfo)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::DistanceToOut(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    Vector3D<Real_v> const &direction, Real_v const &stepMax, Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
 {
 
   // Transform point, direction and stepMax to unscaled shape frame
@@ -178,9 +177,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::DistanceToOut(UnplacedSt
   if (distance < InfinityLength<Real_v>()) distance = unplaced.fScale.InverseTransformDistance(distance, ulocalDir);
 }
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::SafetyToIn(UnplacedStruct_t const &unplaced,
-                                                                   Vector3D<Real_v> const &point, Real_v &safety)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::SafetyToIn(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    Real_v &safety)
 {
 
   // Transform point to unscaled shape frame
@@ -192,9 +193,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::SafetyToIn(UnplacedStruc
   safety = unplaced.fScale.InverseTransformSafety(safety);
 }
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::SafetyToOut(UnplacedStruct_t const &unplaced,
-                                                                    Vector3D<Real_v> const &point, Real_v &safety)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::SafetyToOut(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    Real_v &safety)
 {
 
   // Transform point to unscaled shape frame
@@ -206,10 +209,11 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::SafetyToOut(UnplacedStru
   safety = unplaced.fScale.InverseTransformSafety(safety);
 }
 
+template <MemSpace M>
 template <typename Real_v>
-VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::NormalKernel(UnplacedStruct_t const &unplaced,
-                                                                     Vector3D<Real_v> const &point,
-                                                                     Vector3D<Real_v> &normal, bool &valid)
+VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementationT<M>::NormalKernel(
+    typename ScaledShapeImplementationT<M>::UnplacedStruct_t const &unplaced, Vector3D<Real_v> const &point,
+    Vector3D<Real_v> &normal, bool &valid)
 {
 
   // Transform point to unscaled shape frame
@@ -223,7 +227,6 @@ VECCORE_ATT_HOST_DEVICE void ScaledShapeImplementation::NormalKernel(UnplacedStr
   // Convert normal to scaled frame
   unplaced.fScale.InverseTransformNormal(ulocalNorm, normal);
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_SCALEDSHAPEIMPLEMENTATION_H_

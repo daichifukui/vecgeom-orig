@@ -189,11 +189,13 @@ int main()
 
   // Precision x[6]={0,1,1.5,1.5,1.0,-0.5};
   // Precision y[6]={0,0,1,2,2,1};
-  vecgeom::PlanarPolygon poly(N, x, y);
+  vecgeom::PlanarPolygonStore polyStore;
+  vecgeom::PlanarPolygon poly(polyStore, N, x, y);
 
   std::cerr << "convexity" << poly.IsConvex() << "\n";
 
-  vecgeom::PolygonalShell shell(N, x, y, -10., 10.);
+  vecgeom::PolygonalShellStore shellStore;
+  vecgeom::PolygonalShell shell(shellStore, N, x, y, -10., 10.);
   auto d = shell.DistanceToIn(Vector3D<Precision>(-100, 0., 0.), Vector3D<Precision>(1., 0., 0.));
   std::cerr << "distance " << d << "\n";
 

@@ -14,7 +14,7 @@
 #endif
 #include <stdio.h>
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 namespace {
@@ -32,7 +32,7 @@ void AddTetEnvelope(BoundingEnvelope &envelope, Vector3D<Precision> const *verti
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedTet::UnplacedTet()
+UnplacedTetT<MemSpace::native>::UnplacedTetT()
 {
   // default constructor
   fGlobalConvexity = true;
@@ -40,8 +40,8 @@ UnplacedTet::UnplacedTet()
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedTet::UnplacedTet(const Vector3D<Precision> &p0, const Vector3D<Precision> &p1, const Vector3D<Precision> &p2,
-                         const Vector3D<Precision> &p3)
+UnplacedTetT<MemSpace::native>::UnplacedTetT(const Vector3D<Precision> &p0, const Vector3D<Precision> &p1,
+                                             const Vector3D<Precision> &p2, const Vector3D<Precision> &p3)
     : fTet(p0, p1, p2, p3)
 {
   fGlobalConvexity = true;
@@ -49,7 +49,7 @@ UnplacedTet::UnplacedTet(const Vector3D<Precision> &p0, const Vector3D<Precision
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTet::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedTetT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   /* Returns the full 3D cartesian extent of the solid.
   ** TODO : Logic to calculate the extent of Tet and assign it to aMin and aMax
@@ -67,8 +67,9 @@ void UnplacedTet::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) c
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedTet::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                         Precision &min, Precision &max) const
+bool UnplacedTetT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                            Transformation3D const &transform, Precision &min,
+                                                            Precision &max) const
 {
   BoundingEnvelope envelope;
   AddTetEnvelope(envelope, fTet.fVertex);
@@ -76,7 +77,7 @@ bool UnplacedTet::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, T
 }
 #endif
 
-Vector3D<Precision> UnplacedTet::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedTetT<MemSpace::native>::SamplePointOnSurface() const
 {
   /* TODO : Logic to sample point on the surface of Tet
   **
@@ -121,16 +122,16 @@ Vector3D<Precision> UnplacedTet::SamplePointOnSurface() const
   return (1. - u - v) * fTet.fVertex[i0] + u * fTet.fVertex[i1] + v * fTet.fVertex[i2];
 }
 
-std::string UnplacedTet::GetEntityType() const { return "Tet\n"; }
+std::string UnplacedTetT<MemSpace::native>::GetEntityType() const { return "Tet\n"; }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTet::GetParametersList(int, Precision *aArray) const
+void UnplacedTetT<MemSpace::native>::GetParametersList(int, Precision *aArray) const
 {
   // TODO : Set the aArray elements
 }
 
 // VECCORE_ATT_HOST_DEVICE
-std::ostream &UnplacedTet::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedTetT<MemSpace::native>::StreamInfo(std::ostream &os) const
 // Definition taken from UTet
 {
   int oldprc = os.precision(16);
@@ -152,18 +153,19 @@ std::ostream &UnplacedTet::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedTet::Print() const
+void UnplacedTetT<MemSpace::native>::Print() const
 {
   auto const &vtx = fTet.fVertex;
-  printf("UnplacedTet {V0=(%.2f, %.2f, %.2f), V1=(%.2f, %.2f, %.2f), V2=(%.2f, %.2f, %.2f), V3=(%.2f, %.2f, %.2f)}\n",
+  printf("UnplacedTetT<MemSpace::native> {V0=(%.2f, %.2f, %.2f), V1=(%.2f, %.2f, %.2f), V2=(%.2f, %.2f, %.2f), "
+         "V3=(%.2f, %.2f, %.2f)}\n",
          vtx[0].x(), vtx[0].y(), vtx[0].z(), vtx[1].x(), vtx[1].y(), vtx[1].z(), vtx[2].x(), vtx[2].y(), vtx[2].z(),
          vtx[3].x(), vtx[3].y(), vtx[3].z());
 }
 
-void UnplacedTet::Print(std::ostream &os) const
+void UnplacedTetT<MemSpace::native>::Print(std::ostream &os) const
 {
   auto const &vtx = fTet.fVertex;
-  os << "UnplacedTet {"
+  os << "UnplacedTetT<MemSpace::native> {"
      << "V0=(" << vtx[0].x() << "; " << vtx[0].y() << "; " << vtx[0].z() << "), "
      << "V1=(" << vtx[1].x() << "; " << vtx[1].y() << "; " << vtx[1].z() << "), "
      << "V2=(" << vtx[2].x() << "; " << vtx[2].y() << "; " << vtx[2].z() << "), "
@@ -171,7 +173,7 @@ void UnplacedTet::Print(std::ostream &os) const
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedTet::CreateMesh3D(Transformation3D const &trans, const size_t nFaces) const
+SolidMesh *UnplacedTetT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, const size_t nFaces) const
 {
   SolidMesh *sm = new SolidMesh();
   sm->ResetMesh(4, 4);
@@ -214,8 +216,9 @@ SolidMesh *UnplacedTet::CreateMesh3D(Transformation3D const &trans, const size_t
 #endif
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedTet::Create(LogicalVolume const *const logical_volume,
-                                   Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedTetT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                      Transformation3D const *const transformation,
+                                                      VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedTet(logical_volume, transformation);
@@ -224,18 +227,19 @@ VPlacedVolume *UnplacedTet::Create(LogicalVolume const *const logical_volume,
   return new SpecializedTet(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedTet::SpecializedVolume(LogicalVolume const *const volume,
-                                              Transformation3D const *const transformation,
-                                              VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedTetT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedTet>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedTetT<MemSpace::native>>(volume, transformation, placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedTet::Create(LogicalVolume const *const logical_volume,
-                                   Transformation3D const *const transformation, const int id, const int copy_no,
-                                   const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedTetT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                      Transformation3D const *const transformation, const int id,
+                                                      const int copy_no, const int child_id,
+                                                      VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedTet(logical_volume, transformation, id, copy_no, child_id);
@@ -245,55 +249,17 @@ VPlacedVolume *UnplacedTet::Create(LogicalVolume const *const logical_volume,
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedTet::SpecializedVolume(LogicalVolume const *const volume,
-                                              Transformation3D const *const transformation, const int id,
-                                              const int copy_no, const int child_id,
-                                              VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedTetT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 const int id, const int copy_no, const int child_id,
+                                                                 VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedTet>(volume, transformation, id, copy_no, child_id, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedTetT<MemSpace::native>>(volume, transformation, id, copy_no,
+                                                                               child_id, placement);
 }
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedTet::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  // Copy vertices on GPU, then create the object
-
-  Precision *p0 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-  Precision *p1 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-  Precision *p2 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-  Precision *p3 = AllocateOnGpu<Precision>(3 * sizeof(Precision));
-
-  vecgeom::CopyToGpu(&fTet.fVertex[0].x(), p0, 3 * sizeof(Precision));
-  vecgeom::CopyToGpu(&fTet.fVertex[1].x(), p1, 3 * sizeof(Precision));
-  vecgeom::CopyToGpu(&fTet.fVertex[2].x(), p2, 3 * sizeof(Precision));
-  vecgeom::CopyToGpu(&fTet.fVertex[3].x(), p3, 3 * sizeof(Precision));
-
-  DevicePtr<cuda::VUnplacedVolume> gpugentet = CopyToGpuImpl<UnplacedTet>(in_gpu_ptr, p0, p1, p2, p3);
-  FreeFromGpu(p0);
-  FreeFromGpu(p1);
-  FreeFromGpu(p2);
-  FreeFromGpu(p3);
-
-  return gpugentet;
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedTet::CopyToGpu() const { return CopyToGpuImpl<UnplacedTet>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedTet>::SizeOf();
-template void DevicePtr<cuda::UnplacedTet>::Construct(Precision *, Precision *, Precision *, Precision *) const;
-
-} // namespace cxx
-
-#endif
 } // namespace vecgeom

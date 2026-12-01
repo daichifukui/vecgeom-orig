@@ -8,26 +8,18 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/Transformation3D.h"
 
-#ifndef VECCORE_CUDA
+#include <ostream>
 #include <vector>
-#else
-#include "VecGeom/base/Vector.h"
-#endif
 
-/// A set of 3D geometry utilities
+/// A set of 3D geometry utilities (host only)
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 namespace Utils3D {
 
 using Vec_t = Vector3D<Precision>;
 
 template <typename T>
-#ifndef VECCORE_CUDA
 using vector_t = std::vector<T>;
-#else
-using vector_t = vecgeom::Vector<T>; // this has problems, like in the initializers Vector v = {...};
-#endif
 
 enum EPlaneXing_t { kParallel = 0, kIdentical, kIntersecting };
 
@@ -112,11 +104,9 @@ struct Polygon {
 
   Polygon() = default;
   /// @brief Constructor taking the number of vertices, a reference to a vector of vertices and the convexity
-  VECCORE_ATT_HOST_DEVICE
   Polygon(size_t n, vector_t<Vec_t> &vertices, bool convex = false);
 
   // @brief Fast constructor with no checks in case of convex polygons, providing the normal vector (normalized)
-  VECCORE_ATT_HOST_DEVICE
   Polygon(size_t n, vector_t<Vec_t> &vertices, Vec_t const &norm);
 
   /// Constructor with vertices and indices. Calls CheckAndFixDegenerate() on the polygon.
@@ -171,10 +161,8 @@ struct Polygon {
   /// Point should already be on the plane.
   bool IsPointInside(const Vec_t &p) const;
 
-#ifndef VECCORE_CUDA
   /// Computes the overlapping part of two polygons
   struct PolygonIntersection *Intersect(const Polygon &clipper);
-#endif
 
   /// Retrieves the extent of the polygon
   /// @param[out] x Polygon boundaries in x axis, x[0] holding the smallest x value.
@@ -248,12 +236,10 @@ struct PolygonIntersection {
   vector_t<Vec_t> fVertices;   ///< Resulting vertices in case there are polygons
 };
 
-#ifndef VECCORE_CUDA
 /// @brief Streamers
 std::ostream &operator<<(std::ostream &os, Plane const &hpl);
 std::ostream &operator<<(std::ostream &os, Polygon const &poly);
 std::ostream &operator<<(std::ostream &os, Polyhedron const &polyh);
-#endif
 
 /// @brief Function to find the crossing line between two planes.
 EPlaneXing_t PlaneXing(Plane const &pl1, Plane const &pl2, Vector3D<Precision> &point, Vector3D<Precision> &direction);
@@ -274,6 +260,5 @@ EBodyXing_t BoxCollision(Vector3D<Precision> const &box1, Transformation3D const
 void FillBoxPolyhedron(Vec_t const &dimensions, Polyhedron &polyh);
 
 } // namespace Utils3D
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 #endif

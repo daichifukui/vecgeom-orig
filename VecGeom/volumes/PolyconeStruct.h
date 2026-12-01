@@ -10,16 +10,28 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/volumes/Wedge_Evolution.h"
 #include "VecGeom/volumes/ConeStruct.h"
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/PolyconeHistorical.h"
 #include "VecGeom/volumes/PolyconeSection.h"
-#include "VecGeom/base/Array.h"
+
+#include <memory>
+#include <type_traits>
+#include <vector>
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+/// Host-only storage behind a PolyconeStruct view.
+struct PolyconeStore {
+  std::vector<PolyconeSection> fSectionsStore;
+  std::vector<Precision> fZsStore;
+  std::vector<Vector3D<Precision>> fRMinTwoDStore;
+  std::vector<Vector3D<Precision>> fRMaxTwoDStore;
+  std::vector<Vector3D<Precision>> fTwoDStore;
 
-// a plain and lightweight struct to encapsulate data members of a Polycone
+  std::unique_ptr<PolyconeHistorical> fOriginalParameters;
+};
+
+/// Polycone data viewing a host store or a device image.
 template <typename T = double>
 struct PolyconeStruct {
 
@@ -32,15 +44,43 @@ struct PolyconeStruct {
   Precision fDeltaPhi{0.};
   unsigned int fNz{0};
 
-  Vector<PolyconeSection> fSections;
-  Vector<Precision> fZs;
+  Span<const PolyconeSection> fSections;
+  Span<const Precision> fZs;
   PolyconeHistorical *fOriginal_parameters{nullptr};
 
   // Data member to hold the line segment that form Polycone boundary
-  Vector<Vector3D<Precision>> fRMinTwoDVec;
-  Vector<Vector3D<Precision>> fRMaxTwoDVec;
-  Vector<Vector3D<Precision>> fTwoDVec;
+  Span<const Vector3D<Precision>> fRMinTwoDVec;
+  Span<const Vector3D<Precision>> fRMaxTwoDVec;
+  Span<const Vector3D<Precision>> fTwoDVec;
   Precision fOuterBoundSquared{0.}; ///< Squared outer radius including section entry tolerance envelopes.
+
+  /// Members a device image rewrites (see DeviceImage); historical parameters stay on the host
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fSections);
+    v(fZs);
+    v(fRMinTwoDVec);
+    v(fRMaxTwoDVec);
+    v(fTwoDVec);
+    v.HostOnly(fOriginal_parameters);
+  }
+
+  PolyconeStruct()                                  = default;
+  PolyconeStruct(PolyconeStruct const &)            = default;
+  PolyconeStruct &operator=(PolyconeStruct const &) = default;
+  PolyconeStruct(PolyconeStruct &&)                 = default;
+  PolyconeStruct &operator=(PolyconeStruct &&)      = default;
+
+  /// Point the spans at the host storage
+  void BindViews(PolyconeStore &store)
+  {
+    fSections    = make_span(store.fSectionsStore);
+    fZs          = make_span(store.fZsStore);
+    fRMinTwoDVec = make_span(store.fRMinTwoDStore);
+    fRMaxTwoDVec = make_span(store.fRMaxTwoDStore);
+    fTwoDVec     = make_span(store.fTwoDStore);
+  }
 
   VECGEOM_FORCE_INLINE
   VECCORE_ATT_HOST_DEVICE
@@ -52,17 +92,16 @@ struct PolyconeStruct {
    * Construction-time contour classification keeps the navigation query at
    * O(1) after it selects an outer section face.
    */
-  VECCORE_ATT_HOST_DEVICE
-  void SetOuterFaceSupport()
+  void SetOuterFaceSupport(PolyconeStore &store)
   {
     fOuterBoundSquared = 0.;
-    for (size_t sectionIndex = 0; sectionIndex < fSections.size(); ++sectionIndex) {
-      const auto &cone = fSections[sectionIndex].fSolid;
+    for (size_t sectionIndex = 0; sectionIndex < store.fSectionsStore.size(); ++sectionIndex) {
+      const auto &cone = store.fSectionsStore[sectionIndex].fSolid;
       const Precision radius =
           Max(cone.fRmax1, cone.fRmax2) + cone.fOuterTolerance + kTolerance * Abs(cone.fOuterSlope);
       fOuterBoundSquared               = Max(fOuterBoundSquared, radius * radius);
-      const Vector3D<Precision> &start = fRMaxTwoDVec[2 * sectionIndex];
-      const Vector3D<Precision> &end   = fRMaxTwoDVec[2 * sectionIndex + 1];
+      const Vector3D<Precision> &start = store.fRMaxTwoDStore[2 * sectionIndex];
+      const Vector3D<Precision> &end   = store.fRMaxTwoDStore[2 * sectionIndex + 1];
       const Precision dr               = end.x() - start.x();
       const Precision dz               = end.y() - start.y();
       const Precision orientation      = dz >= 0. ? 1. : -1.;
@@ -71,95 +110,20 @@ struct PolyconeStruct {
       const Precision tolerance        = kTolerance * Sqrt(normalR * normalR + normalZ * normalZ);
 
       bool supports = tolerance > 0.;
-      for (size_t pointIndex = 0; supports && pointIndex < fTwoDVec.size(); ++pointIndex) {
-        const Vector3D<Precision> &point = fTwoDVec[pointIndex];
+      for (size_t pointIndex = 0; supports && pointIndex < store.fTwoDStore.size(); ++pointIndex) {
+        const Vector3D<Precision> &point = store.fTwoDStore[pointIndex];
         supports = normalR * (point.x() - start.x()) + normalZ * (point.y() - start.y()) <= tolerance;
       }
-      fSections[sectionIndex].fConvex = supports;
+      store.fSectionsStore[sectionIndex].fConvex = supports;
     }
   }
 
-  PolyconeStruct() = default;
-
-  VECCORE_ATT_HOST_DEVICE
-  PolyconeStruct(bool equalRmax, bool continuityOverAll, bool convexityPossible, Precision phiStart, Precision phiTotal,
-                 unsigned int numSections, unsigned int numZPlanes, const Precision zPlaneR[],
-                 const Precision rInnerR[], const Precision rOuterR[], AlignedAllocator &a)
-      : fEqualRmax(equalRmax), fContinuityOverAll(continuityOverAll), fConvexityPossible(convexityPossible),
-        fNz(numZPlanes), fSections(numSections, a), fZs(numSections + 1, a), fRMinTwoDVec(2 * numSections, a),
-        fRMaxTwoDVec(2 * numSections, a), fTwoDVec(4 * numSections, a)
-  {
-    // These will set fStartPhi, fDeltaPhi and fPhiWedge
-    SetAndCheckStartAndDeltaPhi(phiStart, phiTotal);
-
-    // Create the sections
-
-    Precision prevZ = zPlaneR[0], prevRmax = 0., prevRmin = 0.;
-    int dirZ = 1.;
-    if (zPlaneR[1] < zPlaneR[0]) dirZ = -1.;
-
-    size_t isection = 0, iz = 0;
-    for (unsigned int i = 0; i < numZPlanes; ++i) {
-      Precision rMin = rInnerR[i];
-      Precision rMax = rOuterR[i];
-      Precision z    = zPlaneR[i];
-
-      // i has to be at least one to complete a section
-      if (i > 0) {
-        if (((z > prevZ + kTolerance) && (dirZ > 0)) || ((z < prevZ - kTolerance) && (dirZ < 0))) {
-          Precision dz    = 0.5 * (z - prevZ);
-          fZs[iz++]       = z;
-          Precision shift = prevZ + dz;
-
-          PolyconeSection &section = fSections[isection];
-          section.fShift           = shift;
-          section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
-
-          fRMinTwoDVec[2 * isection + 0].Set(prevRmin, prevZ, 0.);
-          fRMinTwoDVec[2 * isection + 1].Set(rMin, z, 0);
-          fRMaxTwoDVec[2 * isection + 0].Set(prevRmax, prevZ, 0);
-          fRMaxTwoDVec[2 * isection + 1].Set(rMax, z, 0.);
-          isection++;
-        }
-      } else {
-        fZs[iz++] = z;
-      }
-      prevZ    = z;
-      prevRmin = rMin;
-      prevRmax = rMax;
-    }
-    size_t counter = 0;
-    for (auto val : fRMaxTwoDVec)
-      fTwoDVec[counter++] = val;
-
-    for (int k = fRMinTwoDVec.size() - 1; k >= 0; k--) {
-      fTwoDVec[counter++] = fRMinTwoDVec[k];
-    }
-    SetOuterFaceSupport();
-  }
-
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(size_t numSections)
-  {
-    // Sections data
-    size_t aligned_size = AlignedAllocator::aligned_sizeof<PolyconeSection>(numSections, 0);
-    // fZs
-    aligned_size += AlignedAllocator::aligned_sizeof<Precision>(numSections + 1, 0);
-    // fRMinTwoDVec, fRMaxTwoDVec
-    aligned_size += 2 * AlignedAllocator::aligned_sizeof<Vector3D<Precision>>(2 * numSections, 0);
-    // fTwoDVec
-    aligned_size += AlignedAllocator::aligned_sizeof<Vector3D<Precision>>(4 * numSections, 0);
-    return aligned_size;
-  }
-
-  VECCORE_ATT_HOST_DEVICE
   bool CheckContinuity(unsigned int numZPlanes, const Precision rOuter[], const Precision rInner[],
-                       const Precision zPlane[], Vector<Precision> &newROuter, Vector<Precision> &newRInner,
-                       Vector<Precision> &newZPlane)
+                       const Precision zPlane[], std::vector<Precision> &newROuter, std::vector<Precision> &newRInner,
+                       std::vector<Precision> &newZPlane)
   {
-    Vector<Precision> outerRadii, innerRadii;
-    Vector<Precision> zPl;
+    std::vector<Precision> outerRadii, innerRadii;
+    std::vector<Precision> zPl;
     outerRadii.push_back(rOuter[0]);
     innerRadii.push_back(rInner[0]);
     zPl.push_back(zPlane[0]);
@@ -228,8 +192,7 @@ struct PolyconeStruct {
     return (contRmax && contSlope);
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  bool CheckContinuityInRmax(const Vector<Precision> &rOuter)
+  bool CheckContinuityInRmax(const std::vector<Precision> &rOuter)
   {
     bool continuous  = true;
     unsigned int len = rOuter.size();
@@ -242,8 +205,7 @@ struct PolyconeStruct {
     return continuous;
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  bool CheckContinuityInSlope(const Vector<Precision> &rOuter, const Vector<Precision> &zPlane)
+  bool CheckContinuityInSlope(const std::vector<Precision> &rOuter, const std::vector<Precision> &zPlane)
   {
 
     bool continuous      = true;
@@ -322,8 +284,8 @@ struct PolyconeStruct {
     }
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  void Init(Precision phiStart,       // initial phi starting angle
+  void Init(PolyconeStore &store,
+            Precision phiStart,       // initial phi starting angle
             Precision phiTotal,       // total phi angle
             unsigned int numZPlanes,  // number of z planes
             const Precision zPlane[], // position of z planes
@@ -332,7 +294,12 @@ struct PolyconeStruct {
   {
 
     SetAndCheckStartAndDeltaPhi(phiStart, phiTotal);
-    fNz                = numZPlanes;
+    fNz = numZPlanes;
+    store.fSectionsStore.clear();
+    store.fZsStore.clear();
+    store.fRMinTwoDStore.clear();
+    store.fRMaxTwoDStore.clear();
+    store.fTwoDStore.clear();
     Precision *zPlaneR = new Precision[numZPlanes];
     Precision *rInnerR = new Precision[numZPlanes];
     Precision *rOuterR = new Precision[numZPlanes];
@@ -350,7 +317,7 @@ struct PolyconeStruct {
       }
     }
 
-    Vector<Precision> newROuter, newZPlane, newRInner;
+    std::vector<Precision> newROuter, newZPlane, newRInner;
     // Pass the array extent directly so inlined bounds checks do not depend on fNz.
     fContinuityOverAll &= CheckContinuity(numZPlanes, rOuterR, rInnerR, zPlaneR, newROuter, newRInner, newZPlane);
     fConvexityPossible &= (newRInner[0] == 0.);
@@ -365,7 +332,7 @@ struct PolyconeStruct {
     for (unsigned int j = 1; j < numZPlanes; j++) {
 
       if (rInnerR[j] > rOuterR[j]) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
         std::cerr << "Cannot create Polycone with rInner > rOuter for the same Z" << "\n"
                   << "        rInner > rOuter for the same Z !\n"
                   << "        rMin[" << j << "] = " << rInner[j] << " -- rMax[" << j << "] = " << rOuter[j];
@@ -380,7 +347,7 @@ struct PolyconeStruct {
     for (unsigned int i = 0; i < numZPlanes; ++i) {
       if ((i < numZPlanes - 1) && (zPlaneR[i] == zPlaneR[i + 1])) {
         if ((rInnerR[i] > rOuterR[i + 1]) || (rInnerR[i + 1] > rOuterR[i])) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
           std::cerr << "Cannot create a Polycone with no contiguous segments." << std::endl
                     << "                Segments are not contiguous !" << std::endl
                     << "                rMin[" << i << "] = " << rInnerR[i] << " -- rMax[" << i + 1
@@ -402,7 +369,7 @@ struct PolyconeStruct {
         //     extra 0-length ZSection on the GPU -- see VECGEOM-578
         if (((z > prevZ + kTolerance) && (dirZ > 0)) || ((z < prevZ - kTolerance) && (dirZ < 0))) {
           if (dirZ * (z - prevZ) < 0) {
-#ifndef VECCORE_CUDA
+#ifndef VECCORE_CUDA_DEVICE_COMPILATION
             std::cerr << "Cannot create a Polycone with different Z directions.Use GenericPolycone." << std::endl
                       << "              ZPlane is changing direction  !" << std::endl
                       << "  zPlane[0] = " << zPlaneR[0] << " -- zPlane[1] = " << zPlaneR[1] << std::endl
@@ -411,22 +378,22 @@ struct PolyconeStruct {
           }
 
           Precision dz = (z - prevZ) / 2;
-          fZs.push_back(z);
-          int zi          = fZs.size() - 1;
-          Precision shift = fZs[zi - 1] + 0.5 * (fZs[zi] - fZs[zi - 1]);
+          store.fZsStore.push_back(z);
+          int zi          = store.fZsStore.size() - 1;
+          Precision shift = store.fZsStore[zi - 1] + 0.5 * (store.fZsStore[zi] - store.fZsStore[zi - 1]);
 
           PolyconeSection section;
           section.fShift = shift;
           section.fSolid.Init(prevRmin, prevRmax, rMin, rMax, dz);
 
-          fSections.push_back(section);
-          fRMinTwoDVec.push_back(Vector3D<Precision>(prevRmin, prevZ, 0));
-          fRMinTwoDVec.push_back(Vector3D<Precision>(rMin, z, 0));
-          fRMaxTwoDVec.push_back(Vector3D<Precision>(prevRmax, prevZ, 0));
-          fRMaxTwoDVec.push_back(Vector3D<Precision>(rMax, z, 0));
+          store.fSectionsStore.push_back(section);
+          store.fRMinTwoDStore.push_back(Vector3D<Precision>(prevRmin, prevZ, 0));
+          store.fRMinTwoDStore.push_back(Vector3D<Precision>(rMin, z, 0));
+          store.fRMaxTwoDStore.push_back(Vector3D<Precision>(prevRmax, prevZ, 0));
+          store.fRMaxTwoDStore.push_back(Vector3D<Precision>(rMax, z, 0));
         }
       } else { // for i == 0 just push back first z plane
-        fZs.push_back(z);
+        store.fZsStore.push_back(z);
       }
 
       prevZ    = z;
@@ -434,15 +401,17 @@ struct PolyconeStruct {
       prevRmax = rMax;
     }
 
-    for (auto val : fRMaxTwoDVec) {
-      fTwoDVec.push_back(val);
+    for (auto val : store.fRMaxTwoDStore) {
+      store.fTwoDStore.push_back(val);
     }
 
-    for (int k = fRMinTwoDVec.size() - 1; k >= 0; k--) {
-      fTwoDVec.push_back(fRMinTwoDVec[k]);
+    for (int k = store.fRMinTwoDStore.size() - 1; k >= 0; k--) {
+      store.fTwoDStore.push_back(store.fRMinTwoDStore[k]);
     }
-    SetOuterFaceSupport();
-    fOriginal_parameters                  = new PolyconeHistorical(numZPlanes);
+    BindViews(store);
+    SetOuterFaceSupport(store);
+    store.fOriginalParameters             = std::make_unique<PolyconeHistorical>(numZPlanes);
+    fOriginal_parameters                  = store.fOriginalParameters.get();
     fOriginal_parameters->fHStart_angle   = phiStart;
     fOriginal_parameters->fHOpening_angle = phiTotal;
     for (unsigned int i = 0; i < numZPlanes; i++) {
@@ -595,7 +564,9 @@ struct PolyconeStruct {
     fPhiWedge.UpdateNormals();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
+static_assert(std::is_trivially_copyable<PolyconeStruct<Precision>>::value,
+              "PolyconeStruct must stay a trivially copyable view");
 } // namespace vecgeom
 
 #endif

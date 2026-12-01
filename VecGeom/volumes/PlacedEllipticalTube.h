@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDELLIPTICALTUBE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -19,13 +20,11 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedEllipticalTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedEllipticalTube);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for the positioned elliptical tube volume
-class PlacedEllipticalTube : public PlacedVolumeImplHelper<UnplacedEllipticalTube, VPlacedVolume> {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedEllipticalTubeT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedEllipticalTube, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedEllipticalTube, VPlacedVolume>;
 
 public:
@@ -36,8 +35,8 @@ public:
   /// @param label Name of logical volume
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation
-  PlacedEllipticalTube(char const *const label, LogicalVolume const *const logicalVolume,
-                       Transformation3D const *const transformation)
+  PlacedEllipticalTubeT(char const *const label, LogicalVolume const *const logicalVolume,
+                        Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -45,22 +44,22 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned
   /// @param transformation The positioning transformation.
-  PlacedEllipticalTube(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedEllipticalTube("", logicalVolume, transformation)
+  PlacedEllipticalTubeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedEllipticalTubeT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedEllipticalTube(LogicalVolume const *const logicalVolume,
-                                          Transformation3D const *const transformation, const int id, const int copy_no,
-                                          const int child_id)
+  VECCORE_ATT_DEVICE PlacedEllipticalTubeT(LogicalVolume const *const logicalVolume,
+                                           Transformation3D const *const transformation, const int id,
+                                           const int copy_no, const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedEllipticalTube() {}
+  virtual ~PlacedEllipticalTubeT() {}
 
   /// Getter for x semi-axis
   VECCORE_ATT_HOST_DEVICE
@@ -118,8 +117,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

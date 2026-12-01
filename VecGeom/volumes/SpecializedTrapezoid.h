@@ -15,13 +15,15 @@
 #include "VecGeom/volumes/UnplacedTrapezoid.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedTrapezoid = SpecializedVolImplHelper<TrapezoidImplementation>;
+template <MemSpace M>
+using SpecializedTrapezoidT = SpecializedVolImplHelperT<M, TrapezoidImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedTrapezoid)
 
-using SimpleTrapezoid = SpecializedTrapezoid;
+template <MemSpace M>
+using SimpleTrapezoidT = SpecializedTrapezoidT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTrapezoid)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

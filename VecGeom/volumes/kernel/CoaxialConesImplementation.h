@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_COAXIALCONESIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/CoaxialConesStruct.h"
 #include "VecGeom/volumes/kernel/ConeImplementation.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -14,21 +15,17 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct CoaxialConesImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, CoaxialConesImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedCoaxialCones;
 template <typename T>
 struct CoaxialConesStruct;
-class UnplacedCoaxialCones;
 
 struct CoaxialConesImplementation {
 
-  using PlacedShape_t    = PlacedCoaxialCones;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedCoaxialConesT<M>;
   using UnplacedStruct_t = CoaxialConesStruct<Precision>;
-  using UnplacedVolume_t = UnplacedCoaxialCones;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedCoaxialConesT<M>;
 
   template <typename Real_v, bool ForLowerZ>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static bool IsOnRing(UnplacedStruct_t const &coaxialcones,
@@ -172,7 +169,6 @@ struct CoaxialConesImplementation {
     }
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_COAXIALCONESIMPLEMENTATION_H_

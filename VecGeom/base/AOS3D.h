@@ -10,15 +10,11 @@
 #include "VecGeom/base/Container3D.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/backend/scalar/Backend.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class AOS3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 template <typename T>
 class AOS3D : Container3D<AOS3D<T>> {
@@ -37,15 +33,7 @@ public:
   VECCORE_ATT_HOST_DEVICE
   AOS3D(Vector3D<T> *data, size_t size);
 
-  VECCORE_ATT_HOST_DEVICE
   AOS3D(size_t size);
-
-  /// @brief Construct aligned data using specialized allocator.
-  /// @details To allocate the full object, call this constructor with placement new.
-  /// @param size Size of the internal arrays
-  /// @param a Aligned allocator, pre-initialized to fit the content
-  VECCORE_ATT_HOST_DEVICE
-  AOS3D(size_t size, AlignedAllocator &a);
 
   AOS3D() = default;
 
@@ -61,13 +49,6 @@ public:
   VECGEOM_FORCE_INLINE
   size_t size() const;
 
-  /// @brief Compute size of a buffer to hold the aligned vector content
-  /// @param initSize Number of elements
-  /// @return Size to allocate
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(size_t initSize);
-
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   size_t capacity() const;
@@ -75,7 +56,6 @@ public:
   VECGEOM_FORCE_INLINE
   void resize(size_t newSize);
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void reserve(size_t newCapacity);
 
@@ -140,12 +120,7 @@ public:
   VECGEOM_FORCE_INLINE
   void push_back(Vector3D<T> const &vec);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<cuda::AOS3D<T>> CopyToGpu(DevicePtr<cuda::Vector3D<T>> contentGpu) const;
-#endif
-
 private:
-  VECCORE_ATT_HOST_DEVICE
   void Deallocate();
 };
 
@@ -156,13 +131,7 @@ VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(Vector3D<T> *in_content, size_t in_size)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(size_t sz, AlignedAllocator &a) : fSize(sz), fCapacity(sz)
-{
-  fContent = a.aligned_alloc<Vector3D<T>>(sz, kAlignmentBoundary);
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE AOS3D<T>::AOS3D(size_t sz) : fSize(sz), fCapacity(sz)
+AOS3D<T>::AOS3D(size_t sz) : fSize(sz), fCapacity(sz)
 {
   if (fCapacity > 0) reserve(fCapacity);
 }
@@ -176,7 +145,7 @@ AOS3D<T>::AOS3D(AOS3D<T> const &rhs) : fSize(rhs.fSize), fCapacity(rhs.fCapacity
 template <typename T>
 VECCORE_ATT_HOST_DEVICE AOS3D<T> &AOS3D<T>::operator=(AOS3D<T> const &rhs)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   clear();
   if (rhs.fAllocated) {
     reserve(rhs.fCapacity);
@@ -199,19 +168,15 @@ VECCORE_ATT_HOST_DEVICE AOS3D<T> &AOS3D<T>::operator=(AOS3D<T> const &rhs)
 template <typename T>
 VECCORE_ATT_HOST_DEVICE AOS3D<T>::~AOS3D()
 {
+#if !VECGEOM_DEVICE_COMPILE
   Deallocate();
+#endif
 }
 
 template <typename T>
 VECCORE_ATT_HOST_DEVICE size_t AOS3D<T>::size() const
 {
   return fSize;
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE size_t AOS3D<T>::aligned_sizeof_data(size_t initSize)
-{
-  return initSize * sizeof(Vector3D<T>) + kAlignmentBoundary;
 }
 
 template <typename T>
@@ -228,7 +193,7 @@ void AOS3D<T>::resize(size_t newSize)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void AOS3D<T>::reserve(size_t newCapacity)
+void AOS3D<T>::reserve(size_t newCapacity)
 {
   fCapacity         = newCapacity;
   Vec_t *contentNew = fCapacity > 0 ? AlignedAllocate<Vec_t>(fCapacity) : nullptr;
@@ -252,7 +217,7 @@ void AOS3D<T>::clear()
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void AOS3D<T>::Deallocate()
+void AOS3D<T>::Deallocate()
 {
   if (fAllocated) {
     AlignedFree(fContent);
@@ -349,20 +314,6 @@ VECCORE_ATT_HOST_DEVICE void AOS3D<T>::push_back(Vector3D<T> const &vec)
   ++fSize;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-template <typename T>
-DevicePtr<cuda::AOS3D<T>> AOS3D<T>::CopyToGpu(DevicePtr<cuda::Vector3D<T>> contentGpu) const
-{
-  contentGpu.ToDevice(fContent, fSize);
-
-  DevicePtr<cuda::AOS3D<T>> gpu_ptr;
-  gpu_ptr.Allocate();
-  gpu_ptr.Construct(contentGpu, fSize);
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // End namespace vecgeom
 
 #endif // VECGEOM_BASE_AOS3D_H_

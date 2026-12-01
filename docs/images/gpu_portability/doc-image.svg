@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="400" viewBox="0 0 1000 400"><defs><marker id="a_muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#586474"/></marker><marker id="a_host" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#a8601a"/></marker><marker id="a_dev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#0d7480"/></marker><marker id="a_acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#2c4aa8"/></marker><marker id="a_del_" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#b0402d"/></marker><marker id="a_add" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:#2d7a4c"/></marker></defs><rect width="1000" height="400" style="fill:#ffffff"/><text x="20" y="30" style="font-family:'IBM Plex Sans Condensed', 'IBM Plex Sans', 'DejaVu Sans Condensed', Arial, sans-serif;font-weight:600;font-size:19px;fill:#16202a" text-anchor="start">Device geometry: one image, one copy, one construction kernel</text>
+<rect x="20" y="60" width="215" height="124" rx="3" style="fill:#f6eadc;stroke:#a8601a;stroke-width:1.5"/>
+<text x="32" y="82" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">1 · layout pass</text>
+<text x="32" y="100" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">shell sizes and alignment</text>
+<text x="32" y="118" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">come from the device compiler</text>
+<text x="32" y="136" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">DeviceShellLayouts()</text>
+<text x="32" y="154" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">one arena, offsets known</text>
+<rect x="258" y="60" width="240" height="124" rx="3" style="fill:#f6eadc;stroke:#a8601a;stroke-width:1.5"/>
+<text x="270" y="82" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">2 · build the image on the host</text>
+<text x="270" y="100" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">each struct at its final device</text>
+<text x="270" y="118" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">address; its Visit member lists:</text>
+<text x="270" y="136" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">span → elements in the image</text>
+<text x="270" y="154" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">pointer → device address</text>
+<text x="270" y="172" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">HostOnly → cleared</text>
+<rect x="521" y="60" width="160" height="124" rx="3" style="fill:#eef1f4;stroke:#586474;stroke-width:1.2"/>
+<text x="533" y="82" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">3 · one copy</text>
+<text x="533" y="100" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">the whole image,</text>
+<text x="533" y="118" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">one memcpy</text>
+<rect x="704" y="60" width="276" height="124" rx="3" style="fill:#dcefee;stroke:#0d7480;stroke-width:1.5"/>
+<text x="716" y="82" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">4 · one construction kernel</text>
+<text x="716" y="100" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">ConstructShellsKernel</text>
+<text x="716" y="118" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">one thread per shell record,</text>
+<text x="716" y="136" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">placement new from its struct;</text>
+<text x="716" y="154" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">nothing allocated on the device</text>
+<path d="M235 115 L256 115" style="fill:none;stroke:#586474;stroke-width:1.4" marker-end="url(#a_muted)"/>
+<path d="M498 115 L519 115" style="fill:none;stroke:#586474;stroke-width:1.4" marker-end="url(#a_muted)"/>
+<path d="M681 115 L702 115" style="fill:none;stroke:#0d7480;stroke-width:1.4" marker-end="url(#a_dev)"/>
+<rect x="20" y="204" width="470" height="78" rx="3" style="fill:#ffffff;stroke:#c9d1da;stroke-width:1.2"/>
+<text x="32" y="226" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">Same call, optional parts</text>
+<text x="32" y="244" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">DeviceSyncOptions{ fVolumes, fBVH, fSurfaces }</text>
+<text x="32" y="262" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">BVH hierarchies and the surface model ride along</text>
+<rect x="510" y="204" width="470" height="78" rx="3" style="fill:#ffffff;stroke:#c9d1da;stroke-width:1.2"/>
+<text x="522" y="226" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">One clean-up</text>
+<text x="522" y="244" style="font-family:'IBM Plex Mono', 'DejaVu Sans Mono', Consolas, monospace;font-size:12px;fill:#16202a" text-anchor="start">CleanGpu()</text>
+<text x="522" y="262" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">frees the arena, client buffers, BVH and surface arrays</text>
+<text x="20" y="316" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">A host object cannot be used on the device as it is: its vtable pointer, pointer members and arrays</text>
+<text x="20" y="332" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">hold host addresses. The image fixes the last two on the host; only shells, which need a device vtable,</text>
+<text x="20" y="348" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-size:11.5px;fill:#586474" text-anchor="start">are constructed on the device. Types without Visit must be trivially copyable (static_assert).</text>
+<text x="20" y="376" style="font-family:'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif;font-weight:600;font-size:13px;fill:#16202a" text-anchor="start">The device geometry is the host geometry bit for bit: nothing is recomputed on the GPU.</text></svg>

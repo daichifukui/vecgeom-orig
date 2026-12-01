@@ -19,12 +19,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedParaboloid = SpecializedVolImplHelper<ParaboloidImplementation>;
+template <MemSpace M>
+using SpecializedParaboloidT = SpecializedVolImplHelperT<M, ParaboloidImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedParaboloid)
 
-using SimpleParaboloid = SpecializedParaboloid;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleParaboloidT = SpecializedParaboloidT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleParaboloid)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDPARABOLOID_H_

@@ -13,7 +13,6 @@
 #include "VecGeom/management/ABBoxManager.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 //! a safety estimator using a (vectorized) search through bounding boxes to exclude certain daughter volumes
 //! to talk to
@@ -137,7 +136,6 @@ public:
   }
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLEABBOXSAFETYESTIMATOR_H_ */

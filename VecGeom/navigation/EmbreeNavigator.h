@@ -24,7 +24,6 @@
 #include <stack>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 extern double g_step;
 extern LogicalVolume const *g_lvol;
@@ -306,7 +305,6 @@ public:
   static constexpr const char *gClassNameString = "EmbreeNavigator";
   typedef SimpleABBoxSafetyEstimator SafetyEstimator_t;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_NAVIGATION_EMBREENAVIGATOR_H_ */

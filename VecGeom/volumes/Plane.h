@@ -11,11 +11,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class Plane;);
-VECGEOM_DEVICE_DECLARE_CONV(class, Plane);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// A plane defined by the distance to origin and a normal vector. The normal
 /// direction points to the outside halfspace.
 
@@ -28,9 +23,6 @@ private:
 public:
   VECCORE_ATT_HOST_DEVICE
   Plane() : fNormal(), fDistance(0.) {}
-
-  VECCORE_ATT_HOST_DEVICE
-  ~Plane() {}
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -162,8 +154,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Plane::SafetyToOut(Vector3D<Re
   // If competing with other planes, the minimum distance is winning
   distance = -DistPlane(point);
 }
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

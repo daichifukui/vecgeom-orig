@@ -12,14 +12,14 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+template <MemSpace M, Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
+using SpecializedPolyhedronT = SpecializedVolImplHelperT<M, PolyhedronImplementation<innerRadiiT, phiCutoutT>>;
+VECGEOM_MEMSPACE_ALIASES_2V(SpecializedPolyhedron, Polyhedron::EInnerRadii, Polyhedron::EPhiCutout)
 
-template <Polyhedron::EInnerRadii innerRadiiT, Polyhedron::EPhiCutout phiCutoutT>
-using SpecializedPolyhedron = SpecializedVolImplHelper<PolyhedronImplementation<innerRadiiT, phiCutoutT>>;
-
-using SimplePolyhedron = SpecializedPolyhedron<Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>;
-
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimplePolyhedronT =
+    SpecializedPolyhedronT<M, Polyhedron::EInnerRadii::kGeneric, Polyhedron::EPhiCutout::kGeneric>;
+VECGEOM_MEMSPACE_ALIASES(SimplePolyhedron)
 
 } // namespace vecgeom
 

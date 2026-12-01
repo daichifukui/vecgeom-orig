@@ -7,7 +7,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -40,7 +40,7 @@ int main(int argc, char **argv)
 
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
   auto &geoManager  = GeoManager::Instance();
-  auto &cudaManager = CudaManager::Instance();
+  auto &cudaManager = DeviceManager::Instance();
 
   if (!geoManager.IsClosed()) errx(1, "Geometry not closed");
 

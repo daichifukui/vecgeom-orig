@@ -8,6 +8,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TESSELLATEDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Config.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/management/ABBoxImplementation.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -19,15 +20,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TessellatedImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TessellatedImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedTessellated;
 template <size_t NVERT, typename T>
 class TessellatedStruct;
-class UnplacedTessellated;
 
 /// IndexedBVH leaves can contain several facets. Retest each conservatively rounded facet AABB so
 /// a ray crossing the leaf bounds does not trigger expensive distance work for unrelated facets.
@@ -41,9 +35,12 @@ static constexpr bool kCheckFacetBB = true;
 /// wrong-side sentinels to the wrapper methods.
 struct TessellatedImplementation {
 
-  using PlacedShape_t    = PlacedTessellated;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedTessellatedT<M>;
   using UnplacedStruct_t = TessellatedRuntimeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedTessellated;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTessellatedT<M>;
 
   /**
    * @brief Traverse ray-intersected facet boxes near-first.
@@ -1153,7 +1150,6 @@ struct TessellatedImplementation {
   }
 }; // end TessellatedImplementation
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TESSELLATEDIMPLEMENTATION_H_

@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDTRD_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
 #include <cmath>
@@ -22,13 +23,11 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedTrd;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedTrd);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for the positioned Trd volume
-class PlacedTrd : public VPlacedVolume {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedTrdT<MemSpace::native> : public VPlacedVolume {
 
 public:
   using VPlacedVolume::VPlacedVolume;
@@ -37,8 +36,8 @@ public:
   /// @param label Name of logical volume.
   /// @param logicalVolume The logical volume to be positioned.
   /// @param transformation The positioning transformation.
-  PlacedTrd(char const *const label, LogicalVolume const *const logicalVolume,
-            Transformation3D const *const transformation)
+  PlacedTrdT(char const *const label, LogicalVolume const *const logicalVolume,
+             Transformation3D const *const transformation)
       : VPlacedVolume(label, logicalVolume, transformation)
   {
   }
@@ -46,14 +45,14 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned.
   /// @param transformation The positioning transformation.
-  PlacedTrd(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedTrd("", logicalVolume, transformation)
+  PlacedTrdT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedTrdT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedTrd(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                               const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedTrdT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                const int id, const int copy_no, const int child_id)
       : VPlacedVolume(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
@@ -61,7 +60,7 @@ public:
 
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedTrd() {}
+  virtual ~PlacedTrdT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -156,8 +155,9 @@ public:
 #endif // VECCORE_CUDA
 };
 
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedTrd_t>
-class SPlacedTrd : public PlacedVolumeImplHelper<UnplacedTrd_t, PlacedTrd> {
+class SPlacedTrdT<MemSpace::native, UnplacedTrd_t> : public PlacedVolumeImplHelper<UnplacedTrd_t, PlacedTrd> {
   using Base = PlacedVolumeImplHelper<UnplacedTrd_t, PlacedTrd>;
 
 public:
@@ -165,7 +165,6 @@ public:
   using Base::Base;
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDTUBE_H_

@@ -15,8 +15,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * @brief Cached geometric state for a cut tube.
  *
@@ -60,7 +58,6 @@ struct CutTubeStruct {
   VECGEOM_FORCE_INLINE
   CutPlanes const &GetCutPlanes() const { return fCutPlanes; }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

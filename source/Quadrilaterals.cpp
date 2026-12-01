@@ -5,34 +5,17 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
-VECCORE_ATT_HOST_DEVICE
-Quadrilaterals::Quadrilaterals(int size, bool convex)
-    : fPlanes(size, convex), fSideVectors{{size}, {size}, {size}, {size}},
-      fCorners{{(size_t)size}, {(size_t)size}, {(size_t)size}, {(size_t)size}}
+Quadrilaterals::Quadrilaterals(QuadrilateralsStore &store, int size, bool convex)
 {
-}
-
-VECCORE_ATT_HOST_DEVICE
-Quadrilaterals::Quadrilaterals(int size, AlignedAllocator &a, bool convex)
-    : fPlanes(size, a, convex), fSideVectors{{size, a}, {size, a}, {size, a}, {size, a}},
-      fCorners{{(size_t)size, a}, {(size_t)size, a}, {(size_t)size, a}, {(size_t)size, a}}
-{
-}
-
-VECCORE_ATT_HOST_DEVICE
-Quadrilaterals::~Quadrilaterals() {}
-
-VECCORE_ATT_HOST_DEVICE
-Quadrilaterals &Quadrilaterals::operator=(Quadrilaterals const &other)
-{
-  fPlanes = other.fPlanes;
+  store.fPlanes.assign(5 * 4 * size, 0.);
+  store.fCorners.assign(4 * size, Vector3D<Precision>());
+  fPlanes = Planes(store.fPlanes.data(), size, convex);
   for (int i = 0; i < 4; ++i) {
-    fSideVectors[i] = other.fSideVectors[i];
-    fCorners[i]     = other.fCorners[i];
+    fSideVectors[i] = Planes(store.fPlanes.data() + (i + 1) * 4 * size, size);
+    fCorners[i]     = Span<Vector3D<Precision>>(store.fCorners.data() + i * size, size);
   }
-  return *this;
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -42,10 +25,10 @@ void Quadrilaterals::Set(int index, Vector3D<Precision> const &corner0, Vector3D
 
   // TODO: It should be asserted that the quadrilateral is planar and convex.
 
-  fCorners[0].set(index, corner0);
-  fCorners[1].set(index, corner1);
-  fCorners[2].set(index, corner2);
-  fCorners[3].set(index, corner3);
+  fCorners[0][index] = corner0;
+  fCorners[1][index] = corner1;
+  fCorners[2][index] = corner2;
+  fCorners[3][index] = corner3;
 
   // Compute plane equation to retrieve normal and distance to origin
   // ax + by + cz + d = 0
@@ -163,6 +146,6 @@ std::ostream &operator<<(std::ostream &os, Quadrilaterals const &quads)
   return os;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

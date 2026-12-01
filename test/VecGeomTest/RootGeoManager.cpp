@@ -642,7 +642,7 @@ VUnplacedVolume *RootGeoManager::Convert(TGeoShape const *const shape)
       delete[] x;
       delete[] y;
     }
-#ifndef VECGEOM_CUDA_INTERFACE
+#ifndef VECGEOM_DEVICE_INTERFACE
     else {
       // Make the general extruded solid.
       XtruVertex2 *vertices = new XtruVertex2[Nvert];

@@ -15,25 +15,25 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 //______________________________________________________________________________
 VECCORE_ATT_HOST_DEVICE
-void PlacedGenTrap::PrintType() const { printf("PlacedGenTrap"); }
+void PlacedGenTrapT<MemSpace::native>::PrintType() const { printf("PlacedGenTrapT<MemSpace::native>"); }
 
-void PlacedGenTrap::PrintType(std::ostream &os) const { os << "PlacedGenTrap"; }
+void PlacedGenTrapT<MemSpace::native>::PrintType(std::ostream &os) const { os << "PlacedGenTrapT<MemSpace::native>"; }
 
 #ifndef VECCORE_CUDA
 
 //______________________________________________________________________________
-VPlacedVolume const *PlacedGenTrap::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedGenTrapT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleGenTrap(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
 //______________________________________________________________________________
-TGeoShape const *PlacedGenTrap::ConvertToRoot() const
+TGeoShape const *PlacedGenTrapT<MemSpace::native>::ConvertToRoot() const
 {
   double vertexarray[16];
   for (int i = 0; i < 8; ++i) {
@@ -46,7 +46,7 @@ TGeoShape const *PlacedGenTrap::ConvertToRoot() const
 
 #ifdef VECGEOM_GEANT4
 //______________________________________________________________________________
-G4VSolid const *PlacedGenTrap::ConvertToGeant4() const
+G4VSolid const *PlacedGenTrapT<MemSpace::native>::ConvertToGeant4() const
 {
   std::vector<G4TwoVector> vertices;
   for (int i = 0; i < 8; ++i) {
@@ -58,12 +58,6 @@ G4VSolid const *PlacedGenTrap::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedGenTrap)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

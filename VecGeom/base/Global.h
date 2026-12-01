@@ -120,7 +120,6 @@ enum class ESolidType : char {
   nosolid
 };
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 enum EnumInside {
   eInside  = 1, /* for USOLID compatibility */
   kInside  = eInside,
@@ -196,8 +195,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE bool ToBool<bool>(bool mask)
       vecCore::MaskedAssign(Dest, Mask, FuncCallExpr);                                      \
     }                                                                                       \
   }
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 // defining an infinite length constant
 template <typename T>

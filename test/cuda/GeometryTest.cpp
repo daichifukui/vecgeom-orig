@@ -17,7 +17,7 @@
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/management/GeoManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "test/benchmark/ArgParser.h"
 
 #ifdef VECGEOM_GDML
@@ -42,7 +42,7 @@ void visitVolumes(const VPlacedVolume *volume, GeometryInfo *geoData, std::size_
   }
 }
 
-void compareGeometries(const cxx::VPlacedVolume *hostVolume, std::size_t &volumeCounter,
+void compareGeometries(const VPlacedVolume *hostVolume, std::size_t &volumeCounter,
                        const std::vector<GeometryInfo> &deviceGeometry, unsigned int depth)
 {
   if (volumeCounter >= deviceGeometry.size()) {
@@ -63,14 +63,14 @@ void compareGeometries(const cxx::VPlacedVolume *hostVolume, std::size_t &volume
   }
   volumeCounter++;
 
-  for (const cxx::VPlacedVolume *daughter : hostVolume->GetDaughters()) {
+  for (const VPlacedVolume *daughter : hostVolume->GetDaughters()) {
     compareGeometries(daughter, volumeCounter, deviceGeometry, depth + 1);
   }
 }
 
-std::size_t MaxDeviceVisitStackCapacity(const cxx::VPlacedVolume *hostVolume)
+std::size_t MaxDeviceVisitStackCapacity(const VPlacedVolume *hostVolume)
 {
-  std::vector<const cxx::VPlacedVolume *> stack;
+  std::vector<const VPlacedVolume *> stack;
   stack.reserve(1024);
   stack.push_back(hostVolume);
 
@@ -117,7 +117,7 @@ int main(int argc, char **argv)
   const auto loadTime = loadTimer.Stop();
 
   auto &geoManager  = GeoManager::Instance();
-  auto &cudaManager = CudaManager::Instance();
+  auto &cudaManager = DeviceManager::Instance();
 
   // larger CUDA stack size needed for cms2018 or run3 geometries
   if (std::strstr(filename, "cms-run3.gdml") || std::strstr(filename, "cms2018.gdml")) {

@@ -9,6 +9,7 @@
 #define VECGEOM_SERVICES_NAVIGATIONSPECIALIZER_H_
 
 #include "VecGeom/navigation/NavigationState.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include <string>
 #include <iosfwd>
 #include <map>
@@ -18,8 +19,6 @@
 #include "VecGeom/base/Global.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-class LogicalVolume;
 
 // A class providing convenient access to tabulated coordinate transformation data
 // could make it a private subclass if we don't want to expose it
@@ -240,7 +239,6 @@ private:
   TabulatedTransData fGlobalTransData;
 
 }; // end class
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_SERVICES_NAVIGATIONSPECIALIZER_H_ */

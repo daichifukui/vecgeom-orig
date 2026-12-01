@@ -5,12 +5,27 @@
 #define VECGEOM_VOLUMES_COAXIALCONESSTRUCT_H_
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/ConeStruct.h"
+
+#include <memory>
+#include <type_traits>
+#include <vector>
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+/// Host-only storage behind a CoaxialConesStruct view.
+template <typename T = double>
+struct CoaxialConesStore {
+  // Construction parameters, host only
+  std::vector<T> fRmin1Vect;
+  std::vector<T> fRmax1Vect;
+  std::vector<T> fRmin2Vect;
+  std::vector<T> fRmax2Vect;
+
+  std::vector<std::unique_ptr<ConeStruct<T>>> fConeOwners;
+  std::vector<ConeStruct<T> *> fConeStore;
+};
 
 template <typename T = double>
 struct CoaxialConesStruct {
@@ -20,11 +35,6 @@ struct CoaxialConesStruct {
   T fDz;
   T fSPhi;
   T fDPhi;
-  Vector<T> fRmin1Vect;
-  Vector<T> fRmax1Vect;
-  Vector<T> fRmin2Vect;
-  Vector<T> fRmax2Vect;
-
   /*
   ** A function to Print the sequence of Coaxial cones,
   ** Useful for debugging the Coaxial cones
@@ -39,57 +49,64 @@ struct CoaxialConesStruct {
     }
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  CoaxialConesStruct() {}
+  /// Members a device image rewrites (see DeviceImage); the cone structs are owned
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fConeStructVector);
+  }
 
-  VECCORE_ATT_HOST_DEVICE
-  CoaxialConesStruct(unsigned int numOfCones, T *rmin1Vect, T *rmax1Vect, T *rmin2Vect, T *rmax2Vect, T dz, T sphi,
-                     T dphi)
+  CoaxialConesStruct()                                      = default;
+  CoaxialConesStruct(CoaxialConesStruct const &)            = default;
+  CoaxialConesStruct &operator=(CoaxialConesStruct const &) = default;
+  CoaxialConesStruct(CoaxialConesStruct &&)                 = default;
+  CoaxialConesStruct &operator=(CoaxialConesStruct &&)      = default;
+
+  CoaxialConesStruct(CoaxialConesStore<T> &store, unsigned int numOfCones, T *rmin1Vect, T *rmax1Vect, T *rmin2Vect,
+                     T *rmax2Vect, T dz, T sphi, T dphi)
       : fNumOfCones(numOfCones), fDz(dz), fSPhi(sphi), fDPhi(dphi)
   {
 
     for (unsigned int i = 0; i < fNumOfCones; i++) {
-      fRmin1Vect.push_back(rmin1Vect[i]);
-      fRmax1Vect.push_back(rmax1Vect[i]);
-      fRmin2Vect.push_back(rmin2Vect[i]);
-      fRmax2Vect.push_back(rmax2Vect[i]);
+      store.fRmin1Vect.push_back(rmin1Vect[i]);
+      store.fRmax1Vect.push_back(rmax1Vect[i]);
+      store.fRmin2Vect.push_back(rmin2Vect[i]);
+      store.fRmax2Vect.push_back(rmax2Vect[i]);
     }
-
-    for (unsigned int i = 0; i < fNumOfCones; i++) {
-      fConeStructVector.push_back(
-          new ConeStruct<T>(fRmin1Vect[i], fRmax1Vect[i], fRmin2Vect[i], fRmax2Vect[i], dz, sphi, dphi));
-      if (i == 0) {
-        fMinR = fRmin1Vect[i] < fRmin2Vect[i] ? fRmin1Vect[i] : fRmin2Vect[i];
-      }
-
-      if (i == fNumOfCones - 1) {
-        fMaxR = fRmax1Vect[i] > fRmax2Vect[i] ? fRmax1Vect[i] : fRmax2Vect[i];
-      }
-    }
+    MakeCones(store);
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  CoaxialConesStruct(Vector<Precision> rmin1Vect, Vector<Precision> rmax1Vect, Vector<Precision> rmin2Vect,
-                     Vector<Precision> rmax2Vect, T dz, T sphi, T dphi)
-      : fNumOfCones(rmin1Vect.size()), fDz(dz), fSPhi(sphi), fDPhi(dphi), fRmin1Vect(rmin1Vect), fRmax1Vect(rmax1Vect),
-        fRmin2Vect(rmin2Vect), fRmax2Vect(rmax2Vect)
+  CoaxialConesStruct(CoaxialConesStore<T> &store, std::vector<Precision> rmin1Vect, std::vector<Precision> rmax1Vect,
+                     std::vector<Precision> rmin2Vect, std::vector<Precision> rmax2Vect, T dz, T sphi, T dphi)
+      : fNumOfCones(rmin1Vect.size()), fDz(dz), fSPhi(sphi), fDPhi(dphi)
   {
+    store.fRmin1Vect = std::move(rmin1Vect);
+    store.fRmax1Vect = std::move(rmax1Vect);
+    store.fRmin2Vect = std::move(rmin2Vect);
+    store.fRmax2Vect = std::move(rmax2Vect);
+    MakeCones(store);
+  }
 
+  /// Build one cone per set of radii and point the span at them
+  void MakeCones(CoaxialConesStore<T> &store)
+  {
     for (unsigned int i = 0; i < fNumOfCones; i++) {
-      fConeStructVector.push_back(
-          new ConeStruct<T>(fRmin1Vect[i], fRmax1Vect[i], fRmin2Vect[i], fRmax2Vect[i], dz, sphi, dphi));
+      store.fConeOwners.push_back(std::make_unique<ConeStruct<T>>(
+          store.fRmin1Vect[i], store.fRmax1Vect[i], store.fRmin2Vect[i], store.fRmax2Vect[i], fDz, fSPhi, fDPhi));
+      store.fConeStore.push_back(store.fConeOwners.back().get());
       if (i == 0) {
-        fMinR = fRmin1Vect[i] < fRmin2Vect[i] ? fRmin1Vect[i] : fRmin2Vect[i];
+        fMinR = store.fRmin1Vect[i] < store.fRmin2Vect[i] ? store.fRmin1Vect[i] : store.fRmin2Vect[i];
       }
 
       if (i == fNumOfCones - 1) {
-        fMaxR = fRmax1Vect[i] > fRmax2Vect[i] ? fRmax1Vect[i] : fRmax2Vect[i];
+        fMaxR = store.fRmax1Vect[i] > store.fRmax2Vect[i] ? store.fRmax1Vect[i] : store.fRmax2Vect[i];
       }
     }
+    fConeStructVector = make_span(store.fConeStore);
   }
 
-  // Vector of Cones
-  Vector<ConeStruct<T> *> fConeStructVector;
+  // Cones: a view of store.fConeStore on the host, of the image copies on the device
+  Span<ConeStruct<T> *> fConeStructVector;
 
   T fSurfaceArea; // area of the surface
   T fCubicVolume; // volume
@@ -182,7 +199,9 @@ struct CoaxialConesStruct {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+static_assert(std::is_trivially_copyable<CoaxialConesStruct<Precision>>::value,
+              "CoaxialConesStruct must stay a trivially copyable view");
+
 } // namespace vecgeom
 
 #endif

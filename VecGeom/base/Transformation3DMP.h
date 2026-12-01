@@ -11,7 +11,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/backend/scalar/Backend.h"
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
@@ -27,19 +27,6 @@
 // #endif
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class Transformation3DMP;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-#ifndef VECCORE_CUDA
-}
-namespace cuda {
-class Transformation3DMP;
-}
-inline namespace VECGEOM_IMPL_NAMESPACE {
-// class vecgeom::cuda::Transformation3D;
-#endif
 
 template <typename Real_s>
 class Transformation3DMP {
@@ -710,14 +697,6 @@ public:
 
   // Utility and CUDA
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const { return DevicePtr<cuda::Transformation3DMP>::SizeOf(); }
-  DevicePtr<cuda::Transformation3DMP> CopyToGpu() const;
-  DevicePtr<cuda::Transformation3DMP> CopyToGpu(DevicePtr<cuda::Transformation3DMP> const gpu_ptr) const;
-  static void CopyManyToGpu(const std::vector<Transformation3DMP const *> &trafos,
-                            const std::vector<DevicePtr<cuda::Transformation3DMP>> &gpu_ptrs);
-#endif
-
   // #ifdef VECGEOM_ROOT
   //   // function to convert this transformation to a TGeo transformation
   //   // mainly used for the benchmark comparisons with ROOT
@@ -1178,7 +1157,6 @@ std::ostream &operator<<(std::ostream &os, Transformation3DMP<Real_s> const &tra
      << ", " << trans.Rotation(6) << ", " << trans.Rotation(7) << ", " << trans.Rotation(8) << ")}" << "; identity("
      << trans.IsIdentity() << "); rotation(" << trans.HasRotation() << ")";
   return os;
-}
 }
 } // namespace vecgeom
 

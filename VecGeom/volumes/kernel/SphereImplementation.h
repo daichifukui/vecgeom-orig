@@ -7,6 +7,7 @@
 #define VECGEOM_VOLUMES_KERNEL_SPHEREIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SphereStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -18,15 +19,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct SphereImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, SphereImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedSphere;
 template <typename T>
 struct SphereStruct;
-class UnplacedSphere;
 
 /// @brief Implementation for full, hollow, and angular-cut spheres.
 ///
@@ -34,9 +28,12 @@ class UnplacedSphere;
 /// and theta boundaries. Full variants skip the corresponding angular checks.
 struct SphereImplementation {
 
-  using PlacedShape_t    = PlacedSphere;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedSphereT<M>;
   using UnplacedStruct_t = SphereStruct<Precision>;
-  using UnplacedVolume_t = UnplacedSphere;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedSphereT<M>;
 
   /// Boundary selected by the existing DistanceToOut minimization.
   enum class ExitSurface : unsigned char { kNone, kOuter, kInner, kPhiStart, kPhiEnd, kThetaStart, kThetaEnd };
@@ -1144,7 +1141,6 @@ struct SphereImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_sphereIMPLEMENTATION_H_

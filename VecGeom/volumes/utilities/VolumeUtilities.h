@@ -26,7 +26,6 @@
 #include <random>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace volumeUtilities {
 
 /**
@@ -355,7 +354,7 @@ Precision UncontainedCapacity(VPlacedVolume const &volume)
 {
   Precision momCapacity = const_cast<VPlacedVolume &>(volume).Capacity();
   Precision dauCapacity = 0.;
-  for (Vector<Daughter>::const_iterator j = volume.GetDaughters().cbegin(), jEnd = volume.GetDaughters().cend();
+  for (Span<Daughter>::const_iterator j = volume.GetDaughters().cbegin(), jEnd = volume.GetDaughters().cend();
        j != jEnd; ++j) {
     dauCapacity += const_cast<VPlacedVolume *>(*j)->Capacity();
   }
@@ -420,7 +419,7 @@ VECGEOM_FORCE_INLINE bool FillUncontainedPoints(VPlacedVolume const &volume, Tra
       if (motherOnly) break;
 
       contained = false;
-      for (Vector<Daughter>::const_iterator j = volume.GetDaughters().cbegin(), jEnd = volume.GetDaughters().cend();
+      for (Span<Daughter>::const_iterator j = volume.GetDaughters().cbegin(), jEnd = volume.GetDaughters().cend();
            j != jEnd; ++j) {
         if ((*j)->Contains(points[i])) {
           contained = true;
@@ -524,7 +523,7 @@ VECGEOM_FORCE_INLINE bool FillUncontainedPoints(VPlacedVolume const &volume, Ran
       points.set(i, point);
 
       contained = false;
-      for (Vector<Daughter>::const_iterator j = volume.GetDaughters().cbegin(), jEnd = volume.GetDaughters().cend();
+      for (Span<Daughter>::const_iterator j = volume.GetDaughters().cbegin(), jEnd = volume.GetDaughters().cend();
            j != jEnd; ++j) {
         if ((*j)->Contains(points[i])) {
           contained = true;
@@ -677,7 +676,7 @@ VECGEOM_FORCE_INLINE void FillContainedPoints(VPlacedVolume const &volume, const
       }
       continue;
     }
-    for (Vector<Daughter>::const_iterator v = volume.GetDaughters().cbegin(), v_end = volume.GetDaughters().cend();
+    for (Span<Daughter>::const_iterator v = volume.GetDaughters().cbegin(), v_end = volume.GetDaughters().cend();
          v != v_end; ++v) {
       bool inside = (placed) ? (*v)->Contains(points[i]) : (*v)->UnplacedContains(points[i]);
       if (inside) {
@@ -708,7 +707,7 @@ VECGEOM_FORCE_INLINE void FillContainedPoints(VPlacedVolume const &volume, const
         contained = volume.UnplacedContains(points[i]);
         continue;
       }
-      for (Vector<Daughter>::const_iterator v = volume.GetDaughters().cbegin(), v_end = volume.GetDaughters().end();
+      for (Span<Daughter>::const_iterator v = volume.GetDaughters().cbegin(), v_end = volume.GetDaughters().end();
            v != v_end; ++v) {
         contained = (placed) ? (*v)->Contains(points[i]) : (*v)->UnplacedContains(points[i]);
         if (contained) break;
@@ -750,7 +749,7 @@ VECGEOM_FORCE_INLINE void FillContainedPoints(VPlacedVolume const &volume, const
         contained = true;
       } else {
         const Vector3D<Precision> sample = offset + SamplePoint(dim);
-        for (Vector<Daughter>::const_iterator v = volume.GetDaughters().cbegin(), v_end = volume.GetDaughters().cend();
+        for (Span<Daughter>::const_iterator v = volume.GetDaughters().cbegin(), v_end = volume.GetDaughters().cend();
              v != v_end; ++v) {
           bool inside = (placed) ? (*v)->Contains(sample) : (*v)->UnplacedContains(sample);
           if (inside) {
@@ -948,8 +947,10 @@ inline void FillGlobalPointsAndDirectionsForLogicalVolume(LogicalVolume const *l
   }
 }
 
+// The by-name and by-id overloads below resolve native volumes in their bodies only: M keeps the
+// host and device compilers from emitting different bodies under one symbol
 // same as above; logical volume is given by name
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsAndDirectionsForLogicalVolume(std::string const &name, TrackContainer &localpoints,
                                                           TrackContainer &globalpoints, TrackContainer &directions,
                                                           Precision fraction, int np)
@@ -961,7 +962,7 @@ inline void FillGlobalPointsAndDirectionsForLogicalVolume(std::string const &nam
 }
 
 // same as above; logical volume is given by id
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsAndDirectionsForLogicalVolume(int id, TrackContainer &localpoints,
                                                           TrackContainer &globalpoints, TrackContainer &directions,
                                                           Precision fraction, int np)
@@ -1039,7 +1040,7 @@ inline void FillGlobalPointsForLogicalVolume(LogicalVolume const *lvol, TrackCon
 }
 
 // same as above; logical volume is given by name
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsForLogicalVolume(std::string const &name, TrackContainer &localpoints,
                                              TrackContainer &globalpoints, int np)
 {
@@ -1049,7 +1050,7 @@ inline void FillGlobalPointsForLogicalVolume(std::string const &name, TrackConta
 }
 
 // same as above; logical volume is given by id
-template <typename TrackContainer>
+template <typename TrackContainer, MemSpace M = MemSpace::native>
 inline void FillGlobalPointsForLogicalVolume(int id, TrackContainer &localpoints, TrackContainer &globalpoints, int np)
 {
 
@@ -1334,7 +1335,6 @@ void GenerateRegularSurfacePointsOnBox(Vector3D<T> const &lower, Vector3D<T> con
 }
 
 } // end namespace volumeUtilities
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VOLUME_UTILITIES_H_ */

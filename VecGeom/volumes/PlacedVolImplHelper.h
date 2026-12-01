@@ -7,15 +7,16 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_2v(struct, PlacedVolumeImplHelper, class, Arg1, class, Arg2);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // A helper template class to automatically implement (wire)
 // interfaces from PlacedVolume using kernel functions and functionality
 // from the unplaced shapes
-template <class UnplacedShape_t, class BaseVol = VPlacedVolume>
-struct PlacedVolumeImplHelper : public BaseVol {
+
+template <MemSpace M, class UnplacedShape_t, class BaseVol = VPlacedVolumeT<M>>
+struct PlacedVolumeImplHelperT;
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <class UnplacedShape_t, class BaseVol>
+struct PlacedVolumeImplHelperT<MemSpace::native, UnplacedShape_t, BaseVol> : public BaseVol {
 
   using Struct_t = typename UnplacedShape_t::UnplacedStruct_t;
 
@@ -26,7 +27,7 @@ public:
 
   // destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedVolumeImplHelper() {}
+  virtual ~PlacedVolumeImplHelperT() {}
 
   virtual int MemorySize() const override { return sizeof(*this); }
 
@@ -83,5 +84,6 @@ public:
   }
 
 }; // End class PlacedVolumeImplHelper
-} // namespace VECGEOM_IMPL_NAMESPACE
+
+VECGEOM_MEMSPACE_ALIASES_1T_BASE(PlacedVolumeImplHelper, VPlacedVolumeT)
 } // namespace vecgeom

@@ -11,12 +11,14 @@
 #include "VecGeom/volumes/kernel/HalfSpaceImplementation.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedHalfSpace = SpecializedVolImplHelper<HalfSpaceImplementation>;
-using SimpleHalfSpace      = SpecializedHalfSpace;
+template <MemSpace M>
+using SpecializedHalfSpaceT = SpecializedVolImplHelperT<M, HalfSpaceImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedHalfSpace)
+template <MemSpace M>
+using SimpleHalfSpaceT = SpecializedHalfSpaceT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleHalfSpace)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDHALFSPACE_H_

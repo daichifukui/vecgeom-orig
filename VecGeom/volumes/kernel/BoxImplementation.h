@@ -12,6 +12,7 @@
 #define VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/BoxStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -21,15 +22,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct BoxImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, BoxImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedBox;
 template <typename T>
 struct BoxStruct;
-class UnplacedBox;
 
 /// @brief Kernel implementation for axis-aligned boxes.
 /// @details The stored dimensions are half-lengths along x, y, and z. The main
@@ -37,9 +31,12 @@ class UnplacedBox;
 /// predicates for classification, distance, safety, and normals.
 struct BoxImplementation {
 
-  using PlacedShape_t    = PlacedBox;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedBoxT<M>;
   using UnplacedStruct_t = BoxStruct<Precision>;
-  using UnplacedVolume_t = UnplacedBox;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedBoxT<M>;
 
   /// @brief Return the box half-lengths promoted to the requested real type.
   /// @param box Box runtime data.
@@ -342,7 +339,6 @@ struct BoxImplementation {
   }
 
 }; // End struct BoxImplementation
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_BOXIMPLEMENTATION_H_

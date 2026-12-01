@@ -7,28 +7,21 @@
 
 #include "VecGeom/volumes/ConeStruct.h"
 #include "VecGeom/volumes/CoaxialConesStruct.h"
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
+
+#include <type_traits>
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct GenericPolyconeSection;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, GenericPolyconeSection);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief One z section of a generic polycone.
 /// @details Generic polycones are decomposed into adjacent z intervals. Each
-/// section stores a shifted coaxial-cones helper that owns the radial contours
+/// section views a shifted coaxial-cones helper describing the radial contours
 /// in that interval. Navigation kernels transform polycone-local points by
 /// `fShift` before forwarding to this helper.
 struct GenericPolyconeSection {
   /// @brief Construct an empty section.
   VECCORE_ATT_HOST_DEVICE
   GenericPolyconeSection() : fCoaxialCones(0), fShift(0.0), fTubular(0), fConvex(0) {}
-
-  /// @brief Destroy a section wrapper.
-  VECCORE_ATT_HOST_DEVICE
-  ~GenericPolyconeSection() {}
 
   /// Coaxial-cones helper describing the section-local radial contours.
   CoaxialConesStruct<Precision> *fCoaxialCones;
@@ -42,10 +35,20 @@ struct GenericPolyconeSection {
   /// Whether the section is convex with respect to the whole polycone.
   bool fConvex;
 
-  /// Per-cone classification of outer faces that support the complete contour.
-  Vector<int> fOuterFaceSupports;
+  /// Per-cone classification of outer faces that support the complete contour, viewing storage of the polycone.
+  Span<const int> fOuterFaceSupports;
+
+  /// Members a device image rewrites (see DeviceImage); the coaxial cones are owned
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fCoaxialCones);
+    v(fOuterFaceSupports);
+  }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
+
+static_assert(std::is_trivially_copyable<GenericPolyconeSection>::value,
+              "GenericPolyconeSection must stay a trivially copyable view");
 } // namespace vecgeom
 
 #endif

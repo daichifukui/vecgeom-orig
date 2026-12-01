@@ -7,28 +7,25 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedCoaxialCones::PrintType() const { printf("PlacedCoaxialCones"); }
+void PlacedCoaxialConesT<MemSpace::native>::PrintType() const { printf("PlacedCoaxialConesT<MemSpace::native>"); }
 
-void PlacedCoaxialCones::PrintType(std::ostream &s) const { s << "PlacedCoaxialCones"; }
+void PlacedCoaxialConesT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedCoaxialConesT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedCoaxialCones::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedCoaxialConesT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleCoaxialCones(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedCoaxialCones)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

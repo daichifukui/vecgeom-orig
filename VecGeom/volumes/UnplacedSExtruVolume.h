@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_UNPLACED_SEXTRUVOLUME_H_
 
 #include "VecGeom/base/AlignedBase.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Cuda.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Vector3D.h"
@@ -12,33 +13,49 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedSExtruVolume;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedSExtruVolume);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedSExtruVolume : public UnplacedVolumeImplHelper<SExtruImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedSExtruVolumeT<MemSpace::native> : public UnplacedVolumeImplHelper<SExtruImplementation>,
+                                                public AlignedBase {
 
 private:
-  PolygonalShell fPolyShell;
+  PolygonalShell fPolyShell; ///< View of the data, by value
+#if !VECGEOM_DEVICE_SOURCE
+  PolygonalShellStore fStore; ///< Host storage behind fPolyShell; image shells view the image instead
+#endif
 
 public:
   using Kernel = SExtruImplementation;
 
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
+  UnplacedSExtruVolumeT(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
+  {
+    fPolyShell.Init(fStore, nvertices, x, y, lowerz, upperz);
+    fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
+    ComputeBBox();
+  }
+#endif
+
+  /// @brief Construct around polygonal shell data in a device image, as the device manager does.
+  /// @details The view is copied; its arrays stay in the image.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSExtruVolume(int nvertices, Precision *x, Precision *y, Precision lowerz, Precision upperz)
-      : fPolyShell(nvertices, x, y, lowerz, upperz)
+  explicit UnplacedSExtruVolumeT(PolygonalShell const &data) : fPolyShell(data)
   {
     fGlobalConvexity = fPolyShell.fPolygon.IsConvex();
     ComputeBBox();
   }
 
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedSExtruVolume(UnplacedSExtruVolume const &other) : fPolyShell(other.fPolyShell)
+#if !VECGEOM_DEVICE_SOURCE // host shells own their store
+  /// @brief Copy with its own polygonal shell
+  UnplacedSExtruVolumeT(UnplacedSExtruVolumeT const &other)
   {
+    fPolyShell.InitCopy(fStore, other.fPolyShell);
     fGlobalConvexity = other.fGlobalConvexity;
     ComputeBBox();
   }
+#endif
+
+  UnplacedSExtruVolumeT &operator=(UnplacedSExtruVolumeT const &) = delete;
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -84,12 +101,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedSExtruVolume>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 #ifndef VECCORE_CUDA
   // this is the function called from the VolumeFactory
   // this may be specific to the shape
@@ -110,7 +121,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

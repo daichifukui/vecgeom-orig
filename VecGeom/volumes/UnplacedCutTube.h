@@ -9,6 +9,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDCUTTUBE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -18,26 +19,23 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedCutTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedCutTube);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * @brief Unplaced cut tube with optional inner radius, phi section, and tilted cut planes.
  */
-class UnplacedCutTube : public UnplacedVolumeImplHelper<CutTubeImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedCutTubeT<MemSpace::native> : public UnplacedVolumeImplHelper<CutTubeImplementation>, public AlignedBase {
 
 private:
   CutTubeStruct<Precision> fCutTube; ///< Cached cuttube geometry data
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCutTube() : fCutTube() { ComputeBBox(); }
+  UnplacedCutTubeT() : fCutTube() { ComputeBBox(); }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCutTube(Precision const &rmin, Precision const &rmax, Precision const &z, Precision const &sphi,
-                  Precision const &dphi, Vector3D<Precision> const &bottomNormal, Vector3D<Precision> const &topNormal)
+  UnplacedCutTubeT(Precision const &rmin, Precision const &rmax, Precision const &z, Precision const &sphi,
+                   Precision const &dphi, Vector3D<Precision> const &bottomNormal, Vector3D<Precision> const &topNormal)
       : fCutTube(rmin, rmax, z, sphi, dphi, bottomNormal, topNormal)
   {
     if (bottomNormal.z() >= 0 || topNormal.z() <= 0) {
@@ -53,9 +51,9 @@ public:
   }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCutTube(Precision const &rmin, Precision const &rmax, Precision const &z, Precision const &sphi,
-                  Precision const &dphi, Precision const &bx, Precision const &by, Precision const &bz,
-                  Precision const &tx, Precision const &ty, Precision const &tz)
+  UnplacedCutTubeT(Precision const &rmin, Precision const &rmax, Precision const &z, Precision const &sphi,
+                   Precision const &dphi, Precision const &bx, Precision const &by, Precision const &bz,
+                   Precision const &tx, Precision const &ty, Precision const &tz)
       : fCutTube(rmin, rmax, z, sphi, dphi, Vector3D<Precision>(bx, by, bz), Vector3D<Precision>(tx, ty, tz))
   {
     if (bz >= 0 || tz <= 0) {
@@ -70,8 +68,16 @@ public:
     ComputeBBox();
   }
 
+  /// @brief Construct from the cut tube data, as the device manager does from a device image.
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedCutTube() {}
+  explicit UnplacedCutTubeT(CutTubeStruct<Precision> const &data) : fCutTube(data)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
+  VECCORE_ATT_HOST_DEVICE
+  virtual ~UnplacedCutTubeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -246,12 +252,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const final { return DevicePtr<cuda::UnplacedCutTube>::SizeOf(); }
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const final;
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const final;
-#endif
-
   VECCORE_ATT_DEVICE
   static VPlacedVolume *Create(LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
@@ -268,7 +268,6 @@ private:
 #endif
                                            VPlacedVolume *const placement = NULL) const final;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDCUTTUBE_H_

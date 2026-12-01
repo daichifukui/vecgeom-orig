@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_KERNEL_PARABOLOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/kernel/BoxImplementation.h"
 #include "VecGeom/volumes/ParaboloidStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -20,15 +21,8 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ParaboloidImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ParaboloidImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedParaboloid;
 template <typename T>
 struct ParaboloidStruct;
-class UnplacedParaboloid;
 
 /// @brief Implements Paraboloid classification, distance, safety, and normal kernels.
 ///
@@ -40,9 +34,12 @@ class UnplacedParaboloid;
 /// intersections and filter candidate roots by the z extent.
 struct ParaboloidImplementation {
 
-  using PlacedShape_t    = PlacedParaboloid;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedParaboloidT<M>;
   using UnplacedStruct_t = ParaboloidStruct<Precision>;
-  using UnplacedVolume_t = UnplacedParaboloid;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedParaboloidT<M>;
 
 private:
   // Scale the squared-radius residual by the gradient magnitude to compare
@@ -572,7 +569,6 @@ public:
     return normal.Normalized();
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_PARABOLOIDIMPLEMENTATION_H_

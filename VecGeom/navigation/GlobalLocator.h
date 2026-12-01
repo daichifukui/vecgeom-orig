@@ -9,16 +9,13 @@
 #define NAVIGATION_GLOBALLOCATOR_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/navigation/VLevelLocator.h"
 #include "VecGeom/navigation/NavigationState.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class LogicalVolume;
-class VPlacedVolume;
 
 //! basic algorithms to locate a global point
 
@@ -43,8 +40,8 @@ VPlacedVolume const *LocateGlobalPoint(VPlacedVolume const *vol, Vector3D<Precis
   }
   if (candvolume) {
     path.Push(candvolume);
-    LogicalVolume const *lvol         = candvolume->GetLogicalVolume();
-    Vector<Daughter> const *daughters = lvol->GetDaughtersp();
+    LogicalVolume const *lvol       = candvolume->GetLogicalVolume();
+    Span<Daughter> const *daughters = lvol->GetDaughtersp();
 
     bool godeeper = true;
     while (daughters->size() > 0 && godeeper) {
@@ -96,8 +93,8 @@ VPlacedVolume const *LocateGlobalPointExclVolume(VPlacedVolume const *vol, VPlac
   }
   if (candvolume) {
     path.Push(candvolume);
-    LogicalVolume const *lvol         = candvolume->GetLogicalVolume();
-    Vector<Daughter> const *daughters = lvol->GetDaughtersp();
+    LogicalVolume const *lvol       = candvolume->GetLogicalVolume();
+    Span<Daughter> const *daughters = lvol->GetDaughtersp();
 
     bool godeeper = true;
     // Only the daughters of the start volume, or of assemblies directly below it, can be the one just left.
@@ -139,9 +136,9 @@ VPlacedVolume const *LocateGlobalPointExclVolume(VPlacedVolume const *vol, VPlac
   return candvolume;
 }
 
-VECGEOM_FORCE_INLINE
-VECCORE_ATT_HOST_DEVICE
-static VPlacedVolume const *RelocatePointFromPath(Vector3D<Precision> const &localpoint, NavigationState &path)
+template <MemSpace M = MemSpace::native>
+VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static VPlacedVolume const *RelocatePointFromPath(
+    Vector3D<Precision> const &localpoint, NavigationState &path)
 {
   // idea: do the following:
   // ----- is localpoint still in current mother ? : then go down
@@ -204,14 +201,16 @@ static VPlacedVolume const *RelocatePointFromPathForceDifferent(Vector3D<Precisi
   return currentmother;
 }
 
-VECCORE_ATT_HOST_DEVICE
-VECGEOM_FORCE_INLINE
-bool HasSamePath(Vector3D<Precision> const &globalpoint, Transformation3D const &globaltransf,
-                 NavigationState const &currentstate, NavigationState &newstate)
+// M distinguishes bodies that resolve native volumes in the host and device compilers.
+template <MemSpace M = MemSpace::native>
+VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE bool HasSamePath(Vector3D<Precision> const &globalpoint,
+                                                              Transformation3D const &globaltransf,
+                                                              NavigationState const &currentstate,
+                                                              NavigationState &newstate)
 {
   Vector3D<Precision> localpoint = globaltransf.Transform(globalpoint);
   currentstate.CopyTo(&newstate);
-  RelocatePointFromPath(localpoint, newstate);
+  RelocatePointFromPath<M>(localpoint, newstate);
   return currentstate.HasSamePathAsOther(newstate);
 }
 
@@ -224,26 +223,25 @@ bool HasSamePath(Vector3D<Precision> const &globalpoint, Transformation3D const 
  * side effects: modifies newstate to be path of globalpoint
  *
  */
-VECCORE_ATT_HOST_DEVICE
-inline bool HasSamePath(Vector3D<Precision> const &globalpoint, NavigationState const &currentstate,
-                        NavigationState &newstate)
+template <MemSpace M = MemSpace::native>
+VECCORE_ATT_HOST_DEVICE inline bool HasSamePath(Vector3D<Precision> const &globalpoint,
+                                                NavigationState const &currentstate, NavigationState &newstate)
 {
   Transformation3D m;
   currentstate.TopMatrix(m);
-  return HasSamePath(globalpoint, m, currentstate, newstate);
+  return HasSamePath<M>(globalpoint, m, currentstate, newstate);
 }
 
-template <typename Real_t>
+template <typename Real_t, MemSpace M = MemSpace::native>
 VECCORE_ATT_HOST_DEVICE inline bool HasSamePath(Vector3D<Real_t> const &globalpoint,
                                                 NavigationState const &currentstate, NavigationState &newstate)
 {
   Transformation3DMP<Real_t> m;
   currentstate.TopMatrix(m);
-  return HasSamePath(globalpoint, m, currentstate, newstate);
+  return HasSamePath<M>(globalpoint, m, currentstate, newstate);
 }
 
 } // namespace GlobalLocator
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_GLOBALLOCATOR_H_ */

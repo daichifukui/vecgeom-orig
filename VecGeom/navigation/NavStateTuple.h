@@ -121,9 +121,8 @@ public:
   /// @brief Resolve a compact placed-volume id to a placed-volume pointer.
   /// @details Host builds read the compact placed-volume buffer from
   /// `GeoManager`; CUDA builds read the copied device geometry buffer.
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static VPlacedVolume const *ToPlacedVolume(size_t index)
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE static VPlacedVolume const *ToPlacedVolume(size_t index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
     VECGEOM_ASSERT(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr);
@@ -446,9 +445,8 @@ public:
   /// @details The volume child id selects an entry in the current
   /// logical-volume daughter block. Entering a selected scene pushes a tuple
   /// component.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static void PushImpl(NavTuple_t &nav_tuple, VPlacedVolume const *v)
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PushImpl(NavTuple_t &nav_tuple, VPlacedVolume const *v)
   {
     auto top = nav_tuple.Top();
     if (top) {
@@ -491,9 +489,8 @@ public:
   /// @brief Descend to a daughter by compact placed-volume id.
   /// @details The placed-volume id is resolved through `VolumeTree` to recover
   /// the child id used by `PushDaughterImpl`.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static void PushImpl(NavTuple_t &nav_tuple, int iplaced)
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void PushImpl(NavTuple_t &nav_tuple, int iplaced)
   {
     auto const &pv_ind = ToPlacedId(iplaced);
     PushDaughterImpl(nav_tuple, pv_ind.fChildId);
@@ -501,9 +498,8 @@ public:
 
   /// @brief Resolve the top placed volume for a tuple state.
   /// @details A tuple without a top touchable resolves to `nullptr`.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static VPlacedVolume const *TopImpl(NavTuple_t const &nav_tuple)
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static VPlacedVolume const *TopImpl(NavTuple_t const &nav_tuple)
   {
     auto top = nav_tuple.Top();
     return (top > 0) ? ToPlacedVolume(NavInd(top + NavIndexTableLayout::Tuple::kPlacedVolume)) : nullptr;
@@ -511,9 +507,11 @@ public:
 
   /// @brief Return the placed world volume.
   /// @details The world record is stored at navigation index 1.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  static VPlacedVolume const *World() { return ToPlacedVolume(NavInd(NavIndexTableLayout::Tuple::kPlacedVolume + 1)); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static VPlacedVolume const *World()
+  {
+    return ToPlacedVolume(NavInd(NavIndexTableLayout::Tuple::kPlacedVolume + 1));
+  }
 
   /// @brief Resolve the compact placed-volume id for a tuple state.
   /// @details A tuple without a top touchable returns -1.
@@ -705,9 +703,11 @@ public:
   /// @brief Return the placed volume stored as last exited.
   /// @details The returned volume is resolved from the stored last-exited
   /// tuple. A null pointer denotes that no exited volume is recorded.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume const *GetLastExited() const { return TopImpl(fLastExited); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE VPlacedVolume const *GetLastExited() const
+  {
+    return TopImpl(fLastExited);
+  }
 
   /// @brief Return the representation-specific last-exited state.
   /// @details For `NavStateTuple`, this is the full scene-local tuple.
@@ -829,16 +829,20 @@ public:
   /// @details The daughter child id is taken from the volume and resolved
   /// through the current logical-volume record. Entering a selected scene pushes
   /// a new tuple component.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  void Push(VPlacedVolume const *v) { PushImpl(fNavTuple, v); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Push(VPlacedVolume const *v)
+  {
+    PushImpl(fNavTuple, v);
+  }
 
   /// @brief Descend to a daughter volume by compact placed-volume id.
   /// @details The child id is looked up in `VolumeTree` and then resolved
   /// through the current logical-volume record.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  void Push(int iplaced) { PushImpl(fNavTuple, iplaced); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void Push(int iplaced)
+  {
+    PushImpl(fNavTuple, iplaced);
+  }
 
   /// @brief Descend to a daughter volume by child id.
   /// @details The child id is resolved in the current logical-volume record.
@@ -876,9 +880,11 @@ public:
 
   /// @brief Return the current top placed volume.
   /// @details The volume pointer is resolved from the top tuple component.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume const *Top() const { return TopImpl(fNavTuple); }
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE VPlacedVolume const *Top() const
+  {
+    return TopImpl(fNavTuple);
+  }
 
   /// @brief Return the compact placed-volume id of the current top volume.
   /// @details Returns -1 when the state is outside or at a scene placeholder
@@ -914,9 +920,8 @@ public:
   /// @details The requested full-geometry level is resolved through tuple
   /// components and scene-local parent links.
   /// @param level Zero-based level, where 0 is the world.
-  VECGEOM_FORCE_INLINE
-  VECCORE_ATT_HOST_DEVICE
-  VPlacedVolume const *At(int level) const
+  template <MemSpace M = MemSpace::native>
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE VPlacedVolume const *At(int level) const
   {
     auto nav_ind = GetNavTupleImpl(fNavTuple, level).Top();
     return (nav_ind > 0) ? ToPlacedVolume(NavInd(nav_ind + NavIndexTableLayout::Tuple::kPlacedVolume)) : nullptr;
@@ -1055,8 +1060,8 @@ public:
   /// @brief Return the path distance to another navigation state.
   /// @details The distance is the number of up/down steps required to move
   /// between the two states through their nearest common ancestor.
-  VECCORE_ATT_HOST_DEVICE
-  int Distance(NavStateTuple const &other) const
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE int Distance(NavStateTuple const &other) const
   {
     int lastcommonlevel = -1;
     int thislevel       = GetLevel();
@@ -1079,6 +1084,7 @@ public:
   /// @details The string encodes moves such as `/up`, `/horiz/<delta>`, and
   /// `/down/<placed-id>` through the placed-volume path. It is a diagnostic
   /// representation, not a stored navigation-state representation.
+  template <MemSpace M = MemSpace::native>
   std::string RelativePath(NavStateTuple const &other) const
   {
     int lastcommonlevel = -1;
@@ -1142,6 +1148,7 @@ public:
   /// @brief Serialize the state as a top-to-bottom list of child indices.
   /// @details The list starts with the world marker 0 and then contains child
   /// ids used to replay the path through placed-volume daughters.
+  template <MemSpace M = MemSpace::native>
   void GetPathAsListOfIndices(std::list<uint> &indices) const
   {
     indices.clear();
@@ -1160,6 +1167,7 @@ public:
   /// @brief Reconstruct the state from a list of child indices.
   /// @details The input must use the format produced by
   /// `GetPathAsListOfIndices`: world marker 0 followed by child ids.
+  template <MemSpace M = MemSpace::native>
   void ResetPathFromListOfIndices(VPlacedVolume const *world, std::list<uint> const &indices)
   {
     // clear current nav state
@@ -1215,8 +1223,8 @@ public:
   /// @brief Print this navigation state.
   /// @details When `print_names` is true on host builds, placed-volume labels
   /// are printed instead of only encoded ids.
-  VECCORE_ATT_HOST_DEVICE
-  void Print(bool print_names = false) const
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE void Print(bool print_names = false) const
   {
     if (fNavTuple.Top() == 0 && fNavTuple.fLevel == 0) {
       printf("navInd=0, id=0, path=outside\n");
@@ -1263,8 +1271,8 @@ public:
   /// @brief Print the scene-local top record for an encoded navigation index.
   /// @details This diagnostic helper walks parent links inside one scene and
   /// prints the resulting table path.
-  VECCORE_ATT_HOST_DEVICE
-  static void PrintTopImpl(NavIndex_t top)
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE static void PrintTopImpl(NavIndex_t top)
   {
     if (top == 0) {
       printf("navInd=0, id=0, path=TOP_SCENE\n");
@@ -1299,8 +1307,8 @@ public:
 
   /// @brief Print the current top state.
   /// @details This prints only the path entries in the active top scene.
-  VECCORE_ATT_HOST_DEVICE
-  void PrintTop() const
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE void PrintTop() const
   {
     if (fNavTuple.Top() == 0) {
       printf("navInd=0, id=0, path=outside\n");
@@ -1332,8 +1340,11 @@ public:
 
   /// @brief Dump this navigation state.
   /// @details This is a diagnostic alias for `Print()`.
-  VECCORE_ATT_HOST_DEVICE
-  void Dump() const { Print(); }
+  template <MemSpace M = MemSpace::native>
+  VECCORE_ATT_HOST_DEVICE void Dump() const
+  {
+    Print();
+  }
 
   /// @brief Test whether two states identify the same placed-volume path.
   /// @details In the tuple representation, equality of all tuple components is

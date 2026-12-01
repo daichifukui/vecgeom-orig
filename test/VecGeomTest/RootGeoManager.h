@@ -10,6 +10,7 @@
 #define VECGEOM_MANAGEMENT_ROOTMANAGER_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/TypeMap.h"
 #include <vector>
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -23,13 +24,7 @@ class TGeoTrap;
 class TGeoArb8;
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class LogicalVolume;
 class Transformation3D;
-class UnplacedBox;
-class VUnplacedVolume;
-class UnplacedGenTrap;
 
 /// \brief Class allowing to construct a VecGeom geometry from a ROOT/TGeo one
 ///        and to lookup VecGeom instances from ROOT ones and vice versa.
@@ -187,7 +182,6 @@ private:
   // return length unit
   double LUnit() const { return fUnitsInMM ? CMTOMM : 1.; }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_ROOTMANAGER_H_

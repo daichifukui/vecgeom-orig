@@ -21,10 +21,10 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedOrb::UnplacedOrb() : fCubicVolume(0), fSurfaceArea(0), fEpsilon(2.e-11), fRTolerance(0.)
+UnplacedOrbT<MemSpace::native>::UnplacedOrbT() : fCubicVolume(0), fSurfaceArea(0), fEpsilon(2.e-11), fRTolerance(0.)
 {
   // default constructor
   fGlobalConvexity = true;
@@ -33,7 +33,10 @@ UnplacedOrb::UnplacedOrb() : fCubicVolume(0), fSurfaceArea(0), fEpsilon(2.e-11),
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedOrb::UnplacedOrb(const Precision r) : fOrb(r), fEpsilon(2.e-11)
+UnplacedOrbT<MemSpace::native>::UnplacedOrbT(const Precision r) : UnplacedOrbT(OrbStruct<Precision>(r)) {}
+
+VECCORE_ATT_HOST_DEVICE
+UnplacedOrbT<MemSpace::native>::UnplacedOrbT(OrbStruct<Precision> const &data) : fOrb(data), fEpsilon(2.e-11)
 {
   fCubicVolume     = (4 * kPi / 3) * fOrb.fR * fOrb.fR * fOrb.fR;
   fSurfaceArea     = (4 * kPi) * fOrb.fR * fOrb.fR;
@@ -43,7 +46,7 @@ UnplacedOrb::UnplacedOrb(const Precision r) : fOrb(r), fEpsilon(2.e-11)
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::SetRadius(Precision r)
+void UnplacedOrbT<MemSpace::native>::SetRadius(Precision r)
 {
   fOrb.fR      = r;
   fCubicVolume = (4 * kPi / 3) * fOrb.fR * fOrb.fR * fOrb.fR;
@@ -52,10 +55,10 @@ void UnplacedOrb::SetRadius(Precision r)
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::SetRadialTolerance() { fRTolerance = Max(kTolerance, fEpsilon * fOrb.fR); }
+void UnplacedOrbT<MemSpace::native>::SetRadialTolerance() { fRTolerance = Max(kTolerance, fEpsilon * fOrb.fR); }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedOrbT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // Returns the full 3D cartesian extent of the solid.
   aMin.Set(-fOrb.fR);
@@ -63,8 +66,9 @@ void UnplacedOrb::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) c
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedOrb::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                         Precision &min, Precision &max) const
+bool UnplacedOrbT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                            Transformation3D const &transform, Precision &min,
+                                                            Precision &max) const
 {
   if (GetRadius() <= kTolerance) return VUnplacedVolume::CalculateClippedExtent(axis, limits, transform, min, max);
 
@@ -74,7 +78,7 @@ bool UnplacedOrb::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, T
 }
 #endif
 
-Vector3D<Precision> UnplacedOrb::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedOrbT<MemSpace::native>::SamplePointOnSurface() const
 {
   //  generate a random number from zero to 2UUtils::kPi...
   Precision phi    = RNG::Instance().uniform(0., 2. * kPi);
@@ -88,16 +92,19 @@ Vector3D<Precision> UnplacedOrb::SamplePointOnSurface() const
   return Vector3D<Precision>(fOrb.fR * sintheta * cosphi, fOrb.fR * sintheta * sinphi, fOrb.fR * costheta);
 }
 
-std::string UnplacedOrb::GetEntityType() const { return "Orb\n"; }
+std::string UnplacedOrbT<MemSpace::native>::GetEntityType() const { return "Orb\n"; }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::GetParametersList(int, Precision *aArray) const { aArray[0] = GetRadius(); }
+void UnplacedOrbT<MemSpace::native>::GetParametersList(int, Precision *aArray) const { aArray[0] = GetRadius(); }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedOrb *UnplacedOrb::Clone() const { return new UnplacedOrb(fOrb.fR); }
+UnplacedOrbT<MemSpace::native> *UnplacedOrbT<MemSpace::native>::Clone() const
+{
+  return new UnplacedOrbT<MemSpace::native>(fOrb.fR);
+}
 
 // VECCORE_ATT_HOST_DEVICE
-std::ostream &UnplacedOrb::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedOrbT<MemSpace::native>::StreamInfo(std::ostream &os) const
 // Definition taken from UOrb
 {
   int oldprc = os.precision(16);
@@ -116,13 +123,16 @@ std::ostream &UnplacedOrb::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedOrb::Print() const { printf("UnplacedOrb {%.2f}", GetRadius()); }
+void UnplacedOrbT<MemSpace::native>::Print() const { printf("UnplacedOrbT<MemSpace::native> {%.2f}", GetRadius()); }
 
-void UnplacedOrb::Print(std::ostream &os) const { os << "UnplacedOrb {" << GetRadius() << "}"; }
+void UnplacedOrbT<MemSpace::native>::Print(std::ostream &os) const
+{
+  os << "UnplacedOrbT<MemSpace::native> {" << GetRadius() << "}";
+}
 
 #ifndef VECCORE_CUDA
 #include "VecGeom/volumes/SolidMesh.h"
-SolidMesh *UnplacedOrb::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedOrbT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -168,15 +178,22 @@ SolidMesh *UnplacedOrb::CreateMesh3D(Transformation3D const &trans, size_t nSegm
 #ifndef VECCORE_CUDA
 // conversion functions
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedOrb::ConvertToRoot(char const *label) const { return new TGeoSphere(label, 0., GetRadius()); }
+TGeoShape const *UnplacedOrbT<MemSpace::native>::ConvertToRoot(char const *label) const
+{
+  return new TGeoSphere(label, 0., GetRadius());
+}
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedOrb::ConvertToGeant4(char const *label) const { return new G4Orb(label, GetRadius()); }
+G4VSolid const *UnplacedOrbT<MemSpace::native>::ConvertToGeant4(char const *label) const
+{
+  return new G4Orb(label, GetRadius());
+}
 #endif
 
-VPlacedVolume *UnplacedOrb::Create(LogicalVolume const *const logical_volume,
-                                   Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedOrbT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                      Transformation3D const *const transformation,
+                                                      VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedOrb(logical_volume, transformation);
@@ -185,18 +202,19 @@ VPlacedVolume *UnplacedOrb::Create(LogicalVolume const *const logical_volume,
   return new SpecializedOrb(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedOrb::SpecializedVolume(LogicalVolume const *const volume,
-                                              Transformation3D const *const transformation,
-                                              VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedOrbT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedOrb>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedOrbT<MemSpace::native>>(volume, transformation, placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedOrb::Create(LogicalVolume const *const logical_volume,
-                                   Transformation3D const *const transformation, const int id, const int copy_no,
-                                   const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedOrbT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                      Transformation3D const *const transformation, const int id,
+                                                      const int copy_no, const int child_id,
+                                                      VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedOrb(logical_volume, transformation, id, copy_no, child_id);
@@ -206,37 +224,17 @@ VPlacedVolume *UnplacedOrb::Create(LogicalVolume const *const logical_volume,
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedOrb::SpecializedVolume(LogicalVolume const *const volume,
-                                              Transformation3D const *const transformation, const int id,
-                                              const int copy_no, const int child_id,
-                                              VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedOrbT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 const int id, const int copy_no, const int child_id,
+                                                                 VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedOrb>(volume, transformation, id, copy_no, child_id, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedOrbT<MemSpace::native>>(volume, transformation, id, copy_no,
+                                                                               child_id, placement);
 }
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedOrb::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedOrb>(in_gpu_ptr, GetRadius());
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedOrb::CopyToGpu() const { return CopyToGpuImpl<UnplacedOrb>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedOrb>::SizeOf();
-template void DevicePtr<cuda::UnplacedOrb>::Construct(const Precision r) const;
-
-} // namespace cxx
-
-#endif
 } // namespace vecgeom

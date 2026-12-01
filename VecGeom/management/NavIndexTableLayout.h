@@ -11,7 +11,6 @@
 #include "VecGeom/base/Global.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace NavIndexTableLayout {
 
 /// \brief Byte-level alignment helper for `Precision` data stored in a `NavIndex_t` table.
@@ -129,7 +128,6 @@ static constexpr NavIndex_t kDaughters       = 2;
 } // namespace Tuple
 
 } // namespace NavIndexTableLayout
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_NAVINDEXTABLELAYOUT_H_

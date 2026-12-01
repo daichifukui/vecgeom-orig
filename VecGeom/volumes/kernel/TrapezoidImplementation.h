@@ -13,6 +13,7 @@
 #define VECGEOM_VOLUMES_KERNEL_TRAPEZOIDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/TrapezoidStruct.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -22,14 +23,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct TrapezoidImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, TrapezoidImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedTrapezoid;
-class UnplacedTrapezoid;
-
 /// @brief Implements navigation kernels for `UnplacedTrapezoid`.
 /// @details The runtime data provides the z half-length and four cached
 /// outward side planes. Signed side-plane distances are negative inside,
@@ -37,9 +30,12 @@ class UnplacedTrapezoid;
 /// point according to the queried convention.
 struct TrapezoidImplementation {
 
-  using PlacedShape_t    = PlacedTrapezoid;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedTrapezoidT<M>;
   using UnplacedStruct_t = TrapezoidStruct<Precision>;
-  using UnplacedVolume_t = UnplacedTrapezoid;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedTrapezoidT<M>;
 #ifndef VECGEOM_PLANESHELL
   using TrapSidePlane = TrapezoidStruct<Precision>::TrapSidePlane;
 #endif
@@ -510,7 +506,6 @@ struct TrapezoidImplementation {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_TRAPEZOIDIMPLEMENTATION_H_

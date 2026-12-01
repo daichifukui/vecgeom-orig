@@ -7,7 +7,7 @@
 
 using namespace vecgeom;
 
-bool ValidateIndexedBVHVolumeOnDevice(cuda::IndexedBVH<float> const *deviceBVH);
+bool ValidateIndexedBVHVolumeOnDevice(IndexedBVH<float> const *deviceBVH);
 
 int main()
 {
@@ -26,7 +26,7 @@ int main()
 
   IndexedBVH<float> split(31, fragments.data(), 5, mapping, 2);
 
-  auto *deviceBVH = AllocateOnGpu<cuda::IndexedBVH<float>>(sizeof(IndexedBVH<float>));
+  auto *deviceBVH = AllocateOnGpu<IndexedBVH<float>>(sizeof(IndexedBVH<float>));
   split.CopyToGpu(deviceBVH);
   const bool valid = ValidateIndexedBVHVolumeOnDevice(deviceBVH);
   FreeFromGpu(deviceBVH);

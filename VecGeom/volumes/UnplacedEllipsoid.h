@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDELLIPSOID_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -20,11 +21,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedEllipsoid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedEllipsoid);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for ellipsoid shape primitive
 ///
 /// Ellipsoid shape is limited by a quadratic surface given by the equation:
@@ -34,7 +30,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 /// where dx, dy and dz are lengths of the semi-axes. The shape is centered at the origin
 /// and and optionally may have cuts in z.
 ///
-class UnplacedEllipsoid : public UnplacedVolumeImplHelper<EllipsoidImplementation>, public AlignedBase {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedEllipsoidT<MemSpace::native> : public UnplacedVolumeImplHelper<EllipsoidImplementation>,
+                                             public AlignedBase {
 
 private:
   EllipsoidStruct<Precision> fEllipsoid;
@@ -50,7 +50,7 @@ private:
 public:
   /// Default constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipsoid();
+  UnplacedEllipsoidT();
 
   /// Constructor
   /// @param dx Length of x semi-axis
@@ -59,7 +59,15 @@ public:
   /// @param zBottomCut Bottom cut in z, shape lies above this plane
   /// @param zTopCut Top cut in z, shape lies below this plane
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipsoid(Precision dx, Precision dy, Precision dz, Precision zBottomCut = 0., Precision zTopCut = 0.);
+  UnplacedEllipsoidT(Precision dx, Precision dy, Precision dz, Precision zBottomCut = 0., Precision zTopCut = 0.);
+
+  /// @brief Construct from the ellipsoid data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedEllipsoidT(EllipsoidStruct<Precision> const &data) : fEllipsoid(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -174,12 +182,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedEllipsoid>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
   /// Templated factory for creating a placed volume
 #ifndef VECCORE_CUDA
   static VPlacedVolume *Create(LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
@@ -199,7 +201,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

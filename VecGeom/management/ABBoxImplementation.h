@@ -11,7 +11,6 @@
 #include <VecCore/VecCore>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Aligned bounding-box helper kernels used by acceleration structures.
 /// @details These methods intentionally keep vector mask support because they
@@ -233,7 +232,6 @@ struct ABBoxImplementation {
 
 }; // end aligned bounding box struct
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_ABBOXIMPLEMENTATION_H_

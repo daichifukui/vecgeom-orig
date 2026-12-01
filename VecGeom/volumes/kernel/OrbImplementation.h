@@ -14,6 +14,7 @@
 #define VECGEOM_VOLUMES_KERNEL_ORBIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/OrbStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -23,22 +24,18 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct OrbImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, OrbImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedOrb;
 template <typename T>
 struct OrbStruct;
-class UnplacedOrb;
 
 /// @brief Implements scalar navigation kernels for `UnplacedOrb`.
 struct OrbImplementation {
 
-  using PlacedShape_t    = PlacedOrb;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedOrbT<M>;
   using UnplacedStruct_t = OrbStruct<Precision>;
-  using UnplacedVolume_t = UnplacedOrb;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedOrbT<M>;
 
   /// @brief Test whether a local point is contained in or on the orb.
   /// @tparam Real_v Floating-point scalar type.
@@ -324,7 +321,6 @@ struct OrbImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_orbIMPLEMENTATION_H_

@@ -11,12 +11,14 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedExtruded = SpecializedVolImplHelper<ExtrudedImplementation>;
+template <MemSpace M>
+using SpecializedExtrudedT = SpecializedVolImplHelperT<M, ExtrudedImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedExtruded)
 
-using SimpleExtruded = SpecializedExtruded;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleExtrudedT = SpecializedExtrudedT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleExtruded)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDEXTRUDED_H_

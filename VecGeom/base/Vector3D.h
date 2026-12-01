@@ -14,11 +14,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class Vector3D;);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, Vector3D, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * @brief Three dimensional vector class supporting most arithmetic operations.
  * @details If vector acceleration is enabled, the scalar template instantiation
@@ -486,7 +481,6 @@ VECTOR3D_SCALAR_BOOLEAN_LOGICAL_OP(||)
 #undef VECTOR3D_SCALAR_BOOLEAN_LOGICAL_OP
 #pragma GCC diagnostic pop
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 namespace vecCore {
@@ -502,7 +496,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void MaskedAssign(vecgeom::Vector3D
 } // namespace vecCore
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// @brief Minimum between two vectors
 /// @details This overload intentionally lives in the vecgeom namespace, which
@@ -535,7 +528,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<T> Max(Vector3D<T> const &
   Vector3D<T> result(Max(v1.x(), v2.x()), Max(v1.y(), v2.y()), Max(v1.z(), v2.z()));
   return result;
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 // for use in GEANT4

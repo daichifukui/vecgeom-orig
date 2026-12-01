@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDELLIPTICALTUBE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -20,11 +21,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedEllipticalTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedEllipticalTube);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for elliptical tube shape primitive
 ///
 /// Elliptical tube is a whole cylinder with elliptic cross section.
@@ -33,7 +29,11 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 ///
 /// (x/dx)^2 + (y/dy)^2 = 1
 ///
-class UnplacedEllipticalTube : public UnplacedVolumeImplHelper<EllipticalTubeImplementation>, public AlignedBase {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedEllipticalTubeT<MemSpace::native> : public UnplacedVolumeImplHelper<EllipticalTubeImplementation>,
+                                                  public AlignedBase {
 
 private:
   EllipticalTubeStruct<Precision> fEllipticalTube;
@@ -48,7 +48,15 @@ public:
   /// @param dy Length of y semi-axis
   /// @param dz Half length in z
   VECCORE_ATT_HOST_DEVICE
-  UnplacedEllipticalTube(Precision dx, Precision dy, Precision dz);
+  UnplacedEllipticalTubeT(Precision dx, Precision dy, Precision dz);
+
+  /// @brief Construct from the elliptical tube data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedEllipticalTubeT(EllipticalTubeStruct<Precision> const &data) : fEllipticalTube(data)
+  {
+    fGlobalConvexity = true;
+    ComputeBBox();
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -168,12 +176,6 @@ public:
   virtual SolidMesh *CreateMesh3D(Transformation3D const &trans, size_t nSegments) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedEllipticalTube>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
   /// Templated factory for creating a placed volume
 #ifndef VECCORE_CUDA
   static VPlacedVolume *Create(LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
@@ -193,7 +195,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

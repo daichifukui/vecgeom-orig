@@ -14,12 +14,10 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
 #include "VecGeom/volumes/UnplacedCone.h"
-#include "VecGeom/base/Vector.h"
 #include <vector>
 #include "VecGeom/volumes/Wedge_Evolution.h"
 */
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class PolyconeHistorical {
 public:
@@ -95,7 +93,6 @@ public:
   double *fHRmin;
   double *fHRmax;
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VOLUMES_POLYCONEHISTORICAL_H_ */

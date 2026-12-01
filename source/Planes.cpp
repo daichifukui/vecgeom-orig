@@ -1,29 +1,12 @@
 #include "VecGeom/volumes/Planes.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
-VECCORE_ATT_HOST_DEVICE
-Planes::Planes(int size, bool convex) : fNormals(size), fDistances(size), fConvex(convex) {}
-
-VECCORE_ATT_HOST_DEVICE
-Planes::Planes(int size, AlignedAllocator &a, bool convex) : fNormals(size, a), fDistances(size, a), fConvex(convex) {}
-
-VECCORE_ATT_HOST_DEVICE
-Planes::~Planes() {}
-
-VECCORE_ATT_HOST_DEVICE
-Planes &Planes::operator=(Planes const &rhs)
+Planes::Planes(Precision *data, int size, bool convex) : fConvex(convex)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
-  fNormals   = rhs.fNormals;
-  fDistances = rhs.fDistances;
-#else
-  fNormals   = SOA3D<Precision>(const_cast<Precision *>(rhs.fNormals.x()), const_cast<Precision *>(rhs.fNormals.y()),
-                                const_cast<Precision *>(rhs.fNormals.z()), rhs.fNormals.size());
-  fDistances = Array<Precision>(const_cast<Precision *>(&rhs.fDistances[0]), rhs.fDistances.size());
-#endif
-  return *this;
+  fNormals   = SOA3DSpan<Precision>(data, data + size, data + 2 * size, size);
+  fDistances = Span<Precision>(data + 3 * size, size);
 }
 
 VECCORE_ATT_HOST_DEVICE
@@ -58,6 +41,6 @@ std::ostream &operator<<(std::ostream &os, Planes const &planes)
   return os;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

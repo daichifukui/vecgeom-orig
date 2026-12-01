@@ -34,6 +34,7 @@
 #include <iostream>
 
 namespace vecgeom {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifdef VECGEOM_GEANT4
 namespace {
@@ -46,7 +47,7 @@ bool HasGeant4UnsupportedHalfSpace(VPlacedVolume const *left, VPlacedVolume cons
 #endif
 
 template <>
-VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolume<kUnion>::PrintType() const
+VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolumeT<MemSpace::native, kUnion>::PrintType() const
 {
   VPlacedVolume const *pleft  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *pright = GetUnplacedVolume()->GetRight();
@@ -58,7 +59,7 @@ VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolume<kUnion>::PrintType() const
 }
 
 template <>
-VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolume<kIntersection>::PrintType() const
+VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolumeT<MemSpace::native, kIntersection>::PrintType() const
 {
   VPlacedVolume const *pleft  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *pright = GetUnplacedVolume()->GetRight();
@@ -70,7 +71,7 @@ VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolume<kIntersection>::PrintType() con
 }
 
 template <>
-VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolume<kSubtraction>::PrintType() const
+VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolumeT<MemSpace::native, kSubtraction>::PrintType() const
 {
   VPlacedVolume const *pleft  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *pright = GetUnplacedVolume()->GetRight();
@@ -82,7 +83,7 @@ VECCORE_ATT_HOST_DEVICE void PlacedBooleanVolume<kSubtraction>::PrintType() cons
 }
 
 template <>
-void PlacedBooleanVolume<kUnion>::PrintType(std::ostream &s) const
+void PlacedBooleanVolumeT<MemSpace::native, kUnion>::PrintType(std::ostream &s) const
 {
   VPlacedVolume const *pleft  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *pright = GetUnplacedVolume()->GetRight();
@@ -94,7 +95,7 @@ void PlacedBooleanVolume<kUnion>::PrintType(std::ostream &s) const
 }
 
 template <>
-void PlacedBooleanVolume<kIntersection>::PrintType(std::ostream &s) const
+void PlacedBooleanVolumeT<MemSpace::native, kIntersection>::PrintType(std::ostream &s) const
 {
   VPlacedVolume const *pleft  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *pright = GetUnplacedVolume()->GetRight();
@@ -106,7 +107,7 @@ void PlacedBooleanVolume<kIntersection>::PrintType(std::ostream &s) const
 }
 
 template <>
-void PlacedBooleanVolume<kSubtraction>::PrintType(std::ostream &s) const
+void PlacedBooleanVolumeT<MemSpace::native, kSubtraction>::PrintType(std::ostream &s) const
 {
   VPlacedVolume const *pleft  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *pright = GetUnplacedVolume()->GetRight();
@@ -119,7 +120,7 @@ void PlacedBooleanVolume<kSubtraction>::PrintType(std::ostream &s) const
 
 #ifdef VECGEOM_ROOT
 template <>
-TGeoShape const *PlacedBooleanVolume<kUnion>::ConvertToRoot() const
+TGeoShape const *PlacedBooleanVolumeT<MemSpace::native, kUnion>::ConvertToRoot() const
 {
   VPlacedVolume const *left      = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *right     = GetUnplacedVolume()->GetRight();
@@ -133,7 +134,7 @@ TGeoShape const *PlacedBooleanVolume<kUnion>::ConvertToRoot() const
 }
 
 template <>
-TGeoShape const *PlacedBooleanVolume<kIntersection>::ConvertToRoot() const
+TGeoShape const *PlacedBooleanVolumeT<MemSpace::native, kIntersection>::ConvertToRoot() const
 {
   VPlacedVolume const *left      = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *right     = GetUnplacedVolume()->GetRight();
@@ -146,7 +147,7 @@ TGeoShape const *PlacedBooleanVolume<kIntersection>::ConvertToRoot() const
 }
 
 template <>
-TGeoShape const *PlacedBooleanVolume<kSubtraction>::ConvertToRoot() const
+TGeoShape const *PlacedBooleanVolumeT<MemSpace::native, kSubtraction>::ConvertToRoot() const
 {
   VPlacedVolume const *left      = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *right     = GetUnplacedVolume()->GetRight();
@@ -161,7 +162,7 @@ TGeoShape const *PlacedBooleanVolume<kSubtraction>::ConvertToRoot() const
 
 #ifdef VECGEOM_GEANT4
 template <>
-G4VSolid const *PlacedBooleanVolume<kUnion>::ConvertToGeant4() const
+G4VSolid const *PlacedBooleanVolumeT<MemSpace::native, kUnion>::ConvertToGeant4() const
 {
   VPlacedVolume const *left  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *right = GetUnplacedVolume()->GetRight();
@@ -184,7 +185,7 @@ G4VSolid const *PlacedBooleanVolume<kUnion>::ConvertToGeant4() const
                           G4ThreeVector(rightm->Translation(0), rightm->Translation(1), rightm->Translation(2)));
 }
 template <>
-G4VSolid const *PlacedBooleanVolume<kIntersection>::ConvertToGeant4() const
+G4VSolid const *PlacedBooleanVolumeT<MemSpace::native, kIntersection>::ConvertToGeant4() const
 {
   VPlacedVolume const *left  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *right = GetUnplacedVolume()->GetRight();
@@ -208,7 +209,7 @@ G4VSolid const *PlacedBooleanVolume<kIntersection>::ConvertToGeant4() const
                                  G4ThreeVector(rightm->Translation(0), rightm->Translation(1), rightm->Translation(2)));
 }
 template <>
-G4VSolid const *PlacedBooleanVolume<kSubtraction>::ConvertToGeant4() const
+G4VSolid const *PlacedBooleanVolumeT<MemSpace::native, kSubtraction>::ConvertToGeant4() const
 {
   VPlacedVolume const *left  = GetUnplacedVolume()->GetLeft();
   VPlacedVolume const *right = GetUnplacedVolume()->GetRight();
@@ -233,12 +234,6 @@ G4VSolid const *PlacedBooleanVolume<kSubtraction>::ConvertToGeant4() const
 }
 #endif
 
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_BOOLEAN(SpecializedBooleanVolume, kUnion)
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_BOOLEAN(SpecializedBooleanVolume, kIntersection)
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC_BOOLEAN(SpecializedBooleanVolume, kSubtraction)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

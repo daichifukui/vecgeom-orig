@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDSPHERE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -14,12 +15,9 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedSphere;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedSphere);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedSphere : public UnplacedVolumeImplHelper<SphereImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedSphereT<MemSpace::native> : public UnplacedVolumeImplHelper<SphereImplementation>, public AlignedBase {
 
 private:
   SphereStruct<Precision> fSphere;
@@ -41,12 +39,20 @@ public:
   ThetaCone const &GetThetaCone() const { return fSphere.fThetaCone; }
 
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSphere(Precision pRmin, Precision pRmax, Precision pSPhi = 0., Precision pDPhi = kTwoPi,
-                 Precision pSTheta = 0., Precision pDTheta = kPi);
+  UnplacedSphereT(Precision pRmin, Precision pRmax, Precision pSPhi = 0., Precision pDPhi = kTwoPi,
+                  Precision pSTheta = 0., Precision pDTheta = kPi);
 
   // specialized constructor for orb like instantiation
   VECCORE_ATT_HOST_DEVICE
-  UnplacedSphere(Precision pR);
+  UnplacedSphereT(Precision pR);
+
+  /// @brief Construct from the sphere data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedSphereT(SphereStruct<Precision> const &data) : fSphere(data)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -345,12 +351,6 @@ public:
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedSphere>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 private:
 #ifndef VECCORE_CUDA
 
@@ -380,7 +380,6 @@ struct Maker<UnplacedSphere> {
   static UnplacedSphere *MakeInstance(Precision pRmin, Precision pRmax, Precision pSPhi, Precision pDPhi,
                                       Precision pSTheta, Precision pDTheta);
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDSPHERE_H_

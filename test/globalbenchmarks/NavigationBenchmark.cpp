@@ -103,19 +103,19 @@ int main(int argc, char *argv[])
   OPTION_BOOL(help, false);
   if (help) return 0;
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   // If CUDA enabled, then GPU hardware is required!
   int nDevice;
-  cudaGetDeviceCount(&nDevice);
+  VECGEOM_DEVICE_API_SYMBOL(GetDeviceCount)(&nDevice);
 
   if (nDevice > 0) {
-    cudaDeviceReset();
+    VECGEOM_DEVICE_API_SYMBOL(DeviceReset)();
   } else {
     std::cout << "\n ***** No Cuda Capable Device!!! *****\n" << std::endl;
     return 0;
   }
 #else
-  std::cerr << "... VECGEOM_ENABLE_CUDA not defined at compilation?!?\n";
+  std::cerr << "... VECGEOM_ENABLE_DEVICE not defined at compilation?!?\n";
 #endif
 
   if (geometry.compare("navBench") == 0) {
@@ -169,13 +169,13 @@ int main(int argc, char *argv[])
     const VPlacedVolume *world = GeoManager::Instance().GetWorld();
     visualizer.AddVolume(*world);
 
-    Vector<Daughter> const *daughters = world->GetLogicalVolume()->GetDaughtersp();
+    Span<Daughter> const *daughters = world->GetLogicalVolume()->GetDaughtersp();
     for (size_t i = 0; i < daughters->size(); ++i) {
       VPlacedVolume const *daughter = (*daughters)[i];
       Transformation3D const &trf1  = *(daughter->GetTransformation());
       visualizer.AddVolume(*daughter, trf1);
 
-      Vector<Daughter> const *daughters2 = daughter->GetLogicalVolume()->GetDaughtersp();
+      Span<Daughter> const *daughters2 = daughter->GetLogicalVolume()->GetDaughtersp();
       for (int ii = 0; ii < (int)daughters2->size(); ++ii) {
         VPlacedVolume const *daughter2 = (*daughters2)[ii];
         Transformation3D const &trf2   = *(daughter2->GetTransformation());

@@ -6,10 +6,12 @@
 #define VECGEOM_VOLUMES_UNPLACEDGENERICPOLYCONE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
+#include <memory>
 #include "VecGeom/volumes/GenericPolyconeStruct.h"
 #include "VecGeom/volumes/kernel/GenericPolyconeImplementation.h"
 #include "VecGeom/volumes/UnplacedVolumeImplHelper.h"
@@ -17,45 +19,42 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedGenericPolycone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedGenericPolycone);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Unplaced volume for generic polycones.
 /// @details Stores the original `(r,z)` contour and a reduced section
 /// decomposition used by `GenericPolyconeImplementation`. This shape supports
 /// arbitrary radial contours that cannot be represented by the specialized
 /// polycone implementation.
-class UnplacedGenericPolycone : public UnplacedVolumeImplHelper<GenericPolyconeImplementation>, public AlignedBase {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedGenericPolyconeT<MemSpace::native> : public UnplacedVolumeImplHelper<GenericPolyconeImplementation>,
+                                                   public AlignedBase {
 
 private:
-  GenericPolyconeStruct<Precision> fGenericPolycone;
-
-  // Original Polycone Parameters
-  Precision fSPhi;
-  Precision fDPhi;
-  int fNumRZ;
-  Vector<Precision> fR;
-  Vector<Precision> fZ;
-
-  // Used for Extent
-  Vector3D<Precision> fAMin;
-  Vector3D<Precision> fAMax;
+  GenericPolyconeStruct<Precision> fData;
+#if !VECGEOM_DEVICE_SOURCE
+  /// Host storage behind fData, shared by copies (Geant4's G4UGenericPolycone copies its shell); image shells have
+  /// none
+  std::shared_ptr<GenericPolyconeStore<Precision>> fStore{std::make_shared<GenericPolyconeStore<Precision>>()};
+#endif
 
 public:
-  /// @brief Construct an empty generic polycone.
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedGenericPolycone();
-
   /// @brief Construct a generic polycone from an `(r,z)` contour.
   /// @param phiStart Initial phi angle.
   /// @param phiTotal Total phi opening.
   /// @param numRZ Number of contour vertices in `(r,z)`; must be even.
   /// @param r Radial coordinates of the contour vertices.
   /// @param z Z coordinates of the contour vertices.
+  UnplacedGenericPolyconeT(Precision phiStart, Precision phiTotal, int numRZ, Precision const *r, Precision const *z);
+
+  /// @brief Construct around existing generic polycone data, as the device manager does in a device image.
+  /// @details The view is copied; its arrays stay in the image.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenericPolycone(Precision phiStart, Precision phiTotal, int numRZ, Precision const *r, Precision const *z);
+  explicit UnplacedGenericPolyconeT(GenericPolyconeStruct<Precision> const &data) : fData(data)
+  {
+    fGlobalConvexity = false;
+    ComputeBBox();
+  }
 
   /// @brief Get the solid type identifier.
   /// @return `ESolidType::genericpolycone`.
@@ -66,37 +65,37 @@ public:
   /// @brief Get the reduced runtime structure.
   /// @return Generic polycone storage used by kernels.
   VECCORE_ATT_HOST_DEVICE
-  GenericPolyconeStruct<Precision> const &GetStruct() const { return fGenericPolycone; }
+  GenericPolyconeStruct<Precision> const &GetStruct() const { return fData; }
 
   /// @brief Get the start phi angle.
   /// @return Start phi.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetSPhi() const { return fSPhi; }
+  Precision GetSPhi() const { return fData.fSPhi; }
 
   /// @brief Get the total phi opening.
   /// @return Delta phi.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Precision GetDPhi() const { return fDPhi; }
+  Precision GetDPhi() const { return fData.fDPhi; }
 
   /// @brief Get the number of input `(r,z)` contour vertices.
   /// @return Number of contour vertices.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  int GetNumRz() const { return fNumRZ; }
+  int GetNumRz() const { return fData.fNumRZ; }
 
   /// @brief Get the original input radial contour.
-  /// @return Vector of radial coordinates.
+  /// @return View of the radial coordinates.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Precision> GetR() const { return fR; }
+  Span<const Precision> GetR() const { return fData.fR; }
 
   /// @brief Get the original input z contour.
-  /// @return Vector of z coordinates.
+  /// @return View of the z coordinates.
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Vector<Precision> GetZ() const { return fZ; }
+  Span<const Precision> GetZ() const { return fData.fZ; }
 
   /// @brief Compute the axis-aligned bounding box.
   /// @param aMin Output lower extent.
@@ -113,7 +112,7 @@ public:
 
   /// @brief Get the cached volume.
   /// @return Cubic volume.
-  Precision Capacity() const override { return fGenericPolycone.fCubicVolume; }
+  Precision Capacity() const override { return fData.fCubicVolume; }
 
   /// @brief Estimate the surface area using the generic unplaced-volume implementation.
   /// @return Estimated surface area.
@@ -158,21 +157,6 @@ public:
   /// @brief Print the shape parameters to a stream.
   /// @param os Output stream.
   virtual void Print(std::ostream &os) const override;
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  /// @brief Get the CUDA device object size.
-  /// @return Device allocation size.
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedGenericPolycone>::SizeOf(); }
-
-  /// @brief Copy this unplaced volume to GPU memory.
-  /// @return Device pointer to the copied volume.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-
-  /// @brief Copy this unplaced volume to an existing GPU allocation.
-  /// @param gpu_ptr Destination device pointer.
-  /// @return Device pointer to the copied volume.
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
 
 #ifndef VECCORE_CUDA
   /// @brief Construct a placed volume for the generic polycone.
@@ -220,8 +204,9 @@ public:
 #endif
 };
 
-using GenericUnplacedGenericPolycone = UnplacedGenericPolycone;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using GenericUnplacedGenericPolyconeT = UnplacedGenericPolyconeT<M>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedGenericPolycone)
 } // namespace vecgeom
 
 #endif

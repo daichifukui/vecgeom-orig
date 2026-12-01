@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDHYPE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
 #include <cmath>
@@ -17,36 +18,34 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedHype;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedHype);
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedHype : public VPlacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedHypeT<MemSpace::native> : public VPlacedVolume {
 
 public:
   using VPlacedVolume::VPlacedVolume;
 #ifndef VECCORE_CUDA
 
-  PlacedHype(char const *const label, LogicalVolume const *const logicalVolume,
-             Transformation3D const *const transformation)
+  PlacedHypeT(char const *const label, LogicalVolume const *const logicalVolume,
+              Transformation3D const *const transformation)
       : VPlacedVolume(label, logicalVolume, transformation)
   {
   }
 
-  PlacedHype(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedHype("", logicalVolume, transformation)
+  PlacedHypeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedHypeT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedHype(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
-                                const int id, const int copy_no, const int child_id)
+  VECCORE_ATT_DEVICE PlacedHypeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation,
+                                 const int id, const int copy_no, const int child_id)
       : VPlacedVolume(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedHype() {}
+  virtual ~PlacedHypeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -185,8 +184,9 @@ public:
 #endif // VECCORE_CUDA
 };
 
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedHype_t>
-class SPlacedHype : public PlacedVolumeImplHelper<UnplacedHype_t, PlacedHype> {
+class SPlacedHypeT<MemSpace::native, UnplacedHype_t> : public PlacedVolumeImplHelper<UnplacedHype_t, PlacedHype> {
   using Base = PlacedVolumeImplHelper<UnplacedHype_t, PlacedHype>;
 
 public:
@@ -194,7 +194,6 @@ public:
   using Base::Base;
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDHYPE_H_

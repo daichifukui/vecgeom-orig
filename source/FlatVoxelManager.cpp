@@ -22,7 +22,6 @@
 #define VOXEL_DEBUG 1
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 void FlatVoxelManager::InitStructure(LogicalVolume const *lvol)
 {
@@ -545,5 +544,4 @@ void FlatVoxelManager::RemoveStructure(LogicalVolume const *lvol)
   if (fStructureHolder[lvol->id()]) delete fStructureHolder[lvol->id()];
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

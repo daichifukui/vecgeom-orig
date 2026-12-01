@@ -1,14 +1,12 @@
 #pragma once
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-class LogicalVolume;
-class VPlacedVolume;
 // class NavigationState;
 
 //! Pure virtual base class for LevelLocators
@@ -93,5 +91,4 @@ public:
   virtual ~VLevelLocator() {}
 
 }; // end class declaration
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom

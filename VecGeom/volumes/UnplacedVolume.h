@@ -11,6 +11,7 @@
 
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/Transformation3D.h"
 #include "VecGeom/management/ABBoxImplementation.h"
@@ -25,14 +26,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class VUnplacedVolume;);
-VECGEOM_DEVICE_DECLARE_CONV(class, VUnplacedVolume);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class LogicalVolume;
-class VPlacedVolume;
-
 /**
  * The abstract interface class for unplaced volumes.
  *
@@ -40,10 +33,19 @@ class VPlacedVolume;
  * interfaces to query distance, location, containment, etc. in its "natural"
  * system of coordinates.
  */
-class VUnplacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+/// Base-class state of an unplaced volume as computed on the host; device images restore it
+struct UnplacedBaseState {
+  Vector3D<Precision> fBBox[2];
+  bool fGlobalConvexity;
+  bool fIsAssembly;
+};
+
+template <>
+class VUnplacedVolumeT<MemSpace::native> {
 
 private:
-  friend class CudaManager;
+  friend class DeviceManager;
   Vector3D<Precision> fBBox[2]; ///< bounding box corners
 
 protected:
@@ -52,7 +54,7 @@ protected:
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  virtual ~VUnplacedVolume() {}
+  virtual ~VUnplacedVolumeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual bool IsBoolean() const { return false; }
@@ -67,6 +69,18 @@ public:
   {
     fBBox[0] = amin;
     fBBox[1] = amax;
+  }
+
+  /// Base-class state (bounding box, convexity, assembly flag), for copies to another memory space
+  VECCORE_ATT_HOST_DEVICE
+  UnplacedBaseState GetBaseState() const { return {{fBBox[0], fBBox[1]}, fGlobalConvexity, fIsAssembly}; }
+
+  VECCORE_ATT_HOST_DEVICE
+  void SetBaseState(UnplacedBaseState const &state)
+  {
+    SetBBox(state.fBBox[0], state.fBBox[1]);
+    fGlobalConvexity = state.fGlobalConvexity;
+    fIsAssembly      = state.fIsAssembly;
   }
 
   VECGEOM_FORCE_INLINE
@@ -278,48 +292,12 @@ public:
    * Standard output operator for a textual representation.
    * (Uses the virtual method print(std::ostream &ps))
    */
-  friend std::ostream &operator<<(std::ostream &os, VUnplacedVolume const &vol);
 
   /*!
    * Return the size of the deriving class in bytes. Necessary for
    * copying to the GPU.
    */
   virtual int MemorySize() const = 0;
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const = 0;
-
-  /*!
-   * Constructs the deriving class on the GPU and returns a pointer to GPU
-   * memory where the object has been instantiated.
-   */
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const                                               = 0;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const = 0;
-
-  template <typename Derived, typename... ArgsTypes>
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpuImpl(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr,
-                                                 ArgsTypes... params) const
-  {
-    DevicePtr<CudaType_t<Derived>> gpu_ptr(in_gpu_ptr);
-    gpu_ptr.Construct(params...);
-    VECGEOM_DEVICE_API_CALL(GetLastError());
-    // Need to go via the void* because the regular c++ compilation
-    // does not actually see the declaration for the cuda version
-    // (and thus can not determine the inheritance).
-    return DevicePtr<cuda::VUnplacedVolume>((void *)gpu_ptr);
-  }
-  template <typename Derived>
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpuImpl() const
-  {
-    DevicePtr<CudaType_t<Derived>> gpu_ptr;
-    gpu_ptr.Allocate();
-    return this->CopyToGpu(DevicePtr<cuda::VUnplacedVolume>((void *)gpu_ptr));
-  }
-
-  static void CopyBBoxesToGpu(const std::vector<VUnplacedVolume const *> &volumes,
-                              const std::vector<DevicePtr<cuda::VUnplacedVolume>> &gpu_ptrs);
-
-#endif
 
   /*!
    * Print a textual representation of the shape to a given outstream os.
@@ -372,6 +350,9 @@ private:
  * A template structure used to create specialized instances
  * of a shape. Used by the shape factory mechanism.
  */
+template <MemSpace M>
+std::ostream &operator<<(std::ostream &os, VUnplacedVolumeT<M> const &vol);
+
 template <typename Shape_t>
 struct Maker {
   template <typename... ArgTypes>
@@ -381,10 +362,6 @@ struct Maker {
     return new Shape_t(args...);
   }
 };
-
-std::ostream &operator<<(std::ostream &os, VUnplacedVolume const &vol);
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

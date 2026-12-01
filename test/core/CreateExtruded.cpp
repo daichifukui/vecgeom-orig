@@ -1,6 +1,6 @@
 #include "VecGeom/base/Config.h"
 
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
 
 #include <VecCore/VecCore>
 
@@ -58,7 +58,7 @@ void AddFacetToVisualizer(TriangleFacet<Precision> const *facet, Visualizer &vis
 
 int main(int argc, char *argv[])
 {
-#ifndef VECGEOM_ENABLE_CUDA
+#ifndef VECGEOM_ENABLE_DEVICE
   using namespace vecgeom;
   //  using Real_v = typename VectorBackend::Real_v;
 

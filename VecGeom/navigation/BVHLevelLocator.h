@@ -14,7 +14,6 @@
 #include <string>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Level locator enumerating daughter candidates through the IndexedBVH of the mother.
@@ -150,7 +149,6 @@ public:
 using BVHLevelLocator              = TBVHLevelLocator<>;
 using BVHAssemblyAwareLevelLocator = TBVHLevelLocator<true>;
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_NAVIGATION_BVHLEVELLOCATOR_H_

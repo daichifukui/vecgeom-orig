@@ -31,7 +31,6 @@
 #include "VecGeom/volumes/UnplacedVolume.h"
 
 namespace vecgeom {
-inline namespace cxx {
 
 /**
  * Build a triangle mesh of @p v using the marching cubes algorithm.
@@ -54,7 +53,6 @@ SolidMesh *MarchingCubes(VUnplacedVolume const *const v, int layers);
  */
 SolidMesh *MarchingCubes(VUnplacedVolume const *const v, Precision h);
 
-} // namespace cxx
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_MARCHING_CUBES_H_

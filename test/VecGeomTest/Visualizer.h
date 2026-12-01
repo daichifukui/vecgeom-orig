@@ -28,15 +28,13 @@ class TPolyLine3D;
 
 namespace vecgeom {
 
-inline namespace cxx {
-
+template <typename T>
+class Vector3D;
+class Transformation3D;
 template <typename T>
 class AOS3D;
 template <typename T>
 class SOA3D;
-class Transformation3D;
-template <typename T>
-class Vector3D;
 
 /// \brief Visualize volumes through ROOT.
 class Visualizer {
@@ -90,7 +88,6 @@ private:
   template <class ContainerType>
   void AddPointsTemplate(ContainerType const &points, int markercolor = kRed, int markerstyle = 5, int markersize = 1);
 };
-} // namespace cxx
 } // End namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_VISUALIZER_H_

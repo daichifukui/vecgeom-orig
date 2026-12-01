@@ -9,6 +9,7 @@
 #define VECGEOM_VOLUMES_KERNEL_CUTTUBEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 #include "VecGeom/volumes/CutTubeStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -16,22 +17,17 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct CutTubeImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, CutTubeImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedCutTube;
-class UnplacedCutTube;
-
 template <typename T>
 struct CutTubeStruct;
 
 struct CutTubeImplementation {
 
-  using PlacedShape_t    = PlacedCutTube;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedCutTubeT<M>;
   using UnplacedStruct_t = CutTubeStruct<Precision>;
-  using UnplacedVolume_t = UnplacedCutTube;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedCutTubeT<M>;
 
   template <typename Real_v>
   VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(UnplacedStruct_t const &unplaced,
@@ -374,7 +370,6 @@ VECCORE_ATT_HOST_DEVICE void CutTubeImplementation::NormalKernel(UnplacedStruct_
 //*****************************
 //**** Implementations end here
 //*****************************
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* VECGEOM_VOLUMES_KERNEL_CUTTUBEIMPLEMENTATION_H_ */

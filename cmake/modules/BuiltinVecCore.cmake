@@ -53,6 +53,11 @@ if(VECGEOM_VC)
   set(Vc_LIBRARY ${VecCore_ROOTDIR}/lib${LIB_SUFFIX}/${Vc_LIBNAME})
 endif()
 
+set(_veccore_patch_command)
+if(VECGEOM_ENABLE_HIP)
+  set(_veccore_patch_command "PATCH_COMMAND patch -p1 -i ${PROJECT_SOURCE_DIR}/cmake/patches/veccore-hip.patch")
+endif()
+
 build_external_project(${VecCore_PROJECT}
   "${VecCore_ROOTDIR}/include/VecCore/*.h;${VecCore_ROOTDIR}/include/VecCore/VecCore;${VecCore_ROOTDIR}/include/VecCore/Backend/*.h"
   "URL \"${VecCore_SRC_URI}/VecCore-${VecCore_VERSION}.tar.gz\"
@@ -60,6 +65,7 @@ build_external_project(${VecCore_PROJECT}
   #GIT_REPOSITORY \"${VecCore_SRC_URI}\"
   #GIT_TAG \"${VecCore_SRC_TAG}\"
 
+  ${_veccore_patch_command}
   PREFIX external
   STAMP_DIR external/stamp
   BINARY_DIR external/build

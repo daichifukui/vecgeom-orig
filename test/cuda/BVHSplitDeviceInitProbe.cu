@@ -43,12 +43,12 @@ __global__ void ValidateSplitBVHKernel(int logicalId, int boxId, int expectedDau
 
 bool ValidateSplitBVHOnDevice(int logicalId, int boxId, int expectedDaughters, int expectedDaughter)
 {
-  bool *deviceValid = cxx::AllocateOnGpu<bool>();
+  bool *deviceValid = AllocateOnGpu<bool>();
   ValidateSplitBVHKernel<<<1, 1>>>(logicalId, boxId, expectedDaughters, expectedDaughter, deviceValid);
   VECGEOM_DEVICE_API_CALL(DeviceSynchronize());
 
   bool valid = false;
-  cxx::CopyFromGpu(deviceValid, &valid, sizeof(valid));
-  cxx::FreeFromGpu(deviceValid);
+  CopyFromGpu(deviceValid, &valid, sizeof(valid));
+  FreeFromGpu(deviceValid);
   return valid;
 }

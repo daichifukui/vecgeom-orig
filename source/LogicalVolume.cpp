@@ -7,13 +7,9 @@
 
 #include "VecGeom/volumes/LogicalVolume.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
-#include "VecGeom/backend/cuda/Interface.h"
-#endif
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Array.h"
 #include "VecGeom/base/Transformation3D.h"
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/management/GeoManager.h"
 #include "VecGeom/management/VolumeFactory.h"
 #include "VecGeom/volumes/PlacedVolume.h"
@@ -27,13 +23,19 @@
 #include <set>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+
+#ifdef VECCORE_CUDA
+// Device variables stay outside the definition guard: the host pass registers them.
+VECCORE_ATT_DEVICE
+SimpleSafetyEstimator *gSimpleSafetyEstimator = nullptr;
+VECCORE_ATT_DEVICE
+VNavigator *gSimpleNavigator = nullptr;
+#endif
+
+#if VECGEOM_EMIT_DEFINITIONS
 
 // NOTE: This is in the wrong place (but SimpleSafetyEstimator does not yet have a source file).
 #ifdef VECCORE_CUDA
-VECCORE_ATT_DEVICE
-SimpleSafetyEstimator *gSimpleSafetyEstimator = nullptr;
-
 VECCORE_ATT_DEVICE
 VSafetyEstimator *SimpleSafetyEstimator::Instance()
 {
@@ -43,9 +45,6 @@ VSafetyEstimator *SimpleSafetyEstimator::Instance()
 #endif
 
 #ifdef VECCORE_CUDA
-VECCORE_ATT_DEVICE
-VNavigator *gSimpleNavigator = nullptr;
-
 template <>
 VECCORE_ATT_DEVICE VNavigator *NewSimpleNavigator<false>::Instance()
 {
@@ -54,18 +53,17 @@ VECCORE_ATT_DEVICE VNavigator *NewSimpleNavigator<false>::Instance()
 }
 #endif
 
-int LogicalVolume::gIdCount = 0;
+int LogicalVolumeT<MemSpace::native>::gIdCount = 0;
 
 #ifndef VECCORE_CUDA
-LogicalVolume::LogicalVolume(char const *const label, VUnplacedVolume const *const unplaced_volume)
+LogicalVolumeT<MemSpace::native>::LogicalVolumeT(char const *const label, VUnplacedVolume const *const unplaced_volume)
     : fUnplacedVolume(unplaced_volume), fId(0), fLabel(nullptr),
       fLevelLocator(SimpleAssemblyLevelLocator::GetInstance()), fSafetyEstimator(SimpleSafetyEstimator::Instance()),
-      fNavigator(NewSimpleNavigator<>::Instance()), fDaughters()
+      fNavigator(NewSimpleNavigator<>::Instance()), fDaughters(), fDaughterStore(new std::vector<Daughter>())
 {
   fId = gIdCount++;
   GeoManager::Instance().RegisterLogicalVolume(this);
-  fLabel     = new std::string(label);
-  fDaughters = new Vector<Daughter>();
+  fLabel = new std::string(label);
 
   // if the definint unplaced volume is an assembly, we need to make the back connection
   // I have chosen this implicit method for user convenience (in disfavour of an explicit function call)
@@ -77,16 +75,17 @@ LogicalVolume::LogicalVolume(char const *const label, VUnplacedVolume const *con
 
 #else
 VECCORE_ATT_DEVICE
-LogicalVolume::LogicalVolume(VUnplacedVolume const *const unplaced_vol, unsigned int id, Vector<Daughter> *GetDaughter)
+LogicalVolumeT<MemSpace::native>::LogicalVolumeT(VUnplacedVolume const *const unplaced_vol, unsigned int id,
+                                                 Span<Daughter> daughters)
     // Id for logical volumes is not needed on the device for CUDA
-    : fUnplacedVolume(unplaced_vol), fId(id), fLabel(nullptr), fDaughters(GetDaughter), fLevelLocator(nullptr),
+    : fUnplacedVolume(unplaced_vol), fId(id), fLabel(nullptr), fDaughters(daughters), fLevelLocator(nullptr),
       fSafetyEstimator(nullptr), fNavigator(nullptr)
 {
 }
 
 #endif
 
-LogicalVolume::~LogicalVolume()
+LogicalVolumeT<MemSpace::native>::~LogicalVolumeT()
 {
   delete fLabel;
   for (Daughter *i = GetDaughters().begin(); i != GetDaughters().end(); ++i) {
@@ -95,30 +94,32 @@ LogicalVolume::~LogicalVolume()
 #ifndef VECCORE_CUDA // this guard might have to be extended
   GeoManager::Instance().DeregisterLogicalVolume(fId);
 #endif
-  delete fDaughters;
+  delete fDaughterStore;
 }
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume *LogicalVolume::Place(char const *const label, Transformation3D const *const transformation) const
+VPlacedVolume *LogicalVolumeT<MemSpace::native>::Place(char const *const label,
+                                                       Transformation3D const *const transformation) const
 {
   return GetUnplacedVolume()->PlaceVolume(label, this, transformation);
 }
 
-VPlacedVolume *LogicalVolume::Place(Transformation3D const *const transformation) const
+VPlacedVolume *LogicalVolumeT<MemSpace::native>::Place(Transformation3D const *const transformation) const
 {
   return Place(fLabel->c_str(), transformation);
 }
 
-VPlacedVolume *LogicalVolume::Place(char const *const label) const
+VPlacedVolume *LogicalVolumeT<MemSpace::native>::Place(char const *const label) const
 {
   return Place(label, &Transformation3D::kIdentity);
 }
 
-VPlacedVolume *LogicalVolume::Place() const { return Place(fLabel->c_str()); }
+VPlacedVolume *LogicalVolumeT<MemSpace::native>::Place() const { return Place(fLabel->c_str()); }
 
-VPlacedVolume const *LogicalVolume::PlaceDaughter(char const *const label, LogicalVolume *const volume,
-                                                  Transformation3D const *const transformation)
+VPlacedVolume const *LogicalVolumeT<MemSpace::native>::PlaceDaughter(char const *const label,
+                                                                     LogicalVolumeT<MemSpace::native> *const volume,
+                                                                     Transformation3D const *const transformation)
 {
   VPlacedVolume *const placed = volume->Place(label, transformation);
   //  std::cerr << label <<" LogVol@"<< this <<" and placed@"<< placed << std::endl;
@@ -126,25 +127,26 @@ VPlacedVolume const *LogicalVolume::PlaceDaughter(char const *const label, Logic
   return placed;
 }
 
-VPlacedVolume const *LogicalVolume::PlaceDaughter(LogicalVolume *const volume,
-                                                  Transformation3D const *const transformation)
+VPlacedVolume const *LogicalVolumeT<MemSpace::native>::PlaceDaughter(LogicalVolumeT<MemSpace::native> *const volume,
+                                                                     Transformation3D const *const transformation)
 {
   return PlaceDaughter(volume->GetLabel().c_str(), volume, transformation);
 }
 
 #endif
 
-void LogicalVolume::PlaceDaughter(VPlacedVolume *const placed)
+void LogicalVolumeT<MemSpace::native>::PlaceDaughter(VPlacedVolume *const placed)
 {
 #ifndef VECCORE_CUDA
   VECGEOM_VALIDATE(BooleanHelper::IsFiniteBody(placed), << "Volumes placed in geometry must be finite bodies");
 #endif
-  int ichild = fDaughters->size();
+  int ichild = fDaughters.size();
   VECGEOM_ASSERT(
       placed->GetChildId() < 0 &&
       "===FFF=== LogicalVolume::PlaceDaughter: Not allowed to add the same placed volume twice - make a copy first");
   placed->SetChildId(ichild);
-  fDaughters->push_back(placed);
+  fDaughterStore->push_back(placed);
+  fDaughters = make_span(*fDaughterStore);
 
   // a good moment to update the bounding boxes
   // in case this thing is an assembly
@@ -156,11 +158,11 @@ void LogicalVolume::PlaceDaughter(VPlacedVolume *const placed)
 // void LogicalVolume::SetDaughter(unsigned int i, VPlacedVolume const *pvol) { daughters_->operator[](i) = pvol; }
 
 VECCORE_ATT_HOST_DEVICE
-void LogicalVolume::Print(const int indent) const
+void LogicalVolumeT<MemSpace::native>::Print(const int indent) const
 {
   for (int i = 0; i < indent; ++i)
     printf("  ");
-  printf("LogicalVolume [%i]", fId);
+  printf("LogicalVolumeT<MemSpace::native> [%i]", fId);
 #ifndef VECCORE_CUDA
   if (fLabel->size()) {
     printf(" \"%s\"", fLabel->c_str());
@@ -173,27 +175,27 @@ void LogicalVolume::Print(const int indent) const
   printf("\n");
   for (int i = 0; i <= indent; ++i)
     printf("  ");
-  if (fDaughters->size() > 0) {
-    printf("Contains %zu daughter", fDaughters->size());
-    if (fDaughters->size() != 1) printf("s");
+  if (fDaughters.size() > 0) {
+    printf("Contains %zu daughter", fDaughters.size());
+    if (fDaughters.size() != 1) printf("s");
   }
 }
 
 VECCORE_ATT_HOST_DEVICE
-void LogicalVolume::PrintContent(const int indent) const
+void LogicalVolumeT<MemSpace::native>::PrintContent(const int indent) const
 {
   for (int i = 0; i < indent; ++i)
     printf("  ");
   Print(indent);
-  if (fDaughters->size() > 0) {
+  if (fDaughters.size() > 0) {
     printf(":");
-    for (Daughter *i = fDaughters->begin(), *i_end = fDaughters->end(); i != i_end; ++i) {
+    for (Daughter *i = fDaughters.begin(), *i_end = fDaughters.end(); i != i_end; ++i) {
       (*i)->PrintContent(indent + 2);
     }
   }
 }
 
-bool LogicalVolume::ContainsAssembly() const
+bool LogicalVolumeT<MemSpace::native>::ContainsAssembly() const
 {
   for (Daughter *i = GetDaughters().begin(); i != GetDaughters().end(); ++i) {
     if ((*i)->GetUnplacedVolume()->IsAssembly()) {
@@ -203,16 +205,17 @@ bool LogicalVolume::ContainsAssembly() const
   return false;
 }
 
-std::set<LogicalVolume *> LogicalVolume::GetSetOfDaughterLogicalVolumes() const
+std::set<LogicalVolumeT<MemSpace::native> *> LogicalVolumeT<MemSpace::native>::GetSetOfDaughterLogicalVolumes() const
 {
-  std::set<LogicalVolume *> s;
+  std::set<LogicalVolumeT<MemSpace::native> *> s;
   for (auto pv : GetDaughters()) {
-    s.insert(const_cast<LogicalVolume *>(pv->GetLogicalVolume()));
+    s.insert(const_cast<LogicalVolumeT<MemSpace::native> *>(pv->GetLogicalVolume()));
   }
   return s;
 }
 
-std::ostream &operator<<(std::ostream &os, LogicalVolume const &vol)
+template <MemSpace M>
+std::ostream &operator<<(std::ostream &os, LogicalVolumeT<M> const &vol)
 {
   os << *vol.GetUnplacedVolume() << " [";
   for (Daughter *i = vol.GetDaughters().begin(); i != vol.GetDaughters().end(); ++i) {
@@ -223,47 +226,16 @@ std::ostream &operator<<(std::ostream &os, LogicalVolume const &vol)
   return os;
 }
 
-size_t LogicalVolume::GetNTotal() const
+size_t LogicalVolumeT<MemSpace::native>::GetNTotal() const
 {
-  size_t accum(fDaughters->size());
-  for (size_t d = 0; d < fDaughters->size(); ++d) {
-    accum += fDaughters->operator[](d)->GetLogicalVolume()->GetNTotal();
+  size_t accum(fDaughters.size());
+  for (size_t d = 0; d < fDaughters.size(); ++d) {
+    accum += fDaughters[d]->GetLogicalVolume()->GetNTotal();
   }
   return accum;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<cuda::LogicalVolume> LogicalVolume::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id,
-                                                        DevicePtr<cuda::Vector<CudaDaughter_t>> GetDaughter,
-                                                        DevicePtr<cuda::LogicalVolume> const gpu_ptr) const
-{
-  gpu_ptr.Construct(unplaced_vol, id, GetDaughter);
-  VECGEOM_DEVICE_API_CALL(GetLastError());
-  return gpu_ptr;
-}
-
-DevicePtr<cuda::LogicalVolume> LogicalVolume::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const unplaced_vol, int id,
-                                                        DevicePtr<cuda::Vector<CudaDaughter_t>> daughter) const
-{
-  DevicePtr<cuda::LogicalVolume> gpu_ptr;
-  gpu_ptr.Allocate();
-  return this->CopyToGpu(unplaced_vol, id, daughter, gpu_ptr);
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::LogicalVolume>::SizeOf();
-template void DevicePtr<cuda::LogicalVolume>::Construct(DevicePtr<cuda::VUnplacedVolume> const, int,
-                                                        DevicePtr<cuda::Vector<cuda::VPlacedVolume const *>>) const;
-} // namespace cxx
-
-#endif // VECCORE_CUDA
+template std::ostream &operator<<(std::ostream &os, LogicalVolumeT<MemSpace::native> const &vol);
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

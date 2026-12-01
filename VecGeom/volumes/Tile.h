@@ -10,15 +10,8 @@
 namespace vecgeom {
 
 enum TileType { kTriangle = 3, kQuadrilateral = 4 };
-namespace cuda {
 template <typename Real_t>
 struct TriangularTile;
-}
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v_1t(struct, Tile, size_t, typename);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, TriangularTile, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 template <size_t, typename>
 struct Tile;
 
@@ -592,7 +585,6 @@ struct Tile {
 std::ostream &operator<<(std::ostream &os, TriangleFacet<double> const &facet);
 std::ostream &operator<<(std::ostream &os, QuadrilateralFacet<double> const &facet);
 #endif
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // end namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_TILE_H_

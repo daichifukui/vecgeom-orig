@@ -29,11 +29,11 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 template <>
-UnplacedHype *Maker<UnplacedHype>::MakeInstance(const Precision rMin, const Precision rMax, const Precision stIn,
-                                                const Precision stOut, const Precision dz)
+UnplacedHypeT<MemSpace::native> *Maker<UnplacedHypeT<MemSpace::native>>::MakeInstance(
+    const Precision rMin, const Precision rMax, const Precision stIn, const Precision stOut, const Precision dz)
 {
 #ifndef VECGEOM_NO_SPECIALIZATION
 #ifndef VECCORE_CUDA
@@ -67,14 +67,14 @@ UnplacedHype *Maker<UnplacedHype>::MakeInstance(const Precision rMin, const Prec
 
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedHype::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedHypeT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
   return new TGeoHype(label, GetRmin(), GetStIn() * kRadToDeg, GetRmax(), GetStOut() * kRadToDeg, GetDz());
 }
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedHype::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedHypeT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
   return new G4Hype(label, GetRmin(), GetRmax(), GetStIn(), GetStOut(), GetDz());
 }
@@ -82,7 +82,7 @@ G4VSolid const *UnplacedHype::ConvertToGeant4(char const *label) const
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedHype::DetectConvexity()
+void UnplacedHypeT<MemSpace::native>::DetectConvexity()
 {
   // Default Convexity set to false
   fGlobalConvexity = false;
@@ -92,7 +92,7 @@ void UnplacedHype::DetectConvexity()
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedHype::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedHypeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   // Returns the full 3D cartesian extent of the solid.
   Precision rMax = GetEndOuterRadius();
@@ -101,8 +101,9 @@ void UnplacedHype::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) 
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedHype::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                          Precision &min, Precision &max) const
+bool UnplacedHypeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                             Transformation3D const &transform, Precision &min,
+                                                             Precision &max) const
 {
   const Precision rmax = GetEndOuterRadius();
   if (rmax <= kTolerance || GetDz() <= kTolerance)
@@ -116,9 +117,9 @@ bool UnplacedHype::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, 
 }
 #endif
 
-std::string UnplacedHype::GetEntityType() const { return "Hyperboloid\n"; }
+std::string UnplacedHypeT<MemSpace::native>::GetEntityType() const { return "Hyperboloid\n"; }
 
-Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedHypeT<MemSpace::native>::SamplePointOnSurface() const
 {
 
   Precision xRand, yRand, zRand, r2, aOne, aTwo, aThree, chose, sinhu;
@@ -219,7 +220,7 @@ Vector3D<Precision> UnplacedHype::SamplePointOnSurface() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedHype::GetParametersList(int, Precision *aArray) const
+void UnplacedHypeT<MemSpace::native>::GetParametersList(int, Precision *aArray) const
 {
   aArray[0] = fHype.fRmin;  // GetRmin();
   aArray[1] = fHype.fStIn;  // GetStIn();
@@ -229,12 +230,12 @@ void UnplacedHype::GetParametersList(int, Precision *aArray) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedHype *UnplacedHype::Clone() const
+UnplacedHypeT<MemSpace::native> *UnplacedHypeT<MemSpace::native>::Clone() const
 {
   return new SUnplacedHype<HypeTypes::UniversalHype>(fHype.fRmin, fHype.fStIn, fHype.fRmax, fHype.fStOut, fHype.fDz);
 }
 
-std::ostream &UnplacedHype::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedHypeT<MemSpace::native>::StreamInfo(std::ostream &os) const
 // Definition taken from
 {
 
@@ -257,19 +258,20 @@ std::ostream &UnplacedHype::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedHype::Print() const
+void UnplacedHypeT<MemSpace::native>::Print() const
 {
-  printf("UnplacedHype {%.2f, %.2f, %.2f, %.2f, %.2f}", fHype.fRmin, fHype.fRmax, fHype.fStIn, fHype.fStOut, fHype.fDz);
+  printf("UnplacedHypeT<MemSpace::native> {%.2f, %.2f, %.2f, %.2f, %.2f}", fHype.fRmin, fHype.fRmax, fHype.fStIn,
+         fHype.fStOut, fHype.fDz);
 }
 
-void UnplacedHype::Print(std::ostream &os) const
+void UnplacedHypeT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedHype {" << fHype.fRmin << ", " << fHype.fRmax << ", " << fHype.fStIn << ", " << fHype.fStOut << ", "
-     << fHype.fDz << "}";
+  os << "UnplacedHypeT<MemSpace::native> {" << fHype.fRmin << ", " << fHype.fRmax << ", " << fHype.fStIn << ", "
+     << fHype.fStOut << ", " << fHype.fDz << "}";
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedHype::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedHypeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -342,30 +344,6 @@ SolidMesh *UnplacedHype::CreateMesh3D(Transformation3D const &trans, size_t nSeg
 }
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-DevicePtr<cuda::VUnplacedVolume> UnplacedHype::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<SUnplacedHype<HypeTypes::UniversalHype>>(in_gpu_ptr, fHype.fRmin, fHype.fRmax, fHype.fStIn,
-                                                                fHype.fStOut, fHype.fDz);
-}
+#endif // VECGEOM_EMIT_DEFINITIONS
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedHype::CopyToGpu() const
-{
-  return CopyToGpuImpl<SUnplacedHype<HypeTypes::UniversalHype>>();
-}
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedHype<cuda::HypeTypes::UniversalHype>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedHype<cuda::HypeTypes::UniversalHype>>::Construct(
-    const Precision rmin, const Precision rmax, const Precision stIn, const Precision stOut, const Precision z) const;
-
-} // namespace cxx
-
-#endif
 } // namespace vecgeom

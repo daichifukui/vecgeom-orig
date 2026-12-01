@@ -36,7 +36,6 @@
 #include <vector>
 
 namespace vecgeom {
-inline namespace cxx {
 
 /// One conservative axis-aligned bounding box in the mother frame.
 struct SlabBox {
@@ -454,5 +453,4 @@ inline AABBSubdivisionResult AABBSubdivider::SubdivideAuto(VPlacedVolume const *
   return res;
 }
 
-} // namespace cxx
 } // namespace vecgeom

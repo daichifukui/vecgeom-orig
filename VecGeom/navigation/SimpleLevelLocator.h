@@ -14,7 +14,6 @@
 #include "VecGeom/volumes/PlacedAssembly.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // shared kernel for many locators
 // treats the actual final check (depending on which interface to serve)
@@ -211,7 +210,6 @@ inline std::string TSimpleLevelLocator<true>::GetClassName()
   return "SimpleAssemblyLevelLocator";
 }
 using SimpleAssemblyLevelLocator = TSimpleLevelLocator<true>;
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_SIMPLELEVELLOCATOR_H_ */

@@ -14,8 +14,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Struct encapsulating data members of the unplaced tetrahedron
 template <typename T = double>
 struct TetStruct {
@@ -158,7 +156,6 @@ struct TetStruct {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

@@ -25,10 +25,6 @@
 #include "VecGeom/volumes/UnplacedPolycone.h"
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
-#endif
-
 #include <algorithm>
 #include <cmath>
 #include <array>
@@ -37,10 +33,10 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
-VECCORE_ATT_HOST_DEVICE
-void BooleanStruct::UpdatePlacementFlags()
+template <MemSpace M>
+VECCORE_ATT_HOST_DEVICE void BooleanStructT<M>::UpdatePlacementFlags()
 {
   // IsIdentity uses tolerances; tiny nonzero transforms must retain full arithmetic.
   fIdentityMask = (*fLeftVolume->GetTransformation() == Transformation3D() ? 1 : 0) |
@@ -60,7 +56,8 @@ constexpr auto kInsideScores = [] {
 }();
 } // namespace
 
-void BooleanStruct::UpdateScores()
+template <MemSpace M>
+void BooleanStructT<M>::UpdateScores()
 {
   UpdatePlacementFlags();
   // Coarse Inside effort in box units, not facet count or distance-query cost.
@@ -501,19 +498,19 @@ Vector3D<Precision> SampleBooleanSurface(UnplacedBooleanVolume<Op> const &volume
 } // namespace
 
 template <>
-Vector3D<Precision> UnplacedBooleanVolume<kUnion>::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedBooleanVolumeT<MemSpace::native, kUnion>::SamplePointOnSurface() const
 {
   return SampleBooleanSurface(*this);
 }
 
 template <>
-Vector3D<Precision> UnplacedBooleanVolume<kIntersection>::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::SamplePointOnSurface() const
 {
   return SampleBooleanSurface(*this);
 }
 
 template <>
-Vector3D<Precision> UnplacedBooleanVolume<kSubtraction>::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::SamplePointOnSurface() const
 {
   return SampleBooleanSurface(*this);
 }
@@ -592,7 +589,7 @@ UnplacedMultiUnion *BooleanHelper::Flatten(VUnplacedVolume const *unplaced, size
 #endif
 
 template <>
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kSubtraction>::Create(
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::Create(
     LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
     const int id, const int copy_no, const int child_id,
@@ -607,13 +604,12 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kSubtraction>::Create(
 }
 
 template <>
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kUnion>::Create(LogicalVolume const *const logical_volume,
-                                                                        Transformation3D const *const transformation,
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolumeT<MemSpace::native, kUnion>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                                        const int id, const int copy_no,
-                                                                        const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                                        VPlacedVolume *const placement)
+    VPlacedVolume *const placement)
 {
   return CreateSpecializedWithPlacement<SpecializedBooleanVolume<kUnion>>(logical_volume, transformation,
 #ifdef VECCORE_CUDA
@@ -623,7 +619,7 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kUnion>::Create(LogicalV
 }
 
 template <>
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kIntersection>::Create(
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::Create(
     LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
     const int id, const int copy_no, const int child_id,
@@ -638,7 +634,7 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kIntersection>::Create(
 }
 
 template <>
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kSubtraction>::SpecializedVolume(
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::SpecializedVolume(
     LogicalVolume const *const volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
     const int id, const int copy_no, const int child_id,
@@ -662,7 +658,7 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kSubtraction>::Specializ
 }
 
 template <>
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kUnion>::SpecializedVolume(
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolumeT<MemSpace::native, kUnion>::SpecializedVolume(
     LogicalVolume const *const volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
     const int id, const int copy_no, const int child_id,
@@ -686,7 +682,7 @@ VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kUnion>::SpecializedVolu
 }
 
 template <>
-VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolume<kIntersection>::SpecializedVolume(
+VECCORE_ATT_DEVICE VPlacedVolume *UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::SpecializedVolume(
     LogicalVolume const *const volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
     const int id, const int copy_no, const int child_id,
@@ -766,8 +762,8 @@ bool CalculateBooleanOperandExtent(VPlacedVolume const *operand, Axis axis, Voxe
 #endif
 
 template <>
-VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kSubtraction>::Extent(Vector3D<Precision> &aMin,
-                                                                         Vector3D<Precision> &aMax) const
+VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::Extent(
+    Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Vector3D<Precision> minLeft, maxLeft;
   // NOTE: VPlacedVolume::Extent returns now the placed volume extent
@@ -776,8 +772,8 @@ VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kSubtraction>::Extent(Vector3
 }
 
 template <>
-VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kUnion>::Extent(Vector3D<Precision> &aMin,
-                                                                   Vector3D<Precision> &aMax) const
+VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolumeT<MemSpace::native, kUnion>::Extent(Vector3D<Precision> &aMin,
+                                                                                      Vector3D<Precision> &aMax) const
 {
   Vector3D<Precision> minLeft, maxLeft, minRight, maxRight;
   // NOTE: VPlacedVolume::Extent returns now the placed volume extent
@@ -790,8 +786,8 @@ VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kUnion>::Extent(Vector3D<Prec
 }
 
 template <>
-VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kIntersection>::Extent(Vector3D<Precision> &aMin,
-                                                                          Vector3D<Precision> &aMax) const
+VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::Extent(
+    Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Vector3D<Precision> minLeft, maxLeft, minRight, maxRight;
   // NOTE: VPlacedVolume::Extent returns now the placed volume extent
@@ -805,18 +801,17 @@ VECCORE_ATT_HOST_DEVICE void UnplacedBooleanVolume<kIntersection>::Extent(Vector
 
 #ifndef VECCORE_CUDA
 template <>
-bool UnplacedBooleanVolume<kSubtraction>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                                 Transformation3D const &transform, Precision &min,
-                                                                 Precision &max) const
+bool UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::CalculateClippedExtent(
+    Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min, Precision &max) const
 {
   // Subtraction cannot enlarge A, matching Geant4's Boolean extent policy.
   return CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min, max);
 }
 
 template <>
-bool UnplacedBooleanVolume<kUnion>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                           Transformation3D const &transform, Precision &min,
-                                                           Precision &max) const
+bool UnplacedBooleanVolumeT<MemSpace::native, kUnion>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                              Transformation3D const &transform,
+                                                                              Precision &min, Precision &max) const
 {
   Precision min_left = 0., max_left = 0., min_right = 0., max_right = 0.;
   const bool touches_left =
@@ -835,9 +830,8 @@ bool UnplacedBooleanVolume<kUnion>::CalculateClippedExtent(Axis axis, VoxelLimit
 }
 
 template <>
-bool UnplacedBooleanVolume<kIntersection>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                                  Transformation3D const &transform, Precision &min,
-                                                                  Precision &max) const
+bool UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::CalculateClippedExtent(
+    Axis axis, VoxelLimits const &limits, Transformation3D const &transform, Precision &min, Precision &max) const
 {
   Precision min_left = 0., max_left = 0., min_right = 0., max_right = 0.;
   if (!CalculateBooleanOperandExtent(fBoolean.fLeftVolume, axis, limits, transform, min_left, max_left)) return false;
@@ -851,8 +845,8 @@ bool UnplacedBooleanVolume<kIntersection>::CalculateClippedExtent(Axis axis, Vox
 #endif
 
 template <>
-VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kSubtraction>::Normal(Vector3D<Precision> const &point,
-                                                                         Vector3D<Precision> &normal) const
+VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolumeT<MemSpace::native, kSubtraction>::Normal(
+    Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
   bool valid = false;
@@ -861,8 +855,8 @@ VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kSubtraction>::Normal(Vector3
 }
 
 template <>
-VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kUnion>::Normal(Vector3D<Precision> const &point,
-                                                                   Vector3D<Precision> &normal) const
+VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolumeT<MemSpace::native, kUnion>::Normal(Vector3D<Precision> const &point,
+                                                                                      Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
   bool valid = false;
@@ -871,8 +865,8 @@ VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kUnion>::Normal(Vector3D<Prec
 }
 
 template <>
-VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kIntersection>::Normal(Vector3D<Precision> const &point,
-                                                                          Vector3D<Precision> &normal) const
+VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolumeT<MemSpace::native, kIntersection>::Normal(
+    Vector3D<Precision> const &point, Vector3D<Precision> &normal) const
 {
   // Compute normal vector to closest surface
   bool valid = false;
@@ -880,102 +874,7 @@ VECCORE_ATT_HOST_DEVICE bool UnplacedBooleanVolume<kIntersection>::Normal(Vector
   return valid;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-// functions to copy data structures to GPU
-template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kUnion>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  // here we have our recursion:
-  // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
-  // very brute force; because this might have been copied already
-  // TODO: integrate this into CUDA MGR?
-
-  // use CUDA Manager to lookup GPU pointer
-  DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
-
-  return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>(in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore,
-                                                      fBoolean.fRightScore, fBoolean.fIdentityMask);
-}
-template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kUnion>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBooleanVolume<kUnion>>();
-}
-
-// functions to copy data structures to GPU
-template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kIntersection>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  // here we have our recursion:
-  // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
-  // very brute force; because this might have been copied already
-  // TODO: integrate this into CUDA MGR?
-
-  // use CUDA Manager to lookup GPU pointer
-  DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
-
-  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>(
-      in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
-}
-
-template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kIntersection>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBooleanVolume<kIntersection>>();
-}
-
-template <>
-// functions to copy data structures to GPU
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kSubtraction>::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  // here we have our recursion:
-  // since UnplacedBooleanVolume has pointer members we need to copy/construct those members too
-  // very brute force; because this might have been copied already
-  // TODO: integrate this into CUDA MGR?
-
-  // use CUDA Manager to lookup GPU pointer
-  DevicePtr<cuda::VPlacedVolume> leftgpuptr  = CudaManager::Instance().LookupPlaced(GetLeft());
-  DevicePtr<cuda::VPlacedVolume> rightgpuptr = CudaManager::Instance().LookupPlaced(GetRight());
-
-  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>(
-      in_gpu_ptr, GetOp(), leftgpuptr, rightgpuptr, fBoolean.fLeftScore, fBoolean.fRightScore, fBoolean.fIdentityMask);
-}
-
-template <>
-DevicePtr<cuda::VUnplacedVolume> UnplacedBooleanVolume<kSubtraction>::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedBooleanVolume<kSubtraction>>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kUnion>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
-    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
-template size_t DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kIntersection>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
-    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
-template size_t DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::SizeOf();
-template void DevicePtr<cuda::UnplacedBooleanVolume<kSubtraction>>::Construct(
-    BooleanOperation op, DevicePtr<cuda::VPlacedVolume> left, DevicePtr<cuda::VPlacedVolume> right,
-    std::uint16_t leftScore, std::uint16_t rightScore, std::uint8_t identityMask) const;
-
-} // namespace cxx
-
-#endif
+template struct BooleanStructT<MemSpace::native>;
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

@@ -8,20 +8,22 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename tubeTypeT>
-using SpecializedTube = SpecializedVolImplHelper<TubeImplementation<tubeTypeT>>;
+template <MemSpace M, typename tubeTypeT>
+using SpecializedTubeT = SpecializedVolImplHelperT<M, TubeImplementation<tubeTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedTube, )
 
-using SimpleTube = SpecializedTube<TubeTypes::UniversalTube>;
+template <MemSpace M>
+using SimpleTubeT = SpecializedTubeT<M, TubeTypes::UniversalTube>;
+VECGEOM_MEMSPACE_ALIASES(SimpleTube)
 
 template <typename Type>
-VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTube<Type>::Create(LogicalVolume const *const logical_volume,
-                                                              Transformation3D const *const transformation,
+VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTubeT<MemSpace::native, Type>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                              const int id, const int copy_no, const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                              VPlacedVolume *const placement)
+    VPlacedVolume *const placement)
 {
   (void)placement;
   return new SpecializedTube<Type>(logical_volume, transformation
@@ -32,7 +34,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedTube<Type>::Create(LogicalVolume cons
   );
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDTUBE_H_

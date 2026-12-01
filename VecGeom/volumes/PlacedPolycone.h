@@ -8,6 +8,7 @@
 #define VECGEOM_VOLUMES_PLACEDPOLYCONE_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #ifndef VECCORE_CUDA
 #include "VecGeom/base/RNG.h"
 #include <cmath>
@@ -20,36 +21,33 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedPolycone;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedPolycone);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedPolycone : public VPlacedVolume {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedPolyconeT<MemSpace::native> : public VPlacedVolume {
 
 public:
 #ifndef VECCORE_CUDA
-  PlacedPolycone(char const *const label, LogicalVolume const *const logicalVolume,
-                 Transformation3D const *const transformation)
+  PlacedPolyconeT(char const *const label, LogicalVolume const *const logicalVolume,
+                  Transformation3D const *const transformation)
       : VPlacedVolume(label, logicalVolume, transformation)
   {
   }
 
-  PlacedPolycone(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedPolycone("", logicalVolume, transformation)
+  PlacedPolyconeT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedPolyconeT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedPolycone(LogicalVolume const *const logicalVolume,
-                                    Transformation3D const *const transformation, const int id, const int copy_no,
-                                    const int child_id)
+  VECCORE_ATT_DEVICE PlacedPolyconeT(LogicalVolume const *const logicalVolume,
+                                     Transformation3D const *const transformation, const int id, const int copy_no,
+                                     const int child_id)
       : VPlacedVolume(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedPolycone() {}
+  virtual ~PlacedPolyconeT() {}
 
   VECCORE_ATT_HOST_DEVICE
   virtual void PrintType() const override;
@@ -83,11 +81,13 @@ public:
 #if !defined(VECCORE_CUDA)
   virtual Precision SurfaceArea() const override { return GetUnplacedVolume()->SurfaceArea(); }
 #endif
+};
+// end class
 
-}; // end class
-
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <typename UnplacedPolycone_t>
-class SPlacedPolycone : public PlacedVolumeImplHelper<UnplacedPolycone_t, PlacedPolycone> {
+class SPlacedPolyconeT<MemSpace::native, UnplacedPolycone_t>
+    : public PlacedVolumeImplHelper<UnplacedPolycone_t, PlacedPolycone> {
   using Base = PlacedVolumeImplHelper<UnplacedPolycone_t, PlacedPolycone>;
 
 public:
@@ -95,7 +95,6 @@ public:
   using Base::Base;
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_PLACEDPOLYCONE_H_

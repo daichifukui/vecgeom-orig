@@ -16,7 +16,6 @@
 #include <vector>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 namespace bvhrecipe {
 
 /// Increment when the fixed little-endian serialized grammar changes incompatibly.
@@ -92,7 +91,6 @@ bool Write(std::string const &fileName, Recipe const &recipe, std::string &error
 PublishResult WriteIfAbsent(std::string const &fileName, Recipe const &recipe, std::string &error);
 
 } // namespace bvhrecipe
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_SOURCE_BVHSUBDIVISIONRECIPE_H_

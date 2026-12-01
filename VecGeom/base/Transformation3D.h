@@ -10,7 +10,7 @@
 
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/backend/scalar/Backend.h"
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
@@ -25,19 +25,6 @@ class TGeoMatrix;
 #endif
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(class Transformation3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-#ifndef VECCORE_CUDA
-}
-namespace cuda {
-class Transformation3D;
-}
-inline namespace VECGEOM_IMPL_NAMESPACE {
-// class vecgeom::cuda::Transformation3D;
-#endif
 
 class Transformation3D {
 
@@ -152,9 +139,6 @@ public:
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   Transformation3D const &operator*=(Transformation3D const &rhs);
-
-  VECCORE_ATT_HOST_DEVICE
-  ~Transformation3D() {}
 
   VECCORE_ATT_HOST_DEVICE
   void ApplyScale(const Precision sx, const Precision sy, const Precision sz)
@@ -512,14 +496,6 @@ public:
 
   // Utility and CUDA
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  size_t DeviceSizeOf() const { return DevicePtr<cuda::Transformation3D>::SizeOf(); }
-  DevicePtr<cuda::Transformation3D> CopyToGpu() const;
-  DevicePtr<cuda::Transformation3D> CopyToGpu(DevicePtr<cuda::Transformation3D> const gpu_ptr) const;
-  static void CopyManyToGpu(const std::vector<Transformation3D const *> &trafos,
-                            const std::vector<DevicePtr<cuda::Transformation3D>> &gpu_ptrs);
-#endif
-
 #ifdef VECGEOM_ROOT
   // function to convert this transformation to a TGeo transformation
   // mainly used for the benchmark comparisons with ROOT
@@ -827,7 +803,6 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE Vector3D<InputType> Transformation3
 }
 
 std::ostream &operator<<(std::ostream &os, Transformation3D const &trans);
-}
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_TRANSFORMATION3D_H_

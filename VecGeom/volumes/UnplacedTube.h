@@ -2,6 +2,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDTUBE_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -12,23 +13,28 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedTube;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedTube);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, SUnplacedTube, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // Introduce Intermediate class ( so that we can do typecasting )
-class UnplacedTube : public VUnplacedVolume {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedTubeT<MemSpace::native> : public VUnplacedVolume {
 private:
   // tube defining parameters
   TubeStruct<Precision> fTube;
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedTube(Precision const &_rmin, Precision const &_rmax, Precision const &_z, Precision const &_sphi,
-               Precision const &_dphi)
+  UnplacedTubeT(Precision const &_rmin, Precision const &_rmax, Precision const &_z, Precision const &_sphi,
+                Precision const &_dphi)
       : fTube(_rmin, _rmax, _z, _sphi, _dphi)
+  {
+    DetectConvexity();
+    ComputeBBox();
+  }
+
+  /// @brief Construct from the tube data, as the device manager does from a device image.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedTubeT(TubeStruct<Precision> const &tube) : fTube(tube)
   {
     DetectConvexity();
     ComputeBBox();
@@ -165,15 +171,6 @@ public:
 #endif
 
   std::string GetEntityType() const { return "Tube"; }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override
-  {
-    return DevicePtr<cuda::SUnplacedTube<cuda::TubeTypes::UniversalTube>>::SizeOf();
-  }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
 };
 
 template <>
@@ -185,8 +182,10 @@ struct Maker<UnplacedTube> {
 
 // this class finishes the implementation
 
-template <typename TubeType = TubeTypes::UniversalTube>
-class SUnplacedTube : public UnplacedVolumeImplHelper<TubeImplementation<TubeType>, UnplacedTube>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <typename TubeType>
+class SUnplacedTubeT<MemSpace::native, TubeType>
+    : public UnplacedVolumeImplHelper<TubeImplementation<TubeType>, UnplacedTube>, public AlignedBase {
 public:
   using Kernel     = TubeImplementation<TubeType>;
   using BaseType_t = UnplacedVolumeImplHelper<TubeImplementation<TubeType>, UnplacedTube>;
@@ -220,9 +219,10 @@ public:
 #endif
 };
 
-using GenericUnplacedTube = SUnplacedTube<TubeTypes::UniversalTube>;
+template <MemSpace M>
+using GenericUnplacedTubeT = SUnplacedTubeT<M, TubeTypes::UniversalTube>;
+VECGEOM_MEMSPACE_ALIASES(GenericUnplacedTube)
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 // we include this header here because SpecializedTube

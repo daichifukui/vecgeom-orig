@@ -10,6 +10,7 @@
 #define VECGEOM_VOLUMES_PLACEDPARABOLOID_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/UnplacedVolume.h"
@@ -19,13 +20,11 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedParaboloid;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedParaboloid);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// Class for the positioned paraboloid volume
-class PlacedParaboloid : public PlacedVolumeImplHelper<UnplacedParaboloid, VPlacedVolume> {
+
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedParaboloidT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedParaboloid, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedParaboloid, VPlacedVolume>;
 
 public:
@@ -37,8 +36,8 @@ public:
   /// @param label Name of logical volume.
   /// @param logicalVolume The logical volume to be positioned.
   /// @param transformation The positioning transformation.
-  PlacedParaboloid(char const *const label, LogicalVolume const *const logicalVolume,
-                   Transformation3D const *const transformation)
+  PlacedParaboloidT(char const *const label, LogicalVolume const *const logicalVolume,
+                    Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
@@ -46,22 +45,22 @@ public:
   /// Constructor
   /// @param logicalVolume The logical volume to be positioned.
   /// @param transformation The positioning transformation.
-  PlacedParaboloid(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedParaboloid("", logicalVolume, transformation)
+  PlacedParaboloidT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedParaboloidT("", logicalVolume, transformation)
   {
   }
 #else
   /// CUDA version of constructor
-  VECCORE_ATT_DEVICE PlacedParaboloid(LogicalVolume const *const logicalVolume,
-                                      Transformation3D const *const transformation, const int id, const int copy_no,
-                                      const int child_id)
+  VECCORE_ATT_DEVICE PlacedParaboloidT(LogicalVolume const *const logicalVolume,
+                                       Transformation3D const *const transformation, const int id, const int copy_no,
+                                       const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
   /// Destructor
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedParaboloid() {}
+  virtual ~PlacedParaboloidT() {}
 
   /// Getter for the raduis of the circle at z = -dz
   VECCORE_ATT_HOST_DEVICE
@@ -105,8 +104,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

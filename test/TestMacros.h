@@ -44,7 +44,7 @@ namespace test {
 #define ASSERT_RESULT_EQ(expected, actual) ASSERT_PRED_FORMAT3(::vecgeom::test::ExpectResultNear, expected, actual, 0)
 
 //! Construct a test name that is disabled when CUDA is disabled
-#if VECGEOM_USE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #define TEST_IF_VECGEOM_CUDA(name) name
 #else
 #define TEST_IF_VECGEOM_CUDA(name) DISABLED_##name

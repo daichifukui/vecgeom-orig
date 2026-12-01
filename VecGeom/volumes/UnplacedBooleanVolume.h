@@ -18,10 +18,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE_1v(class, UnplacedBooleanVolume, BooleanOperation, Arg1);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 #ifndef VECCORE_CUDA
 namespace BooleanHelper {
 
@@ -57,8 +53,10 @@ UnplacedMultiUnion *Flatten(VUnplacedVolume const *unplaced, size_t min_unions =
  * and B is only translated (not rotated) with respect to A
  *
  */
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
 template <BooleanOperation Op>
-class UnplacedBooleanVolume : public UnplacedVolumeImplHelper<BooleanImplementation<Op>>, public AlignedBase {
+class UnplacedBooleanVolumeT<MemSpace::native, Op> : public UnplacedVolumeImplHelper<BooleanImplementation<Op>>,
+                                                     public AlignedBase {
 
 public:
   BooleanStruct fBoolean;
@@ -66,28 +64,25 @@ public:
 
   // the constructor
   VECCORE_ATT_HOST_DEVICE
-  UnplacedBooleanVolume(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right
-#ifdef VECCORE_CUDA
-                        ,
-                        std::uint16_t leftScore = 1, std::uint16_t rightScore = 1, std::uint8_t identityMask = 0
-#endif
-                        )
+  UnplacedBooleanVolumeT(BooleanOperation op, VPlacedVolume const *left, VPlacedVolume const *right)
       : fBoolean(op, left, right)
   {
     fGlobalConvexity = false;
-#ifndef VECCORE_CUDA
     VUnplacedVolume::ComputeBBox();
+#ifndef VECCORE_CUDA
     if (fBoolean.fLeftVolume->IsAssembly() || fBoolean.fRightVolume->IsAssembly()) {
       throw std::runtime_error("Trying to make boolean out of assembly which is not supported\n");
     }
-#else
-    // Copy host metadata without inspecting device children during construction.
-    // Direct device construction defaults to unscreened, fully transformed queries.
-    fBoolean.fLeftScore    = leftScore;
-    fBoolean.fRightScore   = rightScore;
-    fBoolean.fIdentityMask = identityMask;
-    VUnplacedVolume::ComputeBBox();
 #endif
+  }
+
+  /// @brief Construct from the Boolean data, as the device manager does from a device image.
+  /// @details Keeps the cached operand scores; on the device the operands may not be constructed yet.
+  VECCORE_ATT_HOST_DEVICE
+  explicit UnplacedBooleanVolumeT(BooleanStruct const &boolean) : fBoolean(boolean)
+  {
+    fGlobalConvexity = false;
+    VUnplacedVolume::ComputeBBox();
   }
 
   VECCORE_ATT_HOST_DEVICE
@@ -96,12 +91,6 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   virtual ESolidType GetType() const override { return ESolidType::boolean; }
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedBooleanVolume<Op>>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -232,8 +221,6 @@ private:
 
   friend class vecgeom::GeoManager;
 }; // End class
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

@@ -24,21 +24,12 @@
 #include <vector>
 
 namespace vecgeom {
-namespace cuda {
-template <typename Real_t>
-class IndexedBVH;
-template <typename Real_t>
-struct IndexedBVHNode;
-} // namespace cuda
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, IndexedBVH, typename);
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(struct, IndexedBVHNode, typename);
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief One node in the flat explicit-index hierarchy.
  *
  * This type remains top-level so host code can name
- * `cuda::IndexedBVHNode<Real_t>` while `cuda::IndexedBVH` is forward-declared.
+ * `IndexedBVHNode<Real_t>` while `IndexedBVH` is forward-declared.
  *
  * A leaf has `count > 0`; `first` indexes the primitive permutation. An
  * internal node has `count == 0`; its children are `first` and `first + 1`.
@@ -259,7 +250,7 @@ public:
    *  These declarations describe and materialize non-owning views over arrays copied into a device arena.
    *  @{ */
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
   /** Opaque byte-offset layout for one non-owning device view and its arrays. */
   struct DeviceImageLayout {
     int rootId{0};
@@ -341,7 +332,7 @@ public:
   }
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   /**
    * @brief Reserve this BVH's arrays in a packed arena.
    * @param[in,out] nextOffset First free byte; advanced past the reserved arrays.
@@ -362,13 +353,13 @@ public:
   /**
    * @brief Copy all active arrays and placement-construct a device view.
    *
-   * @param addr Device address reserved for the `cuda::IndexedBVH` object.
+   * @param addr Device address reserved for the `IndexedBVH` object.
    * @return Device pointer referring to the object constructed at @p addr.
    *
    * All active arrays share one packed allocation. The mapped-item array is
    * present only when needed. No `LogicalVolume` lookup is required.
    */
-  DevicePtr<cuda::IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
+  DevicePtr<IndexedBVH<Real_t>> CopyToGpu(void *addr) const;
 #endif
 
   /** @} */
@@ -686,6 +677,18 @@ private:
   AABB<Real_t> *fAABBs{nullptr}; ///< Primary AABBs indexed by primitive-box id.
   int *fBoxToDaughter{nullptr};  ///< Optional primitive-box id to mapped-item id.
 
+public:
+  /// Members a device image rewrites (see DeviceImage); the arrays are sized as in MakeDeviceImageLayout
+  template <class V>
+  void Visit(V &v) const
+  {
+    v.Owned(fNodes, fNNodes);
+    v.Owned(fPrimId, fNPrim);
+    v.Owned(fAABBs, fNPrim);
+    v.Owned(fBoxToDaughter, fNPrim);
+  }
+
+private:
   // Runtime predicate implementation
   // These helpers implement the public host/device box predicates without navigation semantics.
   /// Downward relative bias applied to squared AABB Safety in hierarchy precision.
@@ -990,9 +993,7 @@ private:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 /**
  * @brief Copy a contiguous host array of IndexedBVHs into one device arena.
  *
@@ -1000,7 +1001,7 @@ private:
  * to release. Each object materializes its own arrays from the packed arena.
  */
 template <typename Real_t>
-cuda::IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *hostBVHs, std::size_t count);
+IndexedBVH<Real_t> *CopyManyIndexedBVHToGpu(void const *hostBVHs, std::size_t count);
 #endif
 
 } // namespace vecgeom

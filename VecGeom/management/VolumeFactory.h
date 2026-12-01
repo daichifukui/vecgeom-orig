@@ -9,7 +9,6 @@
 #include "VecGeom/volumes/LogicalVolume.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 class VolumeFactory {
 
@@ -70,7 +69,6 @@ VPlacedVolume *VolumeFactory::ChangeTypeKeepTransformation(VPlacedVolume const *
 {
   return new SpecializedHelper<ImplKernel>(pvol);
 }
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_MANAGEMENT_VOLUMEFACTORY_H_

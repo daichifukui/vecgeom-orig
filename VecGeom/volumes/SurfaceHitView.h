@@ -9,8 +9,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /// @brief Optional exit information associated with a scalar `DistanceToOut` result.
 /// @details Normal storage is supplied by the caller. For every finite exit
 /// returned by `DistanceToOut`, a requested normal is set to the unit outward
@@ -47,7 +45,6 @@ struct SurfaceHitView {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SURFACEHITVIEW_H_

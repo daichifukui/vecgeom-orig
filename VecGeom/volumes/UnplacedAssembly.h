@@ -4,8 +4,8 @@
 #define VECGEOM_UNPLACEDASSEMBLY_H
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/navigation/VNavigator.h"
 #include "VecGeom/navigation/NavigationState.h"
 #include "VecGeom/base/Vector3D.h"
@@ -17,11 +17,6 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedAssembly;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedAssembly);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 // An assembly volume offering navigation interfaces (Contains/Distances/...) in a loose/logical group of volumes
 // An UnplacedAssembly is always strongly coupled to a logical volume because the later naturally manages the actual
 // group of volumes that define the assembly
@@ -32,11 +27,13 @@ inline namespace VECGEOM_IMPL_NAMESPACE {
 // LogicalVolume *lv = new LogicalVolume("assembly", ass); // this will implicitly couple ass to lv
 // lv->PlacedDaughter(...)
 
-class UnplacedAssembly : public VUnplacedVolume, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedAssemblyT<MemSpace::native> : public VUnplacedVolume, public AlignedBase {
 
 private:
   // back-reference to the logical volume
-  // this gets automatically set upon instantiation of a logical volume with an UnplacedAssembly
+  // this gets automatically set upon instantiation of a logical volume with an UnplacedAssemblyT
   LogicalVolume *fLogicalVolume;
 
   // caching the extent (bounding box)
@@ -47,17 +44,17 @@ private:
   void SetLogicalVolume(LogicalVolume *lv) { fLogicalVolume = lv; }
   void UpdateExtent()
   {
-    UnplacedAssembly::Extent(fLowerCorner, fUpperCorner);
+    UnplacedAssemblyT::Extent(fLowerCorner, fUpperCorner);
     ComputeBBox();
   }
-  friend class LogicalVolume;
+  friend LogicalVolume;
 
 public:
   VECCORE_ATT_HOST_DEVICE
-  UnplacedAssembly(); // the constructor
+  UnplacedAssemblyT(); // the constructor
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedAssembly();
+  virtual ~UnplacedAssemblyT();
 
   LogicalVolume const *GetLogicalVolume() const { return fLogicalVolume; }
 
@@ -183,12 +180,6 @@ public:
   virtual void Print(std::ostream &os) const override;
   virtual int MemorySize() const override { return sizeof(*this); }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedAssembly>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
-
 #ifndef VECCORE_CUDA
   virtual VPlacedVolume *SpecializedVolume(LogicalVolume const *const volume,
                                            Transformation3D const *const transformation,
@@ -200,7 +191,6 @@ public:
                                                       VPlacedVolume *const placement) const override;
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_UNPLACEDASSEMBLY_H

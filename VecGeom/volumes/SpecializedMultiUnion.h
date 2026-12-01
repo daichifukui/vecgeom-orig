@@ -11,12 +11,14 @@
 #include "VecGeom/volumes/SpecializedPlacedVolImplHelper.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedMultiUnion = SpecializedVolImplHelper<MultiUnionImplementation>;
+template <MemSpace M>
+using SpecializedMultiUnionT = SpecializedVolImplHelperT<M, MultiUnionImplementationT<M>>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedMultiUnion)
 
-using SimpleMultiUnion = SpecializedMultiUnion;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleMultiUnionT = SpecializedMultiUnionT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleMultiUnion)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDMULTIUNION_H_

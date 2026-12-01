@@ -11,6 +11,7 @@
 #define VECGEOM_VOLUMES_KERNEL_PARALLELEPIPEDIMPLEMENTATION_H_
 
 #include "VecGeom/base/Vector3D.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/volumes/ParallelepipedStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
@@ -20,21 +21,17 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct ParallelepipedImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, ParallelepipedImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedParallelepiped;
 template <typename T>
 struct ParallelepipedStruct;
-class UnplacedParallelepiped;
 
 struct ParallelepipedImplementation {
 
-  using PlacedShape_t    = PlacedParallelepiped;
+  template <MemSpace M>
+
+  using PlacedShape_t    = PlacedParallelepipedT<M>;
   using UnplacedStruct_t = ParallelepipedStruct<Precision>;
-  using UnplacedVolume_t = UnplacedParallelepiped;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedParallelepipedT<M>;
 
   /// Transform a point or direction to the oblique box frame.
   /// In this frame the parallelepiped is represented by an axis-aligned box
@@ -266,7 +263,6 @@ struct ParallelepipedImplementation {
     return normal;
   }
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_PARALLELEPIPEDIMPLEMENTATION_H_

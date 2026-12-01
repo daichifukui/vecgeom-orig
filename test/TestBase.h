@@ -31,10 +31,10 @@ public:
   std::string PathStr(NavView const &) const;
 
   // Return a pointer to the loaded world
-  cxx::VPlacedVolume const &GetHostWorld() const;
+  VPlacedVolumeT<MemSpace::host> const &GetHostWorld() const;
 
   // Lazily activate device and get CUDA world (throw on failure)
-  cuda::VPlacedVolume const &GetDeviceWorld() const;
+  VPlacedVolumeT<MemSpace::device> const &GetDeviceWorld() const;
 
 private:
   virtual void LoadWorld() = 0;
@@ -52,7 +52,7 @@ private:
 class CustomTestBase : public TestBase {
 public:
   // Implement this to create custom volumes
-  virtual cxx::VPlacedVolume *MakeWorld() = 0;
+  virtual VPlacedVolumeT<MemSpace::host> *MakeWorld() = 0;
 
 private:
   // Build the world volume and set in GeoManager

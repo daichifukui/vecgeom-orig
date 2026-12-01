@@ -13,7 +13,7 @@
 #include <limits>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 namespace {
 
@@ -1143,5 +1143,5 @@ bool NavIndexTable::Validate(VPlacedVolume const *top, int maxdepth) const
   return true;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 } // namespace vecgeom

@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_PLACEDPOLYHEDRON_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 
 #include "VecGeom/volumes/PlacedVolume.h"
 #include "VecGeom/volumes/kernel/PolyhedronImplementation.h"
@@ -18,12 +19,9 @@ struct PolyhedraSideRZ {   // Avoid clash in class name UPolyhedraSideRZ
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class PlacedPolyhedron;);
-VECGEOM_DEVICE_DECLARE_CONV(class, PlacedPolyhedron);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedPolyhedron : public PlacedVolumeImplHelper<UnplacedPolyhedron, VPlacedVolume> {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class PlacedPolyhedronT<MemSpace::native> : public PlacedVolumeImplHelper<UnplacedPolyhedron, VPlacedVolume> {
   using Base = PlacedVolumeImplHelper<UnplacedPolyhedron, VPlacedVolume>;
 
 public:
@@ -32,27 +30,27 @@ public:
 #ifndef VECCORE_CUDA
   // constructor inheritance;
   using Base::Base;
-  PlacedPolyhedron(char const *const label, LogicalVolume const *const logicalVolume,
-                   Transformation3D const *const transformation)
+  PlacedPolyhedronT(char const *const label, LogicalVolume const *const logicalVolume,
+                    Transformation3D const *const transformation)
       : Base(label, logicalVolume, transformation)
   {
   }
 
-  PlacedPolyhedron(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
-      : PlacedPolyhedron("", logicalVolume, transformation)
+  PlacedPolyhedronT(LogicalVolume const *const logicalVolume, Transformation3D const *const transformation)
+      : PlacedPolyhedronT("", logicalVolume, transformation)
   {
   }
 #else
-  VECCORE_ATT_DEVICE PlacedPolyhedron(LogicalVolume const *const logicalVolume,
-                                      Transformation3D const *const transformation, const int id, const int copy_no,
-                                      const int child_id)
+  VECCORE_ATT_DEVICE PlacedPolyhedronT(LogicalVolume const *const logicalVolume,
+                                       Transformation3D const *const transformation, const int id, const int copy_no,
+                                       const int child_id)
       : Base(logicalVolume, transformation, id, copy_no, child_id)
   {
   }
 #endif
 
   VECCORE_ATT_HOST_DEVICE
-  virtual ~PlacedPolyhedron() {}
+  virtual ~PlacedPolyhedronT() {}
 
   // Accessors
 
@@ -88,19 +86,19 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<ZSegment> const &GetZSegments() const { return GetUnplacedVolume()->GetZSegments(); }
+  Span<ZSegment> const &GetZSegments() const { return GetUnplacedVolume()->GetZSegments(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetZPlanes() const { return GetUnplacedVolume()->GetZPlanes(); }
+  Span<Precision> const &GetZPlanes() const { return GetUnplacedVolume()->GetZPlanes(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetRMin() const { return GetUnplacedVolume()->GetRMin(); }
+  Span<Precision> const &GetRMin() const { return GetUnplacedVolume()->GetRMin(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  Array<Precision> const &GetRMax() const { return GetUnplacedVolume()->GetRMax(); }
+  Span<Precision> const &GetRMax() const { return GetUnplacedVolume()->GetRMax(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -108,7 +106,7 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
-  SOA3D<Precision> const &GetPhiSections() const { return GetUnplacedVolume()->GetPhiSections(); }
+  SOA3DSpan<Precision> const &GetPhiSections() const { return GetUnplacedVolume()->GetPhiSections(); }
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -147,8 +145,6 @@ public:
 #endif
 #endif // VECCORE_CUDA
 };
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

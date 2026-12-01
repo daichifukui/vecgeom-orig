@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDCOAXIALCONES_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/base/Vector3D.h"
@@ -15,55 +16,71 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedCoaxialCones;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedCoaxialCones);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class UnplacedCoaxialCones : public UnplacedVolumeImplHelper<CoaxialConesImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedCoaxialConesT<MemSpace::native> : public UnplacedVolumeImplHelper<CoaxialConesImplementation>,
+                                                public AlignedBase {
 
 private:
-  CoaxialConesStruct<Precision> fCoaxialCones;
+  CoaxialConesStruct<Precision> fData;
+#if !VECGEOM_DEVICE_SOURCE
+  CoaxialConesStore<Precision> fStore;
+#endif
 
 public:
+#if !VECGEOM_DEVICE_SOURCE
   /*
    * All the required Parametric CoaxialCones Constructor
    *
    */
-  VECCORE_ATT_HOST_DEVICE
-  UnplacedCoaxialCones()
+
+  UnplacedCoaxialConesT()
   {
     fGlobalConvexity = false;
     ComputeBBox();
   }
 
+  UnplacedCoaxialConesT(unsigned int numOfCones, Precision *rmin1Vect, Precision *rmax1Vect, Precision *rmin2Vect,
+                        Precision *rmax2Vect, Precision dz, Precision sphi, Precision dphi)
+  {
+    fData =
+        CoaxialConesStruct<Precision>(fStore, numOfCones, rmin1Vect, rmax1Vect, rmin2Vect, rmax2Vect, dz, sphi, dphi);
+    fGlobalConvexity = false;
+    ComputeBBox();
+  }
+
+#endif
+
+  /// @brief Construct from the coaxial cones data, as the device manager does from a device image.
+  /// @details The view is copied; its arrays stay in the image.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedCoaxialCones(unsigned int numOfCones, Precision *rmin1Vect, Precision *rmax1Vect, Precision *rmin2Vect,
-                       Precision *rmax2Vect, Precision dz, Precision sphi, Precision dphi)
-      : fCoaxialCones(numOfCones, rmin1Vect, rmax1Vect, rmin2Vect, rmax2Vect, dz, sphi, dphi)
+  explicit UnplacedCoaxialConesT(CoaxialConesStruct<Precision> const &data) : fData(data)
   {
     fGlobalConvexity = false;
     ComputeBBox();
   }
+
+  UnplacedCoaxialConesT(UnplacedCoaxialConesT const &)            = delete;
+  UnplacedCoaxialConesT &operator=(UnplacedCoaxialConesT const &) = delete;
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   virtual ESolidType GetType() const override { return ESolidType::coaxialcones; }
 
   VECCORE_ATT_HOST_DEVICE
-  CoaxialConesStruct<Precision> const &GetStruct() const { return fCoaxialCones; }
+  CoaxialConesStruct<Precision> const &GetStruct() const { return fData; }
 
   VECCORE_ATT_HOST_DEVICE
   void Extent(Vector3D<Precision> &, Vector3D<Precision> &) const override;
 
-  Precision Capacity() const override { return fCoaxialCones.fCubicVolume; }
+  Precision Capacity() const override { return fData.fCubicVolume; }
 
-  Precision SurfaceArea() const override { return fCoaxialCones.fSurfaceArea; }
+  Precision SurfaceArea() const override { return fData.fSurfaceArea; }
 
   VECCORE_ATT_HOST_DEVICE
   virtual bool Normal(Vector3D<Precision> const &p, Vector3D<Precision> &normal) const override
   {
-    return fCoaxialCones.Normal(p, normal);
+    return fData.Normal(p, normal);
   }
 
   std::string GetEntityType() const { return "CoaxialCones"; }
@@ -77,12 +94,6 @@ public:
   virtual void Print() const override;
 
   virtual void Print(std::ostream &os) const override;
-
-#ifdef VECGEOM_CUDA_INTERFACE
-  virtual size_t DeviceSizeOf() const override { return DevicePtr<cuda::UnplacedCoaxialCones>::SizeOf(); }
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const override;
-  virtual DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const override;
-#endif
 
 #ifndef VECCORE_CUDA
   // this is the function called from the VolumeFactory
@@ -104,7 +115,6 @@ public:
 
 #endif
 };
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

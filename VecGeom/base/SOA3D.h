@@ -9,17 +9,13 @@
 
 #include "VecGeom/base/Container3D.h"
 #include "VecGeom/backend/scalar/Backend.h"
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 #include <fstream>
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_FORWARD_DECLARE(template <typename Type> class SOA3D;);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 // gcc 4.8.2's -Wnon-virtual-dtor is broken and turned on by -Weffc++, we
 // need to disable it for SOA3D
@@ -46,17 +42,20 @@ public:
   VECCORE_ATT_HOST_DEVICE
   SOA3D(T *x, T *y, T *z, size_t size);
 
-  VECCORE_ATT_HOST_DEVICE
   SOA3D(size_t size);
 
-  /// @brief Construct aligned data using specialized allocator.
-  /// @details To allocate the full object, call this constructor with placement new.
-  /// @param size Size of the internal arrays
-  /// @param a Aligned allocator, pre-initialized to fit the content
-  VECCORE_ATT_HOST_DEVICE
-  SOA3D(size_t size, AlignedAllocator &a);
-
   SOA3D(SOA3D<T> const &other);
+
+  /// Takes over the storage (owned or viewed) of other, which is left empty
+  VECCORE_ATT_HOST_DEVICE
+  SOA3D(SOA3D<T> &&other)
+      : fAllocated(other.fAllocated), fSize(other.fSize), fCapacity(other.fCapacity), fX(other.fX), fY(other.fY),
+        fZ(other.fZ)
+  {
+    other.fAllocated = false;
+    other.fSize = other.fCapacity = 0;
+    other.fX = other.fY = other.fZ = nullptr;
+  }
 
   SOA3D() = default;
 
@@ -65,13 +64,6 @@ public:
 
   VECCORE_ATT_HOST_DEVICE
   ~SOA3D();
-
-  /// @brief Compute size of a buffer to hold the aligned arrays fX, fY and fZ
-  /// @param initSize Number of elements
-  /// @return Size to allocate
-  VECCORE_ATT_HOST_DEVICE
-  VECGEOM_FORCE_INLINE
-  static size_t aligned_sizeof_data(size_t initSize);
 
   VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
@@ -85,7 +77,6 @@ public:
   VECGEOM_FORCE_INLINE
   void resize(size_t newSize);
 
-  VECCORE_ATT_HOST_DEVICE
   VECGEOM_FORCE_INLINE
   void reserve(size_t newCapacity);
 
@@ -164,19 +155,12 @@ public:
   VECGEOM_FORCE_INLINE
   void push_back(Vector3D<T> const &vec);
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  DevicePtr<cuda::SOA3D<T>> CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu) const;
-  DevicePtr<cuda::SOA3D<T>> CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu, size_t size) const;
-#endif // VECGEOM_CUDA_INTERFACE
-
   void ToFile(std::string /*filename*/) const;
   int FromFile(std::string /*filename*/);
 
 private:
-  VECCORE_ATT_HOST_DEVICE
   void Allocate();
 
-  VECCORE_ATT_HOST_DEVICE
   void Deallocate();
 };
 
@@ -194,23 +178,7 @@ VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(T *xval, T *yval, T *zval, size_t sz)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(size_t initSize, AlignedAllocator &a)
-    : fAllocated(false), fSize(initSize), fCapacity(initSize)
-{
-  fX = a.aligned_alloc<T>(initSize, kAlignmentBoundary);
-  fY = a.aligned_alloc<T>(initSize, kAlignmentBoundary);
-  fZ = a.aligned_alloc<T>(initSize, kAlignmentBoundary);
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE VECGEOM_FORCE_INLINE size_t SOA3D<T>::aligned_sizeof_data(size_t initSize)
-{
-  // Size for separate aligned arrays fX, fY and fZ
-  return 3 * AlignedAllocator::aligned_sizeof<T>(initSize, kAlignmentBoundary);
-}
-
-template <typename T>
-VECCORE_ATT_HOST_DEVICE SOA3D<T>::SOA3D(size_t sz) : fSize(sz), fCapacity(sz)
+SOA3D<T>::SOA3D(size_t sz) : fSize(sz), fCapacity(sz)
 {
   Allocate();
 }
@@ -233,7 +201,7 @@ SOA3D<T>::SOA3D(SOA3D<T> const &rhs) : fAllocated(false), fSize(rhs.fSize), fCap
 template <typename T>
 VECCORE_ATT_HOST_DEVICE SOA3D<T> &SOA3D<T>::operator=(SOA3D<T> const &rhs)
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   fSize     = rhs.fSize;
   fCapacity = rhs.fCapacity;
   Deallocate();
@@ -261,7 +229,7 @@ VECCORE_ATT_HOST_DEVICE SOA3D<T> &SOA3D<T>::operator=(SOA3D<T> const &rhs)
 template <typename T>
 VECCORE_ATT_HOST_DEVICE SOA3D<T>::~SOA3D()
 {
-#ifndef VECCORE_CUDA_DEVICE_COMPILATION
+#if !VECGEOM_DEVICE_COMPILE
   Deallocate();
 #endif
 }
@@ -286,7 +254,7 @@ VECCORE_ATT_HOST_DEVICE void SOA3D<T>::resize(size_t newSize)
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void SOA3D<T>::reserve(size_t newCapacity)
+void SOA3D<T>::reserve(size_t newCapacity)
 {
   fCapacity = newCapacity;
   T *xNew, *yNew, *zNew;
@@ -315,7 +283,7 @@ void SOA3D<T>::clear()
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void SOA3D<T>::Allocate()
+void SOA3D<T>::Allocate()
 {
   if (fCapacity == 0) return;
 
@@ -326,7 +294,7 @@ VECCORE_ATT_HOST_DEVICE void SOA3D<T>::Allocate()
 }
 
 template <typename T>
-VECCORE_ATT_HOST_DEVICE void SOA3D<T>::Deallocate()
+void SOA3D<T>::Deallocate()
 {
   if (fAllocated) {
     AlignedFree(fX);
@@ -419,7 +387,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void SOA3D<T>::set(size_t index, T 
 {
 // not asserting in case of NVCC -- still getting annoying
 // errors on CUDA < 8.0
-#ifndef VECCORE_CUDA
+#if !VECGEOM_DEVICE_COMPILE
   VECGEOM_ASSERT(index < fCapacity);
 #endif
   fX[index] = xval;
@@ -432,7 +400,7 @@ VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE void SOA3D<T>::set(size_t index, Ve
 {
 // not asserting in case of NVCC -- still getting annoying
 // errors on CUDA < 8.0
-#ifndef VECCORE_CUDA
+#if !VECGEOM_DEVICE_COMPILE
   VECGEOM_ASSERT(index < fCapacity);
 #endif
   fX[index] = vec[0];
@@ -494,35 +462,6 @@ int SOA3D<T>::FromFile(std::string filename)
   return fCapacity;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-template <typename T>
-DevicePtr<cuda::SOA3D<T>> SOA3D<T>::CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu) const
-{
-  xGpu.ToDevice(fX, fSize);
-  yGpu.ToDevice(fY, fSize);
-  zGpu.ToDevice(fZ, fSize);
-
-  DevicePtr<cuda::SOA3D<T>> gpu_ptr;
-  gpu_ptr.Allocate();
-  gpu_ptr.Construct(xGpu, yGpu, zGpu, fSize);
-}
-
-template <typename T>
-DevicePtr<cuda::SOA3D<T>> SOA3D<T>::CopyToGpu(DevicePtr<T> xGpu, DevicePtr<T> yGpu, DevicePtr<T> zGpu,
-                                              size_t count) const
-{
-  xGpu.ToDevice(fX, count);
-  yGpu.ToDevice(fY, count);
-  zGpu.ToDevice(fZ, count);
-
-  DevicePtr<cuda::SOA3D<T>> gpu_ptr;
-  gpu_ptr.Allocate();
-  gpu_ptr.Construct(xGpu, yGpu, zGpu, fSize);
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_BASE_SOA3D_H_

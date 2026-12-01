@@ -18,10 +18,11 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedEllipticalCone::UnplacedEllipticalCone(Precision a, Precision b, Precision h, Precision zcut)
+UnplacedEllipticalConeT<MemSpace::native>::UnplacedEllipticalConeT(Precision a, Precision b, Precision h,
+                                                                   Precision zcut)
 {
   SetParameters(a, b, h, zcut);
   fGlobalConvexity = true;
@@ -29,7 +30,7 @@ UnplacedEllipticalCone::UnplacedEllipticalCone(Precision a, Precision b, Precisi
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipticalCone::CheckParameters()
+void UnplacedEllipticalConeT<MemSpace::native>::CheckParameters()
 {
   Precision tol = 2. * kTolerance;
   if (fEllipticalCone.fDx < tol || fEllipticalCone.fDy < tol || fEllipticalCone.fDz < tol ||
@@ -66,7 +67,7 @@ void UnplacedEllipticalCone::CheckParameters()
 };
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipticalCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedEllipticalConeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   Precision h    = GetZMax();
   Precision zcut = GetZTopCut();
@@ -77,9 +78,9 @@ void UnplacedEllipticalCone::Extent(Vector3D<Precision> &aMin, Vector3D<Precisio
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedEllipticalCone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
-                                                    Transformation3D const &transform, Precision &min,
-                                                    Precision &max) const
+bool UnplacedEllipticalConeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                       Transformation3D const &transform,
+                                                                       Precision &min, Precision &max) const
 {
   const Precision h    = GetZMax();
   const Precision zcut = GetZTopCut();
@@ -99,7 +100,7 @@ bool UnplacedEllipticalCone::CalculateClippedExtent(Axis axis, VoxelLimits const
 }
 #endif
 
-Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnLateralSurface() const
+Vector3D<Precision> UnplacedEllipticalConeT<MemSpace::native>::SamplePointOnLateralSurface() const
 {
   // Get parameters
   Precision dx   = GetSemiAxisX();
@@ -139,7 +140,7 @@ Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnLateralSurface() const
   return Vector3D<Precision>(zh * dx * x, zh * dy * y, h - zh);
 }
 
-Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedEllipticalConeT<MemSpace::native>::SamplePointOnSurface() const
 {
   // Get parameters
   Precision dx   = GetSemiAxisX();
@@ -193,7 +194,7 @@ Vector3D<Precision> UnplacedEllipticalCone::SamplePointOnSurface() const
 }
 
 // VECCORE_ATT_HOST_DEVICE
-std::ostream &UnplacedEllipticalCone::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedEllipticalConeT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -211,20 +212,21 @@ std::ostream &UnplacedEllipticalCone::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipticalCone::Print() const
+void UnplacedEllipticalConeT<MemSpace::native>::Print() const
 {
   printf("EllipticalCone {%.2f, %.2f, %.2f, %.2f}", fEllipticalCone.fDx, fEllipticalCone.fDy, fEllipticalCone.fDz,
          fEllipticalCone.fZCut);
 }
 
-void UnplacedEllipticalCone::Print(std::ostream &os) const
+void UnplacedEllipticalConeT<MemSpace::native>::Print(std::ostream &os) const
 {
   os << "EllipticalCone {" << fEllipticalCone.fDx << ", " << fEllipticalCone.fDy << ", " << fEllipticalCone.fDz << ", "
      << fEllipticalCone.fZCut << "}";
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedEllipticalCone::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedEllipticalConeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans,
+                                                                   size_t nSegments) const
 {
 
   Precision a       = GetSemiAxisX();
@@ -276,9 +278,9 @@ SolidMesh *UnplacedEllipticalCone::CreateMesh3D(Transformation3D const &trans, s
 #endif
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedEllipticalCone::Create(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation,
-                                              VPlacedVolume *const placement)
+VPlacedVolume *UnplacedEllipticalConeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedEllipticalCone(logical_volume, transformation);
@@ -287,18 +289,20 @@ VPlacedVolume *UnplacedEllipticalCone::Create(LogicalVolume const *const logical
   return new SpecializedEllipticalCone(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedEllipticalCone::SpecializedVolume(LogicalVolume const *const volume,
-                                                         Transformation3D const *const transformation,
-                                                         VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedEllipticalConeT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation,
+    VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedEllipticalCone>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedEllipticalConeT<MemSpace::native>>(volume, transformation,
+                                                                                          placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedEllipticalCone::Create(LogicalVolume const *const logical_volume,
-                                              Transformation3D const *const transformation, const int id,
-                                              const int copy_no, const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedEllipticalConeT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                                 Transformation3D const *const transformation,
+                                                                 const int id, const int copy_no, const int child_id,
+                                                                 VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedEllipticalCone(logical_volume, transformation, id, copy_no, child_id);
@@ -308,43 +312,16 @@ VPlacedVolume *UnplacedEllipticalCone::Create(LogicalVolume const *const logical
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedEllipticalCone::SpecializedVolume(LogicalVolume const *const volume,
-                                                         Transformation3D const *const transformation, const int id,
-                                                         const int copy_no, const int child_id,
-                                                         VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedEllipticalConeT<MemSpace::native>::SpecializedVolume(
+    LogicalVolume const *const volume, Transformation3D const *const transformation, const int id, const int copy_no,
+    const int child_id, VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedEllipticalCone>(volume, transformation, id, copy_no, child_id,
-                                                                       placement);
+  return VolumeFactory::CreateByTransformation<UnplacedEllipticalConeT<MemSpace::native>>(volume, transformation, id,
+                                                                                          copy_no, child_id, placement);
 }
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalCone::CopyToGpu(
-    DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedEllipticalCone>(in_gpu_ptr, GetSemiAxisX(), GetSemiAxisY(), GetZMax(), GetZTopCut());
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipticalCone::CopyToGpu() const
-{
-  return CopyToGpuImpl<UnplacedEllipticalCone>();
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedEllipticalCone>::SizeOf();
-template void DevicePtr<cuda::UnplacedEllipticalCone>::Construct(const Precision a, const Precision b,
-                                                                 const Precision h, const Precision zcut) const;
-
-} // namespace cxx
-
-#endif
 } // namespace vecgeom

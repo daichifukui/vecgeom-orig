@@ -12,22 +12,25 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedScaledShape::PrintType() const { printf("PlacedScaledShape"); }
+void PlacedScaledShapeT<MemSpace::native>::PrintType() const { printf("PlacedScaledShapeT<MemSpace::native>"); }
 
-void PlacedScaledShape::PrintType(std::ostream &os) const { os << "PlacedScaledShape"; }
+void PlacedScaledShapeT<MemSpace::native>::PrintType(std::ostream &os) const
+{
+  os << "PlacedScaledShapeT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedScaledShape::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedScaledShapeT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleScaledShape(GetLabel().c_str(), logical_volume_, GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedScaledShape::ConvertToRoot() const
+TGeoShape const *PlacedScaledShapeT<MemSpace::native>::ConvertToRoot() const
 {
   UnplacedScaledShape const *unplaced = const_cast<UnplacedScaledShape *>(GetUnplacedVolume());
   auto *rootShape                     = (TGeoShape *)unplaced->fScaled.fPlaced->ConvertToRoot();
@@ -40,12 +43,6 @@ TGeoShape const *PlacedScaledShape::ConvertToRoot() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedScaledShape)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

@@ -17,29 +17,32 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedParaboloid::PrintType() const { printf("PlacedParaboloid"); }
+void PlacedParaboloidT<MemSpace::native>::PrintType() const { printf("PlacedParaboloidT<MemSpace::native>"); }
 
-void PlacedParaboloid::PrintType(std::ostream &s) const { s << "PlacedParaboloid"; }
+void PlacedParaboloidT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedParaboloidT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedParaboloid::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedParaboloidT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleParaboloid(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedParaboloid::ConvertToRoot() const
+TGeoShape const *PlacedParaboloidT<MemSpace::native>::ConvertToRoot() const
 {
   return new TGeoParaboloid(GetLabel().c_str(), GetRlo(), GetRhi(), GetDz());
 }
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedParaboloid::ConvertToGeant4() const
+G4VSolid const *PlacedParaboloidT<MemSpace::native>::ConvertToGeant4() const
 {
   return new G4Paraboloid(GetLabel(), GetDz(), GetRlo(), GetRhi());
 }
@@ -47,12 +50,6 @@ G4VSolid const *PlacedParaboloid::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedParaboloid)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // End namespace vecgeom

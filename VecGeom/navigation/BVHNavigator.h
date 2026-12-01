@@ -17,7 +17,7 @@
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/management/GeoManager.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
@@ -32,9 +32,7 @@ class BVHSurfNavigator;
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
 class BVHSafetyEstimator;
-}
 
 /**
  * @brief IndexedBVH-accelerated navigation for placed-volume hierarchies.
@@ -45,7 +43,9 @@ class BVHSafetyEstimator;
  * diagnostic interfaces are intended for VecGeom navigation implementations
  * and tests, not for transport applications.
  */
-class BVHNavigator {
+// Stateless: templated on the memory space so host and device instances never share a symbol
+template <MemSpace M>
+class BVHNavigatorT {
 
 public:
   /** @name Application navigation interface
@@ -244,7 +244,7 @@ private:
   using Real_t = double;
 #endif
 
-  using Self_t = BVHNavigator;
+  using Self_t = BVHNavigatorT;
 
   /// Host Safety scans up to this many boxes directly to avoid stack and internal-node overhead.
   static constexpr int kDirectSafetyBoxThreshold = 8;
@@ -519,8 +519,7 @@ protected:
   static VECGEOM_FORCE_INLINE Daughter GetPlacedVolume(int aLVIndex, int index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    VECGEOM_VALIDATE(vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes != nullptr,
-                     << "Logical volumes not copied to device");
+    // gDeviceLogicalVolumes is checked once, when DeviceManager::Synchronize() sets it
     return vecgeom::globaldevicegeomdata::gDeviceLogicalVolumes[aLVIndex].GetDaughters()[index];
 #else
 #ifndef VECCORE_CUDA
@@ -543,8 +542,7 @@ protected:
   static VECGEOM_FORCE_INLINE vecgeom::VPlacedVolume *GetPlacedVolume(int global_index)
   {
 #ifdef VECCORE_CUDA_DEVICE_COMPILATION
-    VECGEOM_VALIDATE(vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer != nullptr,
-                     << "Placed volumes not copied to device");
+    // gCompactPlacedVolBuffer is checked once, when DeviceManager::Synchronize() sets it
     return &vecgeom::globaldevicegeomdata::gCompactPlacedVolBuffer[global_index];
 #else
 #ifndef VECCORE_CUDA
@@ -1519,6 +1517,7 @@ private:
 
   /** @} */
 };
+VECGEOM_MEMSPACE_ALIASES(BVHNavigator)
 
 /// Explicit name for the navigator backed by IndexedBVH.
 using IndexedBVHNavigator = BVHNavigator;

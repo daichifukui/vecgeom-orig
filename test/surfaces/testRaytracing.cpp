@@ -1,12 +1,13 @@
 #include "testRaytracing.h"
 #include <iostream>
 #include <string>
+#include <type_traits>
 
 #include "test/benchmark/ArgParser.h"
 #include "VecGeom/volumes/LogicalVolume.h"
 #include "VecGeom/management/GeoManager.h"
-#ifdef VECGEOM_CUDA_INTERFACE
-#include "VecGeom/management/CudaManager.h"
+#ifdef VECGEOM_DEVICE_INTERFACE
+#include "VecGeom/management/DeviceManager.h"
 #endif
 #include "VecGeom/management/BVHManager.h"
 #include "VecGeom/base/RNG.h"
@@ -49,14 +50,14 @@ int LoadGDML(const char *gdml_name, bool ongpu, int min_per_scene, double mmunit
 
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
-  vecgeom::cxx::BVHManager::Init();
+  vecgeom::BVHManager::Init();
   return 0;
 }
 
 //==================================================================================
 int LoadOnGPU(bool only_surf)
 {
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   std::cout << "synchronizing VecGeom geometry to GPU ...\n";
   auto world = GeoManager::Instance().GetWorld();
   if (!world) return 3;
@@ -64,14 +65,15 @@ int LoadOnGPU(bool only_surf)
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitStackSize), 8192));
   // set higher heap limit to allow solid model to dynamically allocate on GPU during init for large geometries
   VECGEOM_DEVICE_API_CALL(DeviceSetLimit(VECGEOM_DEVICE_API_SYMBOL(LimitMallocHeapSize), 512 * 1024 * 1024));
-  auto &cudaManager = vecgeom::cxx::CudaManager::Instance();
-  if (only_surf) {
-    cudaManager.SynchronizeNavigationTable();
-  } else {
-    cudaManager.LoadGeometry(world);
-    if (!cudaManager.Synchronize()) return 4;
-    vecgeom::cxx::BVHManager::DeviceInit();
-  }
+  // The surface model always, the solid model unless only_surf
+  vecgeom::DeviceSyncOptions options;
+  options.fVolumes  = !only_surf;
+  options.fBVH      = !only_surf;
+  options.fSurfaces = std::is_same<Real_t, float>::value ? vecgeom::DeviceSyncOptions::Surfaces::kFloat
+                                                         : vecgeom::DeviceSyncOptions::Surfaces::kDouble;
+  auto &cudaManager = vecgeom::DeviceManager::Instance();
+  if (!only_surf) cudaManager.LoadGeometry(world);
+  if (!cudaManager.Synchronize(options) && !only_surf) return 4;
 #endif
   return 0;
 }
@@ -788,6 +790,7 @@ int testRaytracingHost(Vector3D<Precision> *points, Vector3D<Precision> *dirs, T
 
 // in testRaytracing.cu
 int testRaytracingCUDA(Vec3Dc const *points, Vec3Dc const *dirs, const SurfData &surfdata, TestConfig &config);
+int CleanOnGPU();
 
 //==================================================================================
 int main(int argc, char *argv[])
@@ -969,7 +972,7 @@ int main(int argc, char *argv[])
   int errHost = testRaytracingHost(points, dirs, config);
   if ((debug && errHost > 0) || !config.use_surf) return errHost;
   int errCUDA = 0;
-#ifdef VECGEOM_CUDA_INTERFACE
+#ifdef VECGEOM_DEVICE_INTERFACE
   // Copy geometry to GPU
   auto const &surfdata = BrepHelper::Instance().GetSurfData();
   if (ongpu) {
@@ -977,10 +980,11 @@ int main(int argc, char *argv[])
     errCUDA            = LoadOnGPU(only_surf);
     auto time_transfer = timer.Stop();
     if (only_surf)
-      std::cout << "Navigation table transferred to GPU : " << time_transfer << " [s]\n";
+      std::cout << "Navigation table and surface model transferred to GPU : " << time_transfer << " [s]\n";
     else
-      std::cout << "Solid model transferred to GPU : " << time_transfer << " [s]\n";
+      std::cout << "Solid and surface models transferred to GPU : " << time_transfer << " [s]\n";
     if (!errCUDA) errCUDA = testRaytracingCUDA(pointsc, dirsc, surfdata, config);
+    if (!errCUDA) errCUDA = CleanOnGPU();
   }
 #endif
 

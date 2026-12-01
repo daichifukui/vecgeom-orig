@@ -18,17 +18,18 @@
 #include <cmath>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedEllipsoid::UnplacedEllipsoid()
+UnplacedEllipsoidT<MemSpace::native>::UnplacedEllipsoidT()
 {
   fGlobalConvexity = true;
   ComputeBBox();
 }
 
 VECCORE_ATT_HOST_DEVICE
-UnplacedEllipsoid::UnplacedEllipsoid(Precision dx, Precision dy, Precision dz, Precision zBottomCut, Precision zTopCut)
+UnplacedEllipsoidT<MemSpace::native>::UnplacedEllipsoidT(Precision dx, Precision dy, Precision dz, Precision zBottomCut,
+                                                         Precision zTopCut)
 {
   fGlobalConvexity       = true;
   fEllipsoid.fDx         = dx;
@@ -41,7 +42,7 @@ UnplacedEllipsoid::UnplacedEllipsoid(Precision dx, Precision dy, Precision dz, P
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipsoid::CheckParameters()
+void UnplacedEllipsoidT<MemSpace::native>::CheckParameters()
 {
   // Check semi-axes
   Precision tol = 2. * kTolerance;
@@ -119,7 +120,7 @@ void UnplacedEllipsoid::CheckParameters()
 }; // namespace VECGEOM_IMPL_NAMESPACE
 
 VECCORE_ATT_HOST_DEVICE
-Precision UnplacedEllipsoid::LateralSurfaceArea() const
+Precision UnplacedEllipsoidT<MemSpace::native>::LateralSurfaceArea() const
 {
   const int Nphi = 100;
   const int Nz   = 200;
@@ -164,15 +165,16 @@ Precision UnplacedEllipsoid::LateralSurfaceArea() const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipsoid::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedEllipsoidT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   aMin.Set(-fEllipsoid.fXmax, -fEllipsoid.fYmax, fEllipsoid.fZBottomCut);
   aMax.Set(fEllipsoid.fXmax, fEllipsoid.fYmax, fEllipsoid.fZTopCut);
 }
 
 #ifndef VECCORE_CUDA
-bool UnplacedEllipsoid::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                               Precision &min, Precision &max) const
+bool UnplacedEllipsoidT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                  Transformation3D const &transform, Precision &min,
+                                                                  Precision &max) const
 {
   if (fEllipsoid.fXmax <= kTolerance || fEllipsoid.fYmax <= kTolerance ||
       fEllipsoid.fZTopCut <= fEllipsoid.fZBottomCut) {
@@ -186,7 +188,7 @@ bool UnplacedEllipsoid::CalculateClippedExtent(Axis axis, VoxelLimits const &lim
 }
 #endif
 
-Vector3D<Precision> UnplacedEllipsoid::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedEllipsoidT<MemSpace::native>::SamplePointOnSurface() const
 {
   Precision A    = GetDx();
   Precision B    = GetDy();
@@ -251,7 +253,7 @@ Vector3D<Precision> UnplacedEllipsoid::SamplePointOnSurface() const
 }
 
 // VECCORE_ATT_HOST_DEVICE
-std::ostream &UnplacedEllipsoid::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedEllipsoidT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -270,20 +272,20 @@ std::ostream &UnplacedEllipsoid::StreamInfo(std::ostream &os) const
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedEllipsoid::Print() const
+void UnplacedEllipsoidT<MemSpace::native>::Print() const
 {
   printf("Ellipsoid {%.2f, %.2f, %.2f, %.2f, %.2f}", fEllipsoid.fDx, fEllipsoid.fDy, fEllipsoid.fDz,
          fEllipsoid.fZBottomCut, fEllipsoid.fZTopCut);
 }
 
-void UnplacedEllipsoid::Print(std::ostream &os) const
+void UnplacedEllipsoidT<MemSpace::native>::Print(std::ostream &os) const
 {
   os << "Ellipsoid {" << fEllipsoid.fDx << ", " << fEllipsoid.fDy << ", " << fEllipsoid.fDz << ", "
      << fEllipsoid.fZBottomCut << ", " << fEllipsoid.fZTopCut << "}";
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedEllipsoid::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedEllipsoidT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
   typedef Vector3D<Precision> Vec_t;
   SolidMesh *sm = new SolidMesh();
@@ -342,8 +344,9 @@ SolidMesh *UnplacedEllipsoid::CreateMesh3D(Transformation3D const &trans, size_t
 #endif
 
 #ifndef VECCORE_CUDA
-VPlacedVolume *UnplacedEllipsoid::Create(LogicalVolume const *const logical_volume,
-                                         Transformation3D const *const transformation, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedEllipsoidT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                            Transformation3D const *const transformation,
+                                                            VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedEllipsoid(logical_volume, transformation);
@@ -352,18 +355,19 @@ VPlacedVolume *UnplacedEllipsoid::Create(LogicalVolume const *const logical_volu
   return new SpecializedEllipsoid(logical_volume, transformation);
 }
 
-VPlacedVolume *UnplacedEllipsoid::SpecializedVolume(LogicalVolume const *const volume,
-                                                    Transformation3D const *const transformation,
-                                                    VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedEllipsoidT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                       Transformation3D const *const transformation,
+                                                                       VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedEllipsoid>(volume, transformation, placement);
+  return VolumeFactory::CreateByTransformation<UnplacedEllipsoidT<MemSpace::native>>(volume, transformation, placement);
 }
 #else
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedEllipsoid::Create(LogicalVolume const *const logical_volume,
-                                         Transformation3D const *const transformation, const int id, const int copy_no,
-                                         const int child_id, VPlacedVolume *const placement)
+VPlacedVolume *UnplacedEllipsoidT<MemSpace::native>::Create(LogicalVolume const *const logical_volume,
+                                                            Transformation3D const *const transformation, const int id,
+                                                            const int copy_no, const int child_id,
+                                                            VPlacedVolume *const placement)
 {
   if (placement) {
     new (placement) SpecializedEllipsoid(logical_volume, transformation, id, copy_no, child_id);
@@ -373,39 +377,18 @@ VPlacedVolume *UnplacedEllipsoid::Create(LogicalVolume const *const logical_volu
 }
 
 VECCORE_ATT_DEVICE
-VPlacedVolume *UnplacedEllipsoid::SpecializedVolume(LogicalVolume const *const volume,
-                                                    Transformation3D const *const transformation, const int id,
-                                                    const int copy_no, const int child_id,
-                                                    VPlacedVolume *const placement) const
+VPlacedVolume *UnplacedEllipsoidT<MemSpace::native>::SpecializedVolume(LogicalVolume const *const volume,
+                                                                       Transformation3D const *const transformation,
+                                                                       const int id, const int copy_no,
+                                                                       const int child_id,
+                                                                       VPlacedVolume *const placement) const
 {
-  return VolumeFactory::CreateByTransformation<UnplacedEllipsoid>(volume, transformation, id, copy_no, child_id,
-                                                                  placement);
+  return VolumeFactory::CreateByTransformation<UnplacedEllipsoidT<MemSpace::native>>(volume, transformation, id,
+                                                                                     copy_no, child_id, placement);
 }
 
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
+#endif // VECGEOM_EMIT_DEFINITIONS
 
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoid::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const in_gpu_ptr) const
-{
-  return CopyToGpuImpl<UnplacedEllipsoid>(in_gpu_ptr, GetDx(), GetDy(), GetDz(), GetZBottomCut(), GetZTopCut());
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedEllipsoid::CopyToGpu() const { return CopyToGpuImpl<UnplacedEllipsoid>(); }
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::UnplacedEllipsoid>::SizeOf();
-template void DevicePtr<cuda::UnplacedEllipsoid>::Construct(const Precision dx, const Precision dy, const Precision dz,
-                                                            const Precision zBottomCut, const Precision zTopCut) const;
-
-} // namespace cxx
-
-#endif
 } // namespace vecgeom

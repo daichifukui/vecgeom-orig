@@ -17,22 +17,25 @@
 #endif
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 VECCORE_ATT_HOST_DEVICE
-void PlacedParallelepiped::PrintType() const { printf("PlacedParallelepiped"); }
+void PlacedParallelepipedT<MemSpace::native>::PrintType() const { printf("PlacedParallelepipedT<MemSpace::native>"); }
 
-void PlacedParallelepiped::PrintType(std::ostream &s) const { s << "PlacedParallelepiped"; }
+void PlacedParallelepipedT<MemSpace::native>::PrintType(std::ostream &s) const
+{
+  s << "PlacedParallelepipedT<MemSpace::native>";
+}
 
 #ifndef VECCORE_CUDA
 
-VPlacedVolume const *PlacedParallelepiped::ConvertToUnspecialized() const
+VPlacedVolume const *PlacedParallelepipedT<MemSpace::native>::ConvertToUnspecialized() const
 {
   return new SimpleParallelepiped(GetLabel().c_str(), GetLogicalVolume(), GetTransformation());
 }
 
 #ifdef VECGEOM_ROOT
-TGeoShape const *PlacedParallelepiped::ConvertToRoot() const
+TGeoShape const *PlacedParallelepipedT<MemSpace::native>::ConvertToRoot() const
 {
   return new TGeoPara(GetLabel().c_str(), GetX(), GetY(), GetZ(), GetAlpha() * kRadToDeg, GetTheta() * kRadToDeg,
                       GetPhi() * kRadToDeg);
@@ -40,7 +43,7 @@ TGeoShape const *PlacedParallelepiped::ConvertToRoot() const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *PlacedParallelepiped::ConvertToGeant4() const
+G4VSolid const *PlacedParallelepipedT<MemSpace::native>::ConvertToGeant4() const
 {
   return new G4Para(GetLabel(), GetX(), GetY(), GetZ(), GetAlpha(), GetTheta(), GetPhi());
 }
@@ -48,12 +51,6 @@ G4VSolid const *PlacedParallelepiped::ConvertToGeant4() const
 
 #endif // VECCORE_CUDA
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-VECGEOM_DEVICE_INST_PLACED_VOLUME_ALLSPEC(SpecializedParallelepiped)
-
-#endif // VECCORE_CUDA
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

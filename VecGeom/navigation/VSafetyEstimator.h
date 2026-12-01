@@ -9,6 +9,7 @@
 #define NAVIGATION_VSAFETYESTIMATOR_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/base/SOA3D.h"
 #include "VecGeom/base/Transformation3D.h"
@@ -18,15 +19,12 @@
 #include "VecGeom/navigation/NavStateFwd.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-// some forward declarations
 template <typename T>
 class Vector3D;
-// class NavigationState;
-class LogicalVolume;
 class Transformation3D;
-class VPlacedVolume;
+
+// some forward declarations
+// class NavigationState;
 
 //! base class defining basic interface for safety estimators;
 //! safety estimators calculate the safety of a track in a logical volume containing other objects
@@ -92,7 +90,6 @@ public:
   virtual const char *GetName() const override { return GetClassName(); }
 }; // end class VSafetyEstimatorHelper
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif /* NAVIGATION_VSAFETYESTIMATOR_H_ */

@@ -12,20 +12,22 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-template <typename hypeTypeT>
-using SpecializedHype = SpecializedVolImplHelper<HypeImplementation<hypeTypeT>>;
+template <MemSpace M, typename hypeTypeT>
+using SpecializedHypeT = SpecializedVolImplHelperT<M, HypeImplementation<hypeTypeT>>;
+VECGEOM_MEMSPACE_ALIASES_1T(SpecializedHype, )
 
-using SimpleHype = SpecializedHype<HypeTypes::UniversalHype>;
+template <MemSpace M>
+using SimpleHypeT = SpecializedHypeT<M, HypeTypes::UniversalHype>;
+VECGEOM_MEMSPACE_ALIASES(SimpleHype)
 
 template <typename Type>
-VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedHype<Type>::Create(LogicalVolume const *const logical_volume,
-                                                              Transformation3D const *const transformation,
+VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedHypeT<MemSpace::native, Type>::Create(
+    LogicalVolume const *const logical_volume, Transformation3D const *const transformation,
 #ifdef VECCORE_CUDA
-                                                              const int id, const int copy_no, const int child_id,
+    const int id, const int copy_no, const int child_id,
 #endif
-                                                              VPlacedVolume *const placement)
+    VPlacedVolume *const placement)
 {
   (void)placement;
   return new SpecializedHype<Type>(logical_volume, transformation
@@ -36,7 +38,6 @@ VECCORE_ATT_DEVICE VPlacedVolume *SUnplacedHype<Type>::Create(LogicalVolume cons
   );
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDHYPE_H_

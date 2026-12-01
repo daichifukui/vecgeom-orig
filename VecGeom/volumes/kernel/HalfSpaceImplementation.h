@@ -5,6 +5,7 @@
 #define VECGEOM_VOLUMES_KERNEL_HALFSPACEIMPLEMENTATION_H_
 
 #include "VecGeom/base/Global.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/HalfSpaceStruct.h"
 #include "VecGeom/volumes/SurfaceHitView.h"
@@ -13,22 +14,16 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(struct HalfSpaceImplementation;);
-VECGEOM_DEVICE_DECLARE_CONV(struct, HalfSpaceImplementation);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
-class PlacedHalfSpace;
-class UnplacedHalfSpace;
-
 /// @brief Kernel implementation for a plane-bounded infinite half-space.
 /// @details The stored normal is a unit vector pointing outside the material
 /// side. Points with signed distance `(p - point).Dot(normal) <= 0` are in the
 /// half-space, with the usual VecGeom tolerance band classified as surface.
 struct HalfSpaceImplementation {
-  using PlacedShape_t    = PlacedHalfSpace;
+  template <MemSpace M>
+  using PlacedShape_t    = PlacedHalfSpaceT<M>;
   using UnplacedStruct_t = HalfSpaceStruct<Precision>;
-  using UnplacedVolume_t = UnplacedHalfSpace;
+  template <MemSpace M>
+  using UnplacedVolume_t = UnplacedHalfSpaceT<M>;
 
   /// @brief Compute signed distance to the limiting plane.
   /// @tparam Real_v Scalar floating-point type used by the kernel.
@@ -196,7 +191,6 @@ struct HalfSpaceImplementation {
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_KERNEL_HALFSPACEIMPLEMENTATION_H_

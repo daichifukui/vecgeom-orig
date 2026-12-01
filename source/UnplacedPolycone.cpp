@@ -31,13 +31,12 @@
 #include <iostream>
 #include <cstdio>
 #include <vector>
-#include "VecGeom/base/Vector.h"
 #include "VecGeom/management/GeoManager.h"
 
 #include "VecGeom/volumes/ReducedPolycone.h"
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
+#if VECGEOM_EMIT_DEFINITIONS
 
 #ifndef VECCORE_CUDA
 namespace {
@@ -49,7 +48,7 @@ namespace {
 /// `PolyconeSection` stack directly instead of re-triangulating the RZ contour.
 ///
 /// @return True when at least one finite section envelope was added.
-bool AddPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedPolycone const &polycone)
+bool AddPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedPolyconeT<MemSpace::native> const &polycone)
 {
   bool added_piece = false;
   for (int section_index = 0; section_index < polycone.GetNSections(); ++section_index) {
@@ -72,10 +71,10 @@ bool AddPolyconeEnvelope(BoundingEnvelope &envelope, UnplacedPolycone const &pol
 } // namespace
 #endif
 
+#if !VECGEOM_DEVICE_SOURCE
 template <>
-UnplacedPolycone *Maker<UnplacedPolycone>::MakeInstance(Precision phistart, Precision deltaphi, int Nz,
-                                                        Precision const *z, Precision const *rmin,
-                                                        Precision const *rmax)
+UnplacedPolyconeT<MemSpace::native> *Maker<UnplacedPolyconeT<MemSpace::native>>::MakeInstance(
+    Precision phistart, Precision deltaphi, int Nz, Precision const *z, Precision const *rmin, Precision const *rmax)
 {
 /*
  * NOTE : Since Polycone is internally using Cone, So for specializaton
@@ -143,37 +142,39 @@ UnplacedPolycone *Maker<UnplacedPolycone>::MakeInstance(Precision phistart, Prec
 }
 
 template <>
-UnplacedPolycone *Maker<UnplacedPolycone>::MakeInstance(Precision phistart, Precision deltaphi, int Nz,
-                                                        Precision const *r, Precision const *z)
+UnplacedPolyconeT<MemSpace::native> *Maker<UnplacedPolyconeT<MemSpace::native>>::MakeInstance(
+    Precision phistart, Precision deltaphi, int Nz, Precision const *r, Precision const *z)
 {
   return new SUnplacedPolycone<ConeTypes::UniversalCone>(phistart, deltaphi, Nz, r, z);
 }
 
+#endif
+
 #ifndef VECCORE_CUDA
 #ifdef VECGEOM_ROOT
-TGeoShape const *UnplacedPolycone::ConvertToRoot(char const *label) const
+TGeoShape const *UnplacedPolyconeT<MemSpace::native>::ConvertToRoot(char const *label) const
 {
-  //	  UnplacedPolycone const *unplaced = GetUnplacedVolume();
+  //	  UnplacedPolyconeT<MemSpace::native> const *unplaced = GetUnplacedVolume();
 
   std::vector<Precision> rmin;
   std::vector<Precision> rmax;
   std::vector<Precision> z;
-  auto original_param = fPolycone->fOriginal_parameters;
+  auto original_param = fData.fOriginal_parameters;
   if (original_param) {
-    for (unsigned int i = 0; i < fPolycone->fNz; ++i) {
+    for (unsigned int i = 0; i < fData.fNz; ++i) {
       z.push_back(original_param->fHZ_values[i]);
       rmin.push_back(original_param->fHRmin[i]);
       rmax.push_back(original_param->fHRmax[i]);
     }
   } else {
-    fPolycone->ReconstructSectionArrays(z, rmin, rmax);
+    fData.ReconstructSectionArrays(z, rmin, rmax);
   }
 
-  TGeoPcon *rootshape = new TGeoPcon(fPolycone->fStartPhi * kRadToDeg, fPolycone->fDeltaPhi * kRadToDeg, z.size());
+  TGeoPcon *rootshape = new TGeoPcon(fData.fStartPhi * kRadToDeg, fData.fDeltaPhi * kRadToDeg, z.size());
 
-  if (fPolycone->fNz != z.size()) std::cerr << "WARNING: Inconsistency in number of polycone sections\n";
+  if (fData.fNz != z.size()) std::cerr << "WARNING: Inconsistency in number of polycone sections\n";
 
-  for (unsigned int i = 0; i < fPolycone->fNz; ++i)
+  for (unsigned int i = 0; i < fData.fNz; ++i)
     rootshape->DefineSection(i, z[i], rmin[i], rmax[i]);
 
   return rootshape;
@@ -181,40 +182,42 @@ TGeoShape const *UnplacedPolycone::ConvertToRoot(char const *label) const
 #endif
 
 #ifdef VECGEOM_GEANT4
-G4VSolid const *UnplacedPolycone::ConvertToGeant4(char const *label) const
+G4VSolid const *UnplacedPolyconeT<MemSpace::native>::ConvertToGeant4(char const *label) const
 {
-  // UnplacedPolycone const *unplaced = GetUnplacedVolume();
+  // UnplacedPolyconeT<MemSpace::native> const *unplaced = GetUnplacedVolume();
 
   std::vector<Precision> rmin;
   std::vector<Precision> rmax;
   std::vector<Precision> z;
   // unplaced->
-  fPolycone->ReconstructSectionArrays(z, rmin, rmax);
+  fData.ReconstructSectionArrays(z, rmin, rmax);
 
-  G4Polycone *g4shape =
-      new G4Polycone("", fPolycone->fStartPhi, fPolycone->fDeltaPhi, z.size(), &z[0], &rmin[0], &rmax[0]);
+  G4Polycone *g4shape = new G4Polycone("", fData.fStartPhi, fData.fDeltaPhi, z.size(), &z[0], &rmin[0], &rmax[0]);
 
   return g4shape;
 }
 #endif
 #endif
 
-VECCORE_ATT_HOST_DEVICE
-void UnplacedPolycone::Reset()
+#if !VECGEOM_DEVICE_SOURCE
+void UnplacedPolyconeT<MemSpace::native>::Reset()
 {
-  Precision phiStart = fPolycone->fOriginal_parameters->fHStart_angle;
+  Precision phiStart = fData.fOriginal_parameters->fHStart_angle;
   Precision *Z, *R1, *R2;
-  int num = fPolycone->fOriginal_parameters->fHNum_z_planes; // fOriginalParameters-> NumZPlanes;
+  int num = fData.fOriginal_parameters->fHNum_z_planes; // fOriginalParameters-> NumZPlanes;
   Z       = new Precision[num];
   R1      = new Precision[num];
   R2      = new Precision[num];
   for (int i = 0; i < num; i++) {
-    Z[i]  = fPolycone->fOriginal_parameters->fHZ_values[i]; // fOriginalParameters->fZValues[i];
-    R1[i] = fPolycone->fOriginal_parameters->fHRmin[i];     // fOriginalParameters->Rmin[i];
-    R2[i] = fPolycone->fOriginal_parameters->fHRmax[i];     // fOriginalParameters->Rmax[i];
+    Z[i]  = fData.fOriginal_parameters->fHZ_values[i]; // fOriginalParameters->fZValues[i];
+    R1[i] = fData.fOriginal_parameters->fHRmin[i];     // fOriginalParameters->Rmin[i];
+    R2[i] = fData.fOriginal_parameters->fHRmax[i];     // fOriginalParameters->Rmax[i];
   }
 
-  fPolycone->Init(phiStart, fPolycone->fOriginal_parameters->fHOpening_angle, num, Z, R1, R2);
+  // Rebuild into a new store: copies keep viewing the old one, which stays alive until the end of the call
+  auto const previous = fStore;
+  fStore              = std::make_shared<PolyconeStore>();
+  fData.Init(*fStore, phiStart, fData.fOriginal_parameters->fHOpening_angle, num, Z, R1, R2);
   delete[] R1;
   delete[] Z;
   delete[] R2;
@@ -227,22 +230,21 @@ void UnplacedPolycone::Reset()
  *
  * User has to provide a valid contour formed by RZ corners.
  */
-VECCORE_ATT_HOST_DEVICE
-UnplacedPolycone::UnplacedPolycone(Precision phiStart, // initial phi starting angle
-                                   Precision phiTotal, // total phi angle
-                                   int numRZ,          // number corners in r,z space (must be an even number)
-                                   Precision const *r, // r coordinate of these corners
-                                   Precision const *z) // z coordinate of these corners
-    : fPolycone(new PolyconeStruct<Precision>())
+UnplacedPolyconeT<MemSpace::native>::UnplacedPolyconeT(
+    Precision phiStart, // initial phi starting angle
+    Precision phiTotal, // total phi angle
+    int numRZ,          // number corners in r,z space (must be an even number)
+    Precision const *r, // r coordinate of these corners
+    Precision const *z) // z coordinate of these corners
 
 {
-  fPolycone->fStartPhi = phiStart;
-  fPolycone->fDeltaPhi = phiStart + phiTotal;
+  fData.fStartPhi = phiStart;
+  fData.fDeltaPhi = phiStart + phiTotal;
 
-  Vector<Vector2D<Precision>> rzVect;
-  Vector<Precision> rMinVect;
-  Vector<Precision> rMaxVect;
-  Vector<Precision> zVect;
+  std::vector<Vector2D<Precision>> rzVect;
+  std::vector<Precision> rMinVect;
+  std::vector<Precision> rMaxVect;
+  std::vector<Precision> zVect;
 
   // Some safety check before trying to create standard polycone
   if (r[0] == r[numRZ - 1] && z[0] == z[numRZ - 1]) {
@@ -263,7 +265,7 @@ UnplacedPolycone::UnplacedPolycone(Precision phiStart, // initial phi starting a
     VECGEOM_LOG(critical) << "RZ polycone does not pass contour check";
     return;
   }
-  fPolycone->fNz  = zVect.size();
+  fData.fNz       = zVect.size();
   Precision *rmin = new Precision[rMinVect.size()];
   Precision *rmax = new Precision[rMaxVect.size()];
   Precision *zarg = new Precision[zVect.size()];
@@ -273,41 +275,43 @@ UnplacedPolycone::UnplacedPolycone(Precision phiStart, // initial phi starting a
     rmax[i] = rMaxVect[i];
     zarg[i] = zVect[i];
   }
-  fPolycone->Init(phiStart, phiTotal, fPolycone->fNz, zarg, rmin, rmax);
+  fData.Init(*fStore, phiStart, phiTotal, fData.fNz, zarg, rmin, rmax);
   ComputeBBox();
   delete[] rmin;
   delete[] rmax;
   delete[] zarg;
 }
 
+#endif
+
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolycone::Print() const
+void UnplacedPolyconeT<MemSpace::native>::Print() const
 {
   using ulong_t = unsigned long;
-  printf("UnplacedPolycone { stPhi: %.2f, delPhi: %.2f, Nz: %d}\n", fPolycone->fStartPhi, fPolycone->fDeltaPhi,
-         fPolycone->fNz);
-  printf("\t------- %lu z planes follow ---------\n", ulong_t(fPolycone->fZs.size()));
-  for (size_t p = 0; p < fPolycone->fZs.size(); ++p) {
-    printf("\t plane #%lu at z pos %g\n", ulong_t(p), fPolycone->fZs[p]);
+  printf("UnplacedPolyconeT<MemSpace::native> { stPhi: %.2f, delPhi: %.2f, Nz: %d}\n", fData.fStartPhi, fData.fDeltaPhi,
+         fData.fNz);
+  printf("\t------- %lu z planes follow ---------\n", ulong_t(fData.fZs.size()));
+  for (size_t p = 0; p < fData.fZs.size(); ++p) {
+    printf("\t plane #%lu at z pos %g\n", ulong_t(p), fData.fZs[p]);
   }
 
-  printf("\t------ %lu sections follow ----------\n", ulong_t(fPolycone->fSections.size()));
-  for (int s = 0; s < fPolycone->GetNSections(); ++s) {
-    printf("\t section #%d, shift %g\n\t ", s, fPolycone->fSections[s].fShift);
-    fPolycone->fSections[s].fSolid.Print();
+  printf("\t------ %lu sections follow ----------\n", ulong_t(fData.fSections.size()));
+  for (int s = 0; s < fData.GetNSections(); ++s) {
+    printf("\t section #%d, shift %g\n\t ", s, fData.fSections[s].fShift);
+    fData.fSections[s].fSolid.Print();
     printf("\n");
   }
   printf("\t-------------------------------------");
 }
 // VECCORE_ATT_HOST_DEVICE
-void UnplacedPolycone::Print(std::ostream &os) const
+void UnplacedPolyconeT<MemSpace::native>::Print(std::ostream &os) const
 {
-  os << "UnplacedPolycone output to string not implemented -- calling Print() instead:\n";
+  os << "UnplacedPolyconeT<MemSpace::native> output to string not implemented -- calling Print() instead:\n";
   Print();
 }
 
 #ifndef VECCORE_CUDA
-SolidMesh *UnplacedPolycone::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
+SolidMesh *UnplacedPolyconeT<MemSpace::native>::CreateMesh3D(Transformation3D const &trans, size_t nSegments) const
 {
 
   typedef Vector3D<Precision> Vec_t;
@@ -383,7 +387,7 @@ SolidMesh *UnplacedPolycone::CreateMesh3D(Transformation3D const &trans, size_t 
 }
 #endif
 
-std::ostream &UnplacedPolycone::StreamInfo(std::ostream &os) const
+std::ostream &UnplacedPolyconeT<MemSpace::native>::StreamInfo(std::ostream &os) const
 {
   int oldprc = os.precision(16);
   os << "-----------------------------------------------------------\n"
@@ -391,160 +395,37 @@ std::ostream &UnplacedPolycone::StreamInfo(std::ostream &os) const
      << "     ===================================================\n"
      << " Solid type: Polycone\n"
      << " Parameters: \n"
-     << "     N = number of Z-sections: " << fPolycone->fSections.size() << ", # Z-coords=" << fPolycone->fZs.size()
-     << "\n"
+     << "     N = number of Z-sections: " << fData.fSections.size() << ", # Z-coords=" << fData.fZs.size() << "\n"
      << "     z-coordinates:\n";
 
-  uint nz = fPolycone->fZs.size();
+  uint nz = fData.fZs.size();
   for (uint j = 0; j < (nz - 1) / 5 + 1; ++j) {
     os << "       [ ";
     for (uint i = 0; i < 5; ++i) {
       uint ind = 5 * j + i;
-      if (ind < fPolycone->fNz) os << fPolycone->fZs[ind] << "; ";
+      if (ind < fData.fNz) os << fData.fZs[ind] << "; ";
     }
     os << " ]\n";
   }
-  if (fPolycone->fDeltaPhi < kTwoPi) {
-    os << "     Wedge starting angles: fSphi=" << fPolycone->fStartPhi * kRadToDeg << "deg, "
-       << ", fDphi=" << fPolycone->fDeltaPhi * kRadToDeg << "deg\n";
+  if (fData.fDeltaPhi < kTwoPi) {
+    os << "     Wedge starting angles: fSphi=" << fData.fStartPhi * kRadToDeg << "deg, "
+       << ", fDphi=" << fData.fDeltaPhi * kRadToDeg << "deg\n";
   }
 
-  size_t nsections = fPolycone->fSections.size();
+  size_t nsections = fData.fSections.size();
   os << "\n    # cone sections: " << nsections << "\n";
   for (size_t i = 0; i < nsections; ++i) {
-    auto const &subcone = fPolycone->fSections[i].fSolid;
+    auto const &subcone = fData.fSections[i].fSolid;
     os << "     cone #" << i << " Rmin1=" << subcone.fRmin1 << " Rmax1=" << subcone.fRmax1
        << " Rmin2=" << subcone.fRmin2 << " Rmax2=" << subcone.fRmax2 << " HalfZ=" << subcone.fDz
-       << " from z=" << fPolycone->fZs[i] << " to z=" << fPolycone->fZs[i + 1] << "mm\n";
+       << " from z=" << fData.fZs[i] << " to z=" << fData.fZs[i + 1] << "mm\n";
   }
   os << "-----------------------------------------------------------\n";
   os.precision(oldprc);
   return os;
 }
 
-#ifdef VECGEOM_CUDA_INTERFACE
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedPolycone::CopyToGpu() const
-{
-  return CopyToGpuImpl<SUnplacedPolycone<ConeTypes::UniversalCone>>();
-}
-
-DevicePtr<cuda::VUnplacedVolume> UnplacedPolycone::CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const
-{
-
-  // idea: reconstruct defining arrays: copy them to GPU; then construct the UnplacedPolycon object from scratch
-  // on the GPU
-  std::vector<Precision> rmin, z, rmax;
-  fPolycone->ReconstructSectionArrays(z, rmin, rmax);
-
-  Precision *z_gpu_ptr    = AllocateOnGpu<Precision>(z.size() * sizeof(Precision));
-  Precision *rmin_gpu_ptr = AllocateOnGpu<Precision>(rmin.size() * sizeof(Precision));
-  Precision *rmax_gpu_ptr = AllocateOnGpu<Precision>(rmax.size() * sizeof(Precision));
-
-  vecgeom::CopyToGpu(&z[0], z_gpu_ptr, sizeof(Precision) * z.size());
-  vecgeom::CopyToGpu(&rmin[0], rmin_gpu_ptr, sizeof(Precision) * rmin.size());
-  vecgeom::CopyToGpu(&rmax[0], rmax_gpu_ptr, sizeof(Precision) * rmax.size());
-
-  int s = z.size();
-
-  // attention here z.size() might be different than fNz due to compactification during Reconstruction
-  DevicePtr<cuda::VUnplacedVolume> gpupolycon = CopyToGpuImpl<SUnplacedPolycone<ConeTypes::UniversalCone>>(
-      gpu_ptr, fPolycone->fStartPhi, fPolycone->fDeltaPhi, s, z_gpu_ptr, rmin_gpu_ptr, rmax_gpu_ptr);
-
-  // remove temporary space from GPU
-  FreeFromGpu(z_gpu_ptr);
-  FreeFromGpu(rmin_gpu_ptr);
-  FreeFromGpu(rmax_gpu_ptr);
-
-  return gpupolycon;
-}
-
-void UnplacedPolycone::CopyToGpu(std::vector<VUnplacedVolume const *> const &volumes,
-                                 std::vector<DevicePtr<cuda::VUnplacedVolume>> const &devicePointers)
-{
-  // UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
-  //                  Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
-  //                  Precision const *rmax, size_t const buff_size, void const *buffer)
-  const auto size = volumes.size();
-  size_t size_buff{0};
-  std::vector<size_t> sizes_buff(size, 0);
-  std::vector<size_t> offsets_buff(size, 0);
-  std::vector<Precision> startPhi, deltaPhi;
-  std::vector<char> continuityOverAll, convexityPossible, equalRmax;
-  std::vector<int> nZs, nSections;
-  startPhi.reserve(size);
-  deltaPhi.reserve(size);
-  nZs.reserve(size);
-  nSections.reserve(size);
-
-  struct VarLengthData {
-    std::vector<std::size_t> offsets;
-    std::vector<Precision> z, rmin, rmax;
-  } vld;
-  struct RAIIDevPtr {
-    DevicePtr<Precision> devPtr;
-    RAIIDevPtr(std::size_t size) : devPtr() { devPtr.Allocate(size); }
-    RAIIDevPtr(const RAIIDevPtr &) = delete;
-    ~RAIIDevPtr() { devPtr.Deallocate(); }
-  };
-
-  for (unsigned int i = 0; i < size; ++i) {
-    UnplacedPolycone const &polycone = static_cast<UnplacedPolycone const &>(*volumes[i]);
-    VECGEOM_ASSERT(dynamic_cast<UnplacedPolycone const *>(volumes[i]));
-
-    startPhi.push_back(polycone.fPolycone->fStartPhi);
-    deltaPhi.push_back(polycone.fPolycone->fDeltaPhi);
-    continuityOverAll.push_back(polycone.fPolycone->fContinuityOverAll);
-    convexityPossible.push_back(polycone.fPolycone->fConvexityPossible);
-    equalRmax.push_back(polycone.fPolycone->fEqualRmax);
-
-    vld.offsets.push_back(vld.z.size());
-    polycone.fPolycone->ReconstructSectionArrays(vld.z, vld.rmin, vld.rmax);
-    nZs.push_back(vld.z.size() - vld.offsets.back());
-    nSections.push_back(polycone.GetNSections());
-    sizes_buff[i]   = AlignedAllocator::aligned_sizeof<PolyconeStruct<Precision>>(1, 0, polycone.GetNSections());
-    offsets_buff[i] = size_buff;
-    size_buff += sizes_buff[i];
-  }
-  // Assert that it's correct to have only one offset array for all variable-length arguments
-  VECGEOM_ASSERT(vld.z.size() == vld.rmin.size() && vld.z.size() == vld.rmax.size() &&
-                 vld.offsets.back() < vld.z.size());
-  VECGEOM_ASSERT(startPhi.size() == size && deltaPhi.size() == size && nZs.size() == size);
-
-  RAIIDevPtr zGPU{vld.z.size()}, rminGPU{vld.rmin.size()}, rmaxGPU{vld.rmax.size()};
-  DevicePtr<char> bufferGPU;
-  bufferGPU.Allocate(size_buff); // not freed, will need to register to CudaManager for cleanup
-
-  zGPU.devPtr.ToDevice(vld.z.data(), vld.z.size());
-  rminGPU.devPtr.ToDevice(vld.rmin.data(), vld.rmin.size());
-  rmaxGPU.devPtr.ToDevice(vld.rmax.data(), vld.rmax.size());
-
-  std::vector<Precision const *> zGPUPtrs{size}, rminGPUPtrs{size}, rmaxGPUPtrs{size};
-  std::vector<char const *> bufferGPUPtrs{size};
-  std::transform(vld.offsets.begin(), vld.offsets.end(), zGPUPtrs.begin(),
-                 [&zGPU](std::size_t offset) { return zGPU.devPtr.GetPtr() + offset; });
-  std::transform(vld.offsets.begin(), vld.offsets.end(), rminGPUPtrs.begin(),
-                 [&rminGPU](std::size_t offset) { return rminGPU.devPtr.GetPtr() + offset; });
-  std::transform(vld.offsets.begin(), vld.offsets.end(), rmaxGPUPtrs.begin(),
-                 [&rmaxGPU](std::size_t offset) { return rmaxGPU.devPtr.GetPtr() + offset; });
-  std::transform(offsets_buff.begin(), offsets_buff.end(), bufferGPUPtrs.begin(),
-                 [&bufferGPU](std::size_t offset) { return bufferGPU.GetPtr() + offset; });
-
-  /* Constructor we are targeting:
-    UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
-                     Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
-                     Precision const *rmax, size_t const buff_size, void const *buffer)
-   */
-  ConstructManyOnGpu<cuda::SUnplacedPolycone<cuda::ConeTypes::UniversalCone>>(
-      size, devicePointers.data(), reinterpret_cast<bool *>(continuityOverAll.data()),
-      reinterpret_cast<bool *>(convexityPossible.data()), reinterpret_cast<bool *>(equalRmax.data()), startPhi.data(),
-      deltaPhi.data(), nSections.data(), nZs.data(), zGPUPtrs.data(), rminGPUPtrs.data(), rmaxGPUPtrs.data(),
-      sizes_buff.data(), (void const *const *)bufferGPUPtrs.data());
-}
-
-#endif // VECGEOM_CUDA_INTERFACE
-
-Precision UnplacedPolycone::SurfaceArea() const
+Precision UnplacedPolyconeT<MemSpace::native>::SurfaceArea() const
 {
   const int numPlanes = GetNSections();
 
@@ -579,9 +460,10 @@ Precision UnplacedPolycone::SurfaceArea() const
   return totArea;
 }
 
-bool UnplacedPolycone::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
+VECCORE_ATT_HOST_DEVICE
+bool UnplacedPolyconeT<MemSpace::native>::Normal(Vector3D<Precision> const &point, Vector3D<Precision> &norm) const
 {
-  return PolyconeImplementation<ConeTypes::UniversalCone>::SurfaceNormal(*fPolycone, point, norm);
+  return PolyconeImplementation<ConeTypes::UniversalCone>::SurfaceNormal(fData, point, norm);
 }
 
 #ifndef VECCORE_CUDA
@@ -594,9 +476,10 @@ bool UnplacedPolycone::Normal(Vector3D<Precision> const &point, Vector3D<Precisi
 // Auxiliary method for Get Point On Surface
 //
 
-Vector3D<Precision> UnplacedPolycone::GetPointOnCone(Precision fRmin1, Precision fRmax1, Precision fRmin2,
-                                                     Precision fRmax2, Precision zOne, Precision zTwo,
-                                                     Precision &totArea) const
+Vector3D<Precision> UnplacedPolyconeT<MemSpace::native>::GetPointOnCone(Precision fRmin1, Precision fRmax1,
+                                                                        Precision fRmin2, Precision fRmax2,
+                                                                        Precision zOne, Precision zTwo,
+                                                                        Precision &totArea) const
 {
 #if (1)
   // declare working variables
@@ -669,8 +552,9 @@ Vector3D<Precision> UnplacedPolycone::GetPointOnCone(Precision fRmin1, Precision
 //
 // Auxiliary method for GetPoint On Surface
 //
-Vector3D<Precision> UnplacedPolycone::GetPointOnTubs(Precision fRMin, Precision fRMax, Precision zOne, Precision zTwo,
-                                                     Precision &totArea) const
+Vector3D<Precision> UnplacedPolyconeT<MemSpace::native>::GetPointOnTubs(Precision fRMin, Precision fRMax,
+                                                                        Precision zOne, Precision zTwo,
+                                                                        Precision &totArea) const
 {
 
   Precision xRand, yRand, zRand, phi, cosphi, sinphi, chose, aOne, aTwo, aFou, rRand, fDz, fSPhi, fDPhi;
@@ -720,8 +604,9 @@ Vector3D<Precision> UnplacedPolycone::GetPointOnTubs(Precision fRMin, Precision 
 //
 // Auxiliary method for GetPoint On Surface
 //
-Vector3D<Precision> UnplacedPolycone::GetPointOnRing(Precision fRMin1, Precision fRMax1, Precision fRMin2,
-                                                     Precision fRMax2, Precision zOne) const
+Vector3D<Precision> UnplacedPolyconeT<MemSpace::native>::GetPointOnRing(Precision fRMin1, Precision fRMax1,
+                                                                        Precision fRMin2, Precision fRMax2,
+                                                                        Precision zOne) const
 {
 
   Precision xRand, yRand, phi, cosphi, sinphi, rRand1, rRand2, A1, Atot, rCh;
@@ -760,9 +645,10 @@ Vector3D<Precision> UnplacedPolycone::GetPointOnRing(Precision fRMin1, Precision
 //
 // Auxiliary method for Get Point On Surface
 //
-Vector3D<Precision> UnplacedPolycone::GetPointOnCut(Precision fRMin1, Precision fRMax1, Precision fRMin2,
-                                                    Precision fRMax2, Precision zOne, Precision zTwo,
-                                                    Precision &totArea) const
+Vector3D<Precision> UnplacedPolyconeT<MemSpace::native>::GetPointOnCut(Precision fRMin1, Precision fRMax1,
+                                                                       Precision fRMin2, Precision fRMax2,
+                                                                       Precision zOne, Precision zTwo,
+                                                                       Precision &totArea) const
 {
 
   if (zOne == zTwo) {
@@ -777,7 +663,7 @@ Vector3D<Precision> UnplacedPolycone::GetPointOnCut(Precision fRMin1, Precision 
 //
 // SamplePointOnSurface
 //
-Vector3D<Precision> UnplacedPolycone::SamplePointOnSurface() const
+Vector3D<Precision> UnplacedPolyconeT<MemSpace::native>::SamplePointOnSurface() const
 {
 
   Precision Area = 0, totArea = 0, Achose1 = 0, Achose2 = 0, phi, cosphi, sinphi, rRand;
@@ -821,7 +707,7 @@ Vector3D<Precision> UnplacedPolycone::SamplePointOnSurface() const
   Precision chose = RNG::Instance().uniform(0., totArea);
 
   if ((chose >= 0.) && (chose < areas[0])) {
-    return Vector3D<Precision>(rRand * cosphi, rRand * sinphi, fPolycone->fZs[0]);
+    return Vector3D<Precision>(rRand * cosphi, rRand * sinphi, fData.fZs[0]);
   }
 
   for (i = 0; i < numPlanes; i++) {
@@ -829,20 +715,21 @@ Vector3D<Precision> UnplacedPolycone::SamplePointOnSurface() const
     Achose2 = (Achose1 + areas[i + 1]);
     if (chose >= Achose1 && chose < Achose2) {
       PolyconeSection const &sec = GetSection(i);
-      return GetPointOnCut(sec.fSolid.fRmin1, sec.fSolid.fRmax1, sec.fSolid.fRmin2, sec.fSolid.fRmax2,
-                           fPolycone->fZs[i], fPolycone->fZs[i + 1], Area);
+      return GetPointOnCut(sec.fSolid.fRmin1, sec.fSolid.fRmax1, sec.fSolid.fRmin2, sec.fSolid.fRmax2, fData.fZs[i],
+                           fData.fZs[i + 1], Area);
     }
   }
 
   rRand = secn.fSolid.fRmin2 + ((secn.fSolid.fRmax2 - secn.fSolid.fRmin2) * std::sqrt(RNG::Instance().uniform(0., 1.)));
 
-  return Vector3D<Precision>(rRand * cosphi, rRand * sinphi, fPolycone->fZs[numPlanes]);
+  return Vector3D<Precision>(rRand * cosphi, rRand * sinphi, fData.fZs[numPlanes]);
 }
 #endif // !VECCORE_CUDA
 
 #ifndef VECCORE_CUDA
-bool UnplacedPolycone::CalculateClippedExtent(Axis axis, VoxelLimits const &limits, Transformation3D const &transform,
-                                              Precision &min, Precision &max) const
+bool UnplacedPolyconeT<MemSpace::native>::CalculateClippedExtent(Axis axis, VoxelLimits const &limits,
+                                                                 Transformation3D const &transform, Precision &min,
+                                                                 Precision &max) const
 {
   BoundingEnvelope envelope;
   if (!AddPolyconeEnvelope(envelope, *this))
@@ -852,7 +739,7 @@ bool UnplacedPolycone::CalculateClippedExtent(Axis axis, VoxelLimits const &limi
 #endif
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
+void UnplacedPolyconeT<MemSpace::native>::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aMax) const
 {
   /* Algorithm:
    * 1. Get the Extent in Z direction and set
@@ -863,8 +750,8 @@ void UnplacedPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
    *
    */
   Precision maxR = 0, minR = kInfLength;
-  Precision fSPhi = fPolycone->fStartPhi;
-  Precision fDPhi = fPolycone->fDeltaPhi;
+  Precision fSPhi = fData.fStartPhi;
+  Precision fDPhi = fData.fDeltaPhi;
 
   for (int i = 0; i < GetNSections(); i++) {
     PolyconeSection const &sec = GetSection(i);
@@ -872,12 +759,12 @@ void UnplacedPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
     minR                       = Min(minR, Min(sec.fSolid.fRmin1, sec.fSolid.fRmin2));
   }
 
-  if (fPolycone->fZs[0] > fPolycone->fZs[GetNSections()]) {
-    aMax.z() = fPolycone->fZs[0];
-    aMin.z() = fPolycone->fZs[GetNSections()];
+  if (fData.fZs[0] > fData.fZs[GetNSections()]) {
+    aMax.z() = fData.fZs[0];
+    aMin.z() = fData.fZs[GetNSections()];
   } else {
-    aMin.z() = fPolycone->fZs[0];
-    aMax.z() = fPolycone->fZs[GetNSections()];
+    aMin.z() = fData.fZs[0];
+    aMax.z() = fData.fZs[GetNSections()];
   }
 
   // Using Cone to get Extent in X and Y Direction
@@ -890,18 +777,18 @@ void UnplacedPolycone::Extent(Vector3D<Precision> &aMin, Vector3D<Precision> &aM
 }
 
 VECCORE_ATT_HOST_DEVICE
-void UnplacedPolycone::DetectConvexity()
+void UnplacedPolyconeT<MemSpace::native>::DetectConvexity()
 {
   // Default safe convexity value
   fGlobalConvexity = false;
 
-  if (fPolycone->fConvexityPossible) {
-    if (fPolycone->fEqualRmax && (fPolycone->fDeltaPhi <= kPi || fPolycone->fDeltaPhi == kTwoPi))
+  if (fData.fConvexityPossible) {
+    if (fData.fEqualRmax && (fData.fDeltaPhi <= kPi || fData.fDeltaPhi == kTwoPi))
       // In this case, Polycone become solid Cylinder, No need to check anything else, 100% convex
       fGlobalConvexity = true;
     else {
-      if (fPolycone->fDeltaPhi <= kPi || fPolycone->fDeltaPhi == kTwoPi) {
-        fGlobalConvexity = fPolycone->fContinuityOverAll;
+      if (fData.fDeltaPhi <= kPi || fData.fDeltaPhi == kTwoPi) {
+        fGlobalConvexity = fData.fContinuityOverAll;
       }
     }
   }
@@ -909,30 +796,6 @@ void UnplacedPolycone::DetectConvexity()
   // return convexity;
 }
 
-} // namespace VECGEOM_IMPL_NAMESPACE
-
-#ifdef VECCORE_CUDA
-
-namespace cxx {
-
-template size_t DevicePtr<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>::SizeOf();
-template void DevicePtr<cuda::SUnplacedPolycone<ConeTypes::UniversalCone>>::Construct(Precision, Precision, int,
-                                                                                      Precision *, Precision *,
-                                                                                      Precision *) const;
-
-// Constructor we are targeting:
-// UnplacedPolycone(bool continuityOverAll, bool convexityPossible, bool equalRmax, Precision phistart,
-//                  Precision deltaphi, int nsections, int nz, Precision const *z, Precision const *rmin,
-//                  Precision const *rmax, size_t const buff_size, void const *buffer)
-template void vecgeom::cxx::ConstructManyOnGpu<SUnplacedPolycone<cuda::ConeTypes::UniversalCone>>(
-    std::size_t nElement, DevicePtr<cuda::VUnplacedVolume> const *gpu_ptrs, bool const *continuityOverAll_arr,
-    bool const *convexityPossible_arr, bool const *equalRmax_arr, Precision const *startPhi_arr,
-    Precision const *deltaPhi_arr, int const *nsections_arr, int const *nz_arr, Precision const *const *zGPUPtrs,
-    Precision const *const *rminGPUPtrs, Precision const *const *rmaxGPUPtrs, size_t const *buff_size_arr,
-    void const *const *buffer_arr);
-
-} // namespace cxx
-
-#endif
+#endif // VECGEOM_EMIT_DEFINITIONS
 
 } // namespace vecgeom

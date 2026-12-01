@@ -12,8 +12,6 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /*
  * A Trapezoid struct to encapsulate the parameters and some other cached values
  * related to Trapezoid that are required in Implementation
@@ -81,10 +79,6 @@ public:
   TrapezoidStruct() : TrapezoidStruct(0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.) {}
   /// @}
 
-  /// \brief Destructor
-  VECCORE_ATT_HOST_DEVICE
-  virtual ~TrapezoidStruct() {}
-
   VECCORE_ATT_HOST_DEVICE
   void CalculateCached()
   {
@@ -147,7 +141,6 @@ public:
 #endif
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

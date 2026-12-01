@@ -2,7 +2,7 @@
 #include "VecGeom/base/Assert.h"
 #include "VecGeom/base/Stopwatch.h"
 #include "VecGeom/management/BVHManager.h"
-#include "VecGeom/management/CudaManager.h"
+#include "VecGeom/management/DeviceManager.h"
 #include "VecGeom/management/GeoManager.h"
 
 #include <cstdlib>
@@ -41,7 +41,7 @@ int main(int argc, char **argv)
   BVHManager::Init();
   auto const bvhInitSeconds = timer.Stop();
 
-  auto &cudaManager = CudaManager::Instance();
+  auto &cudaManager = DeviceManager::Instance();
   timer.Start();
   cudaManager.LoadGeometry(geoManager.GetWorld());
   auto const worldGpu = cudaManager.Synchronize();

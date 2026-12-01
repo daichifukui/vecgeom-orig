@@ -13,24 +13,16 @@
 
 #include <vector>
 
-#include "VecGeom/base/Vector.h"
+#include "VecGeom/base/Span.h"
 #include "VecGeom/volumes/Tile.h"
 
 namespace vecgeom {
-
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, TessellatedSection, typename);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /// Navigation helper for adjacent quadrilateral facets forming a closed
 /// convex section in between 2 Z planes. A base class defines the scalar navigation
 /// interfaces.
 template <typename T>
 class TessellatedSection {
-  // Here we should be able to use vecgeom::Vector
-  template <typename U>
-  /// Generic vector type
-  using vector_t = vecgeom::Vector<U>;
   /// Quadrilateral facets for the section
   using Facet_t = QuadrilateralFacet<T>;
 
@@ -45,8 +37,24 @@ private:
   bool fSameZ = false;    ///< All facets are at same Z
   T fUpNorm   = 0;        ///< Up normal in case of sameZ (+1 or -1)
 
-  vector_t<Facet_t> fFacets; ///< Contiguous quadrilateral facets for host/device navigation
+  Span<Facet_t> fFacets;            ///< Contiguous quadrilateral facets for host/device navigation
+  std::vector<Facet_t> fFacetStore; ///< Host-only storage of fFacets
 
+  /// Host Vc cache over fFacets, built on the host only; null on the device. Same layout in every build.
+  struct HostSimdCache;
+  HostSimdCache *fHostCache = nullptr;
+
+public:
+  /// Members a device image rewrites (see DeviceImage); the Vc cache stays on the host
+  template <class V>
+  void Visit(V &v) const
+  {
+    v(fFacets);
+    v.HostOnly(fFacetStore);
+    v.HostOnly(fHostCache);
+  }
+
+private:
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
   using HostReal_v                     = vecgeom::VectorBackend::Real_v;
   using HostBool_v                     = vecCore::Mask<HostReal_v>;
@@ -64,17 +72,28 @@ private:
   // Scalar facets are the copied runtime representation. Host Vc builds keep a
   // prepacked cache over the same facets to avoid per-query packing; CUDA uses
   // fFacets directly and therefore keeps a compact scalar device layout.
-  std::vector<FacetBatch> fFacetBatches;
+  struct HostSimdCache {
+    std::vector<FacetBatch> fBatches;
+  };
+
+  VECGEOM_FORCE_INLINE
+  std::vector<FacetBatch> const &FacetBatches() const
+  {
+    static const std::vector<FacetBatch> kNoBatches;
+    return fHostCache ? fHostCache->fBatches : kNoBatches;
+  }
 
   VECGEOM_FORCE_INLINE
   void RebuildHostSimdCache()
   {
-    fFacetBatches.clear();
+    if (!fHostCache) fHostCache = new HostSimdCache;
+    auto &batches = fHostCache->fBatches;
+    batches.clear();
     const size_t count = fFacets.size();
     if (count == 0) return;
 
     const size_t nbatches = (count + kHostVecSize - 1) / kHostVecSize;
-    fFacetBatches.reserve(nbatches);
+    batches.reserve(nbatches);
     const size_t last = count - 1;
 
     for (size_t begin = 0; begin < count; begin += kHostVecSize) {
@@ -103,7 +122,7 @@ private:
         }
       }
       batch.fActive = activeValue > HostReal_v(0.5);
-      fFacetBatches.push_back(batch);
+      batches.push_back(batch);
     }
   }
 
@@ -266,7 +285,6 @@ protected:
   /** The vertices are added to the list of all vertices (including duplications)
   and the extent is re-adjusted.*/
   /// @param facet Facet to be added
-  VECCORE_ATT_HOST_DEVICE
   void AddFacet(Facet_t const &facet)
   {
     // Method adding a facet to the structure. The vertices are added to the
@@ -277,7 +295,8 @@ protected:
       if (fUpNorm == 0.) fUpNorm = CopySign(T(1.), normal.z());
       VECGEOM_ASSERT(fUpNorm * normal.z() > 0);
     }
-    fFacets.push_back(facet);
+    fFacetStore.push_back(facet);
+    fFacets = make_span(fFacetStore);
     // Adjust extent
     T xmin =
         Min(Min(facet.fVertices[0].x(), facet.fVertices[1].x()), Min(facet.fVertices[2].x(), facet.fVertices[3].x()));
@@ -326,11 +345,23 @@ protected:
   }
 
 public:
+  VECCORE_ATT_HOST_DEVICE
+  TessellatedSection(TessellatedSection const &) = delete;
+
+  VECCORE_ATT_HOST_DEVICE
+  TessellatedSection &operator=(TessellatedSection const &) = delete;
+
+  ~TessellatedSection()
+  {
+#if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
+    delete fHostCache;
+#endif
+  }
+
   /// Constructor:
   /// @param nfacets Number of facets in the section
   /// @param zmin Minimum Z position
   /// @param zmax Maximum Z position
-  VECCORE_ATT_HOST_DEVICE
   TessellatedSection(int nfacets, T zmin, T zmax) : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin))
   {
     VECGEOM_VALIDATE(zmax >= zmin, << "zmin is greater than zmax");
@@ -340,7 +371,7 @@ public:
     }
     fMinExtent.Set(InfinityLength<T>());
     fMaxExtent.Set(-InfinityLength<T>());
-    fFacets.reserve(nfacets);
+    fFacetStore.reserve(nfacets);
   }
 
   /// Construct a section over a pre-copied facet buffer.
@@ -350,7 +381,7 @@ public:
   /// @param zmax Maximum Z position
   VECCORE_ATT_HOST_DEVICE
   TessellatedSection(Facet_t *facets, size_t nfacets, T zmin, T zmax)
-      : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin)), fFacets(facets, static_cast<int>(nfacets))
+      : fNfacets(nfacets), fZ(0.5 * (zmin + zmax)), fDz(0.5 * (zmax - zmin)), fFacets(facets, nfacets)
   {
     VECGEOM_VALIDATE(zmax >= zmin, << "zmin is greater than zmax");
     if (fDz < kTolerance) {
@@ -399,7 +430,6 @@ public:
         to the first: vt0, vt0+vt1, vt0+vt2, vt0+vt3 in anti-clockwise order when looking from the
         outsider.
   */
-  VECCORE_ATT_HOST_DEVICE
   bool AddQuadrilateralFacet(Vector3D<T> const &vt0, Vector3D<T> const &vt1, Vector3D<T> const &vt2,
                              Vector3D<T> const &vt3, bool absolute = true)
   {
@@ -436,11 +466,11 @@ public:
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
     if constexpr (vecCore::VectorSize<Real_v>() == 1) {
-      if (fFacetBatches.size() != 0) {
+      if (auto const &batches = FacetBatches(); batches.size() != 0) {
         bool inside = true;
         Vector3D<HostReal_v> pointv(point);
-        for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-          FacetBatch const &batch     = fFacetBatches[ibatch];
+        for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+          FacetBatch const &batch     = batches[ibatch];
           const HostReal_v distPlanes = DistPlanes(batch, pointv);
           if (!vecCore::MaskEmpty(batch.fActive && distPlanes > HostReal_v(kTolerance))) return kOutside;
           inside &= vecCore::MaskFull(!batch.fActive || distPlanes < HostReal_v(-kTolerance));
@@ -492,10 +522,10 @@ public:
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
     if constexpr (vecCore::VectorSize<Real_v>() == 1) {
-      if (fFacetBatches.size() != 0) {
+      if (auto const &batches = FacetBatches(); batches.size() != 0) {
         Vector3D<HostReal_v> pointv(point);
-        for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-          FacetBatch const &batch = fFacetBatches[ibatch];
+        for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+          FacetBatch const &batch = batches[ibatch];
           if (!vecCore::MaskEmpty(batch.fActive && DistPlanes(batch, pointv) > HostReal_v(0.))) return false;
         }
         return true;
@@ -554,12 +584,11 @@ public:
     const bool lateralOnly = skipZ || (Abs(pz) > fDz - kTolerance && pz * direction.z() >= 0);
 
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
       Vector3D<HostReal_v> directionv(direction);
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-        if (!DistanceToInConvexBatch(fFacetBatches[ibatch], pointv, directionv, distance, limit))
-          return InfinityLength<T>();
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+        if (!DistanceToInConvexBatch(batches[ibatch], pointv, directionv, distance, limit)) return InfinityLength<T>();
         if (Max(distance, T(0.)) >= limit - kTolerance) return InfinityLength<T>();
       }
       if (lateralOnly && !(distance > distz)) return InfinityLength<T>();
@@ -612,11 +641,11 @@ public:
     const T vz = direction.z();
     T distance = vz == T(0.) ? InfinityLength<T>() : (CopySign(fDz, vz) - pz) / vz;
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
       Vector3D<HostReal_v> directionv(direction);
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-        if (!DistanceToOutConvexBatch(fFacetBatches[ibatch], pointv, directionv, distance)) return -kTolerance;
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+        if (!DistanceToOutConvexBatch(batches[ibatch], pointv, directionv, distance)) return -kTolerance;
       }
       return Max(distance, T(0.));
     }
@@ -678,11 +707,11 @@ public:
     T dtoin  = dmin;                // will be reduced Max for all clusters
     T dtoout = InfinityLength<T>(); // will be reduced Min for all clusters
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
       Vector3D<HostReal_v> directionv(direction);
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-        if (!DistanceToInOutBatch<RecordFacet>(fFacetBatches[ibatch], pointv, directionv, dtoin, dtoout, exitFacet))
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+        if (!DistanceToInOutBatch<RecordFacet>(batches[ibatch], pointv, directionv, dtoin, dtoout, exitFacet))
           return T(-1.);
       }
       if (dtoout > dtoin - kTolerance && dmax >= dtoin - kTolerance) {
@@ -736,14 +765,14 @@ public:
                                                                Vector3D<Real_v> const &direction, int &isurf) const
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       isurf      = -1;
       T distance = InfinityLength<T>();
       Vector3D<HostReal_v> pointv(point);
       Vector3D<HostReal_v> directionv(direction);
 
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-        FacetBatch const &batch = fFacetBatches[ibatch];
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+        FacetBatch const &batch = batches[ibatch];
         const HostReal_v proj   = directionv.Dot(batch.fNormals);
         const HostReal_v saf    = DistPlanes(batch, pointv);
         if (!vecCore::MaskFull(!batch.fActive || saf < HostReal_v(kTolerance))) {
@@ -797,11 +826,11 @@ public:
     // Compute approximate safety for the convex case
     T safety = Max(fZ - fDz - point.z(), point.z() - fZ - fDz);
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
         HostReal_v saf = -InfinityLength<HostReal_v>();
-        vecCore__MaskedAssignFunc(saf, fFacetBatches[ibatch].fActive, DistPlanes(fFacetBatches[ibatch], pointv));
+        vecCore__MaskedAssignFunc(saf, batches[ibatch].fActive, DistPlanes(batches[ibatch], pointv));
         safety = Max(safety, vecCore::ReduceMax(saf));
       }
       return safety;
@@ -823,12 +852,12 @@ public:
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
     if constexpr (vecCore::VectorSize<Real_v>() == 1) {
-      if (fFacetBatches.size() != 0) {
+      if (auto const &batches = FacetBatches(); batches.size() != 0) {
         isurf      = -1;
         T safetysq = InfinityLength<T>();
         Vector3D<HostReal_v> pointv(point);
-        for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-          SafetySqBatch<true>(fFacetBatches[ibatch], pointv, safetysq, isurf);
+        for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+          SafetySqBatch<true>(batches[ibatch], pointv, safetysq, isurf);
         }
         return safetysq;
       }
@@ -858,11 +887,11 @@ public:
     // Compute approximate safety for the convex case
     T safety = Max(fZ - fDz - point.z(), point.z() - fZ - fDz);
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
         HostReal_v saf = -InfinityLength<HostReal_v>();
-        vecCore__MaskedAssignFunc(saf, fFacetBatches[ibatch].fActive, DistPlanes(fFacetBatches[ibatch], pointv));
+        vecCore__MaskedAssignFunc(saf, batches[ibatch].fActive, DistPlanes(batches[ibatch], pointv));
         safety = Max(safety, vecCore::ReduceMax(saf));
       }
       return -safety;
@@ -884,11 +913,11 @@ public:
   {
     T safety = -InfinityLength<T>();
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
-    if (fFacetBatches.size() != 0) {
+    if (auto const &batches = FacetBatches(); batches.size() != 0) {
       Vector3D<HostReal_v> pointv(point);
-      for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
+      for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
         HostReal_v saf = -InfinityLength<HostReal_v>();
-        vecCore__MaskedAssignFunc(saf, fFacetBatches[ibatch].fActive, DistPlanes(fFacetBatches[ibatch], pointv));
+        vecCore__MaskedAssignFunc(saf, batches[ibatch].fActive, DistPlanes(batches[ibatch], pointv));
         safety = Max(safety, vecCore::ReduceMax(saf));
       }
       return -safety;
@@ -910,12 +939,12 @@ public:
   {
 #if defined(VECGEOM_VC) && !defined(VECCORE_CUDA)
     if constexpr (vecCore::VectorSize<Real_v>() == 1) {
-      if (fFacetBatches.size() != 0) {
+      if (auto const &batches = FacetBatches(); batches.size() != 0) {
         isurf      = -1;
         T safetysq = InfinityLength<T>();
         Vector3D<HostReal_v> pointv(point);
-        for (size_t ibatch = 0; ibatch < fFacetBatches.size(); ++ibatch) {
-          SafetySqBatch<false>(fFacetBatches[ibatch], pointv, safetysq, isurf);
+        for (size_t ibatch = 0; ibatch < batches.size(); ++ibatch) {
+          SafetySqBatch<false>(batches[ibatch], pointv, safetysq, isurf);
         }
         return safetysq;
       }
@@ -943,7 +972,6 @@ public:
 
 std::ostream &operator<<(std::ostream &os, TessellatedSection<double> const &ts);
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // end namespace vecgeom
 
 #endif

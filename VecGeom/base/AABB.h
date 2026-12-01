@@ -8,19 +8,13 @@
 #include "VecGeom/base/Vector3D.h"
 #include "VecGeom/volumes/kernel/GenericKernels.h"
 
-#ifdef VECGEOM_ENABLE_CUDA
+#ifdef VECGEOM_ENABLE_DEVICE
 #include "VecGeom/backend/cuda/Interface.h"
 #endif
 
 #include <algorithm>
 
 namespace vecgeom {
-namespace cuda {
-template <typename Real_t>
-class AABB;
-}
-VECGEOM_DEVICE_DECLARE_CONV_TEMPLATE(class, AABB, typename);
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
 /**
  * @brief Simple class to represent Axis-Aligned Bounding Boxes (AABB).
@@ -297,7 +291,6 @@ public:
   }
 };
 
-} // namespace VECGEOM_IMPL_NAMESPACE
 } // namespace vecgeom
 
 #endif

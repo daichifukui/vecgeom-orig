@@ -12,19 +12,19 @@
 
 namespace vecgeom {
 
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * @brief Kernel implementation for Boolean union volumes.
  * @details The implementation delegates geometric queries to the two placed
  * constituent volumes and combines their answers using the union convention:
  * a point belongs to the solid if it belongs to either constituent.
  */
-template <>
-struct BooleanImplementation<kUnion> {
-  using PlacedShape_t    = PlacedBooleanVolume<kUnion>;
-  using UnplacedVolume_t = UnplacedBooleanVolume<kUnion>;
-  using UnplacedStruct_t = BooleanStruct;
+template <MemSpace M>
+struct BooleanImplementationT<M, kUnion> {
+  template <MemSpace N>
+  using PlacedShape_t = PlacedBooleanVolumeT<N, kUnion>;
+  template <MemSpace N>
+  using UnplacedVolume_t = UnplacedBooleanVolumeT<N, kUnion>;
+  using UnplacedStruct_t = BooleanStructT<M>;
 
   /**
    * @brief Test whether a point is contained in either constituent.
@@ -32,7 +32,7 @@ struct BooleanImplementation<kUnion> {
    * skipped when the point is already contained in the left constituent.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Contains(BooleanStructT<M> const &unplaced,
                                                                     Vector3D<Real_v> const &point, bool &inside)
   {
     inside = unplaced.fLeftVolume->Contains(point);
@@ -48,7 +48,7 @@ struct BooleanImplementation<kUnion> {
    * Cached operand scores gate conservative bounds screening before classification.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void Inside(BooleanStructT<M> const &unplaced,
                                                                   Vector3D<Real_v> const &point,
                                                                   vecgeom::Inside_t &inside)
   {
@@ -100,7 +100,7 @@ struct BooleanImplementation<kUnion> {
    * minimum of the two constituent DistanceToIn answers.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToIn(BooleanStructT<M> const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> const &direction,
                                                                         Real_v const &stepMax, Real_v &distance)
@@ -126,7 +126,7 @@ struct BooleanImplementation<kUnion> {
    * supporting plane need not support the union; no global support is claimed.
    */
   template <typename Real_v, bool RecordHitInfo>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOutImpl(BooleanStructT<M> const &unplaced,
                                                                              Vector3D<Real_v> const &point,
                                                                              Vector3D<Real_v> const &dir,
                                                                              Real_v const &stepMax, Real_v &distance,
@@ -211,7 +211,8 @@ struct BooleanImplementation<kUnion> {
 
   // Break recursive forced inlining for nested unions.
   template <typename Real_v>
-  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStruct const &unplaced, Vector3D<Real_v> const &point,
+  VECCORE_ATT_HOST_DEVICE static void DistanceToOutWithHit(BooleanStructT<M> const &unplaced,
+                                                           Vector3D<Real_v> const &point,
                                                            Vector3D<Real_v> const &direction, Real_v const &stepMax,
                                                            Real_v &distance, SurfaceHitView<Real_v> *hitInfo)
   {
@@ -219,7 +220,7 @@ struct BooleanImplementation<kUnion> {
   }
 
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void DistanceToOut(BooleanStructT<M> const &unplaced,
                                                                          Vector3D<Real_v> const &point,
                                                                          Vector3D<Real_v> const &direction,
                                                                          Real_v const &stepMax, Real_v &distance,
@@ -238,7 +239,7 @@ struct BooleanImplementation<kUnion> {
    * values are intentionally preserved for convention checks.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToIn(BooleanStructT<M> const &unplaced,
                                                                       Vector3D<Real_v> const &point, Real_v &safety)
   {
     VPlacedVolume const *const fPtrSolidA = unplaced.fLeftVolume;
@@ -256,7 +257,7 @@ struct BooleanImplementation<kUnion> {
    * while points inside only one constituent use that constituent's SafetyToOut.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void SafetyToOut(BooleanStructT<M> const &unplaced,
                                                                        Vector3D<Real_v> const &point, Real_v &safety)
   {
 
@@ -298,7 +299,7 @@ struct BooleanImplementation<kUnion> {
    * the constituent placement internally.
    */
   template <typename Real_v>
-  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStruct const &unplaced,
+  VECGEOM_FORCE_INLINE VECCORE_ATT_HOST_DEVICE static void NormalKernel(BooleanStructT<M> const &unplaced,
                                                                         Vector3D<Real_v> const &point,
                                                                         Vector3D<Real_v> &normal, bool &valid)
   {
@@ -335,8 +336,6 @@ struct BooleanImplementation<kUnion> {
   }
 
 }; // End struct BooleanImplementation
-
-} // namespace VECGEOM_IMPL_NAMESPACE
 
 } // namespace vecgeom
 

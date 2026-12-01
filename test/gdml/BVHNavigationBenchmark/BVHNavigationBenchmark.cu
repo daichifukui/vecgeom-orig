@@ -10,8 +10,8 @@
 namespace bvhnavbench {
 
 struct BVHNavigatorBenchmarkAccess : vecgeom::BVHNavigator {
-  using BVHNavigator::CandidateDistanceToIn;
-  using BVHNavigator::TestCheckDaughterIntersections;
+  using vecgeom::BVHNavigator::CandidateDistanceToIn;
+  using vecgeom::BVHNavigator::TestCheckDaughterIntersections;
 };
 namespace {
 
@@ -601,9 +601,9 @@ int RunBVHNavigationBenchmarkOnGpuImpl(GpuStepData const *steps, void const *ini
   auto *workflowCountersD     = AllocateAndCopy(workflowCounters, 7);
   result.inputTransferElapsed = timer.Stop();
 
-  vecgeom::cuda::LaunchParameters trackLaunch(nTracks);
-  vecgeom::cuda::LaunchParameters safetyLaunch(std::max(1, result.safetyCalls));
-  vecgeom::cuda::LaunchParameters distanceLaunch(std::max(1, result.distanceBenchmarkCalls));
+  vecgeom::LaunchParameters trackLaunch(nTracks);
+  vecgeom::LaunchParameters safetyLaunch(std::max(1, result.safetyCalls));
+  vecgeom::LaunchParameters distanceLaunch(std::max(1, result.distanceBenchmarkCalls));
 
   timer.Start();
   TransportReplayKernel<Navigator><<<trackLaunch.grid_size, trackLaunch.block_size>>>(

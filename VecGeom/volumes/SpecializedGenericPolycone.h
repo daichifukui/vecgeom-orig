@@ -14,12 +14,14 @@
 #include <stdio.h>
 
 namespace vecgeom {
-inline namespace VECGEOM_IMPL_NAMESPACE {
 
-using SpecializedGenericPolycone = SpecializedVolImplHelper<GenericPolyconeImplementation>;
+template <MemSpace M>
+using SpecializedGenericPolyconeT = SpecializedVolImplHelperT<M, GenericPolyconeImplementation>;
+VECGEOM_MEMSPACE_ALIASES(SpecializedGenericPolycone)
 
-using SimpleGenericPolycone = SpecializedGenericPolycone;
-} // namespace VECGEOM_IMPL_NAMESPACE
+template <MemSpace M>
+using SimpleGenericPolyconeT = SpecializedGenericPolyconeT<M>;
+VECGEOM_MEMSPACE_ALIASES(SimpleGenericPolycone)
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_SPECIALIZEDGENERICPOLYCONE_H_

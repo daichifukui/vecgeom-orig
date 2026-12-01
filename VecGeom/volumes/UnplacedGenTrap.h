@@ -6,6 +6,7 @@
 #define VECGEOM_VOLUMES_UNPLACEDGENTRAP_H_
 
 #include "VecGeom/base/Cuda.h"
+#include "VecGeom/volumes/VolumesFwd.h"
 #include "VecGeom/base/Global.h"
 #include "VecGeom/base/AlignedBase.h"
 #include "VecGeom/volumes/GenTrapStruct.h"
@@ -16,16 +17,13 @@
 
 namespace vecgeom {
 
-VECGEOM_DEVICE_FORWARD_DECLARE(class UnplacedGenTrap;);
-VECGEOM_DEVICE_DECLARE_CONV(class, UnplacedGenTrap);
-
-inline namespace VECGEOM_IMPL_NAMESPACE {
-
 /**
  * A generic trap:
  * see TGeoArb8 or UGenericTrap
  */
-class UnplacedGenTrap : public UnplacedVolumeImplHelper<GenTrapImplementation>, public AlignedBase {
+// Defined for the native memory space only: the other instance stays incomplete in this compilation
+template <>
+class UnplacedGenTrapT<MemSpace::native> : public UnplacedVolumeImplHelper<GenTrapImplementation>, public AlignedBase {
 
 public:
   using Vertex_t = Vector3D<Precision>;
@@ -33,39 +31,35 @@ public:
   GenTrapStruct<Precision> fGenTrap; /** The generic trapezoid structure */
 
 public:
-  /** @brief UnplacedGenTrap dummy constructor */
+  /** @brief UnplacedGenTrapT dummy constructor */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrap() : fGenTrap() {}
+  UnplacedGenTrapT() : fGenTrap() {}
 
-  /** @brief UnplacedGenTrap constructor
+  /** @brief UnplacedGenTrapT constructor
    * @param verticesx X positions of vertices in array form
    * @param verticesy Y positions of vertices in array form
    * @param halfzheight The half-height of the GenTrap
    */
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrap(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
+  UnplacedGenTrapT(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
       : fGenTrap(verticesx, verticesy, halfzheight)
   {
     fGlobalConvexity = fGenTrap.IsPlanar();
     ComputeBBox();
   }
 
-  /** @brief Constructor using a pre-copied tessellated section helper */
+  /// @brief Construct from the generic trapezoid data, as the device manager does from a device image.
+  /// @details The tessellated section helper of a planar GenTrap lives in the image.
   VECCORE_ATT_HOST_DEVICE
-  UnplacedGenTrap(const Precision verticesx[], const Precision verticesy[], Precision halfzheight,
-                  TessellatedSection<Precision> *tslHelper)
-      : fGenTrap(verticesx, verticesy, halfzheight)
+  explicit UnplacedGenTrapT(GenTrapStruct<Precision> const &data) : fGenTrap(data)
   {
-    // GPU copies cannot rebuild the helper with device-side allocation; the
-    // copied pointer preserves the host dispatch choice.
-    fGenTrap.fTslHelper = tslHelper;
-    fGlobalConvexity    = fGenTrap.IsPlanar();
+    fGlobalConvexity = fGenTrap.IsPlanar();
     ComputeBBox();
   }
 
-  /** @brief UnplacedGenTrap destructor */
+  /** @brief UnplacedGenTrapT destructor */
   VECCORE_ATT_HOST_DEVICE
-  virtual ~UnplacedGenTrap() {}
+  virtual ~UnplacedGenTrapT() {}
 
   VECCORE_ATT_HOST_DEVICE
   bool Initialize(const Precision verticesx[], const Precision verticesy[], Precision halfzheight)
@@ -194,15 +188,6 @@ public:
                               Precision &max) const override;
 #endif
 
-#ifdef VECGEOM_CUDA_INTERFACE
-  /** @brief Size of object on the device */
-  size_t DeviceSizeOf() const final { return DevicePtr<cuda::UnplacedGenTrap>::SizeOf(); }
-  /** @brief Copy to GPU interface function */
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu() const final;
-  /** @brief Copy to GPU implementation */
-  DevicePtr<cuda::VUnplacedVolume> CopyToGpu(DevicePtr<cuda::VUnplacedVolume> const gpu_ptr) const final;
-#endif
-
   /** @brief Interface method for computing capacity */
   Precision Capacity() const override { return volume(); }
 
@@ -246,9 +231,8 @@ private:
                                            const int id, const int copy_no, const int child_id,
 #endif
                                            VPlacedVolume *const placement = NULL) const final;
-
-}; // end of class declaration
-} // namespace VECGEOM_IMPL_NAMESPACE
+};
+// end of class declaration
 } // namespace vecgeom
 
 #endif // VECGEOM_VOLUMES_UNPLACEDGENTRAP_H_
