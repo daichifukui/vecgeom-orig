@@ -44,7 +44,22 @@ add_executable(hiprdc_late app_late.cpp phys.cpp)
 cuda_rdc_target_link_libraries(hiprdc_late PRIVATE hiprdc_transport)
 cuda_rdc_target_sources(hiprdc_late PRIVATE late.cu)
 
-set(_tests hiprdc_gaussino hiprdc_athena hiprdc_device hiprdc_late)
+# Shared library linking a static one PRIVATE: the device links of its final library and of a consumer with device
+# code still need the static archive, which does not propagate through the shared library
+cuda_rdc_add_library(hiprdc_sgeo STATIC geo.cu)
+cuda_rdc_target_include_directories(hiprdc_sgeo PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+cuda_rdc_target_link_libraries(hiprdc_sgeo PUBLIC hip::host)
+cuda_rdc_add_library(hiprdc_ptransport SHARED transport.cu)
+cuda_rdc_target_link_libraries(hiprdc_ptransport PRIVATE hiprdc_sgeo)
+add_executable(hiprdc_private app.cpp phys.cpp)
+target_compile_definitions(hiprdc_private PRIVATE WHO="private")
+add_executable(hiprdc_private_device device_app.cu phys.cpp)
+foreach(_app hiprdc_private hiprdc_private_device)
+  target_include_directories(${_app} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  cuda_rdc_target_link_libraries(${_app} PRIVATE hiprdc_ptransport)
+endforeach()
+
+set(_tests hiprdc_gaussino hiprdc_athena hiprdc_device hiprdc_late hiprdc_private hiprdc_private_device)
 foreach(_test ${_tests})
   add_test(NAME ${_test} COMMAND ${_test})
 endforeach()
